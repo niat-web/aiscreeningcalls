@@ -833,7 +833,7 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
       // phase detection lives in the system prompt, not in long history.
       // Halving this from 8 cuts ~40% of input tokens per turn and shaves
       // 150-300ms off Groq first-token latency.
-      const HISTORY_WINDOW = 4;
+      const HISTORY_WINDOW = 30;
       const llmHistory =
         conversationHistory.length > HISTORY_WINDOW
           ? conversationHistory.slice(-HISTORY_WINDOW)
