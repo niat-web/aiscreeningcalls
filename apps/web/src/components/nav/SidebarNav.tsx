@@ -1,4 +1,5 @@
 import {
+  Bot,
   Building2,
   BookOpen,
   Boxes,
@@ -20,7 +21,8 @@ import { useAuthStore } from "@/stores/authStore";
 import type { UserRole } from "@/types";
 
 const navItems = [
-  { label: "Agent Setup", to: "/agents", icon: LayoutDashboard, roles: ["admin", "manager"] as UserRole[] },
+  { label: "Dashboard", to: "/dashboard", icon: LayoutDashboard, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] },
+  { label: "Agent Setup", to: "/agents", icon: Bot, roles: ["admin", "manager"] as UserRole[] },
   { label: "Call History", to: "/calls", icon: PhoneCall, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] },
   { label: "Ratings", to: "/ratings", icon: Star, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] },
   { label: "My Numbers", to: "/numbers", icon: Hash, roles: ["admin", "manager"] as UserRole[] },
@@ -184,7 +186,7 @@ export function SidebarNav() {
             <span />
             <span />
             <span />
-            <strong>CallAgent AI</strong>
+            <strong>AI CallAgent</strong>
           </div>
         </div>
 

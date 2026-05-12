@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { IndianRupee, ArrowLeft, Zap, Calculator } from "lucide-react";
+import { IndianRupee, ArrowLeft, Calculator } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Card } from "@/components/ui/Card";
 
@@ -71,7 +71,7 @@ const categoryOrder: Category[] = ["telephony", "stt", "llm", "tts"];
 const defaultSelection: Record<Category, string> = {
   telephony: "plivo",
   stt: "deepgram-nova3",
-  llm: "groq-8b",
+  llm: "gemini-25-flash",
   tts: "cartesia-sonic3"
 };
 
@@ -151,13 +151,15 @@ export default function PricingPage() {
   return (
     <div className="doc">
       <aside className="doc__sidebar">
-        <div className="doc__brand">
-          <div className="doc__brand-icon"><Zap size={18} /></div>
-          <div>
-            <div className="doc__brand-name">NxtWave</div>
-            <div className="doc__brand-sub">Voice Screening Docs</div>
+        <Link to="/" className="doc__brand doc__brand--link">
+          <div className="doc__brand-logo" aria-hidden="true">
+            <span /><span /><span /><span /><span /><span />
           </div>
-        </div>
+          <div>
+            <div className="doc__brand-name doc__brand-name--gradient">AI CallAgent</div>
+            <div className="doc__brand-sub">Documentation</div>
+          </div>
+        </Link>
         <nav className="doc__nav">
           <Link to="/documentation" className="doc__nav-item">
             <ArrowLeft size={15} />
@@ -183,7 +185,7 @@ export default function PricingPage() {
             <h1>Cost Calculator</h1>
             <p>
               Estimate monthly cost based on your provider choices and call volume.
-              Defaults match the production stack: <strong>Plivo + Deepgram + Groq + Cartesia</strong>.
+              Defaults match the production stack: <strong>Plivo + Deepgram Nova-3 + Gemini 2.5 Flash + Cartesia Sonic-3</strong>.
               Change any dropdown to see how the cost shifts.
             </p>
           </div>

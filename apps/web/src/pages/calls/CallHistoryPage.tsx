@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Select } from "@/components/ui/Select";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { useCalls } from "@/hooks/useCalls";
 import type { CallRecord } from "@/types";
@@ -159,7 +160,25 @@ export default function CallHistoryPage() {
         {/* Call list */}
         <div className="ch-list">
           {isLoading ? (
-            <Card className="ch-list__empty">Loading calls...</Card>
+            <>
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div key={i} className="ch-call-card ch-call-card--skeleton" aria-hidden="true">
+                  <div className="ch-call-card__top">
+                    <Skeleton width={70} height={11} />
+                    <Skeleton width={64} height={16} radius={999} />
+                  </div>
+                  <div className="ch-call-card__details">
+                    <Skeleton width={110} height={11} />
+                    <Skeleton width={50} height={11} />
+                    <Skeleton width={40} height={11} />
+                  </div>
+                  <div className="ch-call-card__meta">
+                    <Skeleton width={80} height={10} />
+                    <Skeleton width={90} height={10} />
+                  </div>
+                </div>
+              ))}
+            </>
           ) : filteredCalls.length === 0 ? (
             <Card className="ch-list__empty">
               <EmptyState compact title="No calls found" description={searchQuery ? "Try a different search query." : "Calls will appear here after you make them."} />

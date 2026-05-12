@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Select } from "@/components/ui/Select";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { useAgents } from "@/hooks/useAgents";
 import { useRatingDetail, useRatings, useRatingsByPhone, useRegenerateRating, useReloadRatings } from "@/hooks/useRatings";
 import type { RatingRow } from "@/types";
@@ -235,7 +236,20 @@ export default function RatingsPage() {
       {/* Table */}
       <Card style={{ overflow: "auto", padding: 0 }}>
         {isLoading ? (
-          <div style={{ padding: 24, color: "#6b7280" }}>Loading ratings…</div>
+          <div style={{ padding: "12px 16px" }}>
+            <div className="skeleton-stack">
+              {Array.from({ length: 8 }).map((_, rowIdx) => {
+                const colCount = 11 + skillColumns.length;
+                return (
+                  <div key={rowIdx} className="skeleton-row" style={{ paddingBlock: 6 }}>
+                    {Array.from({ length: colCount }).map((__, colIdx) => (
+                      <Skeleton key={colIdx} height={12} width={colIdx === 1 ? 110 : colIdx === 0 ? 90 : 56} />
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         ) : rows.length === 0 ? (
           <EmptyState
             compact

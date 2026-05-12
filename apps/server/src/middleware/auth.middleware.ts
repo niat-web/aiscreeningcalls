@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import { verifyAuthToken } from "../utils/auth.js";
 import { normalizeRole, type UserRole } from "../utils/roles.js";
+import { prisma } from "../db/prisma.js";
 
 function readBearerToken(request: Request) {
   const authorization = request.headers.authorization;
@@ -12,7 +13,7 @@ function readBearerToken(request: Request) {
   return authorization.slice("Bearer ".length).trim();
 }
 
-export function authMiddleware(req: Request, res: Response, next: NextFunction) {
+export async function authMiddleware(req: Request, res: Response, next: NextFunction) {
   const token = readBearerToken(req);
 
   if (!token) {
@@ -20,15 +21,36 @@ export function authMiddleware(req: Request, res: Response, next: NextFunction) 
     return;
   }
 
+  let payload;
   try {
-    const payload = verifyAuthToken(token);
+    payload = verifyAuthToken(token);
+  } catch {
+    res.status(401).json({ message: "Invalid or expired session." });
+    return;
+  }
+
+  // Source of truth for role + activation is the DB, not the JWT.
+  // Re-reading per request lets role changes and deactivations take effect
+  // on the next API call instead of waiting for token expiry.
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: payload.userId },
+      select: { id: true, organizationId: true, role: true, isActive: true }
+    });
+
+    if (!user || !user.isActive) {
+      res.status(401).json({ message: "Session no longer valid." });
+      return;
+    }
+
     req.auth = {
-      ...payload,
-      role: normalizeRole(payload.role)
+      userId: user.id,
+      organizationId: user.organizationId,
+      role: normalizeRole(user.role)
     };
     next();
   } catch {
-    res.status(401).json({ message: "Invalid or expired session." });
+    res.status(500).json({ message: "Unable to validate session." });
   }
 }
 

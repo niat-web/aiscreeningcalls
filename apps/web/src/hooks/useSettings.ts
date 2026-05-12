@@ -5,6 +5,11 @@ import type { SettingsRecord } from "@/types";
 export function useSettings() {
   return useQuery({
     queryKey: ["settings"],
+    // Poll so the Users & Roles list reflects changes made by other admins
+    // within ~10s without manual refresh.
+    refetchInterval: 10_000,
+    refetchOnWindowFocus: true,
+    staleTime: 0,
     queryFn: async () => {
       const response = await api.get<SettingsRecord>("/settings");
       return response.data;

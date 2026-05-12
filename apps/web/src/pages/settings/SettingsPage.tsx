@@ -561,32 +561,55 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
                 {data.team.map((member) => {
                   const isMe = member.id === currentUser?.id;
                   return (
-                    <div key={member.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 14px", borderRadius: 10, border: "1px solid var(--card-border)", background: isMe ? "var(--blue-soft)" : "white" }}>
-                      <div style={{ width: 36, height: 36, borderRadius: 10, background: isMe ? "var(--blue)" : "var(--slate-soft)", color: isMe ? "white" : "var(--text-secondary)", display: "grid", placeItems: "center", fontWeight: 700, fontSize: 14, flexShrink: 0 }}>
-                        {member.name.charAt(0).toUpperCase()}
-                      </div>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                          <strong style={{ fontSize: 14 }}>{member.name}</strong>
+                    <div
+                      key={member.id}
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "minmax(180px, 1.2fr) minmax(200px, 1.5fr) 140px auto",
+                        alignItems: "center",
+                        gap: 16,
+                        padding: "12px 14px",
+                        borderRadius: 10,
+                        border: "1px solid var(--card-border)",
+                        background: isMe ? "var(--blue-soft)" : "white"
+                      }}
+                    >
+                      {/* Column 1: Name (with avatar + You badge) */}
+                      <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                        <div style={{ width: 36, height: 36, borderRadius: 10, background: isMe ? "var(--blue)" : "var(--slate-soft)", color: isMe ? "white" : "var(--text-secondary)", display: "grid", placeItems: "center", fontWeight: 700, fontSize: 14, flexShrink: 0 }}>
+                          {member.name.charAt(0).toUpperCase()}
+                        </div>
+                        <div style={{ minWidth: 0, display: "flex", alignItems: "center", gap: 8 }}>
+                          <strong style={{ fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{member.name}</strong>
                           {isMe && <StatusBadge tone="info">You</StatusBadge>}
                         </div>
-                        <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 1 }}>{member.email}</div>
                       </div>
+
+                      {/* Column 2: Email */}
+                      <div style={{ fontSize: 13, color: "var(--text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
+                        {member.email}
+                      </div>
+
+                      {/* Column 3: Role */}
                       <Select
                         value={member.role}
                         disabled={isMe}
                         onChange={(e) => updateTeamMember.mutate({ userId: member.id, payload: { role: e.target.value } }, { onSuccess: () => window.alert(`Role updated to ${e.target.value}.`) })}
-                        style={{ width: 130, fontSize: 13 }}
+                        style={{ width: "100%", fontSize: 13 }}
                       >
                         <option value="admin">Admin</option>
                         <option value="manager">Manager</option>
                         <option value="recruiter">Recruiter</option>
                         <option value="viewer">Viewer</option>
                       </Select>
-                      {!isMe && (
+
+                      {/* Delete button — only for non-self rows; placeholder cell so columns align when hidden */}
+                      {!isMe ? (
                         <Button onClick={() => { if (window.confirm(`Delete ${member.name}?`)) deleteTeamMember.mutate(member.id, { onSuccess: () => window.alert("User deleted.") }); }} disabled={deleteTeamMember.isPending}>
                           <Trash2 size={13} />
                         </Button>
+                      ) : (
+                        <span aria-hidden="true" />
                       )}
                     </div>
                   );

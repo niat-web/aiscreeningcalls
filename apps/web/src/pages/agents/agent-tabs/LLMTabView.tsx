@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
+import { Combobox } from "@/components/ui/Combobox";
 import { Slider } from "@/components/ui/Slider";
 import { SectionCard } from "@/components/agent-builder/SectionCard";
 import { useAiCredentials, type AiProvider } from "@/hooks/useAiCredentials";
@@ -79,10 +80,11 @@ export default function LLMTabView({ agent, onAgentChange }: LLMTabViewProps) {
         <div className="form-grid form-grid--2">
           <label className="field">
             <span>Provider</span>
-            <Select
+            <Combobox
               value={agent.llmProvider}
-              onChange={(event) => {
-                const newProvider = event.target.value;
+              ariaLabel="LLM provider"
+              options={LLM_PROVIDERS.map((p) => ({ value: p.value, label: p.label }))}
+              onChange={(newProvider) => {
                 const newKey = providerKey(newProvider);
                 const newModels = MODELS_BY_PROVIDER[newKey] ?? MODELS_BY_PROVIDER.openai;
                 onAgentChange({
@@ -91,38 +93,35 @@ export default function LLMTabView({ agent, onAgentChange }: LLMTabViewProps) {
                   llmCredentialId: ""
                 });
               }}
-            >
-              {LLM_PROVIDERS.map((p) => (
-                <option key={p.value} value={p.value}>
-                  {p.label}
-                </option>
-              ))}
-            </Select>
+            />
           </label>
           <label className="field">
             <span>Model</span>
-            <Select value={agent.llmModel} onChange={(event) => onAgentChange({ llmModel: event.target.value })}>
-              {modelOptions.map((model) => (
-                <option key={model} value={model}>
-                  {model}
-                </option>
-              ))}
-            </Select>
+            <Combobox
+              value={agent.llmModel}
+              ariaLabel="LLM model"
+              searchable={modelOptions.length > 5}
+              options={modelOptions.map((m) => ({ value: m, label: m }))}
+              onChange={(newModel) => onAgentChange({ llmModel: newModel })}
+            />
           </label>
         </div>
         <label className="field" style={{ marginTop: 12 }}>
           <span>API Credential</span>
-          <Select
+          <Combobox
             value={agent.llmCredentialId || ""}
-            onChange={(event) => onAgentChange({ llmCredentialId: event.target.value })}
-          >
-            <option value="">Use default / env fallback</option>
-            {credentials.map((cred) => (
-              <option key={cred.id} value={cred.id}>
-                {cred.name} {cred.isDefault ? "(default)" : ""}
-              </option>
-            ))}
-          </Select>
+            ariaLabel="API credential"
+            placeholder="Use default / env fallback"
+            options={[
+              { value: "", label: "Use default / env fallback", hint: "Fallback" },
+              ...credentials.map((cred) => ({
+                value: cred.id,
+                label: cred.name,
+                hint: cred.isDefault ? "default" : undefined
+              }))
+            ]}
+            onChange={(newCredId) => onAgentChange({ llmCredentialId: newCredId })}
+          />
           {credentials.length === 0 && (
             <small style={{ color: "#94a3b8" }}>
               No {provider === "groq" ? "Groq" : provider === "cerebras" ? "Cerebras" : provider === "gemini" ? "Gemini" : "OpenAI"} credentials added yet. Add them in Settings → AI Services.

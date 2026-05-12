@@ -10,6 +10,11 @@ export function useCurrentUser() {
     queryKey: ["auth", "me"],
     enabled: Boolean(token),
     retry: false,
+    // Re-check session/role every 10s so demotions, promotions, and
+    // deactivations propagate without forcing the user to re-login.
+    refetchInterval: 10_000,
+    refetchOnWindowFocus: true,
+    staleTime: 0,
     queryFn: async () => {
       const response = await api.get<CurrentUser | null>("/auth/me");
       return response.data;

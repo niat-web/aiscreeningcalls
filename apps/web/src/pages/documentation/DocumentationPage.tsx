@@ -1,7 +1,7 @@
 import { useState } from "react";
 import {
   Bot, Database, Gauge, Mic, Network, PhoneForwarded, Settings2,
-  ShieldCheck, Workflow, BookOpen, Rocket, Server, Users, Phone,
+  Workflow, BookOpen, Rocket, Server, Users, Phone,
   Code, Terminal, AlertTriangle, CheckCircle, ChevronRight, Hash,
   Zap, ArrowRight, IndianRupee
 } from "lucide-react";
@@ -37,12 +37,15 @@ const quickLinks = [
 ];
 
 const providers = [
-  { name: "Plivo", type: "Telephony", desc: "Outbound dialing, bidirectional media streams, status webhooks, and recording." },
+  { name: "Plivo", type: "Telephony", desc: "Default outbound dialing. Bidirectional media streams, status webhooks, and recording.", primary: true },
   { name: "Exotel", type: "Telephony (Alt)", desc: "Alternative telephony provider for India outbound calling." },
-  { name: "Cartesia", type: "STT + TTS", desc: "Default audio provider. Ink-Whisper for real-time STT, Sonic-2 for TTS.", primary: true },
-  { name: "OpenAI", type: "LLM", desc: "Conversation AI via gpt-4o-mini. Handles turn generation, summaries, and data extraction.", primary: true },
-  { name: "Deepgram", type: "STT (Alt)", desc: "Alternative speech-to-text with Nova-3 model." },
-  { name: "ElevenLabs", type: "TTS (Alt)", desc: "Alternative text-to-speech with configurable voice models." },
+  { name: "Deepgram", type: "STT", desc: "Default speech-to-text with Nova-3 model. Strong on Indian accents, UtteranceEnd VAD for low latency.", primary: true },
+  { name: "Cartesia", type: "TTS", desc: "Default text-to-speech with Sonic-3 model. ~90 ms time-to-first-byte for natural-feeling agent voice.", primary: true },
+  { name: "Google Gemini", type: "LLM", desc: "Default conversation brain via gemini-2.5-flash. Fast, balanced reasoning with strong JSON output.", primary: true },
+  { name: "OpenAI", type: "LLM (Alt)", desc: "gpt-4o-mini and gpt-4o for higher-stakes screening that needs deeper reasoning." },
+  { name: "Groq", type: "LLM (Alt)", desc: "llama-3.1-8b-instant and 70b-versatile for ultra-low latency inference." },
+  { name: "Cartesia Ink-Whisper", type: "STT (Alt)", desc: "Cheaper STT bundled with Cartesia, useful when TTFB matters more than VAD." },
+  { name: "ElevenLabs", type: "TTS (Alt)", desc: "Alternative TTS with configurable voices when expressive output is required." },
   { name: "MongoDB", type: "Database", desc: "Stores all application data via Prisma ORM." },
   { name: "Redis + Bull", type: "Queue", desc: "Job scheduling, retries, and concurrent call processing." },
   { name: "AWS S3", type: "Storage", desc: "Call recording uploads and file storage." }
@@ -52,21 +55,21 @@ const callSteps = [
   { step: "1", title: "Queue", desc: "Call record created with UUID, job added to Bull queue" },
   { step: "2", title: "Dial", desc: "Plivo API dials the phone number, answer webhook configured" },
   { step: "3", title: "Connect", desc: "On pickup, Plivo opens bidirectional WebSocket media stream" },
-  { step: "4", title: "Listen", desc: "Mulaw 8kHz audio converted to PCM 16kHz, streamed to Cartesia STT" },
-  { step: "5", title: "Think", desc: "Transcript sent to OpenAI with system prompt and conversation history" },
-  { step: "6", title: "Speak", desc: "AI response synthesized by Cartesia TTS as mulaw audio" },
+  { step: "4", title: "Listen", desc: "Mulaw 8kHz audio converted to PCM 16kHz, streamed to Deepgram Nova-3 STT" },
+  { step: "5", title: "Think", desc: "Transcript sent to Gemini 2.5 Flash with system prompt and conversation history" },
+  { step: "6", title: "Speak", desc: "AI response synthesized by Cartesia Sonic-3 TTS as mulaw audio" },
   { step: "7", title: "Play", desc: "Audio sent back through Plivo WebSocket to the caller's phone" },
   { step: "8", title: "End", desc: "Call finalized with transcript, summary, and extracted data saved" }
 ];
 
 const agentTabs = [
-  { tab: "Agent", desc: "Welcome message and system prompt that controls the AI personality" },
-  { tab: "LLM", desc: "OpenAI model selection, temperature, and token limits" },
-  { tab: "Audio", desc: "STT/TTS provider, model, voice ID, speed, and buffer settings" },
-  { tab: "Engine", desc: "Interruption handling, endpointing sensitivity, latency controls" },
-  { tab: "Call", desc: "Telephony provider, silence timeout, call timeout, voicemail detection" },
-  { tab: "Analytics", desc: "Post-call summarization, data extraction prompts, webhooks" },
-  { tab: "Inbound", desc: "Assign phone numbers for incoming call routing" }
+  { tab: "Agent", desc: "Welcome message and system prompt that defines the AI personality and conversation goal" },
+  { tab: "LLM", desc: "Pick the model brain — Google Gemini, OpenAI, Groq, or Cerebras — plus temperature and token limits" },
+  { tab: "Audio", desc: "STT and TTS provider, model, voice ID, speed, buffer size, and per-language settings" },
+  { tab: "Engine", desc: "Interruption handling, endpointing sensitivity, response rate, and latency controls" },
+  { tab: "Call", desc: "Telephony provider, silence timeout, call timeout, voicemail detection, DTMF" },
+  { tab: "Analytics", desc: "Post-call summarization, structured data extraction, and outbound webhooks" },
+  { tab: "Inbound", desc: "Assign phone numbers for incoming call routing to this agent" }
 ];
 
 const entities = [
@@ -121,15 +124,15 @@ export default function DocumentationPage() {
     <div className="doc">
       {/* Sidebar */}
       <aside className="doc__sidebar">
-        <div className="doc__brand">
-          <div className="doc__brand-icon">
-            <Zap size={18} />
+        <Link to="/" className="doc__brand doc__brand--link">
+          <div className="doc__brand-logo" aria-hidden="true">
+            <span /><span /><span /><span /><span /><span />
           </div>
           <div>
-            <div className="doc__brand-name">NxtWave</div>
-            <div className="doc__brand-sub">Voice Screening Docs</div>
+            <div className="doc__brand-name doc__brand-name--gradient">AI CallAgent</div>
+            <div className="doc__brand-sub">Documentation</div>
           </div>
-        </div>
+        </Link>
 
         <nav className="doc__nav">
           {sections.map(({ id, label, icon: Icon }) =>
@@ -170,8 +173,8 @@ export default function DocumentationPage() {
           {/* Header */}
           <div className="doc__header">
             <div className="doc__badge">Documentation</div>
-            <h1>Voice Screening Platform</h1>
-            <p>Complete reference for setup, configuration, and operation of the NxtWave AI screening platform.</p>
+            <h1>AI CallAgent Platform</h1>
+            <p>Complete reference for configuring, operating, and scaling AI voice screening on your stack.</p>
           </div>
 
           {/* Getting Started */}

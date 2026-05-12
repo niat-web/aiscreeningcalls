@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Navigate, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { api } from "@/lib/api";
 import { useAuthStore } from "@/stores/authStore";
@@ -40,25 +39,67 @@ export default function LoginPage() {
     }
   }
 
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    handleLogin();
+  }
+
   if (isAuthenticated) {
     return <Navigate to="/dashboard" replace />;
   }
 
   return (
     <div className="auth-shell">
-      <Card className="auth-card">
-        <h1>Sign in</h1>
-        <p>Access the NxtWave voice screening platform.</p>
-        <Input placeholder="Email" value={email} onChange={(event) => setEmail(event.target.value)} />
-        <Input placeholder="Password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} />
+      <div className="auth-shell__glow auth-shell__glow--violet" aria-hidden="true" />
+      <div className="auth-shell__glow auth-shell__glow--pink" aria-hidden="true" />
+      <div className="auth-shell__glow auth-shell__glow--cyan" aria-hidden="true" />
+
+      <form className="auth-card" onSubmit={handleSubmit}>
+        <div className="auth-card__brand">
+          <div className="auth-card__logo" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+            <span />
+            <span />
+            <span />
+          </div>
+          <span className="auth-card__wordmark">AI CallAgent</span>
+        </div>
+
+        <div className="auth-card__head">
+          <h1>Welcome back</h1>
+          <p>Sign in to your voice calling agent workspace.</p>
+        </div>
+
+        <label className="auth-card__field">
+          <span>Email</span>
+          <Input
+            type="email"
+            placeholder="you@company.com"
+            value={email}
+            autoComplete="email"
+            onChange={(event) => setEmail(event.target.value)}
+          />
+        </label>
+
+        <label className="auth-card__field">
+          <span>Password</span>
+          <Input
+            type="password"
+            placeholder="Enter your password"
+            value={password}
+            autoComplete="current-password"
+            onChange={(event) => setPassword(event.target.value)}
+          />
+        </label>
+
         {error ? <p className="auth-card__error">{error}</p> : null}
-        <Button variant="primary" fullWidth onClick={handleLogin} disabled={isSubmitting}>
-          {isSubmitting ? "Signing in..." : "Continue"}
+
+        <Button variant="primary" fullWidth type="submit" disabled={isSubmitting || !email || !password}>
+          {isSubmitting ? "Signing in..." : "Sign in"}
         </Button>
-        <p className="auth-card__footer">
-          Need an account? <Link to="/register">Register</Link>
-        </p>
-      </Card>
+      </form>
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { AgentListPanel } from "@/components/agent-builder/AgentListPanel";
 import { AgentSummaryCard } from "@/components/agent-builder/AgentSummaryCard";
 import { AgentBuilderTabs } from "@/components/agent-builder/AgentBuilderTabs";
 import { Card } from "@/components/ui/Card";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { useAgent, useAgentTestCall, useCreateAgent, useDeleteAgent, useUpdateAgent } from "@/hooks/useAgents";
@@ -124,6 +125,7 @@ export default function AgentBuilderPage({ tab }: AgentBuilderPageProps) {
   const requestTestCall = useAgentTestCall(agentId);
   const creationStartedRef = useRef(false);
   const [isChatOpen, setIsChatOpen] = useState(false);
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const { drafts, hydrateDraft, replaceDraft, updateDraft, clearDraft } = useAgentEditorStore();
 
   useEffect(() => {
@@ -189,19 +191,22 @@ export default function AgentBuilderPage({ tab }: AgentBuilderPageProps) {
     if (!agentId || !agent) {
       return;
     }
+    setIsDeleteOpen(true);
+  }
 
-    const confirmed = window.confirm(`Delete ${agent.name || "this agent"}? This action cannot be undone.`);
-
-    if (!confirmed) {
+  function handleConfirmDelete() {
+    if (!agentId) {
       return;
     }
 
     deleteAgent.mutate(agentId, {
       onSuccess: () => {
         clearDraft(agentId);
+        setIsDeleteOpen(false);
         navigate("/agents", { replace: true });
       },
       onError: (error) => {
+        setIsDeleteOpen(false);
         window.alert(getErrorMessage(error, "Unable to delete this agent."));
       }
     });
@@ -362,6 +367,17 @@ export default function AgentBuilderPage({ tab }: AgentBuilderPageProps) {
           />
         )}
       </div>
+      <ConfirmDialog
+        open={isDeleteOpen}
+        tone="danger"
+        title={`Delete ${agent?.name || "this agent"}?`}
+        description="This action cannot be undone. The agent and its configuration will be permanently removed."
+        confirmLabel="Delete agent"
+        cancelLabel="Cancel"
+        isLoading={deleteAgent.isPending}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setIsDeleteOpen(false)}
+      />
     </div>
   );
 }

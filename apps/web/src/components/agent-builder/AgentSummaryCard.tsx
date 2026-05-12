@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Copy, Check, Share2, Cpu } from "lucide-react";
+import { Copy, Check, Share2, Cpu, CircleCheck, Circle } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { useTelephonyCredentials } from "@/hooks/useTelephonyCredentials";
 import type { AgentRecord } from "@/types";
@@ -71,20 +71,47 @@ export function AgentSummaryCard({ agent, onAgentChange, onCopyId, onShare }: Ag
         </div>
       </div>
 
-      <div className="ab-summary__bar">
-        <span className="segment segment--green" />
-        <span className="segment segment--orange" />
-        <span className="segment segment--slate" />
-        <span className="segment segment--amber" />
-        <span className="segment segment--blue" />
-      </div>
-      <div className="ab-summary__legend">
-        <span>Transcriber</span>
-        <span>LLM</span>
-        <span>Voice</span>
-        <span>Telephony</span>
-        <span>Platform</span>
-      </div>
+      {(() => {
+        const steps = [
+          { key: "transcriber", label: "Transcriber", color: "violet", done: Boolean(agent.sttProvider && agent.sttModel) },
+          { key: "llm", label: "LLM", color: "blue", done: Boolean(agent.llmProvider && agent.llmModel) },
+          { key: "voice", label: "Voice", color: "cyan", done: Boolean(agent.ttsProvider && agent.ttsModel) },
+          { key: "telephony", label: "Telephony", color: "amber", done: Boolean(agent.telephonyProvider && agent.telephonyCredentialId) },
+          { key: "platform", label: "Platform", color: "pink", done: Boolean(agent.id && agent.updatedAt) }
+        ];
+        const doneCount = steps.filter((s) => s.done).length;
+        const pct = Math.round((doneCount / steps.length) * 100);
+
+        return (
+          <div className="ab-progress">
+            <div className="ab-progress__head">
+              <span className="ab-progress__title">Setup progress</span>
+              <span className="ab-progress__count" data-complete={pct === 100}>
+                {doneCount} / {steps.length} ready
+              </span>
+            </div>
+            <div className="ab-progress__bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+              {steps.map((step) => (
+                <span
+                  key={step.key}
+                  className="ab-progress__segment"
+                  data-color={step.color}
+                  data-done={step.done}
+                  title={`${step.label}: ${step.done ? "configured" : "not set"}`}
+                />
+              ))}
+            </div>
+            <div className="ab-progress__legend">
+              {steps.map((step) => (
+                <span key={step.key} className="ab-progress__legend-item" data-done={step.done}>
+                  {step.done ? <CircleCheck size={11} /> : <Circle size={11} />}
+                  <span>{step.label}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
