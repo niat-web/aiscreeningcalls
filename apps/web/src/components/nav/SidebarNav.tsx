@@ -184,7 +184,7 @@ export function SidebarNav() {
             <span />
             <span />
             <span />
-            <strong>NXTWAVE</strong>
+            <strong>CallAgent AI</strong>
           </div>
         </div>
 

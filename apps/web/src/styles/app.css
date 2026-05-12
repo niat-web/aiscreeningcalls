@@ -62,33 +62,28 @@
 }
 
 .sidebar__wave-logo span {
-  width: 2px;
+  width: 3px;
   border-radius: 999px;
-  background: #88a6dd;
 }
 
-.sidebar__wave-logo span:nth-child(1),
-.sidebar__wave-logo span:nth-child(6) {
-  height: 14px;
-}
-
-.sidebar__wave-logo span:nth-child(2),
-.sidebar__wave-logo span:nth-child(5) {
-  height: 24px;
-}
-
-.sidebar__wave-logo span:nth-child(3),
-.sidebar__wave-logo span:nth-child(4) {
-  height: 34px;
-}
+.sidebar__wave-logo span:nth-child(1) { height: 14px; background: #8b5cf6; }
+.sidebar__wave-logo span:nth-child(2) { height: 24px; background: #3b82f6; }
+.sidebar__wave-logo span:nth-child(3) { height: 34px; background: #06b6d4; }
+.sidebar__wave-logo span:nth-child(4) { height: 34px; background: #10b981; }
+.sidebar__wave-logo span:nth-child(5) { height: 24px; background: #f59e0b; }
+.sidebar__wave-logo span:nth-child(6) { height: 14px; background: #ec4899; }
 
 .sidebar__wave-logo strong {
-  margin-left: 8px;
-  color: #5975b8;
-  font-size: 18px;
+  margin-left: 10px;
+  font-size: 17px;
   line-height: 1;
   font-weight: 700;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.01em;
+  background: linear-gradient(90deg, #8b5cf6, #3b82f6, #06b6d4, #10b981, #f59e0b, #ec4899);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
 }
 
 .sidebar__logo,
