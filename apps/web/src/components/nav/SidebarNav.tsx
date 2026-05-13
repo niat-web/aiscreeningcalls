@@ -179,13 +179,10 @@ export function SidebarNav() {
     <>
       <aside className="sidebar">
         <div className="sidebar__masthead">
-          <div className="sidebar__wave-logo" aria-hidden="true">
-            <span />
-            <span />
-            <span />
-            <span />
-            <span />
-            <span />
+          <div className="sidebar__wave-logo">
+            <span className="sidebar__wave-logo-icon" aria-hidden="true">
+              <span /><span /><span /><span /><span /><span />
+            </span>
             <strong>AI CallAgent</strong>
           </div>
         </div>

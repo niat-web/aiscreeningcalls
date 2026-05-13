@@ -55,26 +55,37 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 10px;
   min-height: 42px;
   padding: 0 4px;
-  color: #6d89c8;
 }
 
-.sidebar__wave-logo span {
-  width: 3px;
+/* Dark rounded square that mirrors the favicon — bars sit inside it. */
+.sidebar__wave-logo-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2.5px;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: #0f172a;
+  flex-shrink: 0;
+}
+
+.sidebar__wave-logo-icon span {
+  width: 2.5px;
   border-radius: 999px;
 }
 
-.sidebar__wave-logo span:nth-child(1) { height: 14px; background: #8b5cf6; }
-.sidebar__wave-logo span:nth-child(2) { height: 24px; background: #3b82f6; }
-.sidebar__wave-logo span:nth-child(3) { height: 34px; background: #06b6d4; }
-.sidebar__wave-logo span:nth-child(4) { height: 34px; background: #10b981; }
-.sidebar__wave-logo span:nth-child(5) { height: 24px; background: #f59e0b; }
-.sidebar__wave-logo span:nth-child(6) { height: 14px; background: #ec4899; }
+.sidebar__wave-logo-icon span:nth-child(1) { height: 8px;  background: #8b5cf6; }
+.sidebar__wave-logo-icon span:nth-child(2) { height: 14px; background: #3b82f6; }
+.sidebar__wave-logo-icon span:nth-child(3) { height: 20px; background: #06b6d4; }
+.sidebar__wave-logo-icon span:nth-child(4) { height: 20px; background: #10b981; }
+.sidebar__wave-logo-icon span:nth-child(5) { height: 14px; background: #f59e0b; }
+.sidebar__wave-logo-icon span:nth-child(6) { height: 8px;  background: #ec4899; }
 
 .sidebar__wave-logo strong {
-  margin-left: 10px;
   font-size: 17px;
   line-height: 1;
   font-weight: 700;
