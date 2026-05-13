@@ -199,7 +199,9 @@ export function BalancesPanel() {
                         color: "var(--text-muted)"
                       }}
                     >
-                      Cartesia exposes usage only, not remaining balance. Check play.cartesia.ai for plan limit.
+                      {b.balance !== undefined
+                        ? "Monthly credits consumed. Cartesia does not expose remaining balance via API."
+                        : "Synthesis key valid. For monthly usage data, generate an admin key at play.cartesia.ai/keys/admin."}
                     </div>
                   ) : null}
 

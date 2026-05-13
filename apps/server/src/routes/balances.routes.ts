@@ -127,42 +127,77 @@ async function fetchCartesiaBalance(orgId: string): Promise<ProviderBalance> {
       return { provider: "cartesia", configured: true, available: false, error: "Missing API key", fetchedAt: stamp };
     }
 
-    // Window = first day of current UTC month → now.
-    const now = new Date();
-    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
-    const end = now.toISOString();
-    const url = `https://api.cartesia.ai/usage/credits?start_ts=${encodeURIComponent(start)}&end_ts=${encodeURIComponent(end)}&interval=month`;
+    const isAdminKey = cfg.apiKey.startsWith("sk_car_admin_");
 
-    const res = await fetch(url, {
+    // Path 1: Admin key → try the real usage endpoint and return monthly credits.
+    if (isAdminKey) {
+      const now = new Date();
+      const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
+      const end = now.toISOString();
+      const url = `https://api.cartesia.ai/usage/credits?start_ts=${encodeURIComponent(start)}&end_ts=${encodeURIComponent(end)}&interval=month`;
+
+      const res = await fetch(url, {
+        headers: {
+          Authorization: `Bearer ${cfg.apiKey}`,
+          "Cartesia-Version": "2026-03-01"
+        }
+      });
+      if (res.ok) {
+        const data = await res.json() as { data?: Array<{ credits: number; start_ts: string; end_ts: string }> };
+        const totalCredits = (data.data ?? []).reduce((sum, bucket) => sum + (bucket.credits ?? 0), 0);
+        return {
+          provider: "cartesia",
+          configured: true,
+          available: true,
+          balance: totalCredits,
+          currency: "credits_used",
+          raw: { buckets: data.data ?? [], periodStart: start, periodEnd: end, keyType: "admin" },
+          fetchedAt: stamp
+        };
+      }
+      // Admin key but request failed — surface the HTTP error and continue to fallback.
+    }
+
+    // Path 2: Regular synthesis key OR admin-call-failed. Verify the key works
+    // by hitting `/voices` (open to any valid Cartesia key). This gives us at
+    // least an "Active / key valid" signal without requiring an admin key.
+    const probe = await fetch("https://api.cartesia.ai/voices", {
       headers: {
-        Authorization: `Bearer ${cfg.apiKey}`,
-        "Cartesia-Version": "2026-03-01"
+        "X-API-Key": cfg.apiKey,
+        "Cartesia-Version": "2024-06-10"
       }
     });
 
-    if (res.status === 401 || res.status === 403) {
+    if (probe.status === 401 || probe.status === 403) {
       return {
         provider: "cartesia",
         configured: true,
         available: false,
-        error: "Admin API key required (sk_car_admin_…). Get one at play.cartesia.ai/keys/admin",
+        error: "API key rejected by Cartesia. Verify the key in Settings → AI Services.",
         fetchedAt: stamp
       };
     }
-    if (!res.ok) {
-      return { provider: "cartesia", configured: true, available: false, error: `HTTP ${res.status}`, fetchedAt: stamp };
+    if (!probe.ok) {
+      return {
+        provider: "cartesia",
+        configured: true,
+        available: false,
+        error: `Cartesia probe HTTP ${probe.status}`,
+        fetchedAt: stamp
+      };
     }
-
-    const data = await res.json() as { data?: Array<{ credits: number; start_ts: string; end_ts: string }> };
-    const totalCredits = (data.data ?? []).reduce((sum, bucket) => sum + (bucket.credits ?? 0), 0);
 
     return {
       provider: "cartesia",
       configured: true,
       available: true,
-      balance: totalCredits,
-      currency: "credits_used",
-      raw: { buckets: data.data ?? [], periodStart: start, periodEnd: end },
+      currency: "tier",
+      raw: {
+        keyType: isAdminKey ? "admin (usage call failed)" : "synthesis",
+        note: isAdminKey
+          ? "Admin key set but usage call failed — verify admin key in Cartesia dashboard."
+          : "Synthesis key only. For monthly usage data, switch to an admin key (sk_car_admin_…) from play.cartesia.ai/keys/admin."
+      },
       fetchedAt: stamp
     };
   } catch (err) {
