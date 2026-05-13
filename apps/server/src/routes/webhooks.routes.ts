@@ -5,6 +5,7 @@ import { env } from "../config/env.js";
 import { S3StorageService } from "../services/storage/S3StorageService.js";
 import { createTelephonyProviderFromCredential } from "../services/telephony/TelephonyFactory.js";
 import { resolveTelephonyCredential } from "../services/credentials/CredentialResolver.js";
+import { notifyCallCompleted } from "../workers/callCompletion.js";
 
 export const webhookRoutes = Router();
 const s3 = new S3StorageService();
@@ -118,6 +119,9 @@ webhookRoutes.post(
             data: { latestStatus: normalizedStatus, lastCalledAt: endTime }
           });
         }
+
+        // Unblock the sequential worker waiting on this call's completion.
+        if (isTerminal) notifyCallCompleted(call.id, normalizedStatus);
       } catch (err) {
         console.error(`[webhook/plivo/status] async update failed for provider call ${providerCallId}:`, (err as Error).message);
       }
@@ -228,6 +232,9 @@ webhookRoutes.post(
         data: { latestStatus: normalizedStatus, lastCalledAt: new Date() }
       });
     }
+
+    // Unblock the sequential worker waiting on this call's completion.
+    if (isTerminal) notifyCallCompleted(call.id, normalizedStatus);
 
     // Fetch and upload recording if call completed
     if (normalizedStatus === "completed" && call.telephonyProvider === "exotel") {

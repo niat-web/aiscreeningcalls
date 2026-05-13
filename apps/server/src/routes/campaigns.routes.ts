@@ -28,7 +28,7 @@ campaignRoutes.get(
 // ─── Create campaign ──────────────────────────────────────────────────────────
 campaignRoutes.post(
   "/",
-  requireRoles(["admin", "manager", "recruiter"]),
+  requireRoles(["admin"]),
   asyncHandler(async (req, res) => {
     const { name, agentId, telephonyProvider, fromNumber, maxRetries, retryDelayMinutes, callWindowStart, callWindowEnd, timezone } = req.body as Record<string, unknown>;
 
@@ -88,7 +88,7 @@ campaignRoutes.get(
 // ─── Update campaign ──────────────────────────────────────────────────────────
 campaignRoutes.patch(
   "/:campaignId",
-  requireRoles(["admin", "manager", "recruiter"]),
+  requireRoles(["admin"]),
   asyncHandler(async (req, res) => {
     const campaignId = String(req.params.campaignId);
     const campaign = await prisma.campaign.findUnique({ where: { id: campaignId } });
@@ -127,7 +127,7 @@ campaignRoutes.patch(
 // ─── Delete campaign ──────────────────────────────────────────────────────────
 campaignRoutes.delete(
   "/:campaignId",
-  requireRoles(["admin", "manager"]),
+  requireRoles(["admin"]),
   asyncHandler(async (req, res) => {
     const campaignId = String(req.params.campaignId);
     const campaign = await prisma.campaign.findUnique({ where: { id: campaignId } });

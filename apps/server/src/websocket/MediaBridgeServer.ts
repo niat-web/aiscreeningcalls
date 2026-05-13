@@ -160,12 +160,14 @@ async function resolveCredentialsForAgent(agent: AgentConfig): Promise<ResolvedC
   return { llm, llmProvider, stt, tts, gemini };
 }
 
-// Synthesize the welcome audio while the candidate's phone is ringing so the
-// media-WS open path is a cache hit (saves ~3-4s of Cartesia TLS+synthesis).
-export async function prewarmWelcomeAudio(agentId: string): Promise<void> {
+// Welcome audio caching is DISABLED — every call streams the welcome live from
+// Cartesia. This function is kept as a no-op so existing callers compile.
+export async function prewarmWelcomeAudio(_agentId: string): Promise<void> {
+  return;
+  // eslint-disable-next-line no-unreachable
   const t0 = Date.now();
   try {
-    const agentRow = await prisma.agent.findUnique({ where: { id: agentId } });
+    const agentRow = await prisma.agent.findUnique({ where: { id: _agentId } });
     if (!agentRow) return;
     const agent = agentRow as unknown as AgentConfig;
 
@@ -671,15 +673,8 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     speechStartedAt = Date.now();
     rememberAgentSpeech(text);
 
-    const cacheVoiceId = agent.ttsVoiceId ?? creds.tts.defaultVoiceId ?? "";
-    const cacheKey = welcomeCacheKey(
-      text,
-      agent.ttsProvider,
-      agent.ttsModel,
-      cacheVoiceId,
-      agent.ttsSpeedRate ?? 1
-    );
-    const cached = welcomeAudioCache.get(cacheKey);
+    // Welcome cache DISABLED — always stream fresh from Cartesia on every call.
+    const cached: Buffer | undefined = undefined;
 
     let result;
     if (cached && cached.length > 4_000) {
@@ -717,22 +712,8 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
         result = { status: "completed" as const, bytesSent: 0, firstChunkAt: 0 };
       }
 
-      if (
-        result.status === "completed" &&
-        !ttsAbort.signal.aborted &&
-        collected.length > 0
-      ) {
-        const fullAudio = Buffer.concat(collected);
-        if (fullAudio.length > 4_000) {
-          if (welcomeAudioCache.size >= WELCOME_CACHE_MAX_ENTRIES) {
-            const oldest = welcomeAudioCache.keys().next().value;
-            if (oldest) welcomeAudioCache.delete(oldest);
-          }
-          welcomeAudioCache.set(cacheKey, fullAudio);
-          log(`[MediaBridge] Welcome cached (${fullAudio.length}B) — next call will be instant`);
-          convo(`[AGENT WELCOME] CACHED for next call (${fullAudio.length}B, ${welcomeAudioCache.size}/${WELCOME_CACHE_MAX_ENTRIES} entries)`);
-        }
-      }
+      // Welcome cache DISABLED — do not persist audio for future calls.
+      void collected;
     }
 
     welcomeStreaming = false;

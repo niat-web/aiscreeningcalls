@@ -4,6 +4,7 @@ import { createTelephonyProviderFromCredential } from "../services/telephony/Tel
 import { env } from "../config/env.js";
 import { resolveTelephonyCredential } from "../services/credentials/CredentialResolver.js";
 import { prewarmWelcomeAudio } from "../websocket/MediaBridgeServer.js";
+import { waitForCallCompletion } from "./callCompletion.js";
 
 export interface CallJobData {
   callId: string;
@@ -69,7 +70,20 @@ callQueue.process(1, async (job) => {
     });
 
     console.log(`[callWorker] Call ${callId} dialed. Provider call ID: ${result.providerCallId}`);
-    return { success: true, callId, providerCallId: result.providerCallId };
+
+    // True sequential batches: hold this job open until the call reaches a
+    // terminal state (completed / no-answer / busy / failed) so the next
+    // candidate isn't dialed while this one is still on the line. The
+    // webhook handler emits the event; a periodic DB poll inside
+    // waitForCallCompletion catches missed webhooks; a 10-minute hard cap
+    // prevents a stuck call from freezing the queue.
+    const finalStatus = await waitForCallCompletion(callId, {
+      timeoutMs: 10 * 60_000,
+      pollMs: 15_000
+    });
+    console.log(`[callWorker] Call ${callId} settled with status=${finalStatus} — ready for next job`);
+
+    return { success: true, callId, providerCallId: result.providerCallId, finalStatus };
   } catch (err) {
     const error = err as Error;
     console.error(`[callWorker] Call ${callId} failed:`, error.message);

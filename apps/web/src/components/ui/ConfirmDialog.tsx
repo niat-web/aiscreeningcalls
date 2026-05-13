@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { Button } from "./Button";
@@ -11,6 +11,8 @@ interface ConfirmDialogProps {
   cancelLabel?: string;
   tone?: "danger" | "default";
   isLoading?: boolean;
+  confirmDisabled?: boolean;
+  children?: ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -23,6 +25,8 @@ export function ConfirmDialog({
   cancelLabel = "Cancel",
   tone = "default",
   isLoading = false,
+  confirmDisabled = false,
+  children,
   onConfirm,
   onCancel
 }: ConfirmDialogProps) {
@@ -69,6 +73,7 @@ export function ConfirmDialog({
           {title}
         </h3>
         {description && <p className="confirm-dialog__description">{description}</p>}
+        {children}
         <div className="confirm-dialog__actions">
           <Button onClick={onCancel} disabled={isLoading}>
             {cancelLabel}
@@ -76,7 +81,7 @@ export function ConfirmDialog({
           <Button
             variant="primary"
             onClick={onConfirm}
-            disabled={isLoading}
+            disabled={isLoading || confirmDisabled}
             className={tone === "danger" ? "confirm-dialog__confirm-danger" : undefined}
           >
             {isLoading ? "Working…" : confirmLabel}

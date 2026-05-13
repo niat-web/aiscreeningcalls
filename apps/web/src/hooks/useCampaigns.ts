@@ -37,6 +37,34 @@ export function useCreateCampaign() {
   });
 }
 
+export function useUpdateCampaign() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({ campaignId, payload }: { campaignId: string; payload: Partial<{ name: string; telephonyProvider: string; fromNumber: string }> }) => {
+      const response = await api.patch<CampaignRecord>(`/campaigns/${campaignId}`, payload);
+      return response.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["campaigns"] });
+    }
+  });
+}
+
+export function useDeleteCampaign() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (campaignId: string) => {
+      await api.delete(`/campaigns/${campaignId}`);
+      return campaignId;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["campaigns"] });
+    }
+  });
+}
+
 export function useCampaignCalls(campaignId?: string) {
   return useQuery({
     queryKey: ["campaigns", campaignId, "calls"],
