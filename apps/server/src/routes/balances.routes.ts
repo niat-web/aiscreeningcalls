@@ -105,9 +105,14 @@ async function fetchDeepgramBalance(orgId: string): Promise<ProviderBalance> {
   }
 }
 
-// ─── Cartesia: GET /usage ──────────────────────────────────────────────────────
-// Cartesia exposes /usage which returns current period character usage; the
-// "credits remaining" can be derived from this if available.
+// ─── Cartesia: GET /usage/credits ──────────────────────────────────────────────
+// Cartesia does NOT expose a "remaining balance" endpoint. The closest signal
+// is /usage/credits which returns credits CONSUMED in a time window. We sum
+// the buckets to surface "used this month" instead of a remaining figure.
+//
+// IMPORTANT: This endpoint requires a Cartesia *admin* API key
+// (`sk_car_admin_...`), not the regular synthesis key (`sk_car_...`).
+// Regular keys return 401/403 here.
 async function fetchCartesiaBalance(orgId: string): Promise<ProviderBalance> {
   const stamp = new Date().toISOString();
   try {
@@ -121,25 +126,43 @@ async function fetchCartesiaBalance(orgId: string): Promise<ProviderBalance> {
     if (!cfg?.apiKey) {
       return { provider: "cartesia", configured: true, available: false, error: "Missing API key", fetchedAt: stamp };
     }
-    const res = await fetch("https://api.cartesia.ai/usage", {
+
+    // Window = first day of current UTC month → now.
+    const now = new Date();
+    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
+    const end = now.toISOString();
+    const url = `https://api.cartesia.ai/usage/credits?start_ts=${encodeURIComponent(start)}&end_ts=${encodeURIComponent(end)}&interval=month`;
+
+    const res = await fetch(url, {
       headers: {
-        "X-API-Key": cfg.apiKey,
-        "Cartesia-Version": "2024-06-10"
+        Authorization: `Bearer ${cfg.apiKey}`,
+        "Cartesia-Version": "2026-03-01"
       }
     });
+
+    if (res.status === 401 || res.status === 403) {
+      return {
+        provider: "cartesia",
+        configured: true,
+        available: false,
+        error: "Admin API key required (sk_car_admin_…). Get one at play.cartesia.ai/keys/admin",
+        fetchedAt: stamp
+      };
+    }
     if (!res.ok) {
       return { provider: "cartesia", configured: true, available: false, error: `HTTP ${res.status}`, fetchedAt: stamp };
     }
-    const data = await res.json() as Record<string, unknown>;
-    // Cartesia returns plan-specific shapes — surface raw data and best-effort numeric balance.
-    const remaining = (data.remaining_credits as number | undefined) ?? (data.credits_remaining as number | undefined);
+
+    const data = await res.json() as { data?: Array<{ credits: number; start_ts: string; end_ts: string }> };
+    const totalCredits = (data.data ?? []).reduce((sum, bucket) => sum + (bucket.credits ?? 0), 0);
+
     return {
       provider: "cartesia",
       configured: true,
       available: true,
-      balance: typeof remaining === "number" ? remaining : undefined,
-      currency: "credits",
-      raw: data,
+      balance: totalCredits,
+      currency: "credits_used",
+      raw: { buckets: data.data ?? [], periodStart: start, periodEnd: end },
       fetchedAt: stamp
     };
   } catch (err) {

@@ -34,7 +34,13 @@ function formatBalance(balance?: number, currency?: string) {
   if (balance === undefined || balance === null) return "—";
   if (currency === "USD") return `$${balance.toFixed(2)}`;
   if (currency === "credits") return `${balance.toLocaleString()} credits`;
+  if (currency === "credits_used") return `${balance.toLocaleString()} credits`;
   return `${balance}`;
+}
+
+function balanceLabel(currency?: string) {
+  if (currency === "credits_used") return "used this month";
+  return "remaining";
 }
 
 function formatTime(iso: string) {
@@ -139,7 +145,7 @@ export function BalancesPanel() {
                       {b.available && b.balance !== undefined ? formatBalance(b.balance, b.currency) : b.available ? "Active" : "—"}
                     </div>
                     {b.available && b.balance !== undefined && b.currency ? (
-                      <div style={{ fontSize: 11, color: "var(--text-muted)" }}>remaining</div>
+                      <div style={{ fontSize: 11, color: "var(--text-muted)" }}>{balanceLabel(b.currency)}</div>
                     ) : null}
                   </div>
 
@@ -182,6 +188,18 @@ export function BalancesPanel() {
                       }}
                     >
                       Google does not expose remaining quota via API key. Visit Google AI Studio for billing details.
+                    </div>
+                  ) : null}
+
+                  {b.provider === "cartesia" && b.available ? (
+                    <div
+                      style={{
+                        marginTop: 8,
+                        fontSize: 11,
+                        color: "var(--text-muted)"
+                      }}
+                    >
+                      Cartesia exposes usage only, not remaining balance. Check play.cartesia.ai for plan limit.
                     </div>
                   ) : null}
 
