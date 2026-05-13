@@ -116,6 +116,7 @@ export interface BatchRecord {
   name: string;
   agentName: string;
   telephonyProvider: TelephonyProvider;
+  fromNumber: string;
   totalItems: number;
   processedItems: number;
   successCount: number;

@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { Navigate, Outlet } from "react-router-dom";
 import { AppLayout } from "@/components/layout/AppLayout";
-import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { isAuthError, useCurrentUser } from "@/hooks/useCurrentUser";
 import { useAuthStore } from "@/stores/authStore";
 
 type ProtectedRoutesProps = {
@@ -15,7 +15,7 @@ export function ProtectedRoutes({ withLayout = true }: ProtectedRoutesProps) {
   const setReady = useAuthStore((state) => state.setReady);
   const setSession = useAuthStore((state) => state.setSession);
   const clearSession = useAuthStore((state) => state.clearSession);
-  const { data, isError, isLoading } = useCurrentUser();
+  const { data, isError, isLoading, error } = useCurrentUser();
 
   useEffect(() => {
     if (!token) {
@@ -29,11 +29,14 @@ export function ProtectedRoutes({ withLayout = true }: ProtectedRoutesProps) {
     }
   }, [data, setSession]);
 
+  // Only log the user out on a genuine 401 (token actually invalid or user
+  // deactivated). Transient errors — dev server restart, network blip, 5xx —
+  // are ignored so the session survives them.
   useEffect(() => {
-    if (token && isError) {
+    if (token && isError && isAuthError(error)) {
       clearSession();
     }
-  }, [token, isError, clearSession]);
+  }, [token, isError, error, clearSession]);
 
   const shouldWaitForSession = token ? !isReady || isLoading : !isReady;
 

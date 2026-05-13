@@ -87,6 +87,7 @@ interface BatchEntity {
   agentId: string;
   name: string;
   telephonyProvider: string;
+  fromNumber: string;
   totalItems: number;
   processedItems: number;
   successCount: number;
@@ -476,6 +477,7 @@ export function mapBatch(batch: BatchEntity, agentName?: string) {
     name: batch.name,
     agentName: agentName ?? "--",
     telephonyProvider: batch.telephonyProvider as "plivo" | "exotel",
+    fromNumber: batch.fromNumber,
     totalItems: batch.totalItems,
     processedItems: batch.processedItems,
     successCount: batch.successCount,

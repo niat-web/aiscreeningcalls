@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import type { BatchRecord } from "@/types";
+import type { BatchRecord, CallRecord } from "@/types";
 
 export function useBatches() {
   return useQuery({
@@ -37,6 +37,70 @@ export function useCreateBatch() {
   });
 }
 
+export function useUpdateBatch() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({
+      batchId,
+      payload
+    }: {
+      batchId: string;
+      payload: { name?: string; telephonyProvider?: string; fromNumber?: string };
+    }) => {
+      const response = await api.patch<BatchRecord>(`/batches/${batchId}`, payload);
+      return response.data;
+    },
+    onSuccess: (_data, { batchId }) => {
+      queryClient.invalidateQueries({ queryKey: ["batches"] });
+      queryClient.invalidateQueries({ queryKey: ["batches", batchId] });
+    }
+  });
+}
+
+export function useDeleteBatch() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (batchId: string) => {
+      await api.delete(`/batches/${batchId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["batches"] });
+    }
+  });
+}
+
+export function usePauseBatch() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (batchId: string) => {
+      const response = await api.post<{ message: string }>(`/batches/${batchId}/pause`);
+      return response.data;
+    },
+    onSuccess: (_data, batchId) => {
+      queryClient.invalidateQueries({ queryKey: ["batches"] });
+      queryClient.invalidateQueries({ queryKey: ["batches", batchId] });
+    }
+  });
+}
+
+export function useResumeBatch() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (batchId: string) => {
+      const response = await api.post<{ message: string }>(`/batches/${batchId}/resume`);
+      return response.data;
+    },
+    onSuccess: (_data, batchId) => {
+      queryClient.invalidateQueries({ queryKey: ["batches"] });
+      queryClient.invalidateQueries({ queryKey: ["batches", batchId] });
+    }
+  });
+}
+
 export function useStartBatch() {
   const queryClient = useQueryClient();
 
@@ -49,8 +113,24 @@ export function useStartBatch() {
       });
       return response.data as { message: string; queued: number };
     },
-    onSuccess: () => {
+    onSuccess: (_data, { batchId }) => {
       queryClient.invalidateQueries({ queryKey: ["batches"] });
+      queryClient.invalidateQueries({ queryKey: ["batches", batchId] });
+      queryClient.invalidateQueries({ queryKey: ["batches", batchId, "items"] });
+    }
+  });
+}
+
+export function useBatchItems(batchId?: string, isActive = false) {
+  return useQuery({
+    queryKey: ["batches", batchId, "items"],
+    enabled: Boolean(batchId),
+    // Poll every 5s while the batch is actively dialing so the items table
+    // updates without manual refresh; stop polling once it's terminal.
+    refetchInterval: isActive ? 5_000 : false,
+    queryFn: async () => {
+      const response = await api.get<CallRecord[]>(`/batches/${batchId}/items`);
+      return response.data;
     }
   });
 }

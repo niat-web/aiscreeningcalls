@@ -1,37 +1,126 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Package, CheckCircle, XCircle, Loader } from "lucide-react";
+import {
+  Plus,
+  Package,
+  CheckCircle,
+  XCircle,
+  Loader,
+  Eye,
+  Rocket,
+  Pause,
+  Play,
+  Pencil,
+  Trash2
+} from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { ProgressBar } from "@/components/ui/ProgressBar";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { useBatches } from "@/hooks/useBatches";
-import { percent } from "@/lib/utils";
+import {
+  useBatches,
+  useDeleteBatch,
+  usePauseBatch,
+  useResumeBatch
+} from "@/hooks/useBatches";
+import { useAuthStore } from "@/stores/authStore";
+import type { BatchRecord, UserRole } from "@/types";
+
+function statusKey(status: string): "draft" | "active" | "paused" | "completed" {
+  const s = status.toLowerCase();
+  if (s === "active" || s === "running") return "active";
+  if (s === "paused") return "paused";
+  if (s === "completed") return "completed";
+  return "draft";
+}
 
 function statusTone(status: string): "success" | "info" | "warning" | "neutral" {
-  switch (status) {
-    case "Running": return "info";
-    case "Completed": return "success";
-    case "Paused": return "warning";
+  switch (statusKey(status)) {
+    case "active": return "info";
+    case "completed": return "success";
+    case "paused": return "warning";
     default: return "neutral";
   }
 }
 
+// ─── Role-based permissions for batch CRUD ────────────────────────────
+// Mirrors backend requireRoles + status guards in batches.routes.ts:
+// - admin / manager: full CRUD + start/pause/resume
+// - recruiter: create / edit / start/pause/resume, but NO delete
+// - viewer: read-only
+
+function canEdit(role: UserRole, status: string): boolean {
+  if (role === "viewer") return false;
+  return statusKey(status) !== "active";
+}
+
+function canDelete(role: UserRole, status: string): boolean {
+  if (role !== "admin" && role !== "manager") return false;
+  return statusKey(status) !== "active";
+}
+
+function canLaunch(role: UserRole, status: string): boolean {
+  if (role === "viewer") return false;
+  const k = statusKey(status);
+  return k === "draft" || k === "paused";
+}
+
+function canPause(role: UserRole, status: string): boolean {
+  if (role === "viewer") return false;
+  return statusKey(status) === "active";
+}
+
+function canResume(role: UserRole, status: string): boolean {
+  if (role === "viewer") return false;
+  return statusKey(status) === "paused";
+}
+
 export default function BatchesPage() {
+  const role = useAuthStore((s) => s.role);
   const { data: batches = [], isLoading } = useBatches();
+  const pauseBatch = usePauseBatch();
+  const resumeBatch = useResumeBatch();
+  const deleteBatch = useDeleteBatch();
+  const [pendingDelete, setPendingDelete] = useState<BatchRecord | null>(null);
 
   const totalItems = batches.reduce((s, b) => s + b.totalItems, 0);
   const successCount = batches.reduce((s, b) => s + b.successCount, 0);
   const failedCount = batches.reduce((s, b) => s + b.failedCount, 0);
 
+  function handlePause(batchId: string) {
+    pauseBatch.mutate(batchId, {
+      onError: () => window.alert("Failed to pause batch.")
+    });
+  }
+
+  function handleResume(batchId: string) {
+    resumeBatch.mutate(batchId, {
+      onError: () => window.alert("Failed to resume batch.")
+    });
+  }
+
+  function handleConfirmDelete() {
+    if (!pendingDelete) return;
+    deleteBatch.mutate(pendingDelete.id, {
+      onSuccess: () => setPendingDelete(null),
+      onError: () => {
+        setPendingDelete(null);
+        window.alert("Failed to delete batch.");
+      }
+    });
+  }
+
   return (
     <div className="page-stack">
       <div className="page-header-row page-header-row--toolbar-safe">
         <PageHeader title="Batches" subtitle="One-off CSV-driven bulk screening batches" />
-        <Link to="/batches/new">
-          <Button variant="primary"><Plus size={14} /> Upload Batch</Button>
-        </Link>
+        {role !== "viewer" ? (
+          <Link to="/batches/new">
+            <Button variant="primary"><Plus size={14} /> Upload Batch</Button>
+          </Link>
+        ) : null}
       </div>
 
       <div className="ch-stats">
@@ -58,49 +147,136 @@ export default function BatchesPage() {
         <EmptyState title="No batches yet" description="Upload a CSV batch to start bulk screening calls." />
       ) : null}
 
-      <div style={{ display: "grid", gap: 12 }}>
+      <div className="batch-list">
         {batches.map((batch) => {
-          const progress = percent(batch.processedItems, batch.totalItems);
+          const key = statusKey(batch.status);
+          const pct = batch.totalItems > 0
+            ? Math.round((batch.processedItems / batch.totalItems) * 100)
+            : 0;
+
           return (
-            <Card key={batch.id} className="form-card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <div>
-                  <div style={{ fontSize: 16, fontWeight: 700 }}>{batch.name}</div>
-                  <div style={{ fontSize: 13, color: "var(--text-muted)", marginTop: 2 }}>{batch.agentName} | {batch.telephonyProvider}</div>
+            <Card key={batch.id} className={`batch-card batch-card--${key}`}>
+              <div className="batch-card__head">
+                <div className={`batch-card__icon batch-card__icon--${key}`}>
+                  <Package size={18} />
+                </div>
+                <div className="batch-card__title">
+                  <div className="batch-card__name">{batch.name}</div>
+                  <div className="batch-card__meta">
+                    <span>{batch.agentName}</span>
+                    <span className="batch-card__meta-dot">·</span>
+                    <span>{batch.telephonyProvider}</span>
+                  </div>
                 </div>
                 <StatusBadge tone={statusTone(batch.status)}>{batch.status}</StatusBadge>
               </div>
 
-              <ProgressBar value={progress} />
+              <div className="batch-card__body">
+                <div className="batch-card__progress">
+                  <div className="batch-card__progress-track">
+                    <div
+                      className={`batch-card__progress-fill batch-card__progress-fill--${key}`}
+                      style={{ width: `${pct}%` }}
+                      aria-hidden="true"
+                    />
+                  </div>
+                  <div className="batch-card__progress-label">
+                    <strong>{batch.processedItems}</strong>
+                    <span>of</span>
+                    <strong>{batch.totalItems}</strong>
+                    <span>processed · {pct}%</span>
+                  </div>
+                </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
-                <div style={{ textAlign: "center", padding: "8px 0", borderRadius: 10, background: "var(--slate-soft)" }}>
-                  <div style={{ fontSize: 18, fontWeight: 700 }}>{batch.totalItems}</div>
-                  <div style={{ fontSize: 11, color: "var(--text-muted)" }}>Total</div>
+                <div className="batch-card__stats">
+                  <div className="batch-card__stat">
+                    <span className="batch-card__stat-num">{batch.successCount}</span>
+                    <span className="batch-card__stat-dot batch-card__stat-dot--success" />
+                    <span className="batch-card__stat-label">Success</span>
+                  </div>
+                  <div className="batch-card__stat">
+                    <span className="batch-card__stat-num">{batch.failedCount}</span>
+                    <span className="batch-card__stat-dot batch-card__stat-dot--failed" />
+                    <span className="batch-card__stat-label">Failed</span>
+                  </div>
                 </div>
-                <div style={{ textAlign: "center", padding: "8px 0", borderRadius: 10, background: "var(--blue-soft)" }}>
-                  <div style={{ fontSize: 18, fontWeight: 700, color: "var(--blue)" }}>{batch.processedItems}</div>
-                  <div style={{ fontSize: 11, color: "var(--text-muted)" }}>Processed</div>
-                </div>
-                <div style={{ textAlign: "center", padding: "8px 0", borderRadius: 10, background: "var(--green-soft)" }}>
-                  <div style={{ fontSize: 18, fontWeight: 700, color: "var(--green)" }}>{batch.successCount}</div>
-                  <div style={{ fontSize: 11, color: "var(--text-muted)" }}>Success</div>
-                </div>
-                <div style={{ textAlign: "center", padding: "8px 0", borderRadius: 10, background: "var(--red-soft)" }}>
-                  <div style={{ fontSize: 18, fontWeight: 700, color: "var(--red)" }}>{batch.failedCount}</div>
-                  <div style={{ fontSize: 11, color: "var(--text-muted)" }}>Failed</div>
-                </div>
-              </div>
 
-              <div className="actions-inline actions-inline--end">
-                <Link to={`/batches/${batch.id}/overview`}>
-                  <Button variant="primary">View Details</Button>
-                </Link>
+                <div className="batch-card__actions">
+                  <Link to={`/batches/${batch.id}/overview`}>
+                    <Button title="View details">
+                      <Eye size={13} />
+                      <span>View</span>
+                    </Button>
+                  </Link>
+
+                  {canLaunch(role, batch.status) && key === "draft" ? (
+                    <Link to={`/batches/${batch.id}/overview`}>
+                      <Button variant="primary" title="Upload CSV and launch">
+                        <Rocket size={13} />
+                        <span>Launch</span>
+                      </Button>
+                    </Link>
+                  ) : null}
+
+                  {canPause(role, batch.status) ? (
+                    <Button
+                      title="Pause batch"
+                      onClick={() => handlePause(batch.id)}
+                      disabled={pauseBatch.isPending}
+                    >
+                      <Pause size={13} />
+                      <span>Pause</span>
+                    </Button>
+                  ) : null}
+
+                  {canResume(role, batch.status) ? (
+                    <Button
+                      variant="primary"
+                      title="Resume batch"
+                      onClick={() => handleResume(batch.id)}
+                      disabled={resumeBatch.isPending}
+                    >
+                      <Play size={13} />
+                      <span>Resume</span>
+                    </Button>
+                  ) : null}
+
+                  {canEdit(role, batch.status) ? (
+                    <Link to={`/batches/${batch.id}/overview?edit=1`}>
+                      <Button title="Edit batch" className="batch-card__icon-btn" aria-label="Edit">
+                        <Pencil size={13} />
+                      </Button>
+                    </Link>
+                  ) : null}
+
+                  {canDelete(role, batch.status) ? (
+                    <Button
+                      title="Delete batch"
+                      className="batch-card__icon-btn batch-card__icon-btn--danger"
+                      aria-label="Delete"
+                      onClick={() => setPendingDelete(batch)}
+                    >
+                      <Trash2 size={13} />
+                    </Button>
+                  ) : null}
+                </div>
               </div>
             </Card>
           );
         })}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        tone="danger"
+        title={`Delete ${pendingDelete?.name || "this batch"}?`}
+        description="This will remove the batch and its uploaded items. Calls already placed remain in Call History. This cannot be undone."
+        confirmLabel="Delete batch"
+        cancelLabel="Cancel"
+        isLoading={deleteBatch.isPending}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setPendingDelete(null)}
+      />
     </div>
   );
 }

@@ -216,6 +216,7 @@ batchRoutes.post(
         data: {
           organizationId: req.auth!.organizationId,
           agentId: batch.agentId,
+          batchId: batch.id,
           targetName: item.name,
           targetPhone: item.phone,
           telephonyProvider: batch.telephonyProvider,
@@ -307,13 +308,10 @@ batchRoutes.get(
       return;
     }
 
-    // Batches don't have a separate Student model — return calls linked to this agent
-    // that are not part of a campaign (ad-hoc batch calls)
     const calls = await prisma.call.findMany({
       where: {
         organizationId: req.auth!.organizationId,
-        agentId: batch.agentId,
-        campaignId: null
+        batchId
       },
       include: {
         student: true,
@@ -321,8 +319,8 @@ batchRoutes.get(
         agent: true,
         turns: { orderBy: { sequence: "asc" } }
       },
-      orderBy: { startedAt: "desc" },
-      take: 100
+      orderBy: { startedAt: "asc" },
+      take: 500
     });
 
     res.json(calls.map(mapCall));

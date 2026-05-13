@@ -1,25 +1,170 @@
-import { useMemo } from "react";
-import { NavLink, useParams } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { NavLink, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Download, FileText, Pause, Pencil, Play, Rocket, Trash2, X } from "lucide-react";
+import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { Input } from "@/components/ui/Input";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { useBatch } from "@/hooks/useBatches";
+import { Select } from "@/components/ui/Select";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+import {
+  useBatch,
+  useBatchItems,
+  useDeleteBatch,
+  usePauseBatch,
+  useResumeBatch,
+  useStartBatch,
+  useUpdateBatch
+} from "@/hooks/useBatches";
+import { useAuthStore } from "@/stores/authStore";
+import type { BatchRecord, CallRecord, UserRole } from "@/types";
 
 interface BatchDetailPageProps {
   tab: "overview" | "items";
 }
 
+function statusKey(status?: string): "draft" | "active" | "paused" | "completed" {
+  const s = (status ?? "").toLowerCase();
+  if (s === "active" || s === "running") return "active";
+  if (s === "paused") return "paused";
+  if (s === "completed") return "completed";
+  return "draft";
+}
+
+function canEdit(role: UserRole, status?: string) {
+  if (role === "viewer") return false;
+  return statusKey(status) !== "active";
+}
+function canDelete(role: UserRole, status?: string) {
+  if (role !== "admin" && role !== "manager") return false;
+  return statusKey(status) !== "active";
+}
+function canLaunch(role: UserRole, status?: string) {
+  if (role === "viewer") return false;
+  const k = statusKey(status);
+  return k === "draft" || k === "paused";
+}
+function canPause(role: UserRole, status?: string) {
+  if (role === "viewer") return false;
+  return statusKey(status) === "active";
+}
+function canResume(role: UserRole, status?: string) {
+  if (role === "viewer") return false;
+  return statusKey(status) === "paused";
+}
+
+function statusBadgeTone(status: CallRecord["status"]): "success" | "danger" | "warning" | "info" | "neutral" {
+  switch (status) {
+    case "Completed": return "success";
+    case "Failed": return "danger";
+    case "Running": return "info";
+    case "No Answer": return "warning";
+    default: return "neutral";
+  }
+}
+
+function batchBadgeTone(status?: string): "success" | "info" | "warning" | "neutral" {
+  switch (statusKey(status)) {
+    case "active": return "info";
+    case "completed": return "success";
+    case "paused": return "warning";
+    default: return "neutral";
+  }
+}
+
 export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
+  const navigate = useNavigate();
   const { batchId } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const role = useAuthStore((s) => s.role);
   const { data: batch, isLoading } = useBatch(batchId);
+  const { data: items = [], isLoading: itemsLoading } = useBatchItems(
+    batchId,
+    statusKey(batch?.status) === "active"
+  );
+  const startBatch = useStartBatch();
+  const updateBatch = useUpdateBatch();
+  const deleteBatch = useDeleteBatch();
+  const pauseBatch = usePauseBatch();
+  const resumeBatch = useResumeBatch();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [csvFile, setCsvFile] = useState<File | null>(null);
+  const [isEditOpen, setIsEditOpen] = useState(false);
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+
+  // Allow ?edit=1 from the list page to auto-open the edit dialog.
+  useEffect(() => {
+    if (searchParams.get("edit") === "1" && batch && canEdit(role, batch.status)) {
+      setIsEditOpen(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete("edit");
+      setSearchParams(next, { replace: true });
+    }
+  }, [batch, role, searchParams, setSearchParams]);
 
   const subtitle = useMemo(() => {
-    if (!batch) {
-      return "Loading batch details";
-    }
-
-    return `${batch.agentName} | ${batch.telephonyProvider}`;
+    if (!batch) return "Loading batch details";
+    return `${batch.agentName} · ${batch.telephonyProvider}`;
   }, [batch]);
+
+  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    setCsvFile(e.target.files?.[0] ?? null);
+  }
+
+  function handleClearFile(e: React.MouseEvent) {
+    e.stopPropagation();
+    setCsvFile(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
+  function handleLaunch() {
+    if (!batchId || !csvFile) {
+      window.alert("Please upload a CSV file first.");
+      return;
+    }
+    startBatch.mutate(
+      { batchId, file: csvFile },
+      {
+        onSuccess: (result) => {
+          window.alert(result.message);
+          setCsvFile(null);
+        },
+        onError: () => window.alert("Failed to launch batch.")
+      }
+    );
+  }
+
+  function handlePause() {
+    if (!batchId) return;
+    pauseBatch.mutate(batchId, {
+      onError: () => window.alert("Failed to pause batch.")
+    });
+  }
+
+  function handleResume() {
+    if (!batchId) return;
+    resumeBatch.mutate(batchId, {
+      onError: () => window.alert("Failed to resume batch.")
+    });
+  }
+
+  function handleConfirmDelete() {
+    if (!batchId) return;
+    deleteBatch.mutate(batchId, {
+      onSuccess: () => {
+        setIsDeleteOpen(false);
+        navigate("/batches", { replace: true });
+      },
+      onError: () => {
+        setIsDeleteOpen(false);
+        window.alert("Failed to delete batch.");
+      }
+    });
+  }
 
   if (isLoading) {
     return (
@@ -39,14 +184,60 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
     );
   }
 
+  const k = statusKey(batch.status);
+
   return (
     <div className="page-stack">
-      <PageHeader title={batch.name} subtitle={subtitle} />
+      <div className="page-header-row page-header-row--toolbar-safe">
+        <PageHeader title={batch.name} subtitle={subtitle} />
+        <div className="batch-detail__actions">
+          <StatusBadge tone={batchBadgeTone(batch.status)}>{batch.status}</StatusBadge>
+
+          {canPause(role, batch.status) ? (
+            <Button onClick={handlePause} disabled={pauseBatch.isPending}>
+              <Pause size={13} />
+              <span>Pause</span>
+            </Button>
+          ) : null}
+
+          {canResume(role, batch.status) ? (
+            <Button variant="primary" onClick={handleResume} disabled={resumeBatch.isPending}>
+              <Play size={13} />
+              <span>Resume</span>
+            </Button>
+          ) : null}
+
+          {canEdit(role, batch.status) ? (
+            <Button onClick={() => setIsEditOpen(true)} title="Edit batch">
+              <Pencil size={13} />
+              <span>Edit</span>
+            </Button>
+          ) : null}
+
+          {canDelete(role, batch.status) ? (
+            <Button
+              className="batch-detail__delete-btn"
+              onClick={() => setIsDeleteOpen(true)}
+              title="Delete batch"
+            >
+              <Trash2 size={13} />
+              <span>Delete</span>
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
       <div className="subnav-tabs">
-        <NavLink to={`/batches/${batch.id}/overview`} className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>
+        <NavLink
+          to={`/batches/${batch.id}/overview`}
+          className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}
+        >
           Overview
         </NavLink>
-        <NavLink to={`/batches/${batch.id}/items`} className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>
+        <NavLink
+          to={`/batches/${batch.id}/items`}
+          className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}
+        >
           Items
         </NavLink>
       </div>
@@ -59,14 +250,263 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
             <span>Success {batch.successCount}</span>
             <span>Failed {batch.failedCount}</span>
           </div>
+
+          {canLaunch(role, batch.status) ? (
+            <div className="batch-launch">
+              <div>
+                <h3 className="batch-launch__title">
+                  {k === "paused" ? "Resume with a new CSV?" : "Ready to launch this batch?"}
+                </h3>
+                <p className="batch-launch__sub">
+                  Upload a CSV with <code>name</code> and <code>phone</code> columns. Calls queue immediately on launch.
+                </p>
+              </div>
+
+              <Card
+                className="upload-card"
+                style={{ cursor: "pointer", textAlign: "center", padding: "1.5rem" }}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".csv"
+                  style={{ display: "none" }}
+                  onChange={handleFileChange}
+                />
+                {csvFile ? (
+                  <div className="upload-card__file">
+                    <FileText size={16} className="upload-card__file-icon" />
+                    <span className="upload-card__file-name">{csvFile.name}</span>
+                    <span className="upload-card__file-size">{(csvFile.size / 1024).toFixed(1)} KB</span>
+                    <button
+                      type="button"
+                      className="upload-card__clear"
+                      aria-label="Remove file"
+                      onClick={handleClearFile}
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                ) : (
+                  "Click to upload CSV. Expected columns: name, phone, email."
+                )}
+              </Card>
+
+              <div className="template-hint">
+                <span>New here? Use this template to format your CSV correctly.</span>
+                <a
+                  href="/batch-template.csv"
+                  download="batch-template.csv"
+                  className="template-hint__link"
+                >
+                  <Download size={13} />
+                  <span>Download CSV template</span>
+                </a>
+              </div>
+
+              <div className="actions-inline actions-inline--end">
+                <Button
+                  variant="primary"
+                  onClick={handleLaunch}
+                  disabled={!csvFile || startBatch.isPending}
+                >
+                  <Rocket size={14} />
+                  <span>{startBatch.isPending ? "Launching..." : "Launch Batch"}</span>
+                </Button>
+              </div>
+            </div>
+          ) : null}
         </Card>
       ) : null}
 
       {tab === "items" ? (
-        <Card className="form-card">
-          <EmptyState compact title="No batch items yet" description="Batch item tracking will appear here once a real batch run starts processing records." />
+        <Card className="form-card" style={{ padding: 0, overflow: "hidden" }}>
+          {itemsLoading ? (
+            <div style={{ padding: 18 }}>
+              <div className="skeleton-stack">
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <div key={i} className="skeleton-row" style={{ paddingBlock: 6 }}>
+                    <Skeleton width={130} height={12} />
+                    <Skeleton width={110} height={12} />
+                    <Skeleton width={70} height={16} radius={999} />
+                    <Skeleton width={50} height={12} />
+                    <Skeleton width={90} height={12} />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : items.length === 0 ? (
+            <div style={{ padding: 18 }}>
+              <EmptyState
+                compact
+                title={k === "draft" ? "No items yet" : "No batch items"}
+                description={
+                  k === "draft"
+                    ? "Upload a CSV and launch the batch from the Overview tab. Each row becomes one call."
+                    : "Items will appear here once the batch is launched."
+                }
+              />
+            </div>
+          ) : (
+            <div className="batch-items">
+              <div className="batch-items__head">
+                <span>Name</span>
+                <span>Phone</span>
+                <span>Status</span>
+                <span>Duration</span>
+                <span>Started</span>
+                <span>Call ID</span>
+              </div>
+              {items.map((item) => (
+                <div key={item.id} className="batch-items__row">
+                  <span className="batch-items__name">{item.studentName}</span>
+                  <span className="batch-items__phone">{item.phone}</span>
+                  <span>
+                    <StatusBadge tone={statusBadgeTone(item.status)}>{item.status}</StatusBadge>
+                  </span>
+                  <span className="batch-items__duration">{item.duration || "—"}</span>
+                  <span className="batch-items__started">{item.startedAt}</span>
+                  <span className="batch-items__id">{item.id.slice(0, 8)}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </Card>
       ) : null}
+
+      <EditBatchModal
+        open={isEditOpen}
+        batch={batch}
+        isSaving={updateBatch.isPending}
+        onCancel={() => setIsEditOpen(false)}
+        onSave={(payload) => {
+          if (!batchId) return;
+          updateBatch.mutate(
+            { batchId, payload },
+            {
+              onSuccess: () => setIsEditOpen(false),
+              onError: () => window.alert("Failed to update batch.")
+            }
+          );
+        }}
+      />
+
+      <ConfirmDialog
+        open={isDeleteOpen}
+        tone="danger"
+        title={`Delete ${batch.name}?`}
+        description="This will remove the batch and its uploaded items. Calls already placed remain in Call History. This cannot be undone."
+        confirmLabel="Delete batch"
+        cancelLabel="Cancel"
+        isLoading={deleteBatch.isPending}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setIsDeleteOpen(false)}
+      />
     </div>
+  );
+}
+
+// ─── Edit dialog (small, focused, portal-rendered) ────────────────────
+
+interface EditBatchModalProps {
+  open: boolean;
+  batch: BatchRecord;
+  isSaving: boolean;
+  onCancel: () => void;
+  onSave: (payload: { name?: string; telephonyProvider?: string; fromNumber?: string }) => void;
+}
+
+function EditBatchModal({ open, batch, isSaving, onCancel, onSave }: EditBatchModalProps) {
+  const [name, setName] = useState(batch.name);
+  const [telephonyProvider, setTelephonyProvider] = useState<string>(batch.telephonyProvider);
+  const [fromNumber, setFromNumber] = useState(batch.fromNumber);
+
+  useEffect(() => {
+    if (open) {
+      setName(batch.name);
+      setTelephonyProvider(batch.telephonyProvider);
+      setFromNumber(batch.fromNumber);
+    }
+  }, [open, batch]);
+
+  useEffect(() => {
+    if (!open) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape" && !isSaving) onCancel();
+    }
+    document.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [open, isSaving, onCancel]);
+
+  if (!open) return null;
+
+  const canSave = name.trim() && fromNumber.trim() && telephonyProvider.trim();
+
+  return createPortal(
+    <div
+      className="confirm-dialog__backdrop"
+      onClick={() => {
+        if (!isSaving) onCancel();
+      }}
+    >
+      <div
+        className="confirm-dialog batch-edit-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="batch-edit-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button
+          type="button"
+          className="confirm-dialog__close"
+          aria-label="Close"
+          onClick={onCancel}
+          disabled={isSaving}
+        >
+          <X size={16} />
+        </button>
+
+        <h3 id="batch-edit-title" className="confirm-dialog__title batch-edit-dialog__title">
+          Edit batch
+        </h3>
+        <p className="confirm-dialog__description batch-edit-dialog__sub">
+          Update the batch details. Only available while the batch isn't actively dialing.
+        </p>
+
+        <div className="batch-edit-dialog__form">
+          <label className="field">
+            <span>Batch name</span>
+            <Input value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <label className="field">
+            <span>Telephony provider</span>
+            <Select value={telephonyProvider} onChange={(e) => setTelephonyProvider(e.target.value.toLowerCase())}>
+              <option value="plivo">Plivo</option>
+              <option value="exotel">Exotel</option>
+            </Select>
+          </label>
+          <label className="field">
+            <span>From number</span>
+            <Input value={fromNumber} onChange={(e) => setFromNumber(e.target.value)} />
+          </label>
+        </div>
+
+        <div className="confirm-dialog__actions">
+          <Button onClick={onCancel} disabled={isSaving}>
+            Cancel
+          </Button>
+          <Button variant="primary" onClick={() => onSave({ name, telephonyProvider, fromNumber })} disabled={!canSave || isSaving}>
+            {isSaving ? "Saving…" : "Save changes"}
+          </Button>
+        </div>
+      </div>
+    </div>,
+    document.body
   );
 }

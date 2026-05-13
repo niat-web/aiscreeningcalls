@@ -16,8 +16,10 @@ export interface CallJobData {
   provider: string;
 }
 
-// Process up to 5 calls concurrently
-callQueue.process(5, async (job) => {
+// Process calls strictly sequentially: one call must fully complete (success
+// or failure) before the next job starts. Avoids provider rate-limits and
+// keeps the media-bridge load predictable.
+callQueue.process(1, async (job) => {
   const data = job.data as CallJobData;
   const { callId, studentId, agentId, to, from, provider } = data;
 

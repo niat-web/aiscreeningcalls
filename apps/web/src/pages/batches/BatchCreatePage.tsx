@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Download } from "lucide-react";
+import { Download, FileText, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
@@ -33,6 +33,15 @@ export default function BatchCreatePage() {
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0] ?? null;
     setCsvFile(file);
+  }
+
+  function handleClearFile(e: React.MouseEvent) {
+    e.stopPropagation();
+    setCsvFile(null);
+    if (fileInputRef.current) {
+      // Reset the input so the same file can be re-selected later.
+      fileInputRef.current.value = "";
+    }
   }
 
   function handleCreateDraft() {
@@ -140,9 +149,26 @@ export default function BatchCreatePage() {
             style={{ display: "none" }}
             onChange={handleFileChange}
           />
-          {csvFile
-            ? `Selected: ${csvFile.name} (${(csvFile.size / 1024).toFixed(1)} KB)`
-            : "Click to upload CSV. Expected columns: name, phone, email."}
+          {csvFile ? (
+            <div className="upload-card__file">
+              <FileText size={16} className="upload-card__file-icon" />
+              <span className="upload-card__file-name">{csvFile.name}</span>
+              <span className="upload-card__file-size">
+                {(csvFile.size / 1024).toFixed(1)} KB
+              </span>
+              <button
+                type="button"
+                className="upload-card__clear"
+                aria-label="Remove file"
+                title="Remove file"
+                onClick={handleClearFile}
+              >
+                <X size={14} />
+              </button>
+            </div>
+          ) : (
+            "Click to upload CSV. Expected columns: name, phone, email."
+          )}
         </Card>
         <div className="template-hint">
           <span>New here? Use this template to format your CSV correctly.</span>

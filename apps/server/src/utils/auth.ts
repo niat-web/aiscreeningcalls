@@ -10,7 +10,7 @@ export interface AuthTokenPayload {
 
 export function signAuthToken(payload: AuthTokenPayload) {
   return jwt.sign(payload, env.JWT_SECRET, {
-    expiresIn: "7d"
+    expiresIn: "30d"
   });
 }
 

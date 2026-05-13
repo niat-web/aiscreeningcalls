@@ -206,6 +206,7 @@ model Call {
   campaign          Campaign?    @relation(fields: [campaignId], references: [id])
   studentId         String?
   student           Student?     @relation(fields: [studentId], references: [id])
+  batchId           String?
   agentId           String?
   agent             Agent?       @relation(fields: [agentId], references: [id])
   targetName        String?
