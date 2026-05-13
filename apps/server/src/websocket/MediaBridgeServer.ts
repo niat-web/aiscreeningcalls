@@ -986,22 +986,63 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     return activeResponse.firstAudioSentAt > 0;
   }
 
+  // ─── Smart end-of-turn detection ─────────────────────────────────────────
+  // Pick the grace window dynamically based on whether the candidate's last
+  // utterance LOOKS like a complete thought or like they are mid-sentence.
+  // Combined with the Deepgram endpointing wait (~1500ms), this gives total
+  // tolerance of:
+  //   • Clearly done ("Yes.", "...library.")  → ~2.3-2.5s
+  //   • Mid-thought ("and", "I", "the")        → ~3.5-4.0s
+  //   • Ambiguous (no punctuation)             → ~2.7-3.2s
+  // Fast response when candidate is done, patient when they are still thinking.
   function getEndOfTurnGraceMs(text: string): number {
-    const wc = countWords(text);
-    // Wait long enough for natural mid-sentence pauses (0.5-1.5s) before
-    // firing the LLM. Previous values (100-250ms) caused the agent to
-    // interrupt candidates who paused briefly to think.
-    if (wc <= 2) return 800;   // short utterance — wait longer to be sure
-    if (wc <= 6) return 1000;  // medium utterance — generous pause budget
-    return 1200;               // long utterance — they're clearly thinking
+    const trimmed = text.trim().toLowerCase();
+    const wc = countWords(trimmed);
+
+    // 1. Clearly DONE — short confirmation words. Respond fast.
+    //    e.g. "Yes.", "No", "Okay", "Done", "Next", "Skip", "That's all"
+    if (/\b(yes|no|ok|okay|done|next|skip|sure|right|correct|exactly|alright)[.!?]?$/i.test(trimmed)) {
+      return 800;
+    }
+    if (/(that's it|that's all|that is all|no more|i'm done|i am done)[.!?]?$/i.test(trimmed)) {
+      return 800;
+    }
+
+    // 2. Mid-thought CONTINUATION words — clearly NOT finished. Wait patiently.
+    //    e.g. ends with "and", "so", "but", "I am", "we can", "the", "like"
+    if (/\b(and|so|but|or|because|if|when|then|that|the|a|an|i|we|you|he|she|it|to|of|in|on|at|for|like|with|as)$/i.test(trimmed)) {
+      return 2500;
+    }
+    // Ends with a comma → clearly continuing
+    if (/,$/.test(trimmed)) {
+      return 2200;
+    }
+
+    // 3. Complete sentence with proper punctuation. Medium-fast response.
+    if (/[.!?]$/.test(trimmed) && wc >= 3) {
+      return 1000;
+    }
+
+    // 4. Default — no clear signal. Be patient for shorter utterances
+    //    (more likely still continuing), fast-ish for longer ones.
+    if (wc <= 3) return 1800;   // very short, probably continuing
+    if (wc <= 8) return 1400;   // medium, give buffer
+    return 1100;                // long, probably complete enough
   }
 
+  // Applied when STT speech-start fires DURING the grace window — candidate
+  // started speaking again before the timer expired. Extends the timer.
   function getContinuationExtensionMs(text: string): number {
     const trimmed = text.trim();
-    // Extension applied when candidate starts speaking again during the grace
-    // window — bumped up so a 1-2s thinking pause is comfortably absorbed.
-    if (/[.!?]$/.test(trimmed) || countWords(trimmed) >= 8) return 600;
-    return 1000;
+    // Sentence-completed marker → small extension is enough
+    if (/[.!?]$/.test(trimmed) && countWords(trimmed) >= 4) return 600;
+    // Mid-thought continuation → generous extension
+    if (/\b(and|so|but|or|because|if|the|a|i|we|to|of|in|on|for|like|with)$/i.test(trimmed.toLowerCase())) {
+      return 1500;
+    }
+    // Default
+    if (countWords(trimmed) >= 8) return 800;
+    return 1200;
   }
 
   function handleTranscriptFragment(

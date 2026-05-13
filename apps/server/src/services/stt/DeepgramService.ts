@@ -49,7 +49,7 @@ export class DeepgramService {
     // requires a server-side minimum of 1000ms (lower values return HTTP 400).
     // We honour the agent's configured endpointing value to get fast
     // interim→final transitions, which is the signal we actually act on.
-    const epMs = Math.max(100, Math.min(endpointingMs ?? 200, 5000));
+    const epMs = Math.max(100, Math.min(endpointingMs ?? 1500, 5000));
     const utteranceEndMs = 1000;
     const params = new URLSearchParams({
       encoding: "mulaw",

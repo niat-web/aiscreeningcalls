@@ -124,7 +124,7 @@ function buildAgentCreateInput(payload: Record<string, unknown>) {
     responseRate: readTrimmedString(payload.responseRate, "Balanced"),
     telephonyProvider: readProvider(payload.telephonyProvider, "plivo", TELEPHONY_PROVIDERS),
     telephonyCredentialId: readNullableString(payload.telephonyCredentialId) ?? null,
-    endpointingMs: Math.max(0, Math.round(readNumber(payload.endpointingMs, 800))),
+    endpointingMs: Math.max(0, Math.round(readNumber(payload.endpointingMs, 1500))),
     linearDelayMs: Math.max(0, Math.round(readNumber(payload.linearDelayMs, 200))),
     userOnlineDetection: readBoolean(payload.userOnlineDetection, false),
     userOnlinePrompt: readNullableString(payload.userOnlinePrompt),
@@ -208,7 +208,7 @@ function buildAgentUpdateInput(payload: Record<string, unknown>): Record<string,
     update.telephonyProvider = readProvider(payload.telephonyProvider, "plivo", TELEPHONY_PROVIDERS);
   }
   if (has("telephonyCredentialId")) update.telephonyCredentialId = readNullableString(payload.telephonyCredentialId);
-  if (has("endpointingMs")) update.endpointingMs = Math.max(0, Math.round(readNumber(payload.endpointingMs, 100)));
+  if (has("endpointingMs")) update.endpointingMs = Math.max(0, Math.round(readNumber(payload.endpointingMs, 1500)));
   if (has("linearDelayMs")) update.linearDelayMs = Math.max(0, Math.round(readNumber(payload.linearDelayMs, 200)));
   if (has("userOnlineDetection")) update.userOnlineDetection = readBoolean(payload.userOnlineDetection, false);
   if (has("userOnlinePrompt")) update.userOnlinePrompt = readNullableString(payload.userOnlinePrompt);
