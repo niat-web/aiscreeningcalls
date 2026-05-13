@@ -18,9 +18,10 @@ import { useVoices, useCreateVoice, useUpdateVoice, useDeleteVoice, type VoiceRe
 import { useCreateTeamMember, useUpdateTeamMember, useDeleteTeamMember } from "@/hooks/useTeam";
 import { AiCredentialsManager } from "@/components/settings/AiCredentialsManager";
 import { TelephonyCredentialsManager } from "@/components/settings/TelephonyCredentialsManager";
+import { BalancesPanel } from "@/components/settings/BalancesPanel";
 
 interface SettingsPageProps {
-  tab: "workspace" | "providers" | "ai-services" | "storage" | "team";
+  tab: "workspace" | "balances" | "providers" | "ai-services" | "storage" | "team";
 }
 
 function SaveBtn({ onClick, isPending, label }: { onClick: () => void; isPending: boolean; label?: string }) {
@@ -215,6 +216,7 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
 
       <div className="subnav-tabs">
         <NavLink to="/settings/workspace" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Workspace</NavLink>
+        <NavLink to="/settings/balances" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Balances</NavLink>
         <NavLink to="/settings/providers" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Providers</NavLink>
         <NavLink to="/settings/ai-services" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>AI Services</NavLink>
         <NavLink to="/settings/storage" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Storage</NavLink>
@@ -245,6 +247,9 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
           </Card>
         </div>
       ) : null}
+
+      {/* ─── Balances ──────────────────────────────────────────────── */}
+      {tab === "balances" ? <BalancesPanel /> : null}
 
       {/* ─── Providers ─────────────────────────────────────────────── */}
       {tab === "providers" ? (

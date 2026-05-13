@@ -16,6 +16,7 @@ import { webhookRoutes } from "./routes/webhooks.routes.js";
 import { aiCredentialRoutes } from "./routes/aiCredentials.routes.js";
 import { telephonyCredentialRoutes } from "./routes/telephonyCredentials.routes.js";
 import { ratingRoutes } from "./routes/ratings.routes.js";
+import { balanceRoutes } from "./routes/balances.routes.js";
 import { env } from "./config/env.js";
 
 export function createApp() {
@@ -62,6 +63,7 @@ export function createApp() {
   app.use("/api/ai-credentials", authMiddleware, requireRoles(["admin", "manager"]), aiCredentialRoutes);
   app.use("/api/telephony-credentials", authMiddleware, requireRoles(["admin", "manager"]), telephonyCredentialRoutes);
   app.use("/api/settings", authMiddleware, requireRoles(["admin"]), settingsRoutes);
+  app.use("/api/balances", authMiddleware, balanceRoutes);
 
   app.use(errorHandler);
 
