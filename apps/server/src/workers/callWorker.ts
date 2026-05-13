@@ -27,6 +27,37 @@ callQueue.process(1, async (job) => {
   console.log(`[callWorker] Processing call ${callId} → ${to} via ${provider}`);
 
   try {
+    // Per-batch / per-campaign pause: if the parent batch or campaign is
+    // paused, mark this call as "paused" and finish the job successfully so
+    // the queue keeps moving for other batches/campaigns. The resume endpoint
+    // re-enqueues these calls.
+    const callRow = await prisma.call.findUnique({
+      where: { id: callId },
+      select: { batchId: true, campaignId: true }
+    });
+    if (callRow?.batchId) {
+      const batch = await prisma.batch.findUnique({
+        where: { id: callRow.batchId },
+        select: { status: true }
+      });
+      if (batch?.status === "paused") {
+        console.log(`[callWorker] Skipping call ${callId} — batch is paused`);
+        await prisma.call.update({ where: { id: callId }, data: { status: "paused" } });
+        return { success: true, skipped: "batch_paused" };
+      }
+    }
+    if (callRow?.campaignId) {
+      const campaign = await prisma.campaign.findUnique({
+        where: { id: callRow.campaignId },
+        select: { status: true }
+      });
+      if (campaign?.status === "paused") {
+        console.log(`[callWorker] Skipping call ${callId} — campaign is paused`);
+        await prisma.call.update({ where: { id: callId }, data: { status: "paused" } });
+        return { success: true, skipped: "campaign_paused" };
+      }
+    }
+
     // Mark call as ringing
     await prisma.call.update({
       where: { id: callId },

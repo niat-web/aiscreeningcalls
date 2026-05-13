@@ -249,6 +249,10 @@ batchRoutes.post(
 );
 
 // ─── Pause batch ──────────────────────────────────────────────────────────────
+// Pause is per-batch (DB flag). The worker checks batch.status before each
+// call; if "paused", the call is marked "paused" in DB and the worker moves on.
+// We do NOT pause the global Bull queue — that would block every other batch
+// and campaign sharing the same worker.
 batchRoutes.post(
   "/:batchId/pause",
   requireRoles(["admin", "manager", "recruiter"]),
@@ -266,13 +270,14 @@ batchRoutes.post(
       return;
     }
 
-    await callQueue.pause();
     await prisma.batch.update({ where: { id: batchId }, data: { status: "paused" } });
     res.json({ message: "Batch paused." });
   })
 );
 
 // ─── Resume batch ─────────────────────────────────────────────────────────────
+// Resuming re-queues any calls that were marked "paused" by the worker while
+// the batch was paused. Bull will pick them up sequentially as usual.
 batchRoutes.post(
   "/:batchId/resume",
   requireRoles(["admin", "manager", "recruiter"]),
@@ -290,9 +295,37 @@ batchRoutes.post(
       return;
     }
 
-    await callQueue.resume();
     await prisma.batch.update({ where: { id: batchId }, data: { status: "active" } });
-    res.json({ message: "Batch resumed." });
+
+    // Re-queue all calls that were skipped while this batch was paused.
+    const skipped = await prisma.call.findMany({
+      where: { batchId, status: "paused" }
+    });
+    let requeued = 0;
+    for (const call of skipped) {
+      const targetPhone = call.targetPhone;
+      const agentId = call.agentId ?? batch.agentId;
+      if (!targetPhone || !agentId) continue;
+      const jobData: CallJobData = {
+        callId: call.id,
+        organizationId: call.organizationId,
+        studentId: call.studentId ?? undefined,
+        agentId,
+        to: targetPhone,
+        from: batch.fromNumber,
+        provider: batch.telephonyProvider
+      };
+      await prisma.call.update({ where: { id: call.id }, data: { status: "queued" } });
+      await callQueue.add(jobData, {
+        attempts: 3,
+        backoff: { type: "fixed", delay: 5 * 60 * 1000 },
+        removeOnComplete: 100,
+        removeOnFail: 200
+      });
+      requeued++;
+    }
+
+    res.json({ message: `Batch resumed. ${requeued} call(s) re-queued.` });
   })
 );
 

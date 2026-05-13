@@ -222,6 +222,10 @@ campaignRoutes.post(
 );
 
 // ─── Pause campaign ───────────────────────────────────────────────────────────
+// Pause is per-campaign (DB flag). The worker checks campaign.status before
+// each call; if "paused", the call is marked "paused" in DB and the worker
+// moves on. We do NOT pause the global Bull queue — that would block every
+// other batch and campaign sharing the same worker.
 campaignRoutes.post(
   "/:campaignId/pause",
   requireRoles(["admin", "manager", "recruiter"]),
@@ -239,14 +243,14 @@ campaignRoutes.post(
       return;
     }
 
-    // Pause the Bull queue (stops picking up new jobs, in-flight jobs still complete)
-    await callQueue.pause();
     await prisma.campaign.update({ where: { id: campaignId }, data: { status: "paused" } });
     res.json({ message: "Campaign paused." });
   })
 );
 
 // ─── Resume campaign ──────────────────────────────────────────────────────────
+// Resuming re-queues any calls that were marked "paused" by the worker while
+// the campaign was paused.
 campaignRoutes.post(
   "/:campaignId/resume",
   requireRoles(["admin", "manager", "recruiter"]),
@@ -267,9 +271,38 @@ campaignRoutes.post(
       return;
     }
 
-    await callQueue.resume();
     await prisma.campaign.update({ where: { id: campaignId }, data: { status: "active" } });
-    res.json({ message: "Campaign resumed." });
+
+    // Re-queue calls that were skipped while this campaign was paused.
+    const skipped = await prisma.call.findMany({
+      where: { campaignId, status: "paused" }
+    });
+    let requeued = 0;
+    for (const call of skipped) {
+      const targetPhone = call.targetPhone;
+      const agentId = call.agentId ?? campaign.agentId;
+      if (!targetPhone || !agentId) continue;
+      const jobData: CallJobData = {
+        callId: call.id,
+        organizationId: call.organizationId,
+        campaignId: call.campaignId ?? undefined,
+        studentId: call.studentId ?? undefined,
+        agentId,
+        to: targetPhone,
+        from: campaign.fromNumber,
+        provider: campaign.telephonyProvider
+      };
+      await prisma.call.update({ where: { id: call.id }, data: { status: "queued" } });
+      await callQueue.add(jobData, {
+        attempts: 3,
+        backoff: { type: "fixed", delay: 5 * 60 * 1000 },
+        removeOnComplete: 100,
+        removeOnFail: 200
+      });
+      requeued++;
+    }
+
+    res.json({ message: `Campaign resumed. ${requeued} call(s) re-queued.` });
   })
 );
 
