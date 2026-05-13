@@ -1,41 +1,36 @@
-import { useRef, useState, type ChangeEvent } from "react";
-import { Search, Plus, Upload, Bot } from "lucide-react";
-import { Link, useLocation } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Search, Plus, Bot, ChevronDown, Copy, FilePlus } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
 import { useAgents } from "@/hooks/useAgents";
-import type { AgentRecord } from "@/types";
+import { CloneAgentModal } from "./CloneAgentModal";
 
-interface AgentListPanelProps {
-  isImporting?: boolean;
-  onImport?: (payload: Partial<AgentRecord>) => void;
-}
-
-export function AgentListPanel({ isImporting, onImport }: AgentListPanelProps) {
+export function AgentListPanel() {
   const location = useLocation();
+  const navigate = useNavigate();
   const { data: agents = [], isLoading } = useAgents();
   const [searchValue, setSearchValue] = useState("");
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [newMenuOpen, setNewMenuOpen] = useState(false);
+  const [cloneOpen, setCloneOpen] = useState(false);
+  const newMenuRef = useRef<HTMLDivElement | null>(null);
 
   const filteredAgents = agents.filter((agent) =>
     agent.name.toLowerCase().includes(searchValue.trim().toLowerCase())
   );
 
-  async function handleImport(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-
-    try {
-      const contents = await file.text();
-      const parsed = JSON.parse(contents) as Partial<AgentRecord> & { agent?: Partial<AgentRecord> };
-      onImport?.(parsed.agent ?? parsed);
-    } catch {
-      window.alert("Import expects a valid JSON file with agent fields.");
-    } finally {
-      event.target.value = "";
+  // Close the New dropdown when clicking outside.
+  useEffect(() => {
+    if (!newMenuOpen) return;
+    function onClick(e: MouseEvent) {
+      if (newMenuRef.current && !newMenuRef.current.contains(e.target as Node)) {
+        setNewMenuOpen(false);
+      }
     }
-  }
+    document.addEventListener("mousedown", onClick);
+    return () => document.removeEventListener("mousedown", onClick);
+  }, [newMenuOpen]);
 
   return (
     <div className="ab-list">
@@ -45,18 +40,90 @@ export function AgentListPanel({ isImporting, onImport }: AgentListPanelProps) {
       </div>
 
       <div className="ab-list__actions">
-        <Button onClick={() => fileInputRef.current?.click()} disabled={isImporting}>
-          <Upload size={14} />
-          <span>{isImporting ? "..." : "Import"}</span>
-        </Button>
-        <Link to="/agents/new">
-          <Button variant="primary">
+        <div style={{ position: "relative" }} ref={newMenuRef}>
+          <Button
+            variant="primary"
+            onClick={() => setNewMenuOpen((prev) => !prev)}
+            aria-haspopup="menu"
+            aria-expanded={newMenuOpen}
+          >
             <Plus size={14} />
             <span>New</span>
+            <ChevronDown size={12} style={{ marginLeft: 2 }} />
           </Button>
-        </Link>
-        <input ref={fileInputRef} type="file" accept=".json,application/json" hidden onChange={handleImport} />
+          {newMenuOpen ? (
+            <div
+              role="menu"
+              style={{
+                position: "absolute",
+                top: "calc(100% + 4px)",
+                left: 0,
+                minWidth: 180,
+                background: "var(--surface, #fff)",
+                border: "1px solid var(--border, rgba(0,0,0,0.08))",
+                borderRadius: 10,
+                boxShadow: "0 8px 24px rgba(0,0,0,0.08)",
+                padding: 4,
+                zIndex: 30
+              }}
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setNewMenuOpen(false);
+                  navigate("/agents/new");
+                }}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  width: "100%",
+                  padding: "9px 12px",
+                  borderRadius: 6,
+                  background: "transparent",
+                  border: "none",
+                  fontSize: 13,
+                  color: "var(--text)",
+                  cursor: "pointer",
+                  textAlign: "left"
+                }}
+              >
+                <FilePlus size={14} /> New Agent
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                disabled={agents.length === 0}
+                onClick={() => {
+                  setNewMenuOpen(false);
+                  setCloneOpen(true);
+                }}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  width: "100%",
+                  padding: "9px 12px",
+                  borderRadius: 6,
+                  background: "transparent",
+                  border: "none",
+                  fontSize: 13,
+                  color: agents.length === 0 ? "var(--text-muted)" : "var(--text)",
+                  cursor: agents.length === 0 ? "not-allowed" : "pointer",
+                  textAlign: "left",
+                  opacity: agents.length === 0 ? 0.6 : 1
+                }}
+                title={agents.length === 0 ? "Create an agent first" : "Clone an existing agent"}
+              >
+                <Copy size={14} /> Clone Agent
+              </button>
+            </div>
+          ) : null}
+        </div>
       </div>
+
+      <CloneAgentModal open={cloneOpen} onClose={() => setCloneOpen(false)} />
 
       <div className="ab-list__search">
         <Search size={14} className="ab-list__search-icon" />

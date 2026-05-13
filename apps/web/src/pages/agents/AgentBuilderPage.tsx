@@ -83,18 +83,6 @@ function createDraftAgent(): AgentRecord {
   };
 }
 
-function normalizeImportedAgent(payload: Partial<AgentRecord>) {
-  const seed = createDraftAgent();
-
-  return {
-    ...seed,
-    ...payload,
-    prompt: payload.prompt ?? seed.prompt,
-    finalCallMessage: payload.finalCallMessage ?? seed.finalCallMessage,
-    ttsVoiceName: payload.ttsVoiceName ?? seed.ttsVoiceName
-  };
-}
-
 function getErrorMessage(error: unknown, fallback: string) {
   if (
     error &&
@@ -212,20 +200,6 @@ export default function AgentBuilderPage({ tab }: AgentBuilderPageProps) {
     });
   }
 
-  function handleImport(payload: Partial<AgentRecord>) {
-    const importedAgent = normalizeImportedAgent(payload);
-
-    createAgent.mutate(importedAgent, {
-      onSuccess: (createdAgent) => {
-        replaceDraft(createdAgent.id, createdAgent, false);
-        navigate(`/agents/${createdAgent.id}/agent`);
-      },
-      onError: (error) => {
-        window.alert(getErrorMessage(error, "Unable to import this agent right now."));
-      }
-    });
-  }
-
   async function handleCopyId() {
     if (!agent?.id) return;
     await navigator.clipboard.writeText(agent.id);
@@ -289,7 +263,7 @@ export default function AgentBuilderPage({ tab }: AgentBuilderPageProps) {
     return (
       <div className="agent-workspace">
         <div className="agent-workspace__body">
-          <AgentListPanel isImporting={createAgent.isPending} onImport={handleImport} />
+          <AgentListPanel />
           <Card className="agent-workspace__placeholder">Creating a new draft agent...</Card>
           <AgentActionsRail />
         </div>
@@ -301,7 +275,7 @@ export default function AgentBuilderPage({ tab }: AgentBuilderPageProps) {
     return (
       <div className="agent-workspace">
         <div className="agent-workspace__body">
-          <AgentListPanel isImporting={createAgent.isPending} onImport={handleImport} />
+          <AgentListPanel />
           <Card className="agent-workspace__placeholder">Loading agent...</Card>
           <AgentActionsRail />
         </div>
@@ -313,7 +287,7 @@ export default function AgentBuilderPage({ tab }: AgentBuilderPageProps) {
     return (
       <div className="agent-workspace">
         <div className="agent-workspace__body">
-          <AgentListPanel isImporting={createAgent.isPending} onImport={handleImport} />
+          <AgentListPanel />
           <EmptyState
             title="Agent not found"
             description="This agent record is not available in the database. Select another agent or create a new one."
@@ -337,7 +311,7 @@ export default function AgentBuilderPage({ tab }: AgentBuilderPageProps) {
   return (
     <div className="agent-workspace">
       <div className="agent-workspace__body">
-        <AgentListPanel isImporting={createAgent.isPending} onImport={handleImport} />
+        <AgentListPanel />
         <div className="agent-workspace__center">
           <AgentSummaryCard
             agent={agent}
