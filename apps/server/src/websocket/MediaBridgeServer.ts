@@ -160,10 +160,60 @@ async function resolveCredentialsForAgent(agent: AgentConfig): Promise<ResolvedC
   return { llm, llmProvider, stt, tts, gemini };
 }
 
-// Welcome audio caching is DISABLED — every call streams the welcome live from
-// Cartesia. This function is kept as a no-op so existing callers compile.
-export async function prewarmWelcomeAudio(_agentId: string): Promise<void> {
-  return;
+// Synthesize the welcome audio while the candidate's phone is ringing so the
+// media-WS open path is a cache hit (saves ~3-4s of Cartesia TLS+synthesis).
+export async function prewarmWelcomeAudio(agentId: string): Promise<void> {
+  const t0 = Date.now();
+  try {
+    const agentRow = await prisma.agent.findUnique({ where: { id: agentId } });
+    if (!agentRow) return;
+    const agent = agentRow as unknown as AgentConfig;
+
+    const text = (agent.welcomeMessage ?? "").trim();
+    if (!text) return;
+    if (agent.ttsProvider !== "cartesia") return;
+
+    const creds = await resolveCredentialsForAgent(agent);
+    const voiceId = agent.ttsVoiceId ?? creds.tts.defaultVoiceId ?? "";
+    if (!voiceId || !creds.tts.apiKey) return;
+
+    const cacheKey = welcomeCacheKey(
+      text,
+      agent.ttsProvider,
+      agent.ttsModel,
+      voiceId,
+      agent.ttsSpeedRate ?? 1
+    );
+    if (welcomeAudioCache.has(cacheKey)) {
+      console.log(`[prewarm] Welcome already cached for "${agent.name}" — skipping`);
+      return;
+    }
+
+    console.log(`[prewarm] Rendering welcome for "${agent.name}" while phone is ringing…`);
+    const audio = await cartesiaTtsService.synthesize(text, {
+      apiKey: creds.tts.apiKey,
+      modelId: agent.ttsModel,
+      voiceId,
+      speedRate: agent.ttsSpeedRate ?? 1
+    });
+
+    if (!audio || audio.length < 4_000) {
+      console.warn(`[prewarm] Welcome render returned ${audio?.length ?? 0}B — not caching (likely error)`);
+      return;
+    }
+
+    if (welcomeAudioCache.size >= WELCOME_CACHE_MAX_ENTRIES) {
+      const oldest = welcomeAudioCache.keys().next().value;
+      if (oldest) welcomeAudioCache.delete(oldest);
+    }
+    welcomeAudioCache.set(cacheKey, audio);
+    console.log(
+      `[prewarm] Welcome cached (${audio.length}B) for "${agent.name}" in ${Date.now() - t0}ms — ` +
+      `next call will play instantly (${welcomeAudioCache.size}/${WELCOME_CACHE_MAX_ENTRIES} entries)`
+    );
+  } catch (err) {
+    console.warn(`[prewarm] Welcome pre-render failed (will fall back to live stream): ${(err as Error).message}`);
+  }
 }
 
 export function createMediaBridgeServer(server: Server) {
@@ -621,9 +671,39 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     speechStartedAt = Date.now();
     rememberAgentSpeech(text);
 
-    // Welcome cache DISABLED — always stream fresh from Cartesia on every call.
+    const cacheVoiceId = agent.ttsVoiceId ?? creds.tts.defaultVoiceId ?? "";
+    const cacheKey = welcomeCacheKey(
+      text,
+      agent.ttsProvider,
+      agent.ttsModel,
+      cacheVoiceId,
+      agent.ttsSpeedRate ?? 1
+    );
+    const cached = welcomeAudioCache.get(cacheKey);
+
     let result;
-    {
+    if (cached && cached.length > 4_000) {
+      const sendStart = Date.now();
+      log(`[MediaBridge] Welcome from cache (${cached.length}B) — instant dispatch (skipping Cartesia)`);
+      convo(`[AGENT WELCOME] CACHE HIT (${cached.length}B) — dispatching to Plivo immediately`);
+
+      response.firstAudioSentAt = Date.now();
+      const CHUNK = 32_000;
+      for (let off = 0; off < cached.length; off += CHUNK) {
+        if (isClosed || ttsAbort.signal.aborted) break;
+        sendAudioChunkToPlivo(cached.subarray(off, Math.min(off + CHUNK, cached.length)));
+      }
+      const dispatchMs = Date.now() - sendStart;
+      const playbackMs = Math.ceil(cached.length / 8) + PLAYBACK_TAIL_MS;
+      convo(`[TTS] Welcome dispatched in ${dispatchMs}ms; expected playback ${playbackMs}ms`);
+
+      await new Promise<void>((resolve) => {
+        const t = setTimeout(resolve, playbackMs);
+        ttsAbort.signal.addEventListener("abort", () => { clearTimeout(t); resolve(); }, { once: true });
+      });
+
+      result = { status: "completed" as const, bytesSent: cached.length, firstChunkAt: response.firstAudioSentAt };
+    } else {
       const collected: Buffer[] = [];
       try {
         result = await streamSentenceToPlivo(
@@ -636,8 +716,24 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
         console.error("[MediaBridge] Welcome streaming error:", (err as Error).message);
         result = { status: "completed" as const, bytesSent: 0, firstChunkAt: 0 };
       }
-      // Welcome cache DISABLED — do not persist audio for future calls.
-      void collected;
+
+      // Persist for next call so subsequent welcomes dispatch instantly.
+      if (
+        result.status === "completed" &&
+        !ttsAbort.signal.aborted &&
+        collected.length > 0
+      ) {
+        const fullAudio = Buffer.concat(collected);
+        if (fullAudio.length > 4_000) {
+          if (welcomeAudioCache.size >= WELCOME_CACHE_MAX_ENTRIES) {
+            const oldest = welcomeAudioCache.keys().next().value;
+            if (oldest) welcomeAudioCache.delete(oldest);
+          }
+          welcomeAudioCache.set(cacheKey, fullAudio);
+          log(`[MediaBridge] Welcome cached (${fullAudio.length}B) — next call will be instant`);
+          convo(`[AGENT WELCOME] CACHED for next call (${fullAudio.length}B, ${welcomeAudioCache.size}/${WELCOME_CACHE_MAX_ENTRIES} entries)`);
+        }
+      }
     }
 
     welcomeStreaming = false;
