@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Select } from "@/components/ui/Select";
@@ -27,7 +26,7 @@ export default function CampaignCreatePage() {
 
   const canSubmit = name.trim() && agentId && telephonyProvider && fromNumberPhone;
 
-  function handleSubmit(status: "draft" | "active") {
+  function handleSubmit() {
     if (!canSubmit) {
       window.alert("Please fill in all required fields.");
       return;
@@ -55,13 +54,6 @@ export default function CampaignCreatePage() {
     <div className="page-stack">
       <PageHeader title="Create Campaign" subtitle="Configure a reusable outreach workflow" />
       <Card className="form-card">
-        {!agents.length || !numbers.length ? (
-          <EmptyState
-            compact
-            title="Setup required"
-            description="You need at least one real agent and one real phone number before creating a campaign."
-          />
-        ) : null}
         <div className="form-grid form-grid--2">
           <label className="field">
             <span>Campaign Name</span>
@@ -97,13 +89,18 @@ export default function CampaignCreatePage() {
             </Select>
           </label>
         </div>
-        <div className="actions-inline actions-inline--end">
-          <Button onClick={() => handleSubmit("draft")} disabled={createCampaign.isPending || !canSubmit}>
-            Create Draft
+        <div className="actions-inline actions-inline--split">
+          <Button onClick={() => navigate("/campaigns")} disabled={createCampaign.isPending}>
+            Cancel
           </Button>
-          <Button variant="primary" onClick={() => handleSubmit("active")} disabled={createCampaign.isPending || !canSubmit}>
-            {createCampaign.isPending ? "Creating..." : "Save Campaign"}
-          </Button>
+          <div className="actions-inline">
+            <Button onClick={handleSubmit} disabled={createCampaign.isPending || !canSubmit}>
+              Create Draft
+            </Button>
+            <Button variant="primary" onClick={handleSubmit} disabled={createCampaign.isPending || !canSubmit}>
+              {createCampaign.isPending ? "Creating..." : "Save Campaign"}
+            </Button>
+          </div>
         </div>
       </Card>
     </div>

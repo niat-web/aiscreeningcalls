@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { Download } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Select } from "@/components/ui/Select";
@@ -93,13 +93,6 @@ export default function BatchCreatePage() {
     <div className="page-stack">
       <PageHeader title="Create Batch" subtitle="Configure a one-off CSV-driven screening batch" />
       <Card className="form-card">
-        {!agents.length || !numbers.length ? (
-          <EmptyState
-            compact
-            title="Setup required"
-            description="You need at least one real agent and one real phone number before launching a batch."
-          />
-        ) : null}
         <div className="form-grid form-grid--2">
           <label className="field">
             <span>Batch Name</span>
@@ -151,13 +144,30 @@ export default function BatchCreatePage() {
             ? `Selected: ${csvFile.name} (${(csvFile.size / 1024).toFixed(1)} KB)`
             : "Click to upload CSV. Expected columns: name, phone, email."}
         </Card>
-        <div className="actions-inline actions-inline--end">
-          <Button onClick={handleCreateDraft} disabled={isWorking || !canSubmit}>
-            Create Draft
+        <div className="template-hint">
+          <span>New here? Use this template to format your CSV correctly.</span>
+          <a
+            href="/batch-template.csv"
+            download="batch-template.csv"
+            className="template-hint__link"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <Download size={13} />
+            <span>Download CSV template</span>
+          </a>
+        </div>
+        <div className="actions-inline actions-inline--split">
+          <Button onClick={() => navigate("/batches")} disabled={isWorking}>
+            Cancel
           </Button>
-          <Button variant="primary" onClick={handleLaunch} disabled={isWorking || !canSubmit}>
-            {isWorking ? "Launching..." : "Launch Batch"}
-          </Button>
+          <div className="actions-inline">
+            <Button onClick={handleCreateDraft} disabled={isWorking || !canSubmit}>
+              Create Draft
+            </Button>
+            <Button variant="primary" onClick={handleLaunch} disabled={isWorking || !canSubmit}>
+              {isWorking ? "Launching..." : "Launch Batch"}
+            </Button>
+          </div>
         </div>
       </Card>
     </div>
