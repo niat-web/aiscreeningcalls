@@ -116,13 +116,34 @@ async function fetchDeepgramBalance(orgId: string): Promise<ProviderBalance> {
 async function fetchCartesiaBalance(orgId: string): Promise<ProviderBalance> {
   const stamp = new Date().toISOString();
   try {
-    const row = await prisma.aiCredential.findFirst({
-      where: { organizationId: orgId, provider: "cartesia", isDefault: true }
+    // Look at ALL Cartesia credentials this org has. We need:
+    //   - The default key (used for TTS synthesis — what the agent uses)
+    //   - An admin key (sk_car_admin_…) for billing if one exists, even if
+    //     it's NOT the default. The admin key never replaces the synthesis
+    //     key in TTS — it's only used here to call /usage/credits.
+    const allRows = await prisma.aiCredential.findMany({
+      where: { organizationId: orgId, provider: "cartesia" }
     });
-    if (!row) {
+    if (allRows.length === 0) {
       return { provider: "cartesia", configured: false, available: false, fetchedAt: stamp };
     }
-    const cfg = decryptJson<CredentialConfig>(row.credentialsEncrypted);
+
+    let adminKey: string | undefined;
+    let synthesisKey: string | undefined;
+    for (const row of allRows) {
+      const cfg = decryptJson<CredentialConfig>(row.credentialsEncrypted);
+      const key = cfg?.apiKey;
+      if (!key) continue;
+      if (key.startsWith("sk_car_admin_") && !adminKey) adminKey = key;
+      else if (!synthesisKey) synthesisKey = key;
+    }
+
+    const cfg: CredentialConfig | null = adminKey
+      ? { apiKey: adminKey }
+      : synthesisKey
+      ? { apiKey: synthesisKey }
+      : null;
+
     if (!cfg?.apiKey) {
       return { provider: "cartesia", configured: true, available: false, error: "Missing API key", fetchedAt: stamp };
     }
