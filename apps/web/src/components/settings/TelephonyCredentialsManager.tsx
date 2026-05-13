@@ -14,8 +14,7 @@ import {
 } from "@/hooks/useTelephonyCredentials";
 
 const PROVIDERS: { id: TelephonyProviderId; label: string; description: string }[] = [
-  { id: "plivo", label: "Plivo", description: "Add one or more Plivo accounts. Each account has its own phone number." },
-  { id: "exotel", label: "Exotel", description: "Add one or more Exotel accounts. Each account has its own phone number." }
+  { id: "plivo", label: "Plivo", description: "Add one or more Plivo accounts. Each account has its own phone number." }
 ];
 
 interface FormData {
@@ -24,11 +23,6 @@ interface FormData {
   phoneNumber: string;
   authId: string;
   authToken: string;
-  accountSid: string;
-  apiKey: string;
-  apiToken: string;
-  subdomain: string;
-  appId: string;
   isDefault: boolean;
 }
 
@@ -38,11 +32,6 @@ const EMPTY_FORM: FormData = {
   phoneNumber: "",
   authId: "",
   authToken: "",
-  accountSid: "",
-  apiKey: "",
-  apiToken: "",
-  subdomain: "api",
-  appId: "",
   isDefault: false
 };
 
@@ -69,11 +58,6 @@ export function TelephonyCredentialsManager() {
       phoneNumber: credential.phoneNumber,
       authId: credential.authId,
       authToken: credential.authToken,
-      accountSid: credential.accountSid,
-      apiKey: credential.apiKey,
-      apiToken: credential.apiToken,
-      subdomain: credential.subdomain || "api",
-      appId: credential.appId,
       isDefault: credential.isDefault
     });
     setEditingId(credential.id);
@@ -95,16 +79,9 @@ export function TelephonyCredentialsManager() {
       return;
     }
 
-    if (editingForm.provider === "plivo") {
-      if (!editingId && (!editingForm.authId.trim() || !editingForm.authToken.trim())) {
-        window.alert("Auth ID and Auth Token are required.");
-        return;
-      }
-    } else {
-      if (!editingId && (!editingForm.accountSid.trim() || !editingForm.apiKey.trim() || !editingForm.apiToken.trim())) {
-        window.alert("Account SID, API Key, and API Token are required.");
-        return;
-      }
+    if (!editingId && (!editingForm.authId.trim() || !editingForm.authToken.trim())) {
+      window.alert("Auth ID and Auth Token are required.");
+      return;
     }
 
     try {
@@ -114,16 +91,8 @@ export function TelephonyCredentialsManager() {
           phoneNumber: editingForm.phoneNumber,
           isDefault: editingForm.isDefault
         };
-        if (editingForm.provider === "plivo") {
-          if (editingForm.authId.trim()) payload.authId = editingForm.authId;
-          if (editingForm.authToken.trim()) payload.authToken = editingForm.authToken;
-        } else {
-          payload.accountSid = editingForm.accountSid;
-          payload.apiKey = editingForm.apiKey;
-          payload.apiToken = editingForm.apiToken;
-          payload.subdomain = editingForm.subdomain;
-          payload.appId = editingForm.appId;
-        }
+        if (editingForm.authId.trim()) payload.authId = editingForm.authId;
+        if (editingForm.authToken.trim()) payload.authToken = editingForm.authToken;
         await updateMutation.mutateAsync(payload);
       } else {
         await createMutation.mutateAsync({
@@ -132,11 +101,6 @@ export function TelephonyCredentialsManager() {
           phoneNumber: editingForm.phoneNumber,
           authId: editingForm.authId || undefined,
           authToken: editingForm.authToken || undefined,
-          accountSid: editingForm.accountSid || undefined,
-          apiKey: editingForm.apiKey || undefined,
-          apiToken: editingForm.apiToken || undefined,
-          subdomain: editingForm.subdomain || undefined,
-          appId: editingForm.appId || undefined,
           isDefault: editingForm.isDefault
         });
       }
@@ -214,8 +178,7 @@ export function TelephonyCredentialsManager() {
                       </div>
                       <div style={{ fontSize: 12, color: "#64748b", marginTop: 4 }}>
                         Number: {cred.phoneNumber || "(not set)"}
-                        {cred.provider === "plivo" && cred.authId && ` · Auth ID: ${cred.authId.slice(0, 8)}...`}
-                        {cred.provider === "exotel" && cred.accountSid && ` · SID: ${cred.accountSid.slice(0, 12)}...`}
+                        {cred.authId && ` · Auth ID: ${cred.authId.slice(0, 8)}...`}
                       </div>
                     </div>
                     <div style={{ display: "flex", gap: 6 }}>
@@ -285,67 +248,22 @@ export function TelephonyCredentialsManager() {
                 />
               </label>
 
-              {editingForm.provider === "plivo" && (
-                <>
-                  <label className="field">
-                    <span>Auth ID {editingId ? "" : "*"}</span>
-                    <Input
-                      value={editingForm.authId}
-                      onChange={(e) => setEditingForm({ ...editingForm, authId: e.target.value })}
-                      placeholder={editingId ? "Leave blank to keep existing" : "MAXXXXXXXXXXXXXXX"}
-                    />
-                  </label>
-                  <label className="field">
-                    <span>Auth Token {editingId ? "" : "*"}</span>
-                    <Input
-                      value={editingForm.authToken}
-                      onChange={(e) => setEditingForm({ ...editingForm, authToken: e.target.value })}
-                      placeholder={editingId ? "Leave blank to keep existing" : ""}
-                    />
-                  </label>
-                </>
-              )}
-
-              {editingForm.provider === "exotel" && (
-                <>
-                  <label className="field">
-                    <span>Account SID *</span>
-                    <Input
-                      value={editingForm.accountSid}
-                      onChange={(e) => setEditingForm({ ...editingForm, accountSid: e.target.value })}
-                    />
-                  </label>
-                  <label className="field">
-                    <span>API Key *</span>
-                    <Input
-                      value={editingForm.apiKey}
-                      onChange={(e) => setEditingForm({ ...editingForm, apiKey: e.target.value })}
-                    />
-                  </label>
-                  <label className="field">
-                    <span>API Token *</span>
-                    <Input
-                      value={editingForm.apiToken}
-                      onChange={(e) => setEditingForm({ ...editingForm, apiToken: e.target.value })}
-                    />
-                  </label>
-                  <label className="field">
-                    <span>Subdomain</span>
-                    <Input
-                      value={editingForm.subdomain}
-                      onChange={(e) => setEditingForm({ ...editingForm, subdomain: e.target.value })}
-                      placeholder="api"
-                    />
-                  </label>
-                  <label className="field" style={{ gridColumn: "span 2" }}>
-                    <span>App ID</span>
-                    <Input
-                      value={editingForm.appId}
-                      onChange={(e) => setEditingForm({ ...editingForm, appId: e.target.value })}
-                    />
-                  </label>
-                </>
-              )}
+              <label className="field">
+                <span>Auth ID {editingId ? "" : "*"}</span>
+                <Input
+                  value={editingForm.authId}
+                  onChange={(e) => setEditingForm({ ...editingForm, authId: e.target.value })}
+                  placeholder={editingId ? "Leave blank to keep existing" : "MAXXXXXXXXXXXXXXX"}
+                />
+              </label>
+              <label className="field">
+                <span>Auth Token {editingId ? "" : "*"}</span>
+                <Input
+                  value={editingForm.authToken}
+                  onChange={(e) => setEditingForm({ ...editingForm, authToken: e.target.value })}
+                  placeholder={editingId ? "Leave blank to keep existing" : ""}
+                />
+              </label>
 
               <label className="field" style={{ gridColumn: "span 2", display: "flex", flexDirection: "row", alignItems: "center", gap: 8 }}>
                 <input

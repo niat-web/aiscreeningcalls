@@ -107,19 +107,6 @@ authRoutes.post(
         });
       }
 
-      if (env.EXOTEL_DEFAULT_NUMBER) {
-        await tx.phoneNumber.create({
-          data: {
-            organizationId: organization.id,
-            provider: "exotel",
-            phoneNumber: env.EXOTEL_DEFAULT_NUMBER,
-            label: "Exotel Default",
-            isActive: true,
-            isDefaultOutbound: !env.PLIVO_DEFAULT_NUMBER
-          }
-        });
-      }
-
       return tx.user.create({
         data: {
           organizationId: organization.id,

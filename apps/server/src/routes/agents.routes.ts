@@ -9,7 +9,7 @@ import type { CallJobData } from "../workers/callWorker.js";
 
 export const agentRoutes = Router();
 
-const TELEPHONY_PROVIDERS = new Set(["plivo", "exotel"]);
+const TELEPHONY_PROVIDERS = new Set(["plivo"]);
 const DEFAULT_AGENT_NAME = "New Agent";
 
 function readString(value: unknown, fallback = "") {

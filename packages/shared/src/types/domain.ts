@@ -1,4 +1,4 @@
-export type TelephonyProvider = "plivo" | "exotel";
+export type TelephonyProvider = "plivo";
 
 export type AgentTabKey =
   | "agent"

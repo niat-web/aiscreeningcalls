@@ -25,7 +25,6 @@ type Category = "telephony" | "stt" | "llm" | "tts";
 const providers: Record<Category, Provider[]> = {
   telephony: [
     { id: "plivo", name: "Plivo", ratePerMin: 0.74, monthlyBase: 250, note: "India outbound, 60-sec billing. Default." },
-    { id: "exotel", name: "Exotel", ratePerMin: 0.60, monthlyBase: 200, note: "India-focused, slightly cheaper" },
     { id: "twilio", name: "Twilio", ratePerMin: 1.50, monthlyBase: 120, note: "Global, ~2× cost" },
     { id: "vonage", name: "Vonage", ratePerMin: 1.20, monthlyBase: 150, note: "Moderate cost, good for voice APIs" },
     { id: "sip", name: "SIP trunk", ratePerMin: 0.40, monthlyBase: 500, note: "At volume; needs separate media infra" }

@@ -41,7 +41,7 @@ export function createApp() {
     credentials: true
   }));
   app.use(express.json());
-  // urlencoded needed for Plivo webhook form-posts and Exotel callbacks
+  // urlencoded needed for Plivo webhook form-posts
   app.use(express.urlencoded({ extended: true }));
   app.use(requestLogger);
 

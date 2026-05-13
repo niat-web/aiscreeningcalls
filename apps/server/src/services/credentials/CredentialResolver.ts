@@ -354,20 +354,14 @@ export async function resolveTtsCredential(
 }
 
 /**
- * Resolved telephony credential for an agent. Combines API credentials
- * with the phone number tied to that account.
+ * Resolved telephony credential for an agent. Plivo is the only supported
+ * provider; this type is kept as a discriminated shape for forward
+ * compatibility if more providers are added later.
  */
 export interface ResolvedTelephonyCredential {
-  provider: "plivo" | "exotel";
-  // Plivo
+  provider: "plivo";
   authId?: string;
   authToken?: string;
-  // Exotel
-  accountSid?: string;
-  apiKey?: string;
-  apiToken?: string;
-  subdomain?: string;
-  appId?: string;
   // Phone number associated with this credential
   fromNumber?: string;
   source: "database" | "env" | "none";
@@ -401,10 +395,10 @@ async function loadDefaultTelephonyForProvider(organizationId: string, provider:
  */
 export async function resolveTelephonyCredential(
   organizationId: string,
-  telephonyProvider: string,
+  _telephonyProvider: string,
   credentialId?: string | null
 ): Promise<ResolvedTelephonyCredential> {
-  const provider = telephonyProvider === "exotel" ? "exotel" : "plivo";
+  const provider = "plivo" as const;
 
   let row = await loadTelephonyFromDb(credentialId);
   // Only honor the explicit credential if it matches the requested provider,
@@ -418,35 +412,18 @@ export async function resolveTelephonyCredential(
       provider,
       authId: config.authId,
       authToken: config.authToken,
-      accountSid: config.accountSid,
-      apiKey: config.apiKey,
-      apiToken: config.apiToken,
-      subdomain: config.subdomain,
-      appId: config.appId,
       fromNumber: row.defaultFromNumber ?? undefined,
       source: "database"
     };
   }
 
   // Env fallback
-  if (provider === "plivo" && env.PLIVO_AUTH_ID && env.PLIVO_AUTH_TOKEN) {
+  if (env.PLIVO_AUTH_ID && env.PLIVO_AUTH_TOKEN) {
     return {
-      provider: "plivo",
+      provider,
       authId: env.PLIVO_AUTH_ID,
       authToken: env.PLIVO_AUTH_TOKEN,
       fromNumber: env.PLIVO_DEFAULT_NUMBER,
-      source: "env"
-    };
-  }
-  if (provider === "exotel" && env.EXOTEL_ACCOUNT_SID && env.EXOTEL_API_KEY && env.EXOTEL_API_TOKEN) {
-    return {
-      provider: "exotel",
-      accountSid: env.EXOTEL_ACCOUNT_SID,
-      apiKey: env.EXOTEL_API_KEY,
-      apiToken: env.EXOTEL_API_TOKEN,
-      subdomain: env.EXOTEL_SUBDOMAIN || "api",
-      appId: env.EXOTEL_APP_ID ?? "",
-      fromNumber: env.EXOTEL_DEFAULT_NUMBER,
       source: "env"
     };
   }

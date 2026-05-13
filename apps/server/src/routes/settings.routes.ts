@@ -11,11 +11,6 @@ function deriveActiveProvider() {
   if (env.PLIVO_AUTH_ID || env.PLIVO_AUTH_TOKEN) {
     return "plivo";
   }
-
-  if (env.EXOTEL_ACCOUNT_SID || env.EXOTEL_API_KEY || env.EXOTEL_API_TOKEN) {
-    return "exotel";
-  }
-
   return "";
 }
 
@@ -51,14 +46,6 @@ settingsRoutes.get(
           authId: env.PLIVO_AUTH_ID ?? "",
           authToken: maskSecret(env.PLIVO_AUTH_TOKEN),
           defaultNumber: env.PLIVO_DEFAULT_NUMBER ?? ""
-        },
-        exotel: {
-          accountSid: env.EXOTEL_ACCOUNT_SID ?? "",
-          apiKey: maskSecret(env.EXOTEL_API_KEY),
-          apiToken: maskSecret(env.EXOTEL_API_TOKEN),
-          subdomain: env.EXOTEL_SUBDOMAIN ?? "",
-          appId: env.EXOTEL_APP_ID ?? "",
-          defaultNumber: env.EXOTEL_DEFAULT_NUMBER ?? ""
         }
       },
       aiServices: {
@@ -107,14 +94,6 @@ settingsRoutes.get(
         authId: env.PLIVO_AUTH_ID ?? "",
         authToken: maskSecret(env.PLIVO_AUTH_TOKEN),
         defaultNumber: env.PLIVO_DEFAULT_NUMBER ?? ""
-      },
-      exotel: {
-        accountSid: env.EXOTEL_ACCOUNT_SID ?? "",
-        apiKey: maskSecret(env.EXOTEL_API_KEY),
-        apiToken: maskSecret(env.EXOTEL_API_TOKEN),
-        subdomain: env.EXOTEL_SUBDOMAIN ?? "",
-        appId: env.EXOTEL_APP_ID ?? "",
-        defaultNumber: env.EXOTEL_DEFAULT_NUMBER ?? ""
       }
     });
   })
@@ -124,21 +103,12 @@ settingsRoutes.get(
 settingsRoutes.put(
   "/providers",
   asyncHandler(async (req, res) => {
-    const { plivo, exotel } = req.body as Record<string, Record<string, string>>;
+    const { plivo } = req.body as Record<string, Record<string, string>>;
 
     if (plivo) {
       setEnv("PLIVO_AUTH_ID", plivo.authId);
       setEnv("PLIVO_AUTH_TOKEN", plivo.authToken);
       setEnv("PLIVO_DEFAULT_NUMBER", plivo.defaultNumber);
-    }
-
-    if (exotel) {
-      setEnv("EXOTEL_ACCOUNT_SID", exotel.accountSid);
-      setEnv("EXOTEL_API_KEY", exotel.apiKey);
-      setEnv("EXOTEL_API_TOKEN", exotel.apiToken);
-      setEnv("EXOTEL_SUBDOMAIN", exotel.subdomain);
-      setEnv("EXOTEL_APP_ID", exotel.appId);
-      setEnv("EXOTEL_DEFAULT_NUMBER", exotel.defaultNumber);
     }
 
     res.json({
@@ -399,26 +369,6 @@ settingsRoutes.post(
         res.json({ success: true, message: "Plivo credentials are valid." });
       } else {
         res.json({ success: false, message: `Plivo auth failed (${response.status}).` });
-      }
-      return;
-    }
-
-    if (provider === "exotel") {
-      if (!env.EXOTEL_API_KEY || !env.EXOTEL_API_TOKEN || !env.EXOTEL_SUBDOMAIN || !env.EXOTEL_ACCOUNT_SID) {
-        res.json({ success: false, message: "Exotel credentials are not fully configured." });
-        return;
-      }
-
-      const authHeader = `Basic ${Buffer.from(`${env.EXOTEL_API_KEY}:${env.EXOTEL_API_TOKEN}`).toString("base64")}`;
-      const response = await fetch(
-        `https://${env.EXOTEL_SUBDOMAIN}.exotel.com/v1/Accounts/${env.EXOTEL_ACCOUNT_SID}`,
-        { headers: { Authorization: authHeader } }
-      );
-
-      if (response.ok) {
-        res.json({ success: true, message: "Exotel credentials are valid." });
-      } else {
-        res.json({ success: false, message: `Exotel auth failed (${response.status}).` });
       }
       return;
     }

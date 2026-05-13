@@ -1,4 +1,4 @@
-export type TelephonyProvider = "plivo" | "exotel";
+export type TelephonyProvider = "plivo";
 export type UserRole = "admin" | "manager" | "recruiter" | "viewer" | string;
 
 export interface CurrentUser {
@@ -190,14 +190,6 @@ export interface ProviderSettings {
   plivo: {
     authId: string;
     authToken: string;
-    defaultNumber: string;
-  };
-  exotel: {
-    accountSid: string;
-    apiKey: string;
-    apiToken: string;
-    subdomain: string;
-    appId: string;
     defaultNumber: string;
   };
 }

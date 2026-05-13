@@ -6,19 +6,12 @@ import { seedTelephonyCredentialsForOrganization } from "../services/credentials
 
 export const telephonyCredentialRoutes = Router();
 
-const VALID_PROVIDERS = new Set(["plivo", "exotel"]);
+const VALID_PROVIDERS = new Set(["plivo"]);
 
-// Encrypted blob shape per provider
+// Encrypted blob shape per provider. Plivo is the only supported provider.
 export interface TelephonyCredentialConfig {
-  // Plivo
   authId?: string;
   authToken?: string;
-  // Exotel
-  accountSid?: string;
-  apiKey?: string;
-  apiToken?: string;
-  subdomain?: string;
-  appId?: string;
 }
 
 function toViewModel(c: {
@@ -42,11 +35,6 @@ function toViewModel(c: {
     phoneNumber: c.defaultFromNumber ?? "",
     authId: config.authId ?? "",
     authToken: config.authToken ?? "",
-    accountSid: config.accountSid ?? "",
-    apiKey: config.apiKey ?? "",
-    apiToken: config.apiToken ?? "",
-    subdomain: config.subdomain ?? "",
-    appId: config.appId ?? "",
     createdAt: c.createdAt.toISOString(),
     updatedAt: c.updatedAt.toISOString()
   };
@@ -108,29 +96,14 @@ telephonyCredentialRoutes.post(
     }
 
     const config: TelephonyCredentialConfig = {};
-    if (provider === "plivo") {
-      const authId = readStr(body.authId).trim();
-      const authToken = readStr(body.authToken).trim();
-      if (!authId || !authToken) {
-        res.status(400).json({ message: "Auth ID and Auth Token are required for Plivo." });
-        return;
-      }
-      config.authId = authId;
-      config.authToken = authToken;
-    } else {
-      const accountSid = readStr(body.accountSid).trim();
-      const apiKey = readStr(body.apiKey).trim();
-      const apiToken = readStr(body.apiToken).trim();
-      if (!accountSid || !apiKey || !apiToken) {
-        res.status(400).json({ message: "Account SID, API Key, and API Token are required for Exotel." });
-        return;
-      }
-      config.accountSid = accountSid;
-      config.apiKey = apiKey;
-      config.apiToken = apiToken;
-      config.subdomain = readStr(body.subdomain).trim() || "api";
-      config.appId = readStr(body.appId).trim();
+    const authId = readStr(body.authId).trim();
+    const authToken = readStr(body.authToken).trim();
+    if (!authId || !authToken) {
+      res.status(400).json({ message: "Auth ID and Auth Token are required for Plivo." });
+      return;
     }
+    config.authId = authId;
+    config.authToken = authToken;
 
     const existingCount = await prisma.telephonyConfig.count({
       where: { organizationId: orgId, provider }
@@ -178,18 +151,10 @@ telephonyCredentialRoutes.patch(
     const existingConfig = decryptJson<TelephonyCredentialConfig>(existing.credentialsEncrypted) ?? {};
 
     const newConfig: TelephonyCredentialConfig = { ...existingConfig };
-    if (existing.provider === "plivo") {
-      const authId = readStr(body.authId).trim();
-      const authToken = readStr(body.authToken).trim();
-      if (authId) newConfig.authId = authId;
-      if (authToken) newConfig.authToken = authToken;
-    } else {
-      if ("accountSid" in body) newConfig.accountSid = readStr(body.accountSid).trim() || existingConfig.accountSid;
-      if ("apiKey" in body) newConfig.apiKey = readStr(body.apiKey).trim() || existingConfig.apiKey;
-      if ("apiToken" in body) newConfig.apiToken = readStr(body.apiToken).trim() || existingConfig.apiToken;
-      if ("subdomain" in body) newConfig.subdomain = readStr(body.subdomain).trim() || existingConfig.subdomain;
-      if ("appId" in body) newConfig.appId = readStr(body.appId).trim();
-    }
+    const authId = readStr(body.authId).trim();
+    const authToken = readStr(body.authToken).trim();
+    if (authId) newConfig.authId = authId;
+    if (authToken) newConfig.authToken = authToken;
 
     const newName = "name" in body ? readStr(body.name).trim() || existing.displayName : existing.displayName;
     const newPhoneNumber = "phoneNumber" in body

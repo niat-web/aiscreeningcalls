@@ -48,24 +48,6 @@ async function seedDefaultNumbers() {
       }
     }
 
-    if (env.EXOTEL_DEFAULT_NUMBER) {
-      const exists = await prisma.phoneNumber.findFirst({
-        where: { organizationId: org.id, phoneNumber: env.EXOTEL_DEFAULT_NUMBER }
-      });
-      if (!exists) {
-        await prisma.phoneNumber.create({
-          data: {
-            organizationId: org.id,
-            provider: "exotel",
-            phoneNumber: env.EXOTEL_DEFAULT_NUMBER,
-            label: "Exotel Default",
-            isActive: true,
-            isDefaultOutbound: false
-          }
-        });
-        console.log(`Seeded Exotel default number for org ${org.id}`);
-      }
-    }
   }
 }
 

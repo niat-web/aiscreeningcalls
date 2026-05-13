@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 
-export type TelephonyProviderId = "plivo" | "exotel";
+export type TelephonyProviderId = "plivo";
 
 export interface TelephonyCredential {
   id: string;
@@ -10,15 +10,8 @@ export interface TelephonyCredential {
   isDefault: boolean;
   status: string;
   phoneNumber: string;
-  // Plivo
   authId: string;
   authToken: string;
-  // Exotel
-  accountSid: string;
-  apiKey: string;
-  apiToken: string;
-  subdomain: string;
-  appId: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -29,11 +22,6 @@ export interface CreateTelephonyCredentialPayload {
   phoneNumber: string;
   authId?: string;
   authToken?: string;
-  accountSid?: string;
-  apiKey?: string;
-  apiToken?: string;
-  subdomain?: string;
-  appId?: string;
   isDefault?: boolean;
 }
 
@@ -42,11 +30,6 @@ export interface UpdateTelephonyCredentialPayload {
   phoneNumber?: string;
   authId?: string;
   authToken?: string;
-  accountSid?: string;
-  apiKey?: string;
-  apiToken?: string;
-  subdomain?: string;
-  appId?: string;
   isDefault?: boolean;
 }
 

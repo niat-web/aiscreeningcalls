@@ -73,7 +73,6 @@ export default function NumbersPage() {
               <span>Provider</span>
               <Select value={provider} onChange={(e) => setProvider(e.target.value)}>
                 <option value="plivo">Plivo</option>
-                <option value="exotel">Exotel</option>
               </Select>
             </label>
             <label className="field">

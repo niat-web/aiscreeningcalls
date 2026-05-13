@@ -144,7 +144,6 @@ export default function CallHistoryPage() {
         <Select value={providerFilter} onChange={(e) => setProviderFilter(e.target.value)}>
           <option value="all">All Providers</option>
           <option value="plivo">Plivo</option>
-          <option value="exotel">Exotel</option>
         </Select>
         <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
           <option value="all">All Status</option>

@@ -45,7 +45,6 @@ export default function CallTabView({ agent, onAgentChange }: CallTabViewProps) 
               }
             >
               <option value="plivo">Plivo</option>
-              <option value="exotel">Exotel</option>
             </Select>
           </label>
           <label className="field">

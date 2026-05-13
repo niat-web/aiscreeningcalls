@@ -269,7 +269,7 @@ const features = [
   {
     icon: Phone,
     title: "Bring-your-own telephony",
-    desc: "Plivo and Exotel ship out of the box. Add a number, attach an agent, and outbound dialing works end-to-end."
+    desc: "Plivo ships out of the box. Add a number, attach an agent, and outbound dialing works end-to-end."
   },
   {
     icon: Mic,

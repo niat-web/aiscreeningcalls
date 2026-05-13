@@ -1,8 +1,8 @@
 import { EventEmitter } from "node:events";
 import { prisma } from "../db/prisma.js";
 
-// Single in-process emitter the worker subscribes to and the Plivo/Exotel
-// webhook handlers publish to when a call reaches a terminal state.
+// Single in-process emitter the worker subscribes to and the Plivo webhook
+// handler publishes to when a call reaches a terminal state.
 // This lets the worker treat each job as "dial + wait for hangup" instead of
 // "dial and immediately move on", so a batch of N candidates is processed
 // strictly one-at-a-time.
@@ -16,7 +16,7 @@ export function notifyCallCompleted(callId: string, status: string): void {
 }
 
 // Wait for a call to reach a terminal status. Resolves on:
-//   • Plivo/Exotel hangup webhook (fast path, ~0ms after carrier reports hangup)
+//   • Plivo hangup webhook (fast path, ~0ms after carrier reports hangup)
 //   • Periodic DB poll (safety net for missed webhooks)
 //   • Hard timeout (caps a stuck call so the queue never freezes)
 export async function waitForCallCompletion(

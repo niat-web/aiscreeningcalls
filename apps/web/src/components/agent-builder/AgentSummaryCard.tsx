@@ -19,7 +19,7 @@ export function AgentSummaryCard({ agent, onAgentChange, onCopyId, onShare }: Ag
     telephonyCreds.find((c) => c.id === agent.telephonyCredentialId) ??
     telephonyCreds.find((c) => c.isDefault) ??
     null;
-  const providerLabel = agent.telephonyProvider === "plivo" ? "Plivo" : "Exotel";
+  const providerLabel = "Plivo";
   const telephonyChip = activeCred
     ? `${providerLabel} · ${activeCred.name} (${activeCred.phoneNumber})`
     : providerLabel;

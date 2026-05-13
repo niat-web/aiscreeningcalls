@@ -122,7 +122,6 @@ export default function BatchCreatePage() {
             <span>Telephony Provider</span>
             <Select value={telephonyProvider} onChange={(e) => setTelephonyProvider(e.target.value)}>
               <option value="plivo">Plivo</option>
-              <option value="exotel">Exotel</option>
             </Select>
           </label>
           <label className="field">

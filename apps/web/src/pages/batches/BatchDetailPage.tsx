@@ -488,7 +488,6 @@ function EditBatchModal({ open, batch, isSaving, onCancel, onSave }: EditBatchMo
             <span>Telephony provider</span>
             <Select value={telephonyProvider} onChange={(e) => setTelephonyProvider(e.target.value.toLowerCase())}>
               <option value="plivo">Plivo</option>
-              <option value="exotel">Exotel</option>
             </Select>
           </label>
           <label className="field">

@@ -38,7 +38,6 @@ const quickLinks = [
 
 const providers = [
   { name: "Plivo", type: "Telephony", desc: "Default outbound dialing. Bidirectional media streams, status webhooks, and recording.", primary: true },
-  { name: "Exotel", type: "Telephony (Alt)", desc: "Alternative telephony provider for India outbound calling." },
   { name: "Deepgram", type: "STT", desc: "Default speech-to-text with Nova-3 model. Strong on Indian accents, UtteranceEnd VAD for low latency.", primary: true },
   { name: "Cartesia", type: "TTS", desc: "Default text-to-speech with Sonic-3 model. ~90 ms time-to-first-byte for natural-feeling agent voice.", primary: true },
   { name: "Google Gemini", type: "LLM", desc: "Default conversation brain via gemini-2.5-flash. Fast, balanced reasoning with strong JSON output.", primary: true },

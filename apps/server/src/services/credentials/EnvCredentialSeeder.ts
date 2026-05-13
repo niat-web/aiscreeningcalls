@@ -185,8 +185,8 @@ export async function seedEnvCredentialsForOrganization(organizationId: string):
 }
 
 /**
- * Seed telephony credentials (Plivo/Exotel) from env vars on first access.
- * Mirrors seedEnvCredentialsForOrganization for the telephony providers.
+ * Seed Plivo telephony credentials from env vars on first access. Plivo is
+ * the only supported telephony provider.
  */
 export async function seedTelephonyCredentialsForOrganization(organizationId: string): Promise<number> {
   let seededCount = 0;
@@ -197,7 +197,6 @@ export async function seedTelephonyCredentialsForOrganization(organizationId: st
   });
   const existingProviders = new Set(existing.map((c) => c.provider));
 
-  // ─── Plivo ───
   if (!existingProviders.has("plivo") && env.PLIVO_AUTH_ID && env.PLIVO_AUTH_TOKEN) {
     const config: TelephonyCredentialConfig = {
       authId: env.PLIVO_AUTH_ID,
@@ -216,35 +215,6 @@ export async function seedTelephonyCredentialsForOrganization(organizationId: st
     });
     seededCount++;
     console.log(`[EnvSeeder] Seeded Plivo telephony credential for org ${organizationId}`);
-  }
-
-  // ─── Exotel ───
-  if (
-    !existingProviders.has("exotel") &&
-    env.EXOTEL_ACCOUNT_SID &&
-    env.EXOTEL_API_KEY &&
-    env.EXOTEL_API_TOKEN
-  ) {
-    const config: TelephonyCredentialConfig = {
-      accountSid: env.EXOTEL_ACCOUNT_SID,
-      apiKey: env.EXOTEL_API_KEY,
-      apiToken: env.EXOTEL_API_TOKEN,
-      subdomain: env.EXOTEL_SUBDOMAIN || "api",
-      appId: env.EXOTEL_APP_ID ?? ""
-    };
-    await prisma.telephonyConfig.create({
-      data: {
-        organizationId,
-        provider: "exotel",
-        displayName: "Default (from .env)",
-        credentialsEncrypted: encryptJson(config),
-        defaultFromNumber: env.EXOTEL_DEFAULT_NUMBER ?? null,
-        isDefault: true,
-        status: "configured"
-      }
-    });
-    seededCount++;
-    console.log(`[EnvSeeder] Seeded Exotel telephony credential for org ${organizationId}`);
   }
 
   return seededCount;
