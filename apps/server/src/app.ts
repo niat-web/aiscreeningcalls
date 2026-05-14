@@ -17,6 +17,7 @@ import { aiCredentialRoutes } from "./routes/aiCredentials.routes.js";
 import { telephonyCredentialRoutes } from "./routes/telephonyCredentials.routes.js";
 import { ratingRoutes } from "./routes/ratings.routes.js";
 import { balanceRoutes } from "./routes/balances.routes.js";
+import { inboundRoutes } from "./routes/inbound.routes.js";
 import { env } from "./config/env.js";
 
 export function createApp() {
@@ -52,6 +53,7 @@ export function createApp() {
 
   app.use("/api/auth", authRoutes);
   app.use("/api/webhooks", webhookRoutes);
+  app.use("/api/inbound", inboundRoutes);
   app.use("/api/dashboard", authMiddleware, dashboardRoutes);
   app.use("/api/agents", authMiddleware, agentRoutes);
   app.use("/api/campaigns", authMiddleware, campaignRoutes);
