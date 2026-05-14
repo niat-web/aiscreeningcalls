@@ -1083,70 +1083,75 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
   }
 
   // ─── Smart end-of-turn detection ─────────────────────────────────────────
-  // Pick the grace window dynamically based on whether the candidate's last
-  // utterance LOOKS like a complete thought or like they are mid-sentence.
-  // Combined with the Deepgram endpointing wait (~1500ms), this gives total
-  // tolerance of:
-  //   • Clearly done ("Yes.", "...library.")  → ~2.0s   (target: 2 sec)
-  //   • Mid-thought ("and", "I", "from", "my") → ~3.0s
-  //   • Ambiguous (no punctuation)             → ~2.3-2.7s
-  // Fast response when candidate is done, patient when they are still thinking.
-  function getEndOfTurnGraceMs(text: string): number {
+  // Decides "is the candidate truly done" using THREE signals:
+  //   1. speech_final (Deepgram VAD confirmed 1.5+ sec true silence — STRONG)
+  //   2. is_final only (early sentence boundary, no silence confirmation — WEAK)
+  //   3. Sentence semantics (ends with mid-thought word? complete sentence?)
+  //
+  // When speech_final=true, Deepgram has already waited ~1500ms of silence —
+  // we just add a small safety buffer and respond fast (~2s total).
+  //
+  // When speech_final=false (only is_final), we wait MUCH longer because the
+  // candidate is likely just pausing to think between sentences. speech_final
+  // will arrive later if they really are done.
+  //
+  // Mid-thought words ("and", "is", "from", "my") get extra patience in both
+  // cases — grammar guarantees more content is coming.
+  function getEndOfTurnGraceMs(text: string, speechFinal: boolean): number {
     const trimmed = text.trim().toLowerCase();
     const wc = countWords(trimmed);
 
-    // 1. Clearly DONE — short confirmation words. Respond fast (~2s total).
-    //    e.g. "Yes.", "No", "Okay", "Done", "Next", "Skip", "That's all"
-    if (/\b(yes|no|ok|okay|done|next|skip|sure|right|correct|exactly|alright)[.!?]?$/i.test(trimmed)) {
-      return 500;
-    }
-    if (/(that's it|that's all|that is all|no more|i'm done|i am done)[.!?]?$/i.test(trimmed)) {
-      return 500;
+    const isShortConfirm =
+      /\b(yes|no|ok|okay|done|next|skip|sure|right|correct|exactly|alright)[.!?]?$/i.test(trimmed) ||
+      /(that's it|that's all|that is all|no more|i'm done|i am done)[.!?]?$/i.test(trimmed);
+    const endsWithMidThought = /\b(and|so|but|or|because|if|when|then|that|the|a|an|i|we|you|he|she|it|to|of|in|on|at|for|like|with|as|from|by|about|into|onto|over|under|my|our|your|their|his|her|its|am|is|are|was|were|be|been|being|do|does|did|have|has|had|will|would|should|could|can|may|might|must)$/i.test(trimmed);
+    const endsWithComma = /,$/.test(trimmed);
+    const endsWithSentence = /[.!?]$/.test(trimmed) && wc >= 3;
+
+    if (speechFinal) {
+      // STRONG signal — Deepgram VAD already confirmed silence. Respond fast.
+      if (isShortConfirm) return 200;          // ~1.7s total response
+      if (endsWithMidThought) return 1200;     // wait — they may still be thinking
+      if (endsWithComma) return 800;
+      if (endsWithSentence) return 400;        // ~2s total ✓ target
+      if (wc <= 3) return 800;
+      if (wc <= 8) return 500;
+      return 400;
     }
 
-    // 2. Mid-thought CONTINUATION words — clearly NOT finished. Wait patiently.
-    //    Expanded list: prepositions, possessives, auxiliaries, modals — words
-    //    that semantically MUST be followed by more content.
-    if (/\b(and|so|but|or|because|if|when|then|that|the|a|an|i|we|you|he|she|it|to|of|in|on|at|for|like|with|as|from|by|about|into|onto|over|under|my|our|your|their|his|her|its|am|is|are|was|were|be|been|being|do|does|did|have|has|had|will|would|should|could|can|may|might|must)$/i.test(trimmed)) {
-      return 1500;
-    }
-    // Ends with a comma → clearly continuing
-    if (/,$/.test(trimmed)) {
-      return 1000;
-    }
-
-    // 3. Complete sentence with proper punctuation. Fast response (~2s total).
-    if (/[.!?]$/.test(trimmed) && wc >= 3) {
-      return 500;
-    }
-
-    // 4. Default — no clear signal. Be patient for shorter utterances
-    //    (more likely still continuing), fast for longer ones.
-    if (wc <= 3) return 1200;   // very short, probably continuing
-    if (wc <= 8) return 800;    // medium, modest buffer
-    return 600;                 // long, probably complete enough
+    // WEAK signal — only is_final fired (early sentence boundary).
+    // Candidate may still be in mid-answer thinking pause. Wait much longer
+    // so speech_final can arrive OR speech-start can extend us.
+    if (isShortConfirm) return 1000;
+    if (endsWithMidThought) return 2500;
+    if (endsWithComma) return 2000;
+    if (endsWithSentence) return 1800;
+    if (wc <= 3) return 1800;
+    if (wc <= 8) return 1500;
+    return 1200;
   }
 
   // Applied when STT speech-start fires DURING the grace window — candidate
-  // started speaking again before the timer expired. Extends the timer.
+  // started speaking again before the timer expired. Extends generously so
+  // we don't cut them off as they resume thinking aloud.
   function getContinuationExtensionMs(text: string): number {
-    const trimmed = text.trim();
-    // Sentence-completed marker → small extension is enough
-    if (/[.!?]$/.test(trimmed) && countWords(trimmed) >= 4) return 400;
-    // Mid-thought continuation → generous extension
-    if (/\b(and|so|but|or|because|if|the|a|i|we|to|of|in|on|for|like|with|from|by|my|our|your|their|his|her|am|is|are|was|were|be|do|does|have|has|will|would|should|could|can)$/i.test(trimmed.toLowerCase())) {
-      return 1000;
+    const trimmed = text.trim().toLowerCase();
+    const wc = countWords(trimmed);
+    // Mid-thought continuation → very generous extension
+    if (/\b(and|so|but|or|because|if|when|then|that|the|a|an|i|we|you|he|she|it|to|of|in|on|at|for|like|with|as|from|by|about|my|our|your|their|his|her|am|is|are|was|were|be|do|does|have|has|will|would|should|could|can)$/i.test(trimmed)) {
+      return 2000;
     }
+    // Complete sentence → generous extension (candidate may elaborate)
+    if (/[.!?]$/.test(trimmed) && wc >= 4) return 1500;
     // Default
-    if (countWords(trimmed) >= 8) return 600;
-    return 800;
+    if (wc >= 8) return 1500;
+    return 1800;
   }
 
   function handleTranscriptFragment(
     transcript: string,
     metadata: { isFinal?: boolean; speechFinal?: boolean } = {}
   ): void {
-    void metadata;
     const text = transcript.trim();
     if (!text || isClosed) return;
 
@@ -1242,7 +1247,7 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
         pendingUtterance = "";
         log(`[MediaBridge] Post-barge-in utterance: "${full}"`);
         void processUserUtterance(full);
-      }, getEndOfTurnGraceMs(text));
+      }, getEndOfTurnGraceMs(text, metadata.speechFinal ?? false));
       return;
     }
 
@@ -1251,13 +1256,14 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     pendingUtterance = pendingUtterance ? `${pendingUtterance} ${text}` : text;
     log(`[MediaBridge] STT accumulated: "${pendingUtterance}"`);
 
-    const graceMs = getEndOfTurnGraceMs(pendingUtterance);
+    const speechFinal = metadata.speechFinal ?? false;
+    const graceMs = getEndOfTurnGraceMs(pendingUtterance, speechFinal);
     if (utteranceTimer) clearTimeout(utteranceTimer);
     utteranceTimer = setTimeout(() => {
       if (!pendingUtterance.trim()) return;
       const full = pendingUtterance;
       pendingUtterance = "";
-      log(`[MediaBridge] End-of-turn (grace ${graceMs}ms): "${full}"`);
+      log(`[MediaBridge] End-of-turn (grace ${graceMs}ms, speech_final=${speechFinal}): "${full}"`);
       void processUserUtterance(full);
     }, graceMs);
   }
