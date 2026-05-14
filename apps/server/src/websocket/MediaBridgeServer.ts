@@ -1087,43 +1087,44 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
   // utterance LOOKS like a complete thought or like they are mid-sentence.
   // Combined with the Deepgram endpointing wait (~1500ms), this gives total
   // tolerance of:
-  //   • Clearly done ("Yes.", "...library.")  → ~2.3-2.5s
-  //   • Mid-thought ("and", "I", "the")        → ~3.5-4.0s
-  //   • Ambiguous (no punctuation)             → ~2.7-3.2s
+  //   • Clearly done ("Yes.", "...library.")  → ~2.0s   (target: 2 sec)
+  //   • Mid-thought ("and", "I", "from", "my") → ~3.0s
+  //   • Ambiguous (no punctuation)             → ~2.3-2.7s
   // Fast response when candidate is done, patient when they are still thinking.
   function getEndOfTurnGraceMs(text: string): number {
     const trimmed = text.trim().toLowerCase();
     const wc = countWords(trimmed);
 
-    // 1. Clearly DONE — short confirmation words. Respond fast.
+    // 1. Clearly DONE — short confirmation words. Respond fast (~2s total).
     //    e.g. "Yes.", "No", "Okay", "Done", "Next", "Skip", "That's all"
     if (/\b(yes|no|ok|okay|done|next|skip|sure|right|correct|exactly|alright)[.!?]?$/i.test(trimmed)) {
-      return 800;
+      return 500;
     }
     if (/(that's it|that's all|that is all|no more|i'm done|i am done)[.!?]?$/i.test(trimmed)) {
-      return 800;
+      return 500;
     }
 
     // 2. Mid-thought CONTINUATION words — clearly NOT finished. Wait patiently.
-    //    e.g. ends with "and", "so", "but", "I am", "we can", "the", "like"
-    if (/\b(and|so|but|or|because|if|when|then|that|the|a|an|i|we|you|he|she|it|to|of|in|on|at|for|like|with|as)$/i.test(trimmed)) {
-      return 2500;
+    //    Expanded list: prepositions, possessives, auxiliaries, modals — words
+    //    that semantically MUST be followed by more content.
+    if (/\b(and|so|but|or|because|if|when|then|that|the|a|an|i|we|you|he|she|it|to|of|in|on|at|for|like|with|as|from|by|about|into|onto|over|under|my|our|your|their|his|her|its|am|is|are|was|were|be|been|being|do|does|did|have|has|had|will|would|should|could|can|may|might|must)$/i.test(trimmed)) {
+      return 1500;
     }
     // Ends with a comma → clearly continuing
     if (/,$/.test(trimmed)) {
-      return 2200;
-    }
-
-    // 3. Complete sentence with proper punctuation. Medium-fast response.
-    if (/[.!?]$/.test(trimmed) && wc >= 3) {
       return 1000;
     }
 
+    // 3. Complete sentence with proper punctuation. Fast response (~2s total).
+    if (/[.!?]$/.test(trimmed) && wc >= 3) {
+      return 500;
+    }
+
     // 4. Default — no clear signal. Be patient for shorter utterances
-    //    (more likely still continuing), fast-ish for longer ones.
-    if (wc <= 3) return 1800;   // very short, probably continuing
-    if (wc <= 8) return 1400;   // medium, give buffer
-    return 1100;                // long, probably complete enough
+    //    (more likely still continuing), fast for longer ones.
+    if (wc <= 3) return 1200;   // very short, probably continuing
+    if (wc <= 8) return 800;    // medium, modest buffer
+    return 600;                 // long, probably complete enough
   }
 
   // Applied when STT speech-start fires DURING the grace window — candidate
@@ -1131,14 +1132,14 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
   function getContinuationExtensionMs(text: string): number {
     const trimmed = text.trim();
     // Sentence-completed marker → small extension is enough
-    if (/[.!?]$/.test(trimmed) && countWords(trimmed) >= 4) return 600;
+    if (/[.!?]$/.test(trimmed) && countWords(trimmed) >= 4) return 400;
     // Mid-thought continuation → generous extension
-    if (/\b(and|so|but|or|because|if|the|a|i|we|to|of|in|on|for|like|with)$/i.test(trimmed.toLowerCase())) {
-      return 1500;
+    if (/\b(and|so|but|or|because|if|the|a|i|we|to|of|in|on|for|like|with|from|by|my|our|your|their|his|her|am|is|are|was|were|be|do|does|have|has|will|would|should|could|can)$/i.test(trimmed.toLowerCase())) {
+      return 1000;
     }
     // Default
-    if (countWords(trimmed) >= 8) return 800;
-    return 1200;
+    if (countWords(trimmed) >= 8) return 600;
+    return 800;
   }
 
   function handleTranscriptFragment(
