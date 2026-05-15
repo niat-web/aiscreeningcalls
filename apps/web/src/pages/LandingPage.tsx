@@ -547,9 +547,6 @@ export default function LandingPage() {
               <span className="lp-footer__stack-dot" style={{ background: "#3b82f6" }} />
               <span className="lp-footer__stack-dot" style={{ background: "#10b981" }} />
               <span className="lp-footer__stack-dot" style={{ background: "#ec4899" }} />
-              <span className="lp-footer__stack-text">
-                Plivo · Deepgram · Gemini · Cartesia
-              </span>
             </div>
           </div>
 
