@@ -330,9 +330,20 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
   let lastCandidateTurnComplete = true;     // did the candidate's last answer look finished
   let endCallDeferredOnce = false;          // <<END_CALL>> already suppressed once
   let pendingFromContinuationBargeIn = false;
+  // Deepgram VAD says the candidate is mid-utterance RIGHT NOW. Tracked from
+  // SpeechStarted / UtteranceEnd / speech_final so the turn never ends while
+  // the candidate is still talking — even when Deepgram's transcript delivery
+  // lags several seconds behind the actual speech.
+  let candidateSpeaking = false;
   // A "barge-in" sooner than this after the agent's first audio means the agent
   // cut in on a candidate who was still answering — treat it as a continuation.
   const CONTINUATION_BARGE_MS = 1500;
+  // While VAD says the candidate is still talking, re-poll the turn-end check
+  // at this cadence instead of ending the turn.
+  const TURN_RECHECK_MS = 600;
+  // If VAD says "speaking" but no transcript has arrived for this long, treat
+  // the VAD state as stuck and end the turn anyway (safety valve).
+  const VAD_STUCK_MS = 7000;
 
   const recentAgentSpeech: Array<{ normalized: string; at: number }> = [];
 
@@ -1120,14 +1131,21 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     return activeResponse.firstAudioSentAt > 0;
   }
 
+  // A short acknowledgement that is a complete answer on its own. The whole
+  // utterance must be short — matching only the TAIL would wrongly fast-path a
+  // long answer that happens to end with "...yes".
+  function isShortConfirmation(text: string): boolean {
+    const t = text.trim().toLowerCase();
+    if (!t || countWords(t) > 5) return false;
+    return /^(yes|no|ok|okay|yeah|yep|yup|nope|sure|done|right|correct|exactly|alright|ready)\b/i.test(t)
+      || /\b(that's it|that's all|that is all|no more|i'm done|i am done|i'm ready|i am ready)\b/i.test(t);
+  }
+
   // True only when the utterance looks like a finished thought.
   function looksComplete(text: string): boolean {
     const t = text.trim().toLowerCase();
     if (!t) return false;
-    const isShortConfirm =
-      /\b(yes|no|ok|okay|done|next|skip|sure|right|correct|exactly|alright)[.!?]?$/i.test(t) ||
-      /(that's it|that's all|that is all|no more|i'm done|i am done)[.!?]?$/i.test(t);
-    if (isShortConfirm) return true;
+    if (isShortConfirmation(t)) return true;
     return /[.!?]$/.test(t) && countWords(t) >= 3;
   }
 
@@ -1151,14 +1169,12 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     const trimmed = text.trim().toLowerCase();
     const wc = countWords(trimmed);
 
-    const isShortConfirm =
-      /\b(yes|no|ok|okay|done|next|skip|sure|right|correct|exactly|alright)[.!?]?$/i.test(trimmed) ||
-      /(that's it|that's all|that is all|no more|i'm done|i am done)[.!?]?$/i.test(trimmed);
     const endsWithMidThought = /\b(and|so|but|or|because|if|when|then|that|the|a|an|i|we|you|he|she|it|to|of|in|on|at|for|like|with|as|from|by|about|into|onto|over|under|my|our|your|their|his|her|its|am|is|are|was|were|be|been|being|do|does|did|have|has|had|will|would|should|could|can|may|might|must)$/i.test(trimmed);
     const endsComplete = /[.!?]$/.test(trimmed) && wc >= 3;
 
     // Short acknowledgement — a complete answer on its own; respond quickly.
-    if (isShortConfirm) return speechFinal ? 350 : 900;
+    // (Whole-utterance check — not just the trailing word.)
+    if (isShortConfirmation(trimmed)) return speechFinal ? 350 : 900;
 
     // Grammatically mid-thought — more words are guaranteed to be coming.
     if (endsWithMidThought) return 3200;
@@ -1177,20 +1193,35 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     return answeringQuestion ? 2800 : 1900;
   }
 
-  // Applied when STT speech-start fires DURING the grace window — candidate
-  // started speaking again before the timer expired. Extends generously so
-  // we don't cut them off as they resume thinking aloud.
-  function getContinuationExtensionMs(text: string): number {
-    const trimmed = text.trim().toLowerCase();
-    const wc = countWords(trimmed);
-    // Mid-thought continuation → very generous extension
-    if (/\b(and|so|but|or|because|if|when|then|that|the|a|an|i|we|you|he|she|it|to|of|in|on|at|for|like|with|as|from|by|about|my|our|your|their|his|her|am|is|are|was|were|be|do|does|have|has|will|would|should|could|can)$/i.test(trimmed)) {
-      return 3200;
+  // Arm (or re-arm) the end-of-turn timer. When it fires, fireTurnIfReady
+  // decides whether the candidate has actually stopped.
+  function armTurnTimer(graceMs: number): void {
+    if (utteranceTimer) clearTimeout(utteranceTimer);
+    utteranceTimer = setTimeout(fireTurnIfReady, graceMs);
+  }
+
+  // Called when the grace timer expires. The turn is ONLY handed to the LLM if
+  // Deepgram's VAD agrees the candidate has stopped talking. If VAD still says
+  // "speaking" (the transcript just hasn't caught up), the check is deferred —
+  // this is what prevents the agent from talking over the candidate.
+  function fireTurnIfReady(): void {
+    utteranceTimer = null;
+    if (isClosed || isTerminating || !pendingUtterance.trim()) return;
+
+    const sinceFragment = lastTranscriptAt > 0 ? Date.now() - lastTranscriptAt : Number.POSITIVE_INFINITY;
+    if (candidateSpeaking && sinceFragment < VAD_STUCK_MS) {
+      log(`[MediaBridge] Turn-end HELD — candidate still speaking per VAD (${sinceFragment}ms since last transcript)`);
+      utteranceTimer = setTimeout(fireTurnIfReady, TURN_RECHECK_MS);
+      return;
     }
-    // Complete sentence → generous extension (candidate may elaborate)
-    if (/[.!?]$/.test(trimmed) && wc >= 4) return 2500;
-    // Default — past a typical mid-answer thinking pause
-    return 2800;
+
+    const full = pendingUtterance;
+    pendingUtterance = "";
+    candidateSpeaking = false;
+    const continuation = pendingFromContinuationBargeIn;
+    pendingFromContinuationBargeIn = false;
+    log(`[MediaBridge] End-of-turn (vad confirmed stop, ${continuation ? "continuation" : "new turn"}): "${full}"`);
+    void processUserUtterance(full, continuation);
   }
 
   function handleTranscriptFragment(
@@ -1296,16 +1327,10 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
         bargeInCurrentResponse(`Candidate spoke (${wc} words) +${elapsedSinceFirstAudio}ms after first audio: "${text}"`, true);
       }
       pendingUtterance = pendingUtterance ? `${pendingUtterance} ${text}` : text;
-      if (utteranceTimer) clearTimeout(utteranceTimer);
-      utteranceTimer = setTimeout(() => {
-        if (!pendingUtterance.trim()) return;
-        const full = pendingUtterance;
-        pendingUtterance = "";
-        const continuation = pendingFromContinuationBargeIn;
-        pendingFromContinuationBargeIn = false;
-        log(`[MediaBridge] ${continuation ? "Continuation" : "Post-barge-in"} utterance: "${full}"`);
-        void processUserUtterance(full, continuation);
-      }, getEndOfTurnGraceMs(text, metadata.speechFinal ?? false, candidateAnsweringQuestion));
+      // speech_final=false means Deepgram finalised a chunk but the utterance
+      // continues → the candidate is still talking.
+      candidateSpeaking = !(metadata.speechFinal ?? false);
+      armTurnTimer(getEndOfTurnGraceMs(pendingUtterance, metadata.speechFinal ?? false, candidateAnsweringQuestion));
       return;
     }
 
@@ -1315,24 +1340,25 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     log(`[MediaBridge] STT accumulated: "${pendingUtterance}"`);
 
     const speechFinal = metadata.speechFinal ?? false;
-    const graceMs = getEndOfTurnGraceMs(pendingUtterance, speechFinal, candidateAnsweringQuestion);
-    if (utteranceTimer) clearTimeout(utteranceTimer);
-    utteranceTimer = setTimeout(() => {
-      if (!pendingUtterance.trim()) return;
-      const full = pendingUtterance;
-      pendingUtterance = "";
-      log(`[MediaBridge] End-of-turn (grace ${graceMs}ms, speech_final=${speechFinal}): "${full}"`);
-      void processUserUtterance(full);
-    }, graceMs);
+    // The transcript itself signals whether the utterance is still going:
+    // speech_final=false = mid-utterance, speech_final=true = Deepgram's
+    // endpointer says it ended.
+    candidateSpeaking = !speechFinal;
+    armTurnTimer(getEndOfTurnGraceMs(pendingUtterance, speechFinal, candidateAnsweringQuestion));
   }
 
+  // Deepgram VAD: the candidate has been silent for utterance_end_ms. This is
+  // the RELIABLE "candidate stopped" signal — it tracks real speech, not
+  // transcript delivery. Make it the primary turn-end trigger.
   function handleUtteranceEnd(): void {
     if (isClosed || isTerminating) return;
-    if (!pendingUtterance.trim() || utteranceTimer) return;
-    const full = pendingUtterance;
-    pendingUtterance = "";
-    log(`[MediaBridge] Utterance-end (no pending timer): "${full}"`);
-    void processUserUtterance(full);
+    candidateSpeaking = false;
+    if (!pendingUtterance.trim() || phase !== "listening" || activeResponse) return;
+    // Candidate genuinely stopped — collapse any long fallback grace to a short
+    // completeness-based settle so the agent answers promptly.
+    const settleMs = looksComplete(pendingUtterance) ? 300 : 1100;
+    log(`[MediaBridge] UtteranceEnd — candidate stopped (VAD); settling turn in ${settleMs}ms`);
+    armTurnTimer(settleMs);
   }
 
   function handleSpeechStarted(): void {
@@ -1344,6 +1370,11 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
       log(`[MediaBridge] Speech-start during welcome — ignored (welcome is uninterruptible)`);
       return;
     }
+
+    // Deepgram VAD: the candidate is talking right now. This holds the
+    // end-of-turn timer (via fireTurnIfReady) until UtteranceEnd confirms they
+    // stopped — even across multi-second Deepgram transcript-delivery gaps.
+    candidateSpeaking = true;
 
     if (phase === "thinking") {
       log(`[MediaBridge] Speech-start during thinking — buffering (no abort)`);
