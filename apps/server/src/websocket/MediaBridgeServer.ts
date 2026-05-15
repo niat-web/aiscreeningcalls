@@ -1141,12 +1141,21 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
       || /\b(that's it|that's all|that is all|no more|i'm done|i am done|i'm ready|i am ready)\b/i.test(t);
   }
 
+  // Function/mid-thought words — if an utterance ends on one of these, the
+  // candidate is grammatically not finished, no matter what punctuation says.
+  const MID_THOUGHT_TAIL = /\b(and|so|but|or|because|if|when|then|that|the|a|an|i|we|you|he|she|it|to|of|in|on|at|for|like|with|as|from|by|about|into|onto|over|under|my|our|your|their|his|her|its|am|is|are|was|were|be|been|being|do|does|did|have|has|had|will|would|should|could|can|may|might|must)$/i;
+
   // True only when the utterance looks like a finished thought.
   function looksComplete(text: string): boolean {
     const t = text.trim().toLowerCase();
     if (!t) return false;
     if (isShortConfirmation(t)) return true;
-    return /[.!?]$/.test(t) && countWords(t) >= 3;
+    if (!/[.!?]$/.test(t) || countWords(t) < 3) return false;
+    // Deepgram's smart_format adds a period even mid-sentence ("I'm with.").
+    // If the last real word is a function/mid-thought word, it is NOT complete.
+    const lastWord = t.replace(/[.!?]+$/g, "").trim().split(/\s+/).pop() ?? "";
+    if (MID_THOUGHT_TAIL.test(lastWord)) return false;
+    return true;
   }
 
   // ─── Adaptive end-of-turn detection ──────────────────────────────────────
@@ -1406,18 +1415,9 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
       return;
     }
 
-    if (utteranceTimer && pendingUtterance.trim()) {
-      clearTimeout(utteranceTimer);
-      const ext = getContinuationExtensionMs(pendingUtterance);
-      log(`[MediaBridge] Speech-start during grace — extending by ${ext}ms (continuation)`);
-      utteranceTimer = setTimeout(() => {
-        if (!pendingUtterance.trim()) return;
-        const full = pendingUtterance;
-        pendingUtterance = "";
-        log(`[MediaBridge] End-of-turn (continuation): "${full}"`);
-        void processUserUtterance(full);
-      }, ext);
-    }
+    // phase === "listening": candidateSpeaking is now true, so if the grace
+    // timer fires fireTurnIfReady will hold the turn until UtteranceEnd. No
+    // manual timer extension needed.
   }
 
   function connectStt(): void {

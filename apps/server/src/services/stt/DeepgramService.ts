@@ -50,7 +50,10 @@ export class DeepgramService {
     // We honour the agent's configured endpointing value to get fast
     // interim→final transitions, which is the signal we actually act on.
     const epMs = Math.max(100, Math.min(endpointingMs ?? 1500, 5000));
-    const utteranceEndMs = 1000;
+    // 2000ms: candidates on screening calls pause 1.5-2s mid-answer to think.
+    // At the old 1000ms, UtteranceEnd fired during those pauses and the agent
+    // talked over them. 2s of real silence is a much safer "they stopped".
+    const utteranceEndMs = 2000;
     const params = new URLSearchParams({
       encoding: "mulaw",
       sample_rate: "8000",
