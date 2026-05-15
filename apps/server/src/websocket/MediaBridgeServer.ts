@@ -325,6 +325,15 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
   let lastMediaAt = 0;
   const POST_WELCOME_CHECKIN_MS = 6000;
 
+  // Adaptive turn-taking state.
+  let candidateAnsweringQuestion = false;   // agent's last turn ended with "?"
+  let lastCandidateTurnComplete = true;     // did the candidate's last answer look finished
+  let endCallDeferredOnce = false;          // <<END_CALL>> already suppressed once
+  let pendingFromContinuationBargeIn = false;
+  // A "barge-in" sooner than this after the agent's first audio means the agent
+  // cut in on a candidate who was still answering — treat it as a continuation.
+  const CONTINUATION_BARGE_MS = 1500;
+
   const recentAgentSpeech: Array<{ normalized: string; at: number }> = [];
 
   const PLAYBACK_TAIL_MS = 120;
@@ -750,6 +759,9 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
       sessionStore.append(callId, `Agent: ${text}`);
       conversationHistory.push({ role: "assistant", content: text });
       welcomeFinishedAt = Date.now();
+      // If the welcome ends on a question, the candidate's first reply is an
+      // answer-to-a-question → give it the patient end-of-turn window.
+      candidateAnsweringQuestion = /\?\s*$/.test(text);
       log(`[MediaBridge] Welcome delivered (${result.bytesSent}B) — listening, check-in armed at ${POST_WELCOME_CHECKIN_MS}ms`);
       armCheckInTimer();
     } else {
@@ -759,7 +771,7 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     resetSilenceTimer();
   }
 
-  async function processUserUtterance(transcript: string): Promise<void> {
+  async function processUserUtterance(transcript: string, continuation = false): Promise<void> {
     if (!transcript.trim() || isClosed || isTerminating) return;
 
     convo(
@@ -800,6 +812,12 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
       return;
     }
 
+    // This turn is now being consumed: the candidate is no longer "answering a
+    // pending question", and we record whether their answer looked finished
+    // (used to guard <<END_CALL>> against firing on a cut-off fragment).
+    candidateAnsweringQuestion = false;
+    lastCandidateTurnComplete = looksComplete(transcript);
+
     phase = "thinking";
     if (silenceTimer) clearTimeout(silenceTimer);
 
@@ -823,7 +841,16 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
         data: { callId, speaker: "user", sequence: sequenceNumber, text: transcript }
       }).catch((err) => console.error("[MediaBridge] DB write error:", (err as Error).message));
       sessionStore.append(callId, `Candidate: ${transcript}`);
-      conversationHistory.push({ role: "user", content: transcript });
+      // A continuation barge-in is the candidate finishing their PREVIOUS
+      // answer, not a new turn — merge it into that turn so the LLM sees one
+      // continuous answer instead of two fragments.
+      const prevTurn = conversationHistory[conversationHistory.length - 1];
+      if (continuation && prevTurn?.role === "user") {
+        prevTurn.content = `${prevTurn.content} ${transcript}`.trim();
+        log(`[MediaBridge] Merged continuation into previous candidate turn`);
+      } else {
+        conversationHistory.push({ role: "user", content: transcript });
+      }
 
       if (!creds.llm.apiKey) {
         console.error(`[MediaBridge] LLM credential missing — cannot reply`);
@@ -876,11 +903,19 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
 
           const { spoken, endRequested } = stripEndCallSentinel(sanitized);
           if (endRequested && !endCallRequested) {
-            endCallRequested = true;
-            isTerminating = true;
-            pendingUtterance = "";
-            if (utteranceTimer) clearTimeout(utteranceTimer);
-            log(`[MediaBridge] LLM emitted ${END_CALL_SENTINEL} — will end call after this reply plays`);
+            // Guard: don't hang up if the candidate's last answer was a cut-off
+            // fragment — they were likely interrupted mid-thought. Defer once
+            // and give them another turn; honour a repeat request.
+            if (!lastCandidateTurnComplete && !endCallDeferredOnce) {
+              endCallDeferredOnce = true;
+              log(`[MediaBridge] ${END_CALL_SENTINEL} deferred — last candidate answer looked fragmentary; giving them another turn`);
+            } else {
+              endCallRequested = true;
+              isTerminating = true;
+              pendingUtterance = "";
+              if (utteranceTimer) clearTimeout(utteranceTimer);
+              log(`[MediaBridge] LLM emitted ${END_CALL_SENTINEL} — will end call after this reply plays`);
+            }
           }
 
           if (!spoken) return;
@@ -1009,6 +1044,9 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
           : fallbackReply;
 
       if (assistantTurnText) {
+        // If the agent's reply ends on a question, the candidate's next turn is
+        // an answer-to-a-question → give it the patient end-of-turn window.
+        candidateAnsweringQuestion = /\?\s*$/.test(assistantTurnText);
         conversationHistory.push({ role: "assistant", content: assistantTurnText });
         sequenceNumber++;
         prisma.callTurn.create({
@@ -1063,9 +1101,9 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     }
   }
 
-  function bargeInCurrentResponse(reason: string): void {
+  function bargeInCurrentResponse(reason: string, countAsInterruption = true): void {
     if (!activeResponse) return;
-    interruptionCount++;
+    if (countAsInterruption) interruptionCount++;
     log(`[MediaBridge] Barge-in detected: ${reason} → aborting LLM + TTS, clearing Plivo audio`);
     activeResponse.aborted = true;
     activeResponse.llmAbort.abort();
@@ -1082,22 +1120,34 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     return activeResponse.firstAudioSentAt > 0;
   }
 
-  // ─── Smart end-of-turn detection ─────────────────────────────────────────
-  // Decides "is the candidate truly done" using THREE signals:
-  //   1. speech_final (Deepgram VAD confirmed 1.5+ sec true silence — STRONG)
-  //   2. is_final only (early sentence boundary, no silence confirmation — WEAK)
-  //   3. Sentence semantics (ends with mid-thought word? complete sentence?)
+  // True only when the utterance looks like a finished thought.
+  function looksComplete(text: string): boolean {
+    const t = text.trim().toLowerCase();
+    if (!t) return false;
+    const isShortConfirm =
+      /\b(yes|no|ok|okay|done|next|skip|sure|right|correct|exactly|alright)[.!?]?$/i.test(t) ||
+      /(that's it|that's all|that is all|no more|i'm done|i am done)[.!?]?$/i.test(t);
+    if (isShortConfirm) return true;
+    return /[.!?]$/.test(t) && countWords(t) >= 3;
+  }
+
+  // ─── Adaptive end-of-turn detection ──────────────────────────────────────
+  // Turn-end is decided by whether the candidate's utterance SOUNDS COMPLETE,
+  // NOT by Deepgram's speech_final. Deepgram fires speech_final at every
+  // sentence boundary, but a screening answer is several sentences with
+  // thinking pauses between them — so speech_final alone must never end the
+  // turn. It is used here only as a minor confidence booster.
   //
-  // When speech_final=true, Deepgram has already waited ~1500ms of silence —
-  // we just add a small safety buffer and respond fast (~2s total).
-  //
-  // When speech_final=false (only is_final), we wait MUCH longer because the
-  // candidate is likely just pausing to think between sentences. speech_final
-  // will arrive later if they really are done.
-  //
-  // Mid-thought words ("and", "is", "from", "my") get extra patience in both
-  // cases — grammar guarantees more content is coming.
-  function getEndOfTurnGraceMs(text: string, speechFinal: boolean): number {
+  //   - Short confirmation ("yes", "I'm ready")        → respond fast
+  //   - Cut-off fragment (no terminal punctuation)      → wait long, they paused
+  //   - Mid-thought word at the end ("and", "to")       → wait the longest
+  //   - Complete sentence, confidently done             → moderate
+  //   - First answer right after the agent's question   → extra patience
+  function getEndOfTurnGraceMs(
+    text: string,
+    speechFinal: boolean,
+    answeringQuestion: boolean
+  ): number {
     const trimmed = text.trim().toLowerCase();
     const wc = countWords(trimmed);
 
@@ -1105,30 +1155,26 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
       /\b(yes|no|ok|okay|done|next|skip|sure|right|correct|exactly|alright)[.!?]?$/i.test(trimmed) ||
       /(that's it|that's all|that is all|no more|i'm done|i am done)[.!?]?$/i.test(trimmed);
     const endsWithMidThought = /\b(and|so|but|or|because|if|when|then|that|the|a|an|i|we|you|he|she|it|to|of|in|on|at|for|like|with|as|from|by|about|into|onto|over|under|my|our|your|their|his|her|its|am|is|are|was|were|be|been|being|do|does|did|have|has|had|will|would|should|could|can|may|might|must)$/i.test(trimmed);
-    const endsWithComma = /,$/.test(trimmed);
-    const endsWithSentence = /[.!?]$/.test(trimmed) && wc >= 3;
+    const endsComplete = /[.!?]$/.test(trimmed) && wc >= 3;
 
-    if (speechFinal) {
-      // STRONG signal — Deepgram VAD already confirmed silence. Respond fast.
-      if (isShortConfirm) return 200;          // ~1.7s total response
-      if (endsWithMidThought) return 1200;     // wait — they may still be thinking
-      if (endsWithComma) return 800;
-      if (endsWithSentence) return 400;        // ~2s total ✓ target
-      if (wc <= 3) return 800;
-      if (wc <= 8) return 500;
-      return 400;
-    }
+    // Short acknowledgement — a complete answer on its own; respond quickly.
+    if (isShortConfirm) return speechFinal ? 350 : 900;
 
-    // WEAK signal — only is_final fired (early sentence boundary).
-    // Candidate may still be in mid-answer thinking pause. Wait much longer
-    // so speech_final can arrive OR speech-start can extend us.
-    if (isShortConfirm) return 1000;
-    if (endsWithMidThought) return 2500;
-    if (endsWithComma) return 2000;
-    if (endsWithSentence) return 1800;
-    if (wc <= 3) return 1800;
-    if (wc <= 8) return 1500;
-    return 1200;
+    // Grammatically mid-thought — more words are guaranteed to be coming.
+    if (endsWithMidThought) return 3200;
+
+    // No terminal punctuation — the candidate was almost certainly cut off by
+    // a thinking pause mid-sentence. This is the #1 cause of fragmented turns.
+    if (!endsComplete) return answeringQuestion ? 3000 : 2600;
+
+    // Ends on a complete sentence. speech_final + a substantial sentence is a
+    // fairly confident "they finished" signal — respond without long dead air.
+    const confidentlyDone = speechFinal && wc >= 6;
+    if (confidentlyDone) return answeringQuestion ? 1600 : 1200;
+
+    // Complete but short, or no speech_final — they may add another sentence.
+    // The first answer to a question gets the full patient window.
+    return answeringQuestion ? 2800 : 1900;
   }
 
   // Applied when STT speech-start fires DURING the grace window — candidate
@@ -1139,13 +1185,12 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     const wc = countWords(trimmed);
     // Mid-thought continuation → very generous extension
     if (/\b(and|so|but|or|because|if|when|then|that|the|a|an|i|we|you|he|she|it|to|of|in|on|at|for|like|with|as|from|by|about|my|our|your|their|his|her|am|is|are|was|were|be|do|does|have|has|will|would|should|could|can)$/i.test(trimmed)) {
-      return 2000;
+      return 3200;
     }
     // Complete sentence → generous extension (candidate may elaborate)
-    if (/[.!?]$/.test(trimmed) && wc >= 4) return 1500;
-    // Default
-    if (wc >= 8) return 1500;
-    return 1800;
+    if (/[.!?]$/.test(trimmed) && wc >= 4) return 2500;
+    // Default — past a typical mid-answer thinking pause
+    return 2800;
   }
 
   function handleTranscriptFragment(
@@ -1238,16 +1283,29 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
         log(`[MediaBridge] Sub-2-word transcript during speaking ("${text}") — phantom, not barging`);
         return;
       }
-      bargeInCurrentResponse(`Candidate spoke (${wc} words) +${elapsedSinceFirstAudio}ms after first audio: "${text}"`);
+      // Continuation vs. true barge-in: if the candidate speaks within
+      // CONTINUATION_BARGE_MS of the agent's first audio, the agent almost
+      // certainly cut in on a candidate who was still answering — treat the
+      // words as a continuation of their previous turn, not a new interruption.
+      const isContinuation = elapsedSinceFirstAudio < CONTINUATION_BARGE_MS;
+      if (isContinuation) {
+        log(`[MediaBridge] Continuation (not barge-in): candidate resumed +${elapsedSinceFirstAudio}ms after first audio — "${text}"`);
+        bargeInCurrentResponse(`Continuation +${elapsedSinceFirstAudio}ms: "${text}"`, false);
+        pendingFromContinuationBargeIn = true;
+      } else {
+        bargeInCurrentResponse(`Candidate spoke (${wc} words) +${elapsedSinceFirstAudio}ms after first audio: "${text}"`, true);
+      }
       pendingUtterance = pendingUtterance ? `${pendingUtterance} ${text}` : text;
       if (utteranceTimer) clearTimeout(utteranceTimer);
       utteranceTimer = setTimeout(() => {
         if (!pendingUtterance.trim()) return;
         const full = pendingUtterance;
         pendingUtterance = "";
-        log(`[MediaBridge] Post-barge-in utterance: "${full}"`);
-        void processUserUtterance(full);
-      }, getEndOfTurnGraceMs(text, metadata.speechFinal ?? false));
+        const continuation = pendingFromContinuationBargeIn;
+        pendingFromContinuationBargeIn = false;
+        log(`[MediaBridge] ${continuation ? "Continuation" : "Post-barge-in"} utterance: "${full}"`);
+        void processUserUtterance(full, continuation);
+      }, getEndOfTurnGraceMs(text, metadata.speechFinal ?? false, candidateAnsweringQuestion));
       return;
     }
 
@@ -1257,7 +1315,7 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     log(`[MediaBridge] STT accumulated: "${pendingUtterance}"`);
 
     const speechFinal = metadata.speechFinal ?? false;
-    const graceMs = getEndOfTurnGraceMs(pendingUtterance, speechFinal);
+    const graceMs = getEndOfTurnGraceMs(pendingUtterance, speechFinal, candidateAnsweringQuestion);
     if (utteranceTimer) clearTimeout(utteranceTimer);
     utteranceTimer = setTimeout(() => {
       if (!pendingUtterance.trim()) return;
