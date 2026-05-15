@@ -4,6 +4,7 @@ import { prisma } from "../db/prisma.js";
 import { env } from "../config/env.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { mapAgent } from "../utils/viewModels.js";
+import { checkQuota } from "../utils/quota.js";
 import { callQueue } from "../queues/callQueue.js";
 import type { CallJobData } from "../workers/callWorker.js";
 
@@ -254,6 +255,12 @@ agentRoutes.post(
   "/",
   requireRoles(["admin", "manager"]),
   asyncHandler(async (req, res) => {
+    const quota = await checkQuota(req.auth!.organizationId, "agents");
+    if (!quota.ok) {
+      res.status(403).json({ message: quota.message });
+      return;
+    }
+
     const payload = (req.body ?? {}) as Record<string, unknown>;
     const agent = await prisma.agent.create({
       data: {

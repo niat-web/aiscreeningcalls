@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { api } from "@/lib/api";
 import { useAuthStore } from "@/stores/authStore";
@@ -39,27 +38,92 @@ export default function RegisterPage() {
     }
   }
 
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    handleRegister();
+  }
+
   if (isAuthenticated) {
     return <Navigate to="/dashboard" replace />;
   }
 
+  const canSubmit = organizationName && name && email && password;
+
   return (
     <div className="auth-shell">
-      <Card className="auth-card">
-        <h1>Create workspace</h1>
-        <p>Set up your team and provider credentials later in Settings.</p>
-        <Input placeholder="Organization name" value={organizationName} onChange={(event) => setOrganizationName(event.target.value)} />
-        <Input placeholder="Admin full name" value={name} onChange={(event) => setName(event.target.value)} />
-        <Input placeholder="Email" value={email} onChange={(event) => setEmail(event.target.value)} />
-        <Input placeholder="Password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} />
+      <div className="auth-shell__glow auth-shell__glow--violet" aria-hidden="true" />
+      <div className="auth-shell__glow auth-shell__glow--pink" aria-hidden="true" />
+      <div className="auth-shell__glow auth-shell__glow--cyan" aria-hidden="true" />
+
+      <form className="auth-card" onSubmit={handleSubmit}>
+        <div className="auth-card__brand">
+          <div className="auth-card__logo" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+            <span />
+            <span />
+            <span />
+          </div>
+          <span className="auth-card__wordmark">AI CallAgent</span>
+        </div>
+
+        <div className="auth-card__head">
+          <h1>Create your workspace</h1>
+          <p>You'll be the workspace admin — add teammates later in Settings.</p>
+        </div>
+
+        <label className="auth-card__field">
+          <span>Organization name</span>
+          <Input
+            placeholder="Acme Inc."
+            value={organizationName}
+            onChange={(event) => setOrganizationName(event.target.value)}
+          />
+        </label>
+
+        <label className="auth-card__field">
+          <span>Your full name</span>
+          <Input
+            placeholder="Jane Cooper"
+            value={name}
+            autoComplete="name"
+            onChange={(event) => setName(event.target.value)}
+          />
+        </label>
+
+        <label className="auth-card__field">
+          <span>Work email</span>
+          <Input
+            type="email"
+            placeholder="you@company.com"
+            value={email}
+            autoComplete="email"
+            onChange={(event) => setEmail(event.target.value)}
+          />
+        </label>
+
+        <label className="auth-card__field">
+          <span>Password</span>
+          <Input
+            type="password"
+            placeholder="Min 8 characters"
+            value={password}
+            autoComplete="new-password"
+            onChange={(event) => setPassword(event.target.value)}
+          />
+        </label>
+
         {error ? <p className="auth-card__error">{error}</p> : null}
-        <Button variant="primary" fullWidth onClick={handleRegister} disabled={isSubmitting}>
-          {isSubmitting ? "Creating workspace..." : "Create account"}
+
+        <Button variant="primary" fullWidth type="submit" disabled={isSubmitting || !canSubmit}>
+          {isSubmitting ? "Creating workspace..." : "Create workspace"}
         </Button>
-        <p className="auth-card__footer">
+
+        <p className="auth-card__foot">
           Already have access? <Link to="/login">Sign in</Link>
         </p>
-      </Card>
+      </form>
     </div>
   );
 }

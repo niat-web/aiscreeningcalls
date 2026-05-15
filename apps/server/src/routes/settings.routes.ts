@@ -1,11 +1,15 @@
 import { Router } from "express";
+import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import { prisma } from "../db/prisma.js";
 import { env } from "../config/env.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { maskSecret } from "../utils/viewModels.js";
+import { getOrgUsage, checkQuota } from "../utils/quota.js";
 
 export const settingsRoutes = Router();
+
+const WEBHOOK_EVENTS = ["call.completed", "call.failed", "rating.created"];
 
 function deriveActiveProvider() {
   if (env.PLIVO_AUTH_ID || env.PLIVO_AUTH_TOKEN) {
@@ -266,6 +270,12 @@ settingsRoutes.post(
       return;
     }
 
+    const quota = await checkQuota(req.auth!.organizationId, "seats");
+    if (!quota.ok) {
+      res.status(403).json({ message: quota.message });
+      return;
+    }
+
     const validRoles = ["admin", "manager", "recruiter", "viewer"];
     const userRole = validRoles.includes(role) ? role : "viewer";
 
@@ -423,5 +433,231 @@ settingsRoutes.post(
       const error = err as Error;
       res.json({ success: false, message: `S3 test failed: ${error.message}` });
     }
+  })
+);
+
+// ─── Audit log ───────────────────────────────────────────────────────────────
+settingsRoutes.get(
+  "/audit",
+  asyncHandler(async (req, res) => {
+    const events = await prisma.auditEvent.findMany({
+      where: { organizationId: req.auth!.organizationId },
+      orderBy: { createdAt: "desc" },
+      take: 200
+    });
+
+    res.json(
+      events.map((e) => ({
+        id: e.id,
+        action: e.action,
+        method: e.method,
+        path: e.path,
+        statusCode: e.statusCode,
+        userEmail: e.userEmail ?? "—",
+        userRole: e.userRole ?? "—",
+        createdAt: e.createdAt.toISOString()
+      }))
+    );
+  })
+);
+
+// ─── API keys ────────────────────────────────────────────────────────────────
+settingsRoutes.get(
+  "/api-keys",
+  asyncHandler(async (req, res) => {
+    const keys = await prisma.apiKey.findMany({
+      where: { organizationId: req.auth!.organizationId },
+      orderBy: { createdAt: "desc" }
+    });
+    res.json(
+      keys.map((k) => ({
+        id: k.id,
+        name: k.name,
+        keyPrefix: k.keyPrefix,
+        lastUsedAt: k.lastUsedAt ? k.lastUsedAt.toISOString() : null,
+        revokedAt: k.revokedAt ? k.revokedAt.toISOString() : null,
+        createdAt: k.createdAt.toISOString()
+      }))
+    );
+  })
+);
+
+settingsRoutes.post(
+  "/api-keys",
+  asyncHandler(async (req, res) => {
+    const { name } = req.body as Record<string, unknown>;
+    if (!name || !String(name).trim()) {
+      res.status(400).json({ message: "A key name is required." });
+      return;
+    }
+
+    // Full key shown exactly once. Store only its SHA-256 hash.
+    const raw = `acai_${crypto.randomBytes(24).toString("hex")}`;
+    const keyHash = crypto.createHash("sha256").update(raw).digest("hex");
+    const keyPrefix = raw.slice(0, 13);
+
+    const created = await prisma.apiKey.create({
+      data: {
+        organizationId: req.auth!.organizationId,
+        name: String(name).trim(),
+        keyPrefix,
+        keyHash
+      }
+    });
+
+    res.status(201).json({
+      id: created.id,
+      name: created.name,
+      keyPrefix: created.keyPrefix,
+      createdAt: created.createdAt.toISOString(),
+      // returned ONCE — never retrievable again
+      key: raw
+    });
+  })
+);
+
+settingsRoutes.delete(
+  "/api-keys/:keyId",
+  asyncHandler(async (req, res) => {
+    const keyId = String(req.params.keyId);
+    const key = await prisma.apiKey.findUnique({ where: { id: keyId } });
+    if (!key || key.organizationId !== req.auth!.organizationId) {
+      res.status(404).json({ message: "API key not found." });
+      return;
+    }
+    await prisma.apiKey.update({ where: { id: keyId }, data: { revokedAt: new Date() } });
+    res.status(204).send();
+  })
+);
+
+// ─── Webhook subscriptions ───────────────────────────────────────────────────
+settingsRoutes.get(
+  "/webhooks",
+  asyncHandler(async (req, res) => {
+    const hooks = await prisma.webhookSubscription.findMany({
+      where: { organizationId: req.auth!.organizationId },
+      orderBy: { createdAt: "desc" }
+    });
+    res.json(
+      hooks.map((h) => ({
+        id: h.id,
+        url: h.url,
+        events: h.events,
+        isActive: h.isActive,
+        secret: h.secret,
+        createdAt: h.createdAt.toISOString()
+      }))
+    );
+  })
+);
+
+settingsRoutes.post(
+  "/webhooks",
+  asyncHandler(async (req, res) => {
+    const { url, events } = req.body as { url?: string; events?: string[] };
+    if (!url || !/^https?:\/\//.test(url)) {
+      res.status(400).json({ message: "A valid https URL is required." });
+      return;
+    }
+    const cleanEvents = Array.isArray(events)
+      ? events.filter((e) => WEBHOOK_EVENTS.includes(e))
+      : [];
+    if (cleanEvents.length === 0) {
+      res.status(400).json({ message: "Select at least one event to subscribe to." });
+      return;
+    }
+
+    const created = await prisma.webhookSubscription.create({
+      data: {
+        organizationId: req.auth!.organizationId,
+        url,
+        events: cleanEvents,
+        secret: `whsec_${crypto.randomBytes(16).toString("hex")}`,
+        isActive: true
+      }
+    });
+
+    res.status(201).json({
+      id: created.id,
+      url: created.url,
+      events: created.events,
+      isActive: created.isActive,
+      secret: created.secret,
+      createdAt: created.createdAt.toISOString()
+    });
+  })
+);
+
+settingsRoutes.patch(
+  "/webhooks/:hookId",
+  asyncHandler(async (req, res) => {
+    const hookId = String(req.params.hookId);
+    const hook = await prisma.webhookSubscription.findUnique({ where: { id: hookId } });
+    if (!hook || hook.organizationId !== req.auth!.organizationId) {
+      res.status(404).json({ message: "Webhook not found." });
+      return;
+    }
+    const { isActive } = req.body as { isActive?: boolean };
+    const updated = await prisma.webhookSubscription.update({
+      where: { id: hookId },
+      data: { ...(typeof isActive === "boolean" ? { isActive } : {}) }
+    });
+    res.json({
+      id: updated.id,
+      url: updated.url,
+      events: updated.events,
+      isActive: updated.isActive,
+      secret: updated.secret,
+      createdAt: updated.createdAt.toISOString()
+    });
+  })
+);
+
+settingsRoutes.delete(
+  "/webhooks/:hookId",
+  asyncHandler(async (req, res) => {
+    const hookId = String(req.params.hookId);
+    const hook = await prisma.webhookSubscription.findUnique({ where: { id: hookId } });
+    if (!hook || hook.organizationId !== req.auth!.organizationId) {
+      res.status(404).json({ message: "Webhook not found." });
+      return;
+    }
+    await prisma.webhookSubscription.delete({ where: { id: hookId } });
+    res.status(204).send();
+  })
+);
+
+// ─── Organization plan, quota & usage ────────────────────────────────────────
+settingsRoutes.get(
+  "/organization",
+  asyncHandler(async (req, res) => {
+    const org = await prisma.organization.findUnique({
+      where: { id: req.auth!.organizationId }
+    });
+    if (!org) {
+      res.status(404).json({ message: "Organization not found." });
+      return;
+    }
+
+    const usage = await getOrgUsage(org.id);
+
+    res.json({
+      id: org.id,
+      name: org.name,
+      slug: org.slug,
+      plan: org.plan,
+      status: org.status,
+      limits: {
+        maxAgents: org.maxAgents,
+        maxSeats: org.maxSeats,
+        monthlyMinuteLimit: org.monthlyMinuteLimit,
+        maxConcurrentCalls: org.maxConcurrentCalls
+      },
+      usage: {
+        agents: usage.agents,
+        seats: usage.seats,
+        monthMinutes: usage.monthMinutes
+      }
+    });
   })
 );

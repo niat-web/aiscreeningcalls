@@ -146,7 +146,12 @@ callQueue.on("completed", (job) => {
 });
 
 callQueue.on("failed", (job, err) => {
-  console.error(`[callQueue] Job ${job.id} permanently failed:`, err.message);
+  // Bull fires "failed" on every attempt — only call it "permanent" once
+  // all retry attempts are exhausted.
+  const attempts = job.opts?.attempts ?? 1;
+  const exhausted = job.attemptsMade >= attempts;
+  const label = exhausted ? "permanently failed" : `attempt ${job.attemptsMade}/${attempts} failed`;
+  console.error(`[callQueue] Job ${job.id} ${label}:`, err.message);
 });
 
 callQueue.on("error", (err) => {

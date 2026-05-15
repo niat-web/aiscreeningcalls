@@ -1,0 +1,309 @@
+import { useState } from "react";
+import { Check, Copy, KeyRound, Plus, Trash2, Webhook } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Input } from "@/components/ui/Input";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+import {
+  WEBHOOK_EVENT_OPTIONS,
+  useApiKeys,
+  useCreateApiKey,
+  useCreateWebhook,
+  useDeleteWebhook,
+  useRevokeApiKey,
+  useToggleWebhook,
+  useWebhooks,
+  type ApiKeyRecord,
+  type WebhookRecord
+} from "@/hooks/useDeveloper";
+
+function formatDate(iso: string | null): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+}
+
+export function DeveloperPanel() {
+  const apiKeys = useApiKeys();
+  const webhooks = useWebhooks();
+  const createApiKey = useCreateApiKey();
+  const revokeApiKey = useRevokeApiKey();
+  const createWebhook = useCreateWebhook();
+  const toggleWebhook = useToggleWebhook();
+  const deleteWebhook = useDeleteWebhook();
+
+  const [newKeyName, setNewKeyName] = useState("");
+  const [freshKey, setFreshKey] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [keyToRevoke, setKeyToRevoke] = useState<ApiKeyRecord | null>(null);
+
+  const [hookUrl, setHookUrl] = useState("");
+  const [hookEvents, setHookEvents] = useState<string[]>([]);
+  const [hookToDelete, setHookToDelete] = useState<WebhookRecord | null>(null);
+
+  function handleCreateKey() {
+    if (!newKeyName.trim()) {
+      window.alert("Give the key a name first.");
+      return;
+    }
+    createApiKey.mutate(newKeyName.trim(), {
+      onSuccess: (data) => {
+        setFreshKey(data.key);
+        setNewKeyName("");
+        setCopied(false);
+      },
+      onError: () => window.alert("Failed to create API key.")
+    });
+  }
+
+  function handleCopyKey() {
+    if (!freshKey) return;
+    void navigator.clipboard.writeText(freshKey);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+
+  function handleConfirmRevoke() {
+    if (!keyToRevoke) return;
+    revokeApiKey.mutate(keyToRevoke.id, {
+      onSuccess: () => setKeyToRevoke(null),
+      onError: () => {
+        setKeyToRevoke(null);
+        window.alert("Failed to revoke key.");
+      }
+    });
+  }
+
+  function toggleEvent(value: string) {
+    setHookEvents((prev) =>
+      prev.includes(value) ? prev.filter((e) => e !== value) : [...prev, value]
+    );
+  }
+
+  function handleCreateWebhook() {
+    if (!/^https?:\/\//.test(hookUrl)) {
+      window.alert("Enter a valid http(s) URL.");
+      return;
+    }
+    if (hookEvents.length === 0) {
+      window.alert("Select at least one event.");
+      return;
+    }
+    createWebhook.mutate(
+      { url: hookUrl.trim(), events: hookEvents },
+      {
+        onSuccess: () => {
+          setHookUrl("");
+          setHookEvents([]);
+        },
+        onError: () => window.alert("Failed to create webhook.")
+      }
+    );
+  }
+
+  return (
+    <div className="tab-stack">
+      {/* ─── API keys ──────────────────────────────────────────────── */}
+      <Card className="form-card">
+        <div className="dev-section__head">
+          <KeyRound size={16} />
+          <div>
+            <h3 className="dev-section__title">API keys</h3>
+            <p className="dev-section__sub">
+              Programmatic access to your workspace. A key is shown once at creation — store it securely.
+            </p>
+          </div>
+        </div>
+
+        <div className="dev-create-row">
+          <Input
+            placeholder="Key name (e.g. ATS integration)"
+            value={newKeyName}
+            onChange={(e) => setNewKeyName(e.target.value)}
+          />
+          <Button variant="primary" onClick={handleCreateKey} disabled={createApiKey.isPending}>
+            <Plus size={14} />
+            <span>{createApiKey.isPending ? "Creating..." : "Create key"}</span>
+          </Button>
+        </div>
+
+        {freshKey ? (
+          <div className="dev-fresh-key">
+            <div className="dev-fresh-key__label">
+              New key — copy it now, it won't be shown again
+            </div>
+            <div className="dev-fresh-key__row">
+              <code>{freshKey}</code>
+              <button type="button" className="dev-fresh-key__copy" onClick={handleCopyKey}>
+                {copied ? <Check size={14} /> : <Copy size={14} />}
+                <span>{copied ? "Copied" : "Copy"}</span>
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {apiKeys.isLoading ? (
+          <p className="dev-muted">Loading keys…</p>
+        ) : apiKeys.data && apiKeys.data.length > 0 ? (
+          <div className="dev-list">
+            {apiKeys.data.map((key) => (
+              <div key={key.id} className="dev-list__row">
+                <div className="dev-list__main">
+                  <strong>{key.name}</strong>
+                  <code className="dev-list__prefix">{key.keyPrefix}…</code>
+                </div>
+                <div className="dev-list__meta">
+                  {key.revokedAt ? (
+                    <StatusBadge tone="danger">Revoked</StatusBadge>
+                  ) : (
+                    <StatusBadge tone="success">Active</StatusBadge>
+                  )}
+                  <span>Created {formatDate(key.createdAt)}</span>
+                </div>
+                {!key.revokedAt ? (
+                  <button
+                    type="button"
+                    className="dev-icon-btn dev-icon-btn--danger"
+                    aria-label="Revoke key"
+                    title="Revoke key"
+                    onClick={() => setKeyToRevoke(key)}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                ) : (
+                  <span style={{ width: 32 }} />
+                )}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <EmptyState compact title="No API keys" description="Create a key to start using the API." />
+        )}
+      </Card>
+
+      {/* ─── Webhooks ──────────────────────────────────────────────── */}
+      <Card className="form-card">
+        <div className="dev-section__head">
+          <Webhook size={16} />
+          <div>
+            <h3 className="dev-section__title">Webhooks</h3>
+            <p className="dev-section__sub">
+              Register endpoints to receive event notifications. Each request is signed with the webhook secret.
+            </p>
+          </div>
+        </div>
+
+        <div className="dev-webhook-create">
+          <Input
+            placeholder="https://your-app.com/webhooks/ai-callagent"
+            value={hookUrl}
+            onChange={(e) => setHookUrl(e.target.value)}
+          />
+          <div className="dev-event-picker">
+            {WEBHOOK_EVENT_OPTIONS.map((opt) => (
+              <button
+                type="button"
+                key={opt.value}
+                className="dev-event-chip"
+                data-on={hookEvents.includes(opt.value)}
+                onClick={() => toggleEvent(opt.value)}
+              >
+                {hookEvents.includes(opt.value) ? <Check size={12} /> : null}
+                <span>{opt.label}</span>
+              </button>
+            ))}
+          </div>
+          <div className="actions-inline actions-inline--end">
+            <Button variant="primary" onClick={handleCreateWebhook} disabled={createWebhook.isPending}>
+              <Plus size={14} />
+              <span>{createWebhook.isPending ? "Adding..." : "Add webhook"}</span>
+            </Button>
+          </div>
+        </div>
+
+        {webhooks.isLoading ? (
+          <p className="dev-muted">Loading webhooks…</p>
+        ) : webhooks.data && webhooks.data.length > 0 ? (
+          <div className="dev-list">
+            {webhooks.data.map((hook) => (
+              <div key={hook.id} className="dev-list__row dev-list__row--webhook">
+                <div className="dev-list__main">
+                  <strong className="dev-webhook-url">{hook.url}</strong>
+                  <div className="dev-webhook-events">
+                    {hook.events.map((e) => (
+                      <span key={e} className="dev-webhook-event">{e}</span>
+                    ))}
+                  </div>
+                </div>
+                <div className="dev-list__meta">
+                  <StatusBadge tone={hook.isActive ? "success" : "neutral"}>
+                    {hook.isActive ? "Active" : "Paused"}
+                  </StatusBadge>
+                </div>
+                <div className="dev-list__actions">
+                  <button
+                    type="button"
+                    className="dev-icon-btn"
+                    title={hook.isActive ? "Pause webhook" : "Activate webhook"}
+                    onClick={() =>
+                      toggleWebhook.mutate({ hookId: hook.id, isActive: !hook.isActive })
+                    }
+                  >
+                    {hook.isActive ? "Pause" : "Resume"}
+                  </button>
+                  <button
+                    type="button"
+                    className="dev-icon-btn dev-icon-btn--danger"
+                    aria-label="Delete webhook"
+                    title="Delete webhook"
+                    onClick={() => setHookToDelete(hook)}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <EmptyState compact title="No webhooks" description="Add an endpoint to receive event callbacks." />
+        )}
+      </Card>
+
+      <ConfirmDialog
+        open={Boolean(keyToRevoke)}
+        tone="danger"
+        title={`Revoke "${keyToRevoke?.name}"?`}
+        description="Any integration using this key will stop working immediately. This cannot be undone."
+        confirmLabel="Revoke key"
+        cancelLabel="Cancel"
+        isLoading={revokeApiKey.isPending}
+        onConfirm={handleConfirmRevoke}
+        onCancel={() => setKeyToRevoke(null)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(hookToDelete)}
+        tone="danger"
+        title="Delete this webhook?"
+        description="The endpoint will no longer receive event notifications. This cannot be undone."
+        confirmLabel="Delete webhook"
+        cancelLabel="Cancel"
+        isLoading={deleteWebhook.isPending}
+        onConfirm={() => {
+          if (!hookToDelete) return;
+          deleteWebhook.mutate(hookToDelete.id, {
+            onSuccess: () => setHookToDelete(null),
+            onError: () => {
+              setHookToDelete(null);
+              window.alert("Failed to delete webhook.");
+            }
+          });
+        }}
+        onCancel={() => setHookToDelete(null)}
+      />
+    </div>
+  );
+}

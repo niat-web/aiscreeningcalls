@@ -11,6 +11,13 @@ model Organization {
   id             String            @id @default(uuid()) @map("_id")
   name           String
   slug           String            @unique
+  // ─── Multi-tenant plan & quota ───────────────────────────────────────
+  plan               String    @default("starter") // starter | growth | enterprise
+  status             String    @default("active")  // active | suspended
+  maxAgents          Int       @default(3)
+  maxSeats           Int       @default(5)
+  monthlyMinuteLimit Int       @default(500)
+  maxConcurrentCalls Int       @default(1)
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
   users          User[]
@@ -37,16 +44,17 @@ model AiCredential {
 }
 
 model User {
-  id             String       @id @default(uuid()) @map("_id")
-  organizationId String
-  organization   Organization @relation(fields: [organizationId], references: [id])
-  name           String
-  email          String       @unique
-  passwordHash   String
-  role           String       @default("admin")
-  isActive       Boolean      @default(true)
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  id              String       @id @default(uuid()) @map("_id")
+  organizationId  String
+  organization    Organization @relation(fields: [organizationId], references: [id])
+  name            String
+  email           String       @unique
+  passwordHash    String
+  role            String       @default("admin")
+  isActive        Boolean      @default(true)
+  isPlatformAdmin Boolean      @default(false) // cross-org super-admin
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
 }
 
 model TelephonyConfig {
@@ -291,4 +299,44 @@ model Voice {
   isDefault      Boolean      @default(false)
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
+}
+
+model AuditEvent {
+  id             String   @id @default(uuid()) @map("_id")
+  organizationId String
+  userId         String?
+  userEmail      String?
+  userRole       String?
+  action         String
+  method         String
+  path           String
+  statusCode     Int
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, createdAt])
+}
+
+model ApiKey {
+  id             String    @id @default(uuid()) @map("_id")
+  organizationId String
+  name           String
+  keyPrefix      String
+  keyHash        String
+  lastUsedAt     DateTime?
+  revokedAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([organizationId])
+}
+
+model WebhookSubscription {
+  id             String   @id @default(uuid()) @map("_id")
+  organizationId String
+  url            String
+  events         String[]
+  secret         String
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId])
 }

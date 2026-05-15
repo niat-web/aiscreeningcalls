@@ -11,7 +11,10 @@ import {
   Workflow as WorkflowIcon,
   Upload,
   PlayCircle,
-  CheckCircle2
+  CheckCircle2,
+  Mail,
+  LifeBuoy,
+  Building2
 } from "lucide-react";
 import { useAuthStore } from "@/stores/authStore";
 
@@ -332,6 +335,7 @@ export default function LandingPage() {
           <a href="#features">Features</a>
           <a href="#how-it-works">How it works</a>
           <a href="#pricing">Pricing</a>
+          <a href="#support">Support</a>
           <Link to="/documentation">Docs</Link>
         </nav>
         <div className="lp-nav__actions">
@@ -491,6 +495,44 @@ export default function LandingPage() {
         </div>
       </section>
 
+      {/* Support */}
+      <section id="support" className="lp-section">
+        <div className="lp-section__head">
+          <span className="lp-section__label">Support</span>
+          <h2>Help when your team needs it.</h2>
+          <p>
+            Talk to a real person about onboarding, provider setup, or anything that comes up
+            while you run campaigns. We answer fast.
+          </p>
+        </div>
+        <div className="lp-support">
+          <a href="mailto:support@aicallagent.com" className="lp-support__channel">
+            <span className="lp-support__icon"><Mail size={18} /></span>
+            <div className="lp-support__body">
+              <strong>Email support</strong>
+              <span>support@aicallagent.com</span>
+              <p>For setup help, billing questions, and account issues.</p>
+            </div>
+          </a>
+          <Link to="/documentation" className="lp-support__channel">
+            <span className="lp-support__icon"><LifeBuoy size={18} /></span>
+            <div className="lp-support__body">
+              <strong>Documentation</strong>
+              <span>Guides &amp; references</span>
+              <p>Step-by-step setup, architecture, and troubleshooting.</p>
+            </div>
+          </Link>
+          <a href="mailto:sales@aicallagent.com" className="lp-support__channel">
+            <span className="lp-support__icon"><Building2 size={18} /></span>
+            <div className="lp-support__body">
+              <strong>Enterprise &amp; sales</strong>
+              <span>sales@aicallagent.com</span>
+              <p>Multi-team rollouts, custom quotas, and procurement.</p>
+            </div>
+          </a>
+        </div>
+      </section>
+
       {/* Footer */}
       <footer className="lp-footer">
         <div className="lp-footer__grid">
@@ -525,7 +567,8 @@ export default function LandingPage() {
             <ul>
               <li><Link to="/documentation">Documentation</Link></li>
               <li><Link to="/documentation/pricing-cost">Pricing breakdown</Link></li>
-              <li><Link to="/documentation#troubleshooting">Troubleshooting</Link></li>
+              <li><a href="#support">Support</a></li>
+              <li><a href="mailto:support@aicallagent.com">Contact support</a></li>
             </ul>
           </div>
 

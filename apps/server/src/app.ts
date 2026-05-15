@@ -1,6 +1,7 @@
 import cors from "cors";
 import express from "express";
-import { authMiddleware, requireRoles } from "./middleware/auth.middleware.js";
+import { authMiddleware, requireRoles, requirePlatformAdmin } from "./middleware/auth.middleware.js";
+import { auditMiddleware } from "./middleware/audit.middleware.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { requestLogger } from "./middleware/requestLogger.js";
 import { authRoutes } from "./routes/auth.routes.js";
@@ -18,6 +19,7 @@ import { telephonyCredentialRoutes } from "./routes/telephonyCredentials.routes.
 import { ratingRoutes } from "./routes/ratings.routes.js";
 import { balanceRoutes } from "./routes/balances.routes.js";
 import { inboundRoutes } from "./routes/inbound.routes.js";
+import { platformRoutes } from "./routes/platform.routes.js";
 import { env } from "./config/env.js";
 
 export function createApp() {
@@ -55,17 +57,18 @@ export function createApp() {
   app.use("/api/webhooks", webhookRoutes);
   app.use("/api/inbound", inboundRoutes);
   app.use("/api/dashboard", authMiddleware, dashboardRoutes);
-  app.use("/api/agents", authMiddleware, agentRoutes);
-  app.use("/api/campaigns", authMiddleware, campaignRoutes);
-  app.use("/api/batches", authMiddleware, batchRoutes);
-  app.use("/api/calls", authMiddleware, callRoutes);
+  app.use("/api/agents", authMiddleware, auditMiddleware, agentRoutes);
+  app.use("/api/campaigns", authMiddleware, auditMiddleware, campaignRoutes);
+  app.use("/api/batches", authMiddleware, auditMiddleware, batchRoutes);
+  app.use("/api/calls", authMiddleware, auditMiddleware, callRoutes);
   app.use("/api/ratings", authMiddleware, ratingRoutes);
-  app.use("/api/numbers", authMiddleware, numberRoutes);
-  app.use("/api/voices", authMiddleware, voiceRoutes);
-  app.use("/api/ai-credentials", authMiddleware, requireRoles(["admin", "manager"]), aiCredentialRoutes);
-  app.use("/api/telephony-credentials", authMiddleware, requireRoles(["admin", "manager"]), telephonyCredentialRoutes);
-  app.use("/api/settings", authMiddleware, requireRoles(["admin"]), settingsRoutes);
+  app.use("/api/numbers", authMiddleware, auditMiddleware, numberRoutes);
+  app.use("/api/voices", authMiddleware, auditMiddleware, voiceRoutes);
+  app.use("/api/ai-credentials", authMiddleware, requireRoles(["admin", "manager"]), auditMiddleware, aiCredentialRoutes);
+  app.use("/api/telephony-credentials", authMiddleware, requireRoles(["admin", "manager"]), auditMiddleware, telephonyCredentialRoutes);
+  app.use("/api/settings", authMiddleware, requireRoles(["admin"]), auditMiddleware, settingsRoutes);
   app.use("/api/balances", authMiddleware, balanceRoutes);
+  app.use("/api/platform", authMiddleware, requirePlatformAdmin, platformRoutes);
 
   app.use(errorHandler);
 

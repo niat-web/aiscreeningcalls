@@ -19,9 +19,12 @@ import { useCreateTeamMember, useUpdateTeamMember, useDeleteTeamMember } from "@
 import { AiCredentialsManager } from "@/components/settings/AiCredentialsManager";
 import { TelephonyCredentialsManager } from "@/components/settings/TelephonyCredentialsManager";
 import { BalancesPanel } from "@/components/settings/BalancesPanel";
+import { AuditLogPanel } from "@/components/settings/AuditLogPanel";
+import { DeveloperPanel } from "@/components/settings/DeveloperPanel";
+import { OrganizationPlanCard } from "@/components/settings/OrganizationPlanCard";
 
 interface SettingsPageProps {
-  tab: "workspace" | "balances" | "providers" | "ai-services" | "storage" | "team";
+  tab: "workspace" | "balances" | "providers" | "ai-services" | "storage" | "team" | "audit" | "developer";
 }
 
 function SaveBtn({ onClick, isPending, label }: { onClick: () => void; isPending: boolean; label?: string }) {
@@ -221,11 +224,14 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
         <NavLink to="/settings/ai-services" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>AI Services</NavLink>
         <NavLink to="/settings/storage" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Storage</NavLink>
         <NavLink to="/settings/team" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Users & Roles</NavLink>
+        <NavLink to="/settings/audit" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Audit Log</NavLink>
+        <NavLink to="/settings/developer" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Developer</NavLink>
       </div>
 
       {/* ─── Workspace ─────────────────────────────────────────────── */}
       {tab === "workspace" ? (
         <div className="tab-stack">
+          <OrganizationPlanCard />
           <Card className="form-card">
             <div className="section-title">Workspace Account</div>
             <div className="form-grid form-grid--2">
@@ -250,6 +256,12 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
 
       {/* ─── Balances ──────────────────────────────────────────────── */}
       {tab === "balances" ? <BalancesPanel /> : null}
+
+      {/* ─── Audit Log ─────────────────────────────────────────────── */}
+      {tab === "audit" ? <AuditLogPanel /> : null}
+
+      {/* ─── Developer ─────────────────────────────────────────────── */}
+      {tab === "developer" ? <DeveloperPanel /> : null}
 
       {/* ─── Providers ─────────────────────────────────────────────── */}
       {tab === "providers" ? (

@@ -35,7 +35,7 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
   try {
     const user = await prisma.user.findUnique({
       where: { id: payload.userId },
-      select: { id: true, organizationId: true, role: true, isActive: true }
+      select: { id: true, organizationId: true, role: true, isActive: true, isPlatformAdmin: true }
     });
 
     if (!user || !user.isActive) {
@@ -46,12 +46,22 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
     req.auth = {
       userId: user.id,
       organizationId: user.organizationId,
-      role: normalizeRole(user.role)
+      role: normalizeRole(user.role),
+      isPlatformAdmin: user.isPlatformAdmin
     };
     next();
   } catch {
     res.status(500).json({ message: "Unable to validate session." });
   }
+}
+
+// Gate routes to cross-org platform super-admins only.
+export function requirePlatformAdmin(req: Request, res: Response, next: NextFunction) {
+  if (!req.auth?.isPlatformAdmin) {
+    res.status(403).json({ message: "Platform administrator access required." });
+    return;
+  }
+  next();
 }
 
 export function requireRoles(allowedRoles: UserRole[]) {

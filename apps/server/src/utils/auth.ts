@@ -6,6 +6,8 @@ export interface AuthTokenPayload {
   userId: string;
   organizationId: string;
   role: UserRole;
+  // Set by authMiddleware from the DB row, not carried in the JWT.
+  isPlatformAdmin?: boolean;
 }
 
 export function signAuthToken(payload: AuthTokenPayload) {

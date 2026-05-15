@@ -30,15 +30,18 @@ dashboardRoutes.get(
       })
     ]);
 
-    // Avg duration: aggregate only completed calls (bounded query)
-    const completedCalls = await prisma.call.findMany({
-      where: { organizationId, status: "completed", durationSeconds: { not: null } },
-      select: { durationSeconds: true, costEstimate: true },
-      take: 1000
+    // Avg duration / total cost: DB aggregate over ALL completed calls
+    // (no 1000-row truncation, no skewed averages).
+    const completedAgg = await prisma.call.aggregate({
+      where: { organizationId, status: "completed" },
+      _avg: { durationSeconds: true },
+      _sum: { costEstimate: true }
     });
-    const totalDuration = completedCalls.reduce((s, c) => s + (c.durationSeconds ?? 0), 0);
-    const totalCost = completedCalls.reduce((s, c) => s + (c.costEstimate ?? 0), 0);
-    const averageDuration = completedCalls.length === 0 ? null : Math.round(totalDuration / completedCalls.length);
+    const totalCost = completedAgg._sum.costEstimate ?? 0;
+    const averageDuration =
+      completedAgg._avg.durationSeconds == null
+        ? null
+        : Math.round(completedAgg._avg.durationSeconds);
 
     // Call volume: use DB counts per day (bounded)
     const volumeCalls = await prisma.call.findMany({
@@ -57,7 +60,7 @@ dashboardRoutes.get(
       };
     });
 
-    const activeCampaignCount = campaigns.filter((c) => c.status === "running").length;
+    const activeCampaignCount = campaigns.filter((c) => c.status === "active").length;
 
     res.json({
       stats: [
@@ -95,8 +98,13 @@ dashboardRoutes.get(
   asyncHandler(async (req, res) => {
     const organizationId = req.auth!.organizationId;
 
+    // Bounded: only the last 7 days of calls, not the whole history.
+    const sevenDaysAgo = new Date();
+    sevenDaysAgo.setHours(0, 0, 0, 0);
+    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
+
     const calls = await prisma.call.findMany({
-      where: { organizationId },
+      where: { organizationId, startedAt: { gte: sevenDaysAgo } },
       select: { startedAt: true }
     });
 
@@ -123,16 +131,14 @@ dashboardRoutes.get(
   asyncHandler(async (req, res) => {
     const organizationId = req.auth!.organizationId;
 
-    const calls = await prisma.call.findMany({
-      where: { organizationId },
-      select: { status: true }
-    });
+    // Three count queries instead of loading every call row.
+    const [completed, noAnswer, failed] = await Promise.all([
+      prisma.call.count({ where: { organizationId, status: "completed" } }),
+      prisma.call.count({ where: { organizationId, status: "no-answer" } }),
+      prisma.call.count({ where: { organizationId, status: "failed" } })
+    ]);
 
-    res.json({
-      completed: calls.filter((call: { status: string }) => call.status === "completed").length,
-      noAnswer: calls.filter((call: { status: string }) => call.status === "no-answer").length,
-      failed: calls.filter((call: { status: string }) => call.status === "failed").length
-    });
+    res.json({ completed, noAnswer, failed });
   })
 );
 
@@ -156,5 +162,53 @@ dashboardRoutes.get(
     });
 
     res.json(calls.map(mapCall));
+  })
+);
+
+// ─── Analytics: screening funnel + monthly cost ────────────────────────────────
+dashboardRoutes.get(
+  "/analytics",
+  asyncHandler(async (req, res) => {
+    const organizationId = req.auth!.organizationId;
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+
+    const [placed, completed, failed, noAnswer, rated, monthCalls] = await Promise.all([
+      prisma.call.count({ where: { organizationId } }),
+      prisma.call.count({ where: { organizationId, status: "completed" } }),
+      prisma.call.count({ where: { organizationId, status: "failed" } }),
+      prisma.call.count({ where: { organizationId, status: "no-answer" } }),
+      prisma.call.count({ where: { organizationId, ratingStatus: "rated" } }),
+      prisma.call.findMany({
+        where: { organizationId, startedAt: { gte: monthStart } },
+        select: { costEstimate: true, durationSeconds: true }
+      })
+    ]);
+
+    // "Connected" = the candidate picked up — everything except dial-time failures.
+    const connected = Math.max(0, placed - failed - noAnswer);
+    const monthCost = monthCalls.reduce((s, c) => s + (c.costEstimate ?? 0), 0);
+    const monthMinutes = Math.round(
+      monthCalls.reduce((s, c) => s + (c.durationSeconds ?? 0), 0) / 60
+    );
+
+    const rate = (n: number) => (placed === 0 ? 0 : Math.round((n / placed) * 100));
+
+    res.json({
+      funnel: [
+        { stage: "Placed", count: placed, pct: 100 },
+        { stage: "Connected", count: connected, pct: rate(connected) },
+        { stage: "Completed", count: completed, pct: rate(completed) },
+        { stage: "Rated", count: rated, pct: rate(rated) }
+      ],
+      cost: {
+        monthLabel: new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric" }).format(monthStart),
+        monthCost,
+        monthCalls: monthCalls.length,
+        monthMinutes,
+        costPerCall: monthCalls.length === 0 ? 0 : monthCost / monthCalls.length
+      },
+      outcomes: { completed, failed, noAnswer }
+    });
   })
 );

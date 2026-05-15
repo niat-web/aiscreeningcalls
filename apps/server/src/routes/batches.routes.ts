@@ -4,12 +4,65 @@ import { requireRoles } from "../middleware/auth.middleware.js";
 import { prisma } from "../db/prisma.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { mapBatch, mapCall } from "../utils/viewModels.js";
+import { parseContactCsv } from "../utils/csv.js";
 import { callQueue } from "../queues/callQueue.js";
 import type { CallJobData } from "../workers/callWorker.js";
 
 export const batchRoutes = Router();
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
+
+interface BatchCounts {
+  processedItems: number;
+  successCount: number;
+  failedCount: number;
+}
+
+function emptyCounts(): BatchCounts {
+  return { processedItems: 0, successCount: 0, failedCount: 0 };
+}
+
+// Fold a (status, count) pair into batch progress counters.
+function applyStatus(counts: BatchCounts, status: string, n: number) {
+  if (status === "completed") {
+    counts.successCount += n;
+    counts.processedItems += n;
+  } else if (status === "failed" || status === "no-answer") {
+    counts.failedCount += n;
+    counts.processedItems += n;
+  }
+}
+
+// Live progress counters per batch, derived from the Call table (the worker
+// does not maintain the stored columns). One grouped query for the whole org.
+async function computeAllBatchCounts(organizationId: string): Promise<Map<string, BatchCounts>> {
+  const grouped = await prisma.call.groupBy({
+    by: ["batchId", "status"],
+    where: { organizationId, batchId: { not: null } },
+    _count: { _all: true }
+  });
+  const map = new Map<string, BatchCounts>();
+  for (const row of grouped) {
+    if (!row.batchId) continue;
+    const counts = map.get(row.batchId) ?? emptyCounts();
+    applyStatus(counts, row.status, row._count._all);
+    map.set(row.batchId, counts);
+  }
+  return map;
+}
+
+async function computeOneBatchCounts(batchId: string): Promise<BatchCounts> {
+  const grouped = await prisma.call.groupBy({
+    by: ["status"],
+    where: { batchId },
+    _count: { _all: true }
+  });
+  const counts = emptyCounts();
+  for (const row of grouped) {
+    applyStatus(counts, row.status, row._count._all);
+  }
+  return counts;
+}
 
 // ─── List batches ─────────────────────────────────────────────────────────────
 batchRoutes.get(
@@ -27,7 +80,8 @@ batchRoutes.get(
     ]);
 
     const agentNames = new Map(agents.map((a) => [a.id, a.name]));
-    res.json(batches.map((b) => mapBatch(b, agentNames.get(b.agentId))));
+    const countsByBatch = await computeAllBatchCounts(req.auth!.organizationId);
+    res.json(batches.map((b) => mapBatch(b, agentNames.get(b.agentId), countsByBatch.get(b.id))));
   })
 );
 
@@ -83,7 +137,8 @@ batchRoutes.get(
       select: { name: true }
     });
 
-    res.json(mapBatch(batch, agent?.name));
+    const counts = await computeOneBatchCounts(batch.id);
+    res.json(mapBatch(batch, agent?.name, counts));
   })
 );
 
@@ -174,23 +229,12 @@ batchRoutes.post(
     const file = (req as unknown as { file?: Express.Multer.File }).file;
 
     if (file) {
-      const csv = file.buffer.toString("utf-8");
-      const lines = csv.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-      if (lines.length < 2) {
-        res.status(400).json({ message: "CSV must have a header and at least one row." });
+      const parsed = parseContactCsv(file.buffer);
+      if (parsed.error) {
+        res.status(400).json({ message: parsed.error });
         return;
       }
-      const headers = lines[0].split(",").map((h) => h.trim().toLowerCase().replace(/"/g, ""));
-      const nameIdx = headers.indexOf("name");
-      const phoneIdx = headers.indexOf("phone");
-      if (nameIdx === -1 || phoneIdx === -1) {
-        res.status(400).json({ message: "CSV must have 'name' and 'phone' columns." });
-        return;
-      }
-      items = lines.slice(1).map((line) => {
-        const cols = line.split(",").map((c) => c.trim().replace(/^"|"$/g, ""));
-        return { name: cols[nameIdx] ?? "", phone: cols[phoneIdx] ?? "" };
-      }).filter((i) => i.name && i.phone);
+      items = parsed.rows.map((r) => ({ name: r.name, phone: r.phone }));
     } else {
       const body = req.body as { items?: ItemInput[] };
       if (!Array.isArray(body.items) || body.items.length === 0) {
@@ -205,9 +249,11 @@ batchRoutes.post(
       return;
     }
 
+    // Set (not increment) so re-launching a paused batch reflects this run's
+    // size rather than accumulating across runs.
     await prisma.batch.update({
       where: { id: batchId },
-      data: { status: "active", totalItems: { increment: items.length } }
+      data: { status: "active", totalItems: items.length }
     });
 
     let queued = 0;

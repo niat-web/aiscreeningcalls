@@ -16,6 +16,7 @@ import CallHistoryPage from "@/pages/calls/CallHistoryPage";
 import RatingsPage from "@/pages/ratings/RatingsPage";
 import DocumentationPage from "@/pages/documentation/DocumentationPage";
 import PricingPage from "@/pages/documentation/PricingPage";
+import PlatformPage from "@/pages/platform/PlatformPage";
 import NumbersPage from "@/pages/numbers/NumbersPage";
 import SettingsPage from "@/pages/settings/SettingsPage";
 import NotFoundPage from "@/pages/NotFoundPage";
@@ -59,8 +60,8 @@ export const router = createBrowserRouter([
       { path: "/batches/:batchId", element: <Navigate to="overview" replace /> },
       { path: "/batches/:batchId/overview", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter", "viewer"]}><BatchDetailPage tab="overview" /></RoleGuard> },
       { path: "/batches/:batchId/items", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter", "viewer"]}><BatchDetailPage tab="items" /></RoleGuard> },
-      { path: "/calls", element: <CallHistoryPage /> },
-      { path: "/calls/:callId", element: <CallHistoryPage /> },
+      { path: "/calls", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter", "viewer"]}><CallHistoryPage /></RoleGuard> },
+      { path: "/calls/:callId", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter", "viewer"]}><CallHistoryPage /></RoleGuard> },
       { path: "/ratings", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter", "viewer"]}><RatingsPage /></RoleGuard> },
       { path: "/ratings/:callId", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter", "viewer"]}><RatingsPage /></RoleGuard> },
       { path: "/numbers", element: <RoleGuard allowedRoles={["admin", "manager"]}><NumbersPage /></RoleGuard> },
@@ -70,7 +71,10 @@ export const router = createBrowserRouter([
       { path: "/settings/providers", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="providers" /></RoleGuard> },
       { path: "/settings/ai-services", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="ai-services" /></RoleGuard> },
       { path: "/settings/storage", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="storage" /></RoleGuard> },
-      { path: "/settings/team", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="team" /></RoleGuard> }
+      { path: "/settings/team", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="team" /></RoleGuard> },
+      { path: "/settings/audit", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="audit" /></RoleGuard> },
+      { path: "/settings/developer", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="developer" /></RoleGuard> },
+      { path: "/platform", element: <PlatformPage /> }
     ]
   },
   {

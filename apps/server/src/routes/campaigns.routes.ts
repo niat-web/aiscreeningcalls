@@ -4,6 +4,8 @@ import { requireRoles } from "../middleware/auth.middleware.js";
 import { prisma } from "../db/prisma.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { mapCall, mapCampaign, mapStudent } from "../utils/viewModels.js";
+import { parseContactCsv, csvSafeCell } from "../utils/csv.js";
+import { computeCallWindowDelay } from "../utils/callWindow.js";
 import { callQueue } from "../queues/callQueue.js";
 import type { CallJobData } from "../workers/callWorker.js";
 
@@ -179,6 +181,14 @@ campaignRoutes.post(
     // Activate campaign
     await prisma.campaign.update({ where: { id: campaignId }, data: { status: "active" } });
 
+    // Respect the campaign's daily calling window: if we're outside it, hold
+    // every job with a Bull delay until the window next opens.
+    const windowResult = computeCallWindowDelay(
+      campaign.callWindowStart,
+      campaign.callWindowEnd,
+      campaign.timezone
+    );
+
     // Create a Call record and queue a job for each pending student
     let queued = 0;
     for (const student of pendingStudents) {
@@ -210,6 +220,7 @@ campaignRoutes.post(
       await callQueue.add(jobData, {
         attempts: campaign.maxRetries,
         backoff: { type: "fixed", delay: campaign.retryDelayMinutes * 60 * 1000 },
+        ...(windowResult.delayMs > 0 ? { delay: windowResult.delayMs } : {}),
         removeOnComplete: 100,
         removeOnFail: 200
       });
@@ -217,7 +228,11 @@ campaignRoutes.post(
       queued++;
     }
 
-    res.json({ message: `Campaign started. ${queued} call(s) queued.`, queued });
+    const message = windowResult.insideWindow
+      ? `Campaign started. ${queued} call(s) queued.`
+      : `Campaign started. ${queued} call(s) scheduled — dialing begins at ${windowResult.opensAt} ${campaign.timezone}.`;
+
+    res.json({ message, queued, scheduledFor: windowResult.insideWindow ? null : windowResult.opensAt });
   })
 );
 
@@ -273,7 +288,14 @@ campaignRoutes.post(
 
     await prisma.campaign.update({ where: { id: campaignId }, data: { status: "active" } });
 
-    // Re-queue calls that were skipped while this campaign was paused.
+    // Re-queue calls that were skipped while this campaign was paused —
+    // honoring the calling window just like a fresh start.
+    const windowResult = computeCallWindowDelay(
+      campaign.callWindowStart,
+      campaign.callWindowEnd,
+      campaign.timezone
+    );
+
     const skipped = await prisma.call.findMany({
       where: { campaignId, status: "paused" }
     });
@@ -296,13 +318,18 @@ campaignRoutes.post(
       await callQueue.add(jobData, {
         attempts: 3,
         backoff: { type: "fixed", delay: 5 * 60 * 1000 },
+        ...(windowResult.delayMs > 0 ? { delay: windowResult.delayMs } : {}),
         removeOnComplete: 100,
         removeOnFail: 200
       });
       requeued++;
     }
 
-    res.json({ message: `Campaign resumed. ${requeued} call(s) re-queued.` });
+    const message = windowResult.insideWindow
+      ? `Campaign resumed. ${requeued} call(s) re-queued.`
+      : `Campaign resumed. ${requeued} call(s) scheduled — dialing resumes at ${windowResult.opensAt} ${campaign.timezone}.`;
+
+    res.json({ message });
   })
 );
 
@@ -326,33 +353,12 @@ campaignRoutes.post(
     const file = (req as unknown as { file?: Express.Multer.File }).file;
 
     if (file) {
-      // Parse CSV file
-      const csv = file.buffer.toString("utf-8");
-      const lines = csv.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-
-      if (lines.length < 2) {
-        res.status(400).json({ message: "CSV must have a header row and at least one data row." });
+      const parsed = parseContactCsv(file.buffer);
+      if (parsed.error) {
+        res.status(400).json({ message: parsed.error });
         return;
       }
-
-      const headers = lines[0].split(",").map((h) => h.trim().toLowerCase().replace(/"/g, ""));
-      const nameIdx = headers.indexOf("name");
-      const phoneIdx = headers.indexOf("phone");
-      const emailIdx = headers.indexOf("email");
-
-      if (nameIdx === -1 || phoneIdx === -1) {
-        res.status(400).json({ message: "CSV must contain 'name' and 'phone' columns." });
-        return;
-      }
-
-      studentsData = lines.slice(1).map((line) => {
-        const cols = line.split(",").map((c) => c.trim().replace(/^"|"$/g, ""));
-        return {
-          name: cols[nameIdx] ?? "",
-          phone: cols[phoneIdx] ?? "",
-          email: emailIdx >= 0 ? cols[emailIdx] || undefined : undefined
-        };
-      }).filter((s) => s.name && s.phone);
+      studentsData = parsed.rows;
     } else {
       // Accept JSON body: { students: [{name, phone, email?}] }
       const body = req.body as { students?: StudentInput[] };
@@ -442,8 +448,8 @@ campaignRoutes.get(
       studentName: call.student?.name ?? "",
       phone: call.student?.phone ?? "",
       status: call.status,
-      duration: call.durationSeconds ?? 0,
-      startedAt: call.startedAt.toISOString(),
+      duration: String(call.durationSeconds ?? 0),
+      startedAt: call.startedAt ? call.startedAt.toISOString() : "",
       summary: call.summaryText ?? "",
       transcript: call.turns.map((t) => `${t.speaker}: ${t.text}`).join(" | "),
       extractedData: call.extractedDataJson ? JSON.stringify(call.extractedDataJson) : ""
@@ -452,8 +458,9 @@ campaignRoutes.get(
     const headers = ["studentName", "phone", "status", "duration", "startedAt", "summary", "transcript", "extractedData"];
     const csv = [
       headers.join(","),
+      // csvSafeCell quotes/escapes and neutralizes CSV-injection (= + - @ prefixes).
       ...rows.map((r) =>
-        headers.map((h) => `"${String(r[h as keyof typeof r]).replace(/"/g, '""')}"`).join(",")
+        headers.map((h) => csvSafeCell(String(r[h as keyof typeof r]))).join(",")
       )
     ].join("\n");
 

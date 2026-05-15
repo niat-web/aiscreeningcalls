@@ -10,6 +10,7 @@ import {
   Menu,
   PhoneCall,
   PhoneForwarded,
+  ShieldCheck,
   Star,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -227,6 +228,21 @@ export function SidebarNav() {
             </NavLink>
           ))}
         </nav>
+
+        {currentUser?.isPlatformAdmin ? (
+          <>
+            <div className="sidebar__section-label">Platform</div>
+            <nav className="sidebar__nav">
+              <NavLink
+                to="/platform"
+                className={({ isActive }) => `sidebar__link ${isActive ? "sidebar__link--active" : ""}`}
+              >
+                <ShieldCheck size={18} />
+                <span>Organizations</span>
+              </NavLink>
+            </nav>
+          </>
+        ) : null}
 
         <div className="sidebar__profile-wrap" ref={triggerWrapRef}>
           <button type="button" className="sidebar__profile" ref={triggerButtonRef} onClick={() => setIsMenuOpen((value) => !value)}>

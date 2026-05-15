@@ -79,6 +79,9 @@ interface CampaignEntity {
   telephonyProvider: string;
   fromNumber: string;
   status: string;
+  callWindowStart: string;
+  callWindowEnd: string;
+  timezone: string;
   createdAt: Date;
 }
 
@@ -345,6 +348,9 @@ export function mapCampaign(
     telephonyProvider: campaign.telephonyProvider as "plivo",
     fromNumber: campaign.fromNumber,
     status: titleCase(campaign.status) as "Running" | "Paused" | "Completed" | "Draft",
+    callWindowStart: campaign.callWindowStart,
+    callWindowEnd: campaign.callWindowEnd,
+    timezone: campaign.timezone,
     totalStudents: campaign.students.length,
     completedStudents,
     failedStudents,
@@ -471,7 +477,15 @@ function extractCallbackNote(data: unknown): string | null {
   return null;
 }
 
-export function mapBatch(batch: BatchEntity, agentName?: string) {
+export interface BatchLiveCounts {
+  processedItems: number;
+  successCount: number;
+  failedCount: number;
+}
+
+// `liveCounts` (computed from the batch's Call records) overrides the stored
+// columns, which the worker does not currently maintain.
+export function mapBatch(batch: BatchEntity, agentName?: string, liveCounts?: BatchLiveCounts) {
   return {
     id: batch.id,
     name: batch.name,
@@ -479,9 +493,9 @@ export function mapBatch(batch: BatchEntity, agentName?: string) {
     telephonyProvider: batch.telephonyProvider as "plivo",
     fromNumber: batch.fromNumber,
     totalItems: batch.totalItems,
-    processedItems: batch.processedItems,
-    successCount: batch.successCount,
-    failedCount: batch.failedCount,
+    processedItems: liveCounts ? liveCounts.processedItems : batch.processedItems,
+    successCount: liveCounts ? liveCounts.successCount : batch.successCount,
+    failedCount: liveCounts ? liveCounts.failedCount : batch.failedCount,
     status: titleCase(batch.status) as "Running" | "Paused" | "Completed" | "Draft"
   };
 }

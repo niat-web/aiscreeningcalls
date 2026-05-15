@@ -50,6 +50,7 @@ function selectUserWithOrganization() {
     email: true,
     role: true,
     isActive: true,
+    isPlatformAdmin: true,
     organizationId: true,
     organization: {
       select: {

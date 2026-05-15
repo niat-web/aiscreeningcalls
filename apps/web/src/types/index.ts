@@ -7,6 +7,7 @@ export interface CurrentUser {
   email: string;
   role: UserRole;
   isActive: boolean;
+  isPlatformAdmin?: boolean;
   organization: {
     id: string;
     name: string;
@@ -104,6 +105,9 @@ export interface CampaignRecord {
   telephonyProvider: TelephonyProvider;
   fromNumber: string;
   status: "Running" | "Paused" | "Completed" | "Draft";
+  callWindowStart: string;
+  callWindowEnd: string;
+  timezone: string;
   totalStudents: number;
   completedStudents: number;
   failedStudents: number;
