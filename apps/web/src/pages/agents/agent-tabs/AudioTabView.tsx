@@ -249,9 +249,13 @@ export default function AudioTabView({ agent, onAgentChange }: AudioTabViewProps
 
               let visibleVoices = afterLang;
               if (normalizedTts === "sarvam" && agent.ttsModel) {
-                const modelMatched = afterLang.filter(
-                  (v) => extractSarvamModel(v.description) === agent.ttsModel
-                );
+                const modelMatched = afterLang.filter((v) => {
+                  const m = extractSarvamModel(v.description);
+                  // Keep voices that match the model — and voices with no model
+                  // tag at all (manually-added voices rarely embed "bulbul:vX"
+                  // in their description, and would otherwise be hidden).
+                  return m === null || m === agent.ttsModel;
+                });
                 if (modelMatched.length > 0) visibleVoices = modelMatched;
               }
 

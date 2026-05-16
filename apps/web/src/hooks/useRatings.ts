@@ -7,6 +7,8 @@ export interface RatingsFilters {
   agentId?: string;
   campaignId?: string;
   search?: string;
+  page?: number;
+  limit?: number;
 }
 
 export function useRatings(filters: RatingsFilters = {}) {
@@ -18,6 +20,8 @@ export function useRatings(filters: RatingsFilters = {}) {
       if (filters.agentId) params.set("agentId", filters.agentId);
       if (filters.campaignId) params.set("campaignId", filters.campaignId);
       if (filters.search) params.set("search", filters.search);
+      if (filters.page) params.set("page", String(filters.page));
+      if (filters.limit) params.set("limit", String(filters.limit));
       const qs = params.toString();
       const response = await api.get<RatingsResponse>(`/ratings${qs ? `?${qs}` : ""}`);
       return response.data;

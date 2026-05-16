@@ -183,6 +183,7 @@ export interface RatingsResponse {
   rows: RatingRow[];
   skillColumns: string[];
   pendingCount: number;
+  total: number;
 }
 
 export interface RatingDetail extends RatingRow {

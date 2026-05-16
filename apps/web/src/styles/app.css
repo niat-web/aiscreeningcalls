@@ -2832,13 +2832,13 @@
 }
 
 .data-table--platform {
-  min-width: 1000px;
+  min-width: 1120px;
   padding: 0 18px;
 }
 
 .data-table--platform .data-table__head,
 .data-table--platform .data-table__row {
-  grid-template-columns: 1.7fr 0.8fr 0.95fr 0.8fr 0.8fr 1.05fr 0.75fr 2.3fr;
+  grid-template-columns: 1.7fr 0.8fr 1fr 0.95fr 0.8fr 0.8fr 1.05fr 0.75fr 2.3fr;
   gap: 10px;
   align-items: center;
 }
@@ -5022,6 +5022,7 @@ body:has(.lp) {
 .lp-calc,
 .lp-plans,
 .lp-roles,
+.lp-faq,
 .lp-footer__top,
 .lp-footer__bottom {
   max-width: 1200px;
@@ -5038,6 +5039,7 @@ body:has(.lp) {
 .lp-section > .lp-stack-chips,
 .lp-section > .lp-calc,
 .lp-section > .lp-roles,
+.lp-section > .lp-faq,
 .lp-section > .lp-section__head,
 .lp-section > .lp-section__head--split {
   max-width: 1200px;
@@ -6251,7 +6253,7 @@ body:has(.lp) {
 
 .lp-calc__row {
   display: grid;
-  grid-template-columns: 1.4fr 1fr 1fr 1fr;
+  grid-template-columns: 1.4fr 1fr 1fr;
   align-items: center;
   gap: 16px;
   padding: 12px 0;
@@ -6408,6 +6410,60 @@ body:has(.lp) {
   font-size: 13px;
   color: var(--lp-muted);
   line-height: 1.55;
+}
+
+/* ─── FAQ section ────────────────────────────────────────────────────── */
+
+.lp-faq {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lp-faq__item {
+  border: 1px solid var(--lp-line);
+  border-radius: 12px;
+  background: var(--lp-bg);
+  overflow: hidden;
+}
+
+.lp-faq__item--open {
+  border-color: var(--lp-line-strong);
+}
+
+.lp-faq__q {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--lp-ink);
+}
+
+.lp-faq__chev {
+  flex-shrink: 0;
+  color: var(--lp-soft);
+  transition: transform 0.18s ease;
+}
+
+.lp-faq__item--open .lp-faq__chev {
+  transform: rotate(180deg);
+}
+
+.lp-faq__a {
+  margin: 0;
+  padding: 0 20px 20px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--lp-muted);
 }
 
 /* ─── Support section ────────────────────────────────────────────────── */

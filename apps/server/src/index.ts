@@ -88,13 +88,11 @@ async function warmConfiguredLlmPools(): Promise<void> {
   if (providers.size === 0) return;
   await Promise.allSettled(
     Array.from(providers).map(async (provider) => {
-      const t0 = Date.now();
       if (provider === "groq") {
         const key = await resolveProviderKey("groq", env.GROQ_API_KEY);
         if (!key) return;
         try {
           await groqService.warmup(key);
-          console.log(`[warmup] Groq SDK pool primed in ${Date.now() - t0}ms`);
         } catch (err) {
           console.warn(`[warmup] Groq SDK warmup failed: ${(err as Error).message}`);
         }
@@ -103,7 +101,6 @@ async function warmConfiguredLlmPools(): Promise<void> {
         if (!key) return;
         try {
           await geminiService.warmup(key);
-          console.log(`[warmup] Gemini SDK pool primed in ${Date.now() - t0}ms`);
         } catch (err) {
           console.warn(`[warmup] Gemini SDK warmup failed: ${(err as Error).message}`);
         }

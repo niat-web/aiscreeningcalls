@@ -29,6 +29,16 @@ interface SettingsPageProps {
   tab: "workspace" | "balances" | "providers" | "ai-services" | "storage" | "team" | "audit" | "developer";
 }
 
+// Voice language code → display label, for the Voice Library filter chips.
+const VOICE_LANG_LABELS: Record<string, string> = {
+  en: "English", hi: "Hindi", te: "Telugu", ta: "Tamil",
+  kn: "Kannada", ml: "Malayalam", bn: "Bengali", mr: "Marathi",
+  gu: "Gujarati", pa: "Punjabi", od: "Odia"
+};
+function voiceLangLabel(code: string): string {
+  return VOICE_LANG_LABELS[code] ?? (code ? code.toUpperCase() : "Other");
+}
+
 function SaveBtn({ onClick, isPending, label }: { onClick: () => void; isPending: boolean; label?: string }) {
   return (
     <Button variant="primary" onClick={onClick} disabled={isPending} style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 12 }}>
@@ -96,7 +106,7 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
 
   // Voice Library filter tabs
   const [voiceTab, setVoiceTab] = useState<"sarvam" | "cartesia" | "elevenlabs">("sarvam");
-  const [voiceLangFilter, setVoiceLangFilter] = useState<"all" | "en" | "hi">("all");
+  const [voiceLangFilter, setVoiceLangFilter] = useState<string>("all");
   const [voiceModelFilter, setVoiceModelFilter] = useState<"all" | "bulbul:v2" | "bulbul:v3">("all");
 
   // Team state
@@ -402,7 +412,7 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
               // Languages available for the currently selected provider
               const langsForProvider = Array.from(
                 new Set(voices.filter((v) => v.provider === voiceTab).map((v) => v.language))
-              );
+              ).sort();
               const showLangFilter = voiceTab === "sarvam" && langsForProvider.length > 1;
 
               // Models available for the currently selected provider (Sarvam only)
@@ -458,7 +468,7 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
                     <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
                       <span style={{ fontSize: 11, fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: ".04em", minWidth: 70 }}>Language</span>
                       <div style={{ display: "flex", gap: 6 }}>
-                        {(["all", "en", "hi"] as const).map((lang) => (
+                        {["all", ...langsForProvider].map((lang) => (
                           <button
                             key={lang}
                             onClick={() => setVoiceLangFilter(lang)}
@@ -473,7 +483,7 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
                               cursor: "pointer"
                             }}
                           >
-                            {lang === "all" ? "All" : lang === "en" ? "English" : "Hindi"}
+                            {lang === "all" ? "All" : voiceLangLabel(lang)}
                           </button>
                         ))}
                       </div>
@@ -509,7 +519,7 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
 
                   {filteredVoices.length === 0 ? (
                     <div style={{ textAlign: "center", padding: "24px 0", color: "var(--text-muted)", fontSize: 13 }}>
-                      No {voiceTab} voices{showLangFilter && voiceLangFilter !== "all" ? ` in ${voiceLangFilter === "en" ? "English" : "Hindi"}` : ""}. Click "Add Voice" to create one.
+                      No {voiceTab} voices{showLangFilter && voiceLangFilter !== "all" ? ` in ${voiceLangLabel(voiceLangFilter)}` : ""}. Click "Add Voice" to create one.
                     </div>
                   ) : (
                     <div style={{ display: "grid", gap: 8 }}>

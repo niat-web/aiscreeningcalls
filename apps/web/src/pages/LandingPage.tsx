@@ -16,22 +16,23 @@ import {
   CheckCircle2,
   Mail,
   LifeBuoy,
-  Building2
+  Building2,
+  ChevronDown
 } from "lucide-react";
 import { useAuthStore } from "@/stores/authStore";
 import { useSubmitLead } from "@/hooks/usePlatform";
 import { toast } from "@/components/ui/Toast";
 
 // ─── Pricing data ─────────────────────────────────────────────────────────
-// Defaults: Plivo + Deepgram Nova-3 + Gemini 2.5 Flash + Cartesia Sonic-3.
+// The ₹6 / call-minute rate, shown split across the four service categories.
 
 const USD_TO_INR = 84.1;
 
 const DEFAULT_STACK = [
-  { category: "Telephony", provider: "Plivo", dot: "#8b5cf6", perMin: 0.74, baseMonth: 250 },
-  { category: "Speech-to-Text", provider: "Deepgram · Nova-3", dot: "#3b82f6", perMin: 0.65, baseMonth: 0 },
-  { category: "LLM", provider: "Google Gemini · 2.5 Flash", dot: "#10b981", perMin: 0.09, baseMonth: 0 },
-  { category: "Text-to-Speech", provider: "Cartesia · Sonic-3", dot: "#ec4899", perMin: 1.51, baseMonth: 3280 }
+  { category: "Telephony", dot: "#8b5cf6", perMin: 1.5 },
+  { category: "Speech-to-Text", dot: "#3b82f6", perMin: 1.5 },
+  { category: "LLM", dot: "#10b981", perMin: 1.0 },
+  { category: "Text-to-Speech", dot: "#ec4899", perMin: 2.0 }
 ] as const;
 
 // Use consistent 2-decimal formatting throughout the calculator so per-row
@@ -47,9 +48,9 @@ const usd = (n: number) => `$${(n / USD_TO_INR).toFixed(2)}`;
 // ─── Custom-plan sizing (₹5 / call-minute) ────────────────────────────────
 // Mirrors deriveCustomQuota() on the server — used for the live preview when
 // a visitor picks the Custom plan in the lead form.
-const PLAN_RATE = 5;
+const PLAN_RATE = 6;
 function deriveLeadQuota(monthlyBudget: number) {
-  const minutes = Math.max(0, Math.floor(monthlyBudget / PLAN_RATE));
+  const minutes = Math.max(0, Math.floor(monthlyBudget / PLAN_RATE)); // ₹6 / call-minute
   return {
     minutes,
     agents: Math.max(1, Math.floor(minutes / 250)),
@@ -190,14 +191,12 @@ function PricingCalculator() {
   const [callsPerMonth, setCallsPerMonth] = useState(1000);
   const [minutesPerCall, setMinutesPerCall] = useState(7);
 
-  const { perMinTotal, baseMonth, totalMinutes, usage, monthly, perCall } = useMemo(() => {
+  const { perMinTotal, totalMinutes, monthly, perCall } = useMemo(() => {
     const perMinTotal = DEFAULT_STACK.reduce((s, r) => s + r.perMin, 0);
-    const baseMonth = DEFAULT_STACK.reduce((s, r) => s + r.baseMonth, 0);
     const totalMinutes = callsPerMonth * minutesPerCall;
-    const usage = perMinTotal * totalMinutes;
-    const monthly = usage + baseMonth;
+    const monthly = perMinTotal * totalMinutes;
     const perCall = monthly / Math.max(1, callsPerMonth);
-    return { perMinTotal, baseMonth, totalMinutes, usage, monthly, perCall };
+    return { perMinTotal, totalMinutes, monthly, perCall };
   }, [callsPerMonth, minutesPerCall]);
 
   return (
@@ -239,12 +238,10 @@ function PricingCalculator() {
                 <span className="lp-calc__row-dot" style={{ background: row.dot }} aria-hidden="true" />
                 <div className="lp-calc__row-cat-text">
                   <span>{row.category}</span>
-                  <small>{row.provider}</small>
                 </div>
               </div>
               <div className="lp-calc__row-num">{inr(row.perMin)}<small>/min</small></div>
               <div className="lp-calc__row-num">{inr(u)}<small>/mo</small></div>
-              <div className="lp-calc__row-num">{row.baseMonth ? `${inr(row.baseMonth)}` : "—"}<small>{row.baseMonth ? "/mo fixed" : ""}</small></div>
             </div>
           );
         })}
@@ -259,9 +256,9 @@ function PricingCalculator() {
           <div className="lp-calc__total-sub">{usd(perCall)} · {minutesPerCall} min</div>
         </div>
         <div className="lp-calc__total">
-          <div className="lp-calc__total-label">Per minute (blended)</div>
-          <div className="lp-calc__total-value">{inr(perMinTotal + baseMonth / Math.max(1, totalMinutes))}</div>
-          <div className="lp-calc__total-sub">includes fixed base</div>
+          <div className="lp-calc__total-label">Per minute</div>
+          <div className="lp-calc__total-value">{inr(perMinTotal)}</div>
+          <div className="lp-calc__total-sub">flat, all-inclusive rate</div>
         </div>
         <div className="lp-calc__total lp-calc__total--primary">
           <div className="lp-calc__total-label">Monthly</div>
@@ -271,9 +268,8 @@ function PricingCalculator() {
       </div>
 
       <div className="lp-calc__footnote">
-        Usage <span>{inr(usage)}</span> + fixed base <span>{inr(baseMonth)}</span> = <strong>{inr(monthly)}</strong>/month.
-        Estimates only — actual cost depends on answer rate, handle time, and concurrency.
-        See the <Link to="/documentation/pricing-cost">full pricing breakdown</Link> for assumptions and every provider option.
+        <strong>{inr(monthly)}</strong> / month at ₹6 per call-minute, all services included.
+        Estimates only — actual spend depends on answer rate, handle time, and concurrency.
       </div>
     </div>
   );
@@ -290,12 +286,12 @@ const features = [
   {
     icon: Phone,
     title: "Bring-your-own telephony",
-    desc: "Plivo ships out of the box. Add a number, attach an agent, and outbound dialing works end-to-end."
+    desc: "Telephony works out of the box. Add a number, attach an agent, and outbound dialing works end-to-end."
   },
   {
     icon: Mic,
     title: "Swap STT, TTS, and LLM",
-    desc: "Deepgram, Cartesia, OpenAI Whisper for STT. Cartesia, ElevenLabs, Azure for TTS. Gemini, OpenAI, Groq, Cerebras for the brain."
+    desc: "Speech-to-text, text-to-speech and the language model are configurable per agent — swap your STT, TTS and LLM whenever you need."
   },
   {
     icon: FileText,
@@ -321,19 +317,95 @@ const steps = [
   { icon: CheckCircle2, t: "Review and export",   d: "Transcripts, summaries, and ratings appear automatically. Export filtered CSVs for downstream teams." }
 ];
 
-const stackChips = [
-  { dot: "#8b5cf6", label: "Telephony", value: "Plivo" },
-  { dot: "#3b82f6", label: "Speech-to-Text", value: "Deepgram Nova-3" },
-  { dot: "#10b981", label: "LLM", value: "Gemini 2.5 Flash" },
-  { dot: "#ec4899", label: "Text-to-Speech", value: "Cartesia Sonic-3" }
-];
-
 const roles = [
   { role: "Admin", desc: "Workspace settings, credentials, user management, and every destructive action." },
   { role: "Manager", desc: "Configure agents, run campaigns and batches, manage numbers, review calls." },
   { role: "Recruiter", desc: "Launch campaigns and batches, review transcripts, export results. No infrastructure access." },
   { role: "Viewer", desc: "Read-only access to dashboards, call history, ratings, and documentation." }
 ];
+
+// ─── FAQ ──────────────────────────────────────────────────────────────────
+
+const FAQS = [
+  {
+    q: "What is AI CallAgent?",
+    a: "AI CallAgent places real phone calls to your candidates, runs a voice interview with an AI agent, and returns transcripts, summaries and skill ratings — so your team reviews results instead of dialing."
+  },
+  {
+    q: "How does pricing work?",
+    a: "Every plan is priced per call-minute at ₹6, with a bundled monthly minute allowance. Pick a fixed tier, or set your own spend with the Custom plan."
+  },
+  {
+    q: "Do I need any technical setup?",
+    a: "No. Telephony works out of the box — add a number, build an agent in the dashboard, and place a call. No code required."
+  },
+  {
+    q: "Which languages are supported?",
+    a: "English and major Indian languages. Each agent's language, voice and prompt are configured independently."
+  },
+  {
+    q: "Are calls transcribed and scored automatically?",
+    a: "Yes. Every call is transcribed turn by turn, summarized, and scored on self-introduction, communication and the skills you define — usually within a few minutes of the call ending."
+  },
+  {
+    q: "Can I run many calls at once?",
+    a: "Yes. Upload a CSV and launch a campaign or batch — calls run in parallel through a worker queue, and concurrency scales with your plan."
+  }
+];
+
+function FaqSection() {
+  const [openIndex, setOpenIndex] = useState<number | null>(0);
+
+  // Inject FAQPage structured data — generated from FAQS so it never drifts
+  // from the visible content — making the questions eligible for Google's
+  // FAQ rich results.
+  useEffect(() => {
+    const ld = document.createElement("script");
+    ld.type = "application/ld+json";
+    ld.text = JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      mainEntity: FAQS.map((f) => ({
+        "@type": "Question",
+        name: f.q,
+        acceptedAnswer: { "@type": "Answer", text: f.a }
+      }))
+    });
+    document.head.appendChild(ld);
+    return () => {
+      ld.remove();
+    };
+  }, []);
+
+  return (
+    <section id="faq" className="lp-section">
+      <div className="lp-section__head">
+        <span className="lp-section__label">FAQ</span>
+        <h2>Frequently asked questions</h2>
+        <p>Everything you need to know before you start calling.</p>
+      </div>
+      <div className="lp-faq">
+        {FAQS.map((item, i) => {
+          const isOpen = openIndex === i;
+          return (
+            <div key={item.q} className={`lp-faq__item ${isOpen ? "lp-faq__item--open" : ""}`}>
+              <button
+                type="button"
+                className="lp-faq__q"
+                aria-expanded={isOpen}
+                onClick={() => setOpenIndex(isOpen ? null : i)}
+              >
+                <span>{item.q}</span>
+                <ChevronDown size={18} className="lp-faq__chev" aria-hidden="true" />
+              </button>
+              {isOpen ? <p className="lp-faq__a">{item.a}</p> : null}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
 
 // ─── Plan tiers ───────────────────────────────────────────────────────────
 
@@ -347,19 +419,19 @@ interface Plan {
   features: string[];
 }
 
-// Pricing model: ₹5 per call-minute. Each plan bundles a monthly minute
-// allowance — the monthly price is (minutes included × ₹5).
+// Pricing model: ₹6 per call-minute. Each plan bundles a monthly minute
+// allowance — the monthly price is (minutes included × ₹6).
 const plans: Plan[] = [
   {
     name: "Starter",
     tagline: "For small teams running their first screening campaigns.",
-    price: "₹2,500",
+    price: "₹3,000",
     priceSuffix: "/ month",
-    rateNote: "₹5 / min · 500 minutes included",
+    rateNote: "₹6 / min · 500 minutes included",
     featured: false,
     features: [
       "500 screening minutes every month",
-      "Extra minutes billed at ₹5 / min",
+      "Extra minutes billed at ₹6 / min",
       "Up to 3 voice agents",
       "5 team seats",
       "1 concurrent call",
@@ -371,13 +443,13 @@ const plans: Plan[] = [
   {
     name: "Growth",
     tagline: "For scaling recruitment teams running high call volume.",
-    price: "₹25,000",
+    price: "₹30,000",
     priceSuffix: "/ month",
-    rateNote: "₹5 / min · 5,000 minutes included",
+    rateNote: "₹6 / min · 5,000 minutes included",
     featured: true,
     features: [
       "5,000 screening minutes every month",
-      "Extra minutes billed at ₹5 / min",
+      "Extra minutes billed at ₹6 / min",
       "Up to 15 voice agents",
       "25 team seats",
       "5 concurrent calls",
@@ -390,13 +462,13 @@ const plans: Plan[] = [
   {
     name: "Enterprise",
     tagline: "For organizations screening at scale across many teams.",
-    price: "₹1,00,000",
+    price: "₹1,20,000",
     priceSuffix: "/ month",
-    rateNote: "₹5 / min · 20,000 minutes included",
+    rateNote: "₹6 / min · 20,000 minutes included",
     featured: false,
     features: [
       "20,000+ screening minutes every month",
-      "Volume rates below ₹5 / min available",
+      "Volume rates below ₹6 / min available",
       "Unlimited voice agents & team seats",
       "High concurrency for peak hiring",
       "Includes everything in Growth",
@@ -411,11 +483,11 @@ const plans: Plan[] = [
     tagline: "Name your monthly budget — the plan sizes itself to fit.",
     price: "You decide",
     priceSuffix: "your budget",
-    rateNote: "₹5 / min · minutes scale to your spend",
+    rateNote: "₹6 / min · minutes scale to your spend",
     featured: false,
     features: [
       "Set any monthly budget you want",
-      "Minutes auto-calculated at ₹5 / min",
+      "Minutes auto-calculated at ₹6 / min",
       "Agents, seats & concurrency scale automatically",
       "Includes everything in Growth",
       "Adjust your budget any time",
@@ -452,6 +524,7 @@ function LeadModal({
   const [message, setMessage] = useState("");
   const [plan, setPlan] = useState(initialPlan ?? "");
   const [budget, setBudget] = useState(50000);
+  const [mobile, setMobile] = useState("");
 
   const derived = deriveLeadQuota(budget);
 
@@ -483,7 +556,8 @@ function LeadModal({
     } else if (plan) {
       planNote = `Plan of interest: ${plan}.`;
     }
-    const fullMessage = [planNote, message.trim()].filter(Boolean).join("\n\n");
+    const contactNote = mobile.trim() ? `Mobile number: ${mobile.trim()}` : "";
+    const fullMessage = [contactNote, planNote, message.trim()].filter(Boolean).join("\n\n");
 
     submitLead.mutate(
       {
@@ -554,18 +628,32 @@ function LeadModal({
             </label>
           </div>
 
+          {/* Third row — Mobile number. On the Custom plan it shares the row
+              with Monthly budget (₹); on any other plan it spans the full
+              width as a single column. */}
           {plan === "Custom" ? (
             <>
-              <label className="lp-modal__field">
-                <span>Monthly budget (₹)</span>
-                <input
-                  type="number"
-                  min={0}
-                  step={500}
-                  value={budget}
-                  onChange={(e) => setBudget(Math.max(0, parseInt(e.target.value) || 0))}
-                />
-              </label>
+              <div className="lp-modal__row">
+                <label className="lp-modal__field">
+                  <span>Mobile number</span>
+                  <input
+                    type="tel"
+                    value={mobile}
+                    onChange={(e) => setMobile(e.target.value)}
+                    placeholder="+91 98765 43210"
+                  />
+                </label>
+                <label className="lp-modal__field">
+                  <span>Monthly budget (₹)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    step={500}
+                    value={budget}
+                    onChange={(e) => setBudget(Math.max(0, parseInt(e.target.value) || 0))}
+                  />
+                </label>
+              </div>
               <div className="lp-lead-derived">
                 <div className="lp-lead-derived__head">
                   Auto-sized at ₹{PLAN_RATE} / call-minute
@@ -590,7 +678,17 @@ function LeadModal({
                 </div>
               </div>
             </>
-          ) : null}
+          ) : (
+            <label className="lp-modal__field">
+              <span>Mobile number</span>
+              <input
+                type="tel"
+                value={mobile}
+                onChange={(e) => setMobile(e.target.value)}
+                placeholder="+91 98765 43210"
+              />
+            </label>
+          )}
 
           <label className="lp-modal__field">
             <span>How can we help?</span>
@@ -758,7 +856,7 @@ export default function LandingPage() {
           <span className="lp-section__label">Plans</span>
           <h2>A plan for every call volume.</h2>
           <p>
-            Simple per-minute pricing at <strong>₹5 / call-minute</strong>. Every plan bundles a
+            Simple per-minute pricing at <strong>₹6 / call-minute</strong>. Every plan bundles a
             monthly minute allowance — pick a fixed tier, or choose <strong>Custom</strong> and name
             your own budget.
           </p>
@@ -804,28 +902,12 @@ export default function LandingPage() {
         <div className="lp-section__head lp-section__head--split">
           <div>
             <span className="lp-section__label">Pricing</span>
-            <h2>Transparent, usage-based — no per-call markup.</h2>
+            <h2>Simple, usage-based pricing.</h2>
             <p>
-              AI CallAgent is self-hosted, so you pay your providers directly. The calculator below uses the production stack defaults:
-              Plivo, Deepgram Nova-3, Gemini 2.5 Flash, and Cartesia Sonic-3.
+              Every call-minute is a flat ₹6 — telephony, speech-to-text, the language model
+              and text-to-speech are all included. Estimate your monthly spend below.
             </p>
           </div>
-          <Link to="/documentation/pricing-cost" className="lp-link lp-link--strong">
-            Compare every provider
-            <ArrowRight size={13} />
-          </Link>
-        </div>
-
-        <div className="lp-stack-chips" role="list">
-          {stackChips.map((chip) => (
-            <div key={chip.label} className="lp-stack-chip" role="listitem">
-              <span className="lp-stack-chip__dot" style={{ background: chip.dot }} />
-              <div>
-                <div className="lp-stack-chip__label">{chip.label}</div>
-                <div className="lp-stack-chip__value">{chip.value}</div>
-              </div>
-            </div>
-          ))}
         </div>
 
         <PricingCalculator />
@@ -847,6 +929,9 @@ export default function LandingPage() {
           ))}
         </div>
       </section>
+
+      {/* Frequently asked questions */}
+      <FaqSection />
 
       {/* Support */}
       <section id="support" className="lp-section">

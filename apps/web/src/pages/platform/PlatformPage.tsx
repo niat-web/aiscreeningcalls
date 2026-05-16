@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Navigate, useNavigate } from "react-router-dom";
-import { Building2, ChevronRight, PauseCircle, PlayCircle, Pencil, Plus, ShieldCheck, Trash2, X } from "lucide-react";
+import { Building2, ChevronRight, PauseCircle, PlayCircle, Pencil, Plus, ShieldCheck, Trash2, TrendingUp, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -33,9 +33,17 @@ const PLAN_LABELS: Record<string, string> = {
   custom: "Custom"
 };
 
-// ₹5 / call-minute. Mirrors deriveCustomQuota() in apps/server platform.routes.ts —
+// Monthly amount per named plan = bundled minutes × ₹6. Custom = the org's
+// entered budget. An org's amount is always (monthlyMinuteLimit × ₹6).
+const PLAN_AMOUNTS: Record<string, number> = {
+  starter: 3000,
+  growth: 30000,
+  enterprise: 120000
+};
+
+// ₹6 / call-minute. Mirrors deriveCustomQuota() in apps/server platform.routes.ts —
 // the server is authoritative; this only powers the live preview in the modal.
-const CUSTOM_RATE = 5;
+const CUSTOM_RATE = 6;
 function deriveCustomQuota(monthlyBudget: number) {
   const minutes = Math.max(0, Math.floor(monthlyBudget / CUSTOM_RATE));
   return {
@@ -125,10 +133,16 @@ export default function PlatformPage() {
     <div className="page-stack">
       <div className="page-header-row page-header-row--toolbar-safe">
         <PageHeader title="Platform Administration" subtitle="Manage every organization on the platform" />
-        <span className="plat-superadmin-tag">
-          <ShieldCheck size={13} />
-          <span>Super-admin</span>
-        </span>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <Button onClick={() => navigate("/revenue-pricings")}>
+            <TrendingUp size={14} />
+            <span>Revenue</span>
+          </Button>
+          <span className="plat-superadmin-tag">
+            <ShieldCheck size={13} />
+            <span>Super-admin</span>
+          </span>
+        </div>
       </div>
 
       <div className="ch-stats">
@@ -228,6 +242,7 @@ export default function PlatformPage() {
             <div className="data-table__head">
               <span>Organization</span>
               <span>Plan</span>
+              <span>Amount Paid</span>
               <span>Status</span>
               <span>Agents</span>
               <span>Seats</span>
@@ -269,6 +284,9 @@ export default function PlatformPage() {
                   </div>
                   <span>
                     <span className="plan-badge">{PLAN_LABELS[org.plan] ?? org.plan}</span>
+                  </span>
+                  <span className="plat-cell-num">
+                    ₹{(org.limits.monthlyMinuteLimit * CUSTOM_RATE).toLocaleString("en-IN")}
                   </span>
                   <span>
                     <StatusBadge tone={suspended ? "danger" : "success"}>
@@ -747,6 +765,7 @@ function CreateOrgModal({ open, onClose }: { open: boolean; onClose: () => void 
   const [plivoNumber, setPlivoNumber] = useState("");
 
   const derived = deriveCustomQuota(monthlyBudget);
+  const planAmount = plan === "custom" ? monthlyBudget : (PLAN_AMOUNTS[plan] ?? 0);
 
   useEffect(() => {
     if (!open) return;
@@ -833,17 +852,17 @@ function CreateOrgModal({ open, onClose }: { open: boolean; onClose: () => void 
             <span>Organization name</span>
             <Input value={orgName} onChange={(e) => setOrgName(e.target.value)} placeholder="Acme Inc." />
           </label>
-          <label className="field">
-            <span>Plan</span>
-            <Select value={plan} onChange={(e) => setPlan(e.target.value)}>
-              <option value="starter">Starter</option>
-              <option value="growth">Growth</option>
-              <option value="enterprise">Enterprise</option>
-              <option value="custom">Custom (budget-based)</option>
-            </Select>
-          </label>
-          {plan === "custom" ? (
-            <>
+          <div className="form-grid form-grid--2">
+            <label className="field">
+              <span>Plan</span>
+              <Select value={plan} onChange={(e) => setPlan(e.target.value)}>
+                <option value="starter">Starter</option>
+                <option value="growth">Growth</option>
+                <option value="enterprise">Enterprise</option>
+                <option value="custom">Custom (budget-based)</option>
+              </Select>
+            </label>
+            {plan === "custom" ? (
               <label className="field">
                 <span>Monthly budget (₹)</span>
                 <Input
@@ -854,7 +873,15 @@ function CreateOrgModal({ open, onClose }: { open: boolean; onClose: () => void 
                   onChange={(e) => setMonthlyBudget(Math.max(0, parseInt(e.target.value) || 0))}
                 />
               </label>
-              <div className="plat-derived">
+            ) : (
+              <label className="field">
+                <span>Amount (₹ / month)</span>
+                <Input readOnly value={`₹${planAmount.toLocaleString("en-IN")}`} />
+              </label>
+            )}
+          </div>
+          {plan === "custom" ? (
+            <div className="plat-derived">
                 <div className="plat-derived__head">
                   Auto-sized at ₹{CUSTOM_RATE} / call-minute
                 </div>
@@ -877,7 +904,6 @@ function CreateOrgModal({ open, onClose }: { open: boolean; onClose: () => void 
                   </div>
                 </div>
               </div>
-            </>
           ) : null}
           <div className="form-grid form-grid--2">
             <label className="field">

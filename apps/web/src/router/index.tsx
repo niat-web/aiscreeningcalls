@@ -20,6 +20,7 @@ import PlatformPage from "@/pages/platform/PlatformPage";
 import OrgDetailPage from "@/pages/platform/OrgDetailPage";
 import PlatformConfigPage from "@/pages/platform/PlatformConfigPage";
 import PlatformResponsesPage from "@/pages/platform/PlatformResponsesPage";
+import RevenuePricingsPage from "@/pages/platform/RevenuePricingsPage";
 import NumbersPage from "@/pages/numbers/NumbersPage";
 import SettingsPage from "@/pages/settings/SettingsPage";
 import NotFoundPage from "@/pages/NotFoundPage";
@@ -78,6 +79,7 @@ export const router = createBrowserRouter([
       { path: "/settings/audit", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="audit" /></RoleGuard> },
       { path: "/settings/developer", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="developer" /></RoleGuard> },
       { path: "/platform", element: <PlatformPage /> },
+      { path: "/revenue-pricings", element: <RevenuePricingsPage /> },
       { path: "/platform/config", element: <PlatformConfigPage /> },
       { path: "/platform/responses", element: <PlatformResponsesPage /> },
       { path: "/platform/organizations/:orgId", element: <Navigate to="overview" replace /> },

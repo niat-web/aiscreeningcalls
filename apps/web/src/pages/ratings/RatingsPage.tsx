@@ -103,12 +103,16 @@ export default function RatingsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [countdown, setCountdown] = useState(AUTO_REFRESH_MS);
   const [historyPhone, setHistoryPhone] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
 
   const { data: agents = [] } = useAgents();
   const { data, isLoading, dataUpdatedAt } = useRatings({
     source,
     agentId: agentId || undefined,
-    search: searchQuery || undefined
+    search: searchQuery || undefined,
+    page,
+    limit: pageSize
   });
   const { data: detail } = useRatingDetail(callId);
   const { data: historyData } = useRatingsByPhone(historyPhone ?? undefined);
@@ -124,9 +128,27 @@ export default function RatingsPage() {
     return () => clearInterval(interval);
   }, [dataUpdatedAt]);
 
+  // Any filter / search / page-size change returns to the first page.
+  useEffect(() => {
+    setPage(1);
+  }, [source, agentId, searchQuery, pageSize]);
+
   const rows = data?.rows ?? [];
   const skillColumns = data?.skillColumns ?? [];
   const pendingCount = data?.pendingCount ?? 0;
+  const total = data?.total ?? 0;
+  const hasTotal = total > 0;
+  // If the backend hasn't sent a total yet, fall back to row-count paging:
+  // a full page implies there is probably another page.
+  const totalPages = hasTotal
+    ? Math.max(1, Math.ceil(total / pageSize))
+    : rows.length === pageSize
+      ? page + 1
+      : page;
+  const rangeStart = rows.length === 0 ? 0 : (page - 1) * pageSize + 1;
+  const rangeEnd = (page - 1) * pageSize + rows.length;
+  const canPrev = page > 1;
+  const canNext = hasTotal ? page < totalPages : rows.length === pageSize;
 
   // Adaptive columns: if every visible row belongs to the same non-screening
   // template, switch the table to that template's fields. Mixed/screening →
@@ -289,8 +311,11 @@ export default function RatingsPage() {
         </Select>
       </div>
 
-      {/* Table */}
-      <Card style={{ overflow: "auto", padding: 0 }}>
+      {/* Table + pagination — one card that fills the remaining page height.
+          The table body scrolls inside; the pagination stays pinned to the
+          bottom with no gap above or below it. */}
+      <Card style={{ overflow: "hidden", padding: 0, flex: 1, display: "flex", flexDirection: "column", minHeight: 0 }}>
+        <div style={{ overflow: "auto", flex: 1, minHeight: 0 }}>
         {isLoading ? (
           <div style={{ padding: "12px 16px" }}>
             <div className="skeleton-stack">
@@ -444,6 +469,35 @@ export default function RatingsPage() {
             </tbody>
           </table>
         )}
+        </div>
+
+        {/* Pagination footer — flush against the table bottom */}
+        {!isLoading && rows.length > 0 ? (
+          <div style={paginationBarStyle}>
+            <label style={paginationSizeStyle}>
+              <span>Rows</span>
+              <Select value={String(pageSize)} onChange={(e) => setPageSize(Number(e.target.value))}>
+                <option value="50">50</option>
+                <option value="100">100</option>
+                <option value="200">200</option>
+              </Select>
+            </label>
+            <div style={{ fontSize: 13, color: "#6b7280" }}>
+              Showing {rangeStart}–{rangeEnd}{hasTotal ? ` of ${total}` : ""}
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <Button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={!canPrev}>
+                Previous
+              </Button>
+              <span style={{ fontSize: 13, color: "#374151" }}>
+                Page {page}{hasTotal ? ` of ${totalPages}` : ""}
+              </span>
+              <Button onClick={() => setPage((p) => p + 1)} disabled={!canNext}>
+                Next
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </Card>
 
       {/* Phone history drawer */}
@@ -632,6 +686,25 @@ const tdStyle: React.CSSProperties = {
 };
 
 const mutedStyle: React.CSSProperties = { color: "#9ca3af", fontSize: 12 };
+
+const paginationBarStyle: React.CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  flexWrap: "wrap",
+  gap: 12,
+  padding: "10px 14px",
+  background: "#fff",
+  borderTop: "1px solid #e5e7eb"
+};
+
+const paginationSizeStyle: React.CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  gap: 8,
+  fontSize: 13,
+  color: "#374151"
+};
 
 const chipStyle: React.CSSProperties = {
   display: "inline-block",

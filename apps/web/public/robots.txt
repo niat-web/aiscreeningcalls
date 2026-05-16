@@ -1,0 +1,21 @@
+# robots.txt — AI CallAgent
+# The marketing site is public; the application is gated behind login and
+# should not be crawled or indexed.
+
+User-agent: *
+Allow: /
+Disallow: /login
+Disallow: /register
+Disallow: /dashboard
+Disallow: /agents
+Disallow: /campaigns
+Disallow: /batches
+Disallow: /calls
+Disallow: /ratings
+Disallow: /numbers
+Disallow: /settings
+Disallow: /platform
+Disallow: /revenue-pricings
+Disallow: /documentation
+
+Sitemap: https://aiscreeningcalls-web.vercel.app/sitemap.xml

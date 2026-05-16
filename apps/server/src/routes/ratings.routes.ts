@@ -40,21 +40,25 @@ ratingRoutes.get(
     }
 
     const page = Math.max(1, parseInt(String(req.query.page ?? "1"), 10));
-    const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit ?? "50"), 10)));
+    // Page size is selectable in the UI — 50 / 100 / 200 rows.
+    const limit = Math.min(200, Math.max(1, parseInt(String(req.query.limit ?? "50"), 10)));
     const skip = (page - 1) * limit;
 
-    const calls = await prisma.call.findMany({
-      where,
-      include: {
-        student: true,
-        campaign: true,
-        agent: true,
-        rating: true
-      },
-      orderBy: { startedAt: "desc" },
-      skip,
-      take: limit
-    });
+    const [calls, total] = await Promise.all([
+      prisma.call.findMany({
+        where,
+        include: {
+          student: true,
+          campaign: true,
+          agent: true,
+          rating: true
+        },
+        orderBy: { startedAt: "desc" },
+        skip,
+        take: limit
+      }),
+      prisma.call.count({ where })
+    ]);
 
     let mapped = calls.map((c) => mapRatedCall(c as unknown as RatedCallEntity));
     if (search) {
@@ -77,7 +81,8 @@ ratingRoutes.get(
     res.json({
       rows: mapped,
       skillColumns: Array.from(skillColumnsSet).sort(),
-      pendingCount: mapped.filter((r) => r.ratingStatus === "pending").length
+      pendingCount: mapped.filter((r) => r.ratingStatus === "pending").length,
+      total
     });
   })
 );
