@@ -5,12 +5,15 @@ import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
 import { useAgents } from "@/hooks/useAgents";
+import { useOrganization } from "@/hooks/useOrganization";
+import { toast } from "@/components/ui/Toast";
 import { CloneAgentModal } from "./CloneAgentModal";
 
 export function AgentListPanel() {
   const location = useLocation();
   const navigate = useNavigate();
   const { data: agents = [], isLoading } = useAgents();
+  const { data: org } = useOrganization();
   const [searchValue, setSearchValue] = useState("");
   const [newMenuOpen, setNewMenuOpen] = useState(false);
   const [cloneOpen, setCloneOpen] = useState(false);
@@ -31,6 +34,21 @@ export function AgentListPanel() {
     document.addEventListener("mousedown", onClick);
     return () => document.removeEventListener("mousedown", onClick);
   }, [newMenuOpen]);
+
+  // Verify the agent quota BEFORE navigating. Hitting the limit shows a
+  // notification and stays put — instead of dumping the user on a blank
+  // /agents/new page that only fails after it mounts.
+  function handleNewAgent() {
+    setNewMenuOpen(false);
+    const maxAgents = org?.limits.maxAgents;
+    if (typeof maxAgents === "number" && agents.length >= maxAgents) {
+      toast.error(
+        `Agent limit reached (${maxAgents} on the ${org?.plan ?? "current"} plan). Upgrade to add more.`
+      );
+      return;
+    }
+    navigate("/agents/new");
+  }
 
   return (
     <div className="ab-list">
@@ -70,10 +88,7 @@ export function AgentListPanel() {
               <button
                 type="button"
                 role="menuitem"
-                onClick={() => {
-                  setNewMenuOpen(false);
-                  navigate("/agents/new");
-                }}
+                onClick={handleNewAgent}
                 style={{
                   display: "flex",
                   alignItems: "center",

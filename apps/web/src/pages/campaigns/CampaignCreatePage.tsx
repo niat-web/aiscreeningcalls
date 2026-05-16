@@ -8,6 +8,7 @@ import { Select } from "@/components/ui/Select";
 import { useAgents } from "@/hooks/useAgents";
 import { useNumbers } from "@/hooks/useNumbers";
 import { useCreateCampaign } from "@/hooks/useCampaigns";
+import { toast } from "@/components/ui/Toast";
 
 export default function CampaignCreatePage() {
   const navigate = useNavigate();
@@ -28,7 +29,7 @@ export default function CampaignCreatePage() {
 
   function handleSubmit() {
     if (!canSubmit) {
-      window.alert("Please fill in all required fields.");
+      toast.error("Please fill in all required fields.");
       return;
     }
 
@@ -44,7 +45,7 @@ export default function CampaignCreatePage() {
           navigate(`/campaigns/${campaign.id}/overview`);
         },
         onError: () => {
-          window.alert("Failed to create campaign.");
+          toast.error("Failed to create campaign.");
         }
       }
     );

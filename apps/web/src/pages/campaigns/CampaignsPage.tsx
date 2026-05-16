@@ -20,6 +20,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { useCampaigns, useDeleteCampaign } from "@/hooks/useCampaigns";
 import { useAuthStore } from "@/stores/authStore";
+import { toast } from "@/components/ui/Toast";
 import type { CampaignRecord, UserRole } from "@/types";
 
 function statusKey(status: string): "draft" | "active" | "paused" | "completed" {
@@ -87,7 +88,7 @@ export default function CampaignsPage() {
       onError: () => {
         setPendingDelete(null);
         setDeleteConfirmText("");
-        window.alert("Failed to delete campaign.");
+        toast.error("Failed to delete campaign.");
       }
     });
   }

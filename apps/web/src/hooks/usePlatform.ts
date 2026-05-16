@@ -28,6 +28,8 @@ export interface OrgUpdatePayload {
   maxSeats?: number;
   monthlyMinuteLimit?: number;
   maxConcurrentCalls?: number;
+  // For the "custom" plan — quotas are derived server-side from this budget.
+  monthlyBudget?: number;
 }
 
 export function usePlatformOrganizations() {
@@ -77,6 +79,23 @@ export function useGrantPlatformAdmin() {
   return useMutation({
     mutationFn: async (email: string) => {
       const res = await api.post("/platform/admins", { email });
+      return res.data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["platform", "admins"] })
+  });
+}
+
+export interface CreateAdminPayload {
+  name: string;
+  email: string;
+  password: string;
+}
+
+export function useCreatePlatformAdmin() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: CreateAdminPayload) => {
+      const res = await api.post("/platform/admins/create", payload);
       return res.data;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["platform", "admins"] })

@@ -18,6 +18,7 @@ import {
   type ApiKeyRecord,
   type WebhookRecord
 } from "@/hooks/useDeveloper";
+import { toast } from "@/components/ui/Toast";
 
 function formatDate(iso: string | null): string {
   if (!iso) return "—";
@@ -46,7 +47,7 @@ export function DeveloperPanel() {
 
   function handleCreateKey() {
     if (!newKeyName.trim()) {
-      window.alert("Give the key a name first.");
+      toast.error("Give the key a name first.");
       return;
     }
     createApiKey.mutate(newKeyName.trim(), {
@@ -55,7 +56,7 @@ export function DeveloperPanel() {
         setNewKeyName("");
         setCopied(false);
       },
-      onError: () => window.alert("Failed to create API key.")
+      onError: () => toast.error("Failed to create API key.")
     });
   }
 
@@ -72,7 +73,7 @@ export function DeveloperPanel() {
       onSuccess: () => setKeyToRevoke(null),
       onError: () => {
         setKeyToRevoke(null);
-        window.alert("Failed to revoke key.");
+        toast.error("Failed to revoke key.");
       }
     });
   }
@@ -85,11 +86,11 @@ export function DeveloperPanel() {
 
   function handleCreateWebhook() {
     if (!/^https?:\/\//.test(hookUrl)) {
-      window.alert("Enter a valid http(s) URL.");
+      toast.error("Enter a valid http(s) URL.");
       return;
     }
     if (hookEvents.length === 0) {
-      window.alert("Select at least one event.");
+      toast.error("Select at least one event.");
       return;
     }
     createWebhook.mutate(
@@ -99,7 +100,7 @@ export function DeveloperPanel() {
           setHookUrl("");
           setHookEvents([]);
         },
-        onError: () => window.alert("Failed to create webhook.")
+        onError: () => toast.error("Failed to create webhook.")
       }
     );
   }
@@ -298,7 +299,7 @@ export function DeveloperPanel() {
             onSuccess: () => setHookToDelete(null),
             onError: () => {
               setHookToDelete(null);
-              window.alert("Failed to delete webhook.");
+              toast.error("Failed to delete webhook.");
             }
           });
         }}

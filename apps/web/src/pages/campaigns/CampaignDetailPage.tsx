@@ -23,6 +23,7 @@ import {
   useUploadStudents
 } from "@/hooks/useCampaigns";
 import { useAuthStore } from "@/stores/authStore";
+import { toast } from "@/components/ui/Toast";
 import type { CampaignRecord, UserRole } from "@/types";
 
 interface CampaignDetailPageProps {
@@ -106,18 +107,18 @@ export default function CampaignDetailPage({ tab }: CampaignDetailPageProps) {
 
   function handleUpload() {
     if (!campaignId || !csvFile) {
-      window.alert("Please choose a CSV file first.");
+      toast.error("Please choose a CSV file first.");
       return;
     }
     uploadStudents.mutate(
       { campaignId, file: csvFile },
       {
         onSuccess: (r) => {
-          window.alert(r.message);
+          toast.success(r.message);
           setCsvFile(null);
           if (fileInputRef.current) fileInputRef.current.value = "";
         },
-        onError: () => window.alert("Failed to upload students. Check the CSV format.")
+        onError: () => toast.error("Failed to upload students. Check the CSV format.")
       }
     );
   }
@@ -125,22 +126,22 @@ export default function CampaignDetailPage({ tab }: CampaignDetailPageProps) {
   function handleStart() {
     if (!campaignId) return;
     startCampaign.mutate(campaignId, {
-      onSuccess: (r) => window.alert(r.message),
-      onError: () => window.alert("Failed to start campaign. Upload pending students first.")
+      onSuccess: (r) => toast.success(r.message),
+      onError: () => toast.error("Failed to start campaign. Upload pending students first.")
     });
   }
 
   function handlePause() {
     if (!campaignId) return;
     pauseCampaign.mutate(campaignId, {
-      onError: () => window.alert("Failed to pause campaign.")
+      onError: () => toast.error("Failed to pause campaign.")
     });
   }
 
   function handleResume() {
     if (!campaignId) return;
     resumeCampaign.mutate(campaignId, {
-      onError: () => window.alert("Failed to resume campaign.")
+      onError: () => toast.error("Failed to resume campaign.")
     });
   }
 
@@ -148,7 +149,7 @@ export default function CampaignDetailPage({ tab }: CampaignDetailPageProps) {
     if (!campaignId || !campaign) return;
     exportCampaign.mutate(
       { campaignId, campaignName: campaign.name },
-      { onError: () => window.alert("Failed to export campaign data.") }
+      { onError: () => toast.error("Failed to export campaign data.") }
     );
   }
 
@@ -161,7 +162,7 @@ export default function CampaignDetailPage({ tab }: CampaignDetailPageProps) {
       },
       onError: () => {
         setIsDeleteOpen(false);
-        window.alert("Failed to delete campaign.");
+        toast.error("Failed to delete campaign.");
       }
     });
   }
@@ -406,7 +407,7 @@ export default function CampaignDetailPage({ tab }: CampaignDetailPageProps) {
             { campaignId, payload },
             {
               onSuccess: () => setIsEditOpen(false),
-              onError: () => window.alert("Failed to update campaign.")
+              onError: () => toast.error("Failed to update campaign.")
             }
           );
         }}

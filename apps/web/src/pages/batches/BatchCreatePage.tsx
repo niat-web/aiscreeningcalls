@@ -9,6 +9,7 @@ import { Select } from "@/components/ui/Select";
 import { useAgents } from "@/hooks/useAgents";
 import { useNumbers } from "@/hooks/useNumbers";
 import { useCreateBatch, useStartBatch } from "@/hooks/useBatches";
+import { toast } from "@/components/ui/Toast";
 
 export default function BatchCreatePage() {
   const navigate = useNavigate();
@@ -46,7 +47,7 @@ export default function BatchCreatePage() {
 
   function handleCreateDraft() {
     if (!canSubmit) {
-      window.alert("Please fill in all required fields.");
+      toast.error("Please fill in all required fields.");
       return;
     }
 
@@ -57,7 +58,7 @@ export default function BatchCreatePage() {
           navigate(`/batches/${batch.id}/overview`);
         },
         onError: () => {
-          window.alert("Failed to create batch.");
+          toast.error("Failed to create batch.");
         }
       }
     );
@@ -65,11 +66,11 @@ export default function BatchCreatePage() {
 
   function handleLaunch() {
     if (!canSubmit) {
-      window.alert("Please fill in all required fields.");
+      toast.error("Please fill in all required fields.");
       return;
     }
     if (!csvFile) {
-      window.alert("Please upload a CSV file with name and phone columns.");
+      toast.error("Please upload a CSV file with name and phone columns.");
       return;
     }
 
@@ -81,18 +82,18 @@ export default function BatchCreatePage() {
             { batchId: batch.id, file: csvFile },
             {
               onSuccess: (result) => {
-                window.alert(result.message);
+                toast.success(result.message);
                 navigate(`/batches/${batch.id}/overview`);
               },
               onError: () => {
-                window.alert("Batch created but failed to start. Go to the batch detail page to try again.");
+                toast.error("Batch created but failed to start. Go to the batch detail page to try again.");
                 navigate(`/batches/${batch.id}/overview`);
               }
             }
           );
         },
         onError: () => {
-          window.alert("Failed to create batch.");
+          toast.error("Failed to create batch.");
         }
       }
     );

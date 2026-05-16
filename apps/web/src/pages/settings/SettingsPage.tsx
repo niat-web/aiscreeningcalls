@@ -22,6 +22,7 @@ import { BalancesPanel } from "@/components/settings/BalancesPanel";
 import { AuditLogPanel } from "@/components/settings/AuditLogPanel";
 import { DeveloperPanel } from "@/components/settings/DeveloperPanel";
 import { OrganizationPlanCard } from "@/components/settings/OrganizationPlanCard";
+import { toast } from "@/components/ui/Toast";
 
 interface SettingsPageProps {
   tab: "workspace" | "balances" | "providers" | "ai-services" | "storage" | "team" | "audit" | "developer";
@@ -103,14 +104,14 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
 
   function handleAddUser() {
     if (!newUserName.trim() || !newUserEmail.trim() || !newUserPassword.trim()) {
-      window.alert("Name, email, and password are required.");
+      toast.error("Name, email, and password are required.");
       return;
     }
     createTeamMember.mutate(
       { name: newUserName.trim(), email: newUserEmail.trim(), password: newUserPassword, role: newUserRole },
       {
-        onSuccess: () => { setNewUserName(""); setNewUserEmail(""); setNewUserPassword(""); setNewUserRole("recruiter"); setShowUserForm(false); window.alert("User created."); },
-        onError: (err) => { const msg = (err as unknown as { response?: { data?: { message?: string } } })?.response?.data?.message || "Failed to create user."; window.alert(msg); }
+        onSuccess: () => { setNewUserName(""); setNewUserEmail(""); setNewUserPassword(""); setNewUserRole("recruiter"); setShowUserForm(false); toast.success("User created."); },
+        onError: (err) => { const msg = (err as unknown as { response?: { data?: { message?: string } } })?.response?.data?.message || "Failed to create user."; toast.error(msg); }
       }
     );
   }
@@ -149,8 +150,8 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
 
   function handleTest(mutation: typeof testAI) {
     mutation.mutate(undefined, {
-      onSuccess: (r) => window.alert(r.message),
-      onError: () => window.alert("Test failed.")
+      onSuccess: (r) => toast.success(r.message),
+      onError: () => toast.error("Test failed.")
     });
   }
 
@@ -179,7 +180,7 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
   }
 
   function handleSaveVoice() {
-    if (!vName.trim() || !vId.trim()) { window.alert("Name and Voice ID required."); return; }
+    if (!vName.trim() || !vId.trim()) { toast.error("Name and Voice ID required."); return; }
 
     if (editingVoiceId) {
       updateVoice.mutate(
@@ -533,7 +534,7 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
             </div>
           </Card>
           <div style={{ display: "flex", gap: 10 }}>
-            <SaveBtn onClick={() => saveStorage.mutate({ accessKeyId: awsKeyId, secretAccessKey: awsSecret, region: awsRegion, bucketName: awsBucket }, { onSuccess: () => window.alert("Storage settings saved.") })} isPending={saveStorage.isPending} />
+            <SaveBtn onClick={() => saveStorage.mutate({ accessKeyId: awsKeyId, secretAccessKey: awsSecret, region: awsRegion, bucketName: awsBucket }, { onSuccess: () => toast.success("Storage settings saved.") })} isPending={saveStorage.isPending} />
             <TestBtn onClick={() => handleTest(testStorage)} isPending={testStorage.isPending} />
           </div>
         </div>
@@ -611,7 +612,7 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
                       <Select
                         value={member.role}
                         disabled={isMe}
-                        onChange={(e) => updateTeamMember.mutate({ userId: member.id, payload: { role: e.target.value } }, { onSuccess: () => window.alert(`Role updated to ${e.target.value}.`) })}
+                        onChange={(e) => updateTeamMember.mutate({ userId: member.id, payload: { role: e.target.value } }, { onSuccess: () => toast.success(`Role updated to ${e.target.value}.`) })}
                         style={{ width: "100%", fontSize: 13 }}
                       >
                         <option value="admin">Admin</option>
@@ -622,7 +623,7 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
 
                       {/* Delete button — only for non-self rows; placeholder cell so columns align when hidden */}
                       {!isMe ? (
-                        <Button onClick={() => { if (window.confirm(`Delete ${member.name}?`)) deleteTeamMember.mutate(member.id, { onSuccess: () => window.alert("User deleted.") }); }} disabled={deleteTeamMember.isPending}>
+                        <Button onClick={() => { if (window.confirm(`Delete ${member.name}?`)) deleteTeamMember.mutate(member.id, { onSuccess: () => toast.success("User deleted.") }); }} disabled={deleteTeamMember.isPending}>
                           <Trash2 size={13} />
                         </Button>
                       ) : (

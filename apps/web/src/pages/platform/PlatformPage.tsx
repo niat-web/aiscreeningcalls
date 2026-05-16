@@ -12,6 +12,7 @@ import { Select } from "@/components/ui/Select";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import {
+  useCreatePlatformAdmin,
   useGrantPlatformAdmin,
   usePlatformAdmins,
   usePlatformOrganizations,
@@ -21,28 +22,37 @@ import {
   type PlatformAdmin,
   type PlatformOrg
 } from "@/hooks/usePlatform";
+import { toast } from "@/components/ui/Toast";
 
 const PLAN_LABELS: Record<string, string> = {
   starter: "Starter",
   growth: "Growth",
-  enterprise: "Enterprise"
+  enterprise: "Enterprise",
+  custom: "Custom"
 };
 
-function UsageLine({ label, used, limit, unit }: { label: string; used: number; limit: number; unit?: string }) {
-  const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
+// ₹5 / call-minute. Mirrors deriveCustomQuota() in apps/server platform.routes.ts —
+// the server is authoritative; this only powers the live preview in the modal.
+const CUSTOM_RATE = 5;
+function deriveCustomQuota(monthlyBudget: number) {
+  const minutes = Math.max(0, Math.floor(monthlyBudget / CUSTOM_RATE));
+  return {
+    minutes,
+    seats: Math.max(1, Math.floor(minutes / 100)),
+    agents: Math.max(1, Math.floor(minutes / 250)),
+    concurrent: Math.max(1, Math.floor(minutes / 800))
+  };
+}
+
+function UsageCell({ used, limit, unit }: { used: number; limit: number; unit?: string }) {
+  const pct = limit > 0 ? Math.round((used / limit) * 100) : 0;
   const state = pct >= 100 ? "full" : pct >= 80 ? "near" : "ok";
   return (
-    <div className="plat-usage">
-      <div className="plat-usage__head">
-        <span>{label}</span>
-        <span className="plat-usage__count" data-state={state}>
-          {used.toLocaleString("en-IN")} / {limit.toLocaleString("en-IN")}{unit ? ` ${unit}` : ""}
-        </span>
-      </div>
-      <div className="plat-usage__track">
-        <div className="plat-usage__fill" data-state={state} style={{ width: `${Math.max(pct, used > 0 ? 3 : 0)}%` }} />
-      </div>
-    </div>
+    <span className="plat-cell-usage" data-state={state}>
+      <strong>{used.toLocaleString("en-IN")}</strong>
+      <span className="plat-cell-usage__sep">/</span>
+      <span>{limit.toLocaleString("en-IN")}{unit ? ` ${unit}` : ""}</span>
+    </span>
   );
 }
 
@@ -51,11 +61,10 @@ export default function PlatformPage() {
   const { data: orgs = [], isLoading } = usePlatformOrganizations();
   const { data: admins = [] } = usePlatformAdmins();
   const updateOrg = useUpdateOrganization();
-  const grantAdmin = useGrantPlatformAdmin();
   const revokeAdmin = useRevokePlatformAdmin();
   const [editing, setEditing] = useState<PlatformOrg | null>(null);
-  const [newAdminEmail, setNewAdminEmail] = useState("");
   const [adminToRevoke, setAdminToRevoke] = useState<PlatformAdmin | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
 
   const summary = useMemo(() => {
     return {
@@ -74,24 +83,8 @@ export default function PlatformPage() {
     const next = org.status === "active" ? "suspended" : "active";
     updateOrg.mutate(
       { orgId: org.id, payload: { status: next } },
-      { onError: () => window.alert("Failed to update organization status.") }
+      { onError: () => toast.error("Failed to update organization status.") }
     );
-  }
-
-  function handleGrantAdmin() {
-    if (!newAdminEmail.trim()) {
-      window.alert("Enter the user's email address.");
-      return;
-    }
-    grantAdmin.mutate(newAdminEmail.trim(), {
-      onSuccess: () => setNewAdminEmail(""),
-      onError: (err) => {
-        const msg =
-          (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??
-          "Failed to grant super-admin access.";
-        window.alert(msg);
-      }
-    });
   }
 
   function handleConfirmRevoke() {
@@ -100,7 +93,7 @@ export default function PlatformPage() {
       onSuccess: () => setAdminToRevoke(null),
       onError: () => {
         setAdminToRevoke(null);
-        window.alert("Failed to revoke super-admin access.");
+        toast.error("Failed to revoke super-admin access.");
       }
     });
   }
@@ -132,59 +125,54 @@ export default function PlatformPage() {
 
       {/* ─── Platform administrators (super-admins) ──────────────────── */}
       <Card className="form-card">
-        <div className="dev-section__head">
-          <ShieldCheck size={16} />
-          <div>
-            <h3 className="dev-section__title">Super-admins</h3>
-            <p className="dev-section__sub">
-              Super-admins have cross-org access to this entire platform. Organization
-              admins only manage their own workspace. Promote a user by their email.
-            </p>
+        <div className="plat-admins__head">
+          <div className="plat-admins__title">
+            <span className="plat-admins__icon"><ShieldCheck size={16} /></span>
+            <div>
+              <h3>Super-admins</h3>
+            </div>
           </div>
-        </div>
-
-        <div className="dev-create-row">
-          <Input
-            placeholder="user@company.com"
-            value={newAdminEmail}
-            onChange={(e) => setNewAdminEmail(e.target.value)}
-          />
-          <Button variant="primary" onClick={handleGrantAdmin} disabled={grantAdmin.isPending}>
+          <Button variant="primary" onClick={() => setAddOpen(true)}>
             <Plus size={14} />
-            <span>{grantAdmin.isPending ? "Granting..." : "Add super-admin"}</span>
+            <span>Add super-admin</span>
           </Button>
         </div>
 
         {admins.length > 0 ? (
-          <div className="dev-list">
+          <div className="data-table data-table--admins">
+            <div className="data-table__head">
+              <span>Super-admin</span>
+              <span>Email</span>
+              <span>Organization</span>
+              <span>Access</span>
+              <span className="plat-cell-actions plat-cell-actions--head">Actions</span>
+            </div>
             {admins.map((admin) => {
               const isSelf = admin.id === currentUser?.id;
               return (
-                <div key={admin.id} className="dev-list__row">
-                  <div className="dev-list__main">
-                    <strong>
-                      {admin.name}
-                      {isSelf ? <span className="plat-self-tag">You</span> : null}
-                    </strong>
-                    <span className="dev-list__prefix">{admin.email}</span>
+                <div key={admin.id} className="data-table__row">
+                  <div className="plat-admin-name">
+                    <strong>{admin.name}</strong>
+                    {isSelf ? <span className="plat-self-tag">You</span> : null}
                   </div>
-                  <div className="dev-list__meta">
-                    <StatusBadge tone="info">Super-admin</StatusBadge>
-                    <span>{admin.organizationName}</span>
+                  <span className="plat-admin-email">{admin.email}</span>
+                  <span>{admin.organizationName}</span>
+                  <span><StatusBadge tone="info">Super-admin</StatusBadge></span>
+                  <div className="plat-cell-actions">
+                    {isSelf ? (
+                      <span className="plat-admin-self-note">—</span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="plat-row-btn plat-row-btn--red"
+                        onClick={() => setAdminToRevoke(admin)}
+                        title="Revoke super-admin"
+                      >
+                        <Trash2 size={13} />
+                        <span>Revoke</span>
+                      </button>
+                    )}
                   </div>
-                  {isSelf ? (
-                    <span style={{ width: 32 }} />
-                  ) : (
-                    <button
-                      type="button"
-                      className="dev-icon-btn dev-icon-btn--danger"
-                      aria-label="Revoke super-admin"
-                      title="Revoke super-admin"
-                      onClick={() => setAdminToRevoke(admin)}
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  )}
                 </div>
               );
             })}
@@ -193,7 +181,7 @@ export default function PlatformPage() {
           <EmptyState
             compact
             title="No super-admins"
-            description="Promote a user above to grant platform-wide access."
+            description="Add a super-admin to grant platform-wide access."
           />
         )}
       </Card>
@@ -203,62 +191,80 @@ export default function PlatformPage() {
         <EmptyState title="No organizations" description="Organizations will appear here as workspaces are created." />
       ) : null}
 
-      <div className="plat-list">
-        {orgs.map((org) => {
-          const suspended = org.status === "suspended";
-          return (
-            <Card key={org.id} className={`plat-card ${suspended ? "plat-card--suspended" : ""}`}>
-              <div className="plat-card__head">
-                <div className="plat-card__icon">
-                  <Building2 size={18} />
+      {!isLoading && orgs.length > 0 ? (
+        <Card className="form-card plat-table-card">
+          <div className="data-table data-table--platform">
+            <div className="data-table__head">
+              <span>Organization</span>
+              <span>Plan</span>
+              <span>Status</span>
+              <span>Agents</span>
+              <span>Seats</span>
+              <span>Minutes (month)</span>
+              <span>Concurrent</span>
+              <span className="plat-cell-actions plat-cell-actions--head">Actions</span>
+            </div>
+            {orgs.map((org) => {
+              const suspended = org.status === "suspended";
+              return (
+                <div
+                  key={org.id}
+                  className={`data-table__row ${suspended ? "data-table__row--suspended" : ""}`}
+                >
+                  <div className="plat-org">
+                    <div className="plat-org__icon">
+                      <Building2 size={15} />
+                    </div>
+                    <div className="plat-org__text">
+                      <span className="plat-org__name">{org.name}</span>
+                      <span className="plat-org__slug">{org.slug}</span>
+                    </div>
+                  </div>
+                  <span>
+                    <span className="plan-badge">{PLAN_LABELS[org.plan] ?? org.plan}</span>
+                  </span>
+                  <span>
+                    <StatusBadge tone={suspended ? "danger" : "success"}>
+                      {suspended ? "Suspended" : "Active"}
+                    </StatusBadge>
+                  </span>
+                  <UsageCell used={org.usage.agents} limit={org.limits.maxAgents} />
+                  <UsageCell used={org.usage.seats} limit={org.limits.maxSeats} />
+                  <UsageCell
+                    used={org.usage.monthMinutes}
+                    limit={org.limits.monthlyMinuteLimit}
+                    unit="min"
+                  />
+                  <span className="plat-cell-num">{org.limits.maxConcurrentCalls}</span>
+                  <div className="plat-cell-actions">
+                    <button
+                      type="button"
+                      className="plat-row-btn"
+                      onClick={() => setEditing(org)}
+                      title="Edit plan & quotas"
+                    >
+                      <Pencil size={13} />
+                      <span>Edit</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`plat-row-btn ${suspended ? "plat-row-btn--green" : "plat-row-btn--red"}`}
+                      onClick={() => handleToggleStatus(org)}
+                      disabled={updateOrg.isPending}
+                      title={suspended ? "Reactivate organization" : "Suspend organization"}
+                    >
+                      {suspended ? <PlayCircle size={13} /> : <PauseCircle size={13} />}
+                      <span>{suspended ? "Reactivate" : "Suspend"}</span>
+                    </button>
+                  </div>
                 </div>
-                <div className="plat-card__title">
-                  <div className="plat-card__name">{org.name}</div>
-                  <div className="plat-card__slug">{org.slug}</div>
-                </div>
-                <div className="plat-card__badges">
-                  <span className="plan-badge">{PLAN_LABELS[org.plan] ?? org.plan}</span>
-                  <StatusBadge tone={suspended ? "danger" : "success"}>
-                    {suspended ? "Suspended" : "Active"}
-                  </StatusBadge>
-                </div>
-              </div>
+              );
+            })}
+          </div>
+        </Card>
+      ) : null}
 
-              <div className="plat-card__usage">
-                <UsageLine label="Agents" used={org.usage.agents} limit={org.limits.maxAgents} />
-                <UsageLine label="Seats" used={org.usage.seats} limit={org.limits.maxSeats} />
-                <UsageLine
-                  label="Minutes this month"
-                  used={org.usage.monthMinutes}
-                  limit={org.limits.monthlyMinuteLimit}
-                  unit="min"
-                />
-              </div>
-
-              <div className="plat-card__foot">
-                <span className="plat-card__concurrency">
-                  Concurrent calls: <strong>{org.limits.maxConcurrentCalls}</strong>
-                </span>
-                <div className="plat-card__actions">
-                  <Button onClick={() => setEditing(org)} title="Edit plan & quotas">
-                    <Pencil size={13} />
-                    <span>Edit</span>
-                  </Button>
-                  <Button
-                    className={suspended ? undefined : "batch-detail__delete-btn"}
-                    variant={suspended ? "primary" : undefined}
-                    onClick={() => handleToggleStatus(org)}
-                    disabled={updateOrg.isPending}
-                  >
-                    {suspended ? <PlayCircle size={13} /> : <PauseCircle size={13} />}
-                    <span>{suspended ? "Reactivate" : "Suspend"}</span>
-                  </Button>
-                </div>
-              </div>
-            </Card>
-          );
-        })}
-      </div>
+      <AddSuperAdminModal open={addOpen} onClose={() => setAddOpen(false)} />
 
       <EditOrgModal
         org={editing}
@@ -270,7 +276,7 @@ export default function PlatformPage() {
             { orgId: editing.id, payload },
             {
               onSuccess: () => setEditing(null),
-              onError: () => window.alert("Failed to update organization.")
+              onError: () => toast.error("Failed to update organization.")
             }
           );
         }}
@@ -306,6 +312,7 @@ function EditOrgModal({ org, isSaving, onCancel, onSave }: EditOrgModalProps) {
   const [maxSeats, setMaxSeats] = useState(5);
   const [monthlyMinuteLimit, setMonthlyMinuteLimit] = useState(500);
   const [maxConcurrentCalls, setMaxConcurrentCalls] = useState(1);
+  const [monthlyBudget, setMonthlyBudget] = useState(50000);
 
   useEffect(() => {
     if (org) {
@@ -314,8 +321,13 @@ function EditOrgModal({ org, isSaving, onCancel, onSave }: EditOrgModalProps) {
       setMaxSeats(org.limits.maxSeats);
       setMonthlyMinuteLimit(org.limits.monthlyMinuteLimit);
       setMaxConcurrentCalls(org.limits.maxConcurrentCalls);
+      setMonthlyBudget(
+        org.plan === "custom" ? org.limits.monthlyMinuteLimit * CUSTOM_RATE : 50000
+      );
     }
   }, [org]);
+
+  const derived = deriveCustomQuota(monthlyBudget);
 
   useEffect(() => {
     if (!org) return;
@@ -366,46 +378,86 @@ function EditOrgModal({ org, isSaving, onCancel, onSave }: EditOrgModalProps) {
               <option value="starter">Starter</option>
               <option value="growth">Growth</option>
               <option value="enterprise">Enterprise</option>
+              <option value="custom">Custom (budget-based)</option>
             </Select>
           </label>
-          <div className="form-grid form-grid--2">
-            <label className="field">
-              <span>Max agents</span>
-              <Input
-                type="number"
-                min={0}
-                value={maxAgents}
-                onChange={(e) => setMaxAgents(Math.max(0, parseInt(e.target.value) || 0))}
-              />
-            </label>
-            <label className="field">
-              <span>Max team seats</span>
-              <Input
-                type="number"
-                min={1}
-                value={maxSeats}
-                onChange={(e) => setMaxSeats(Math.max(1, parseInt(e.target.value) || 1))}
-              />
-            </label>
-            <label className="field">
-              <span>Monthly minute limit</span>
-              <Input
-                type="number"
-                min={0}
-                value={monthlyMinuteLimit}
-                onChange={(e) => setMonthlyMinuteLimit(Math.max(0, parseInt(e.target.value) || 0))}
-              />
-            </label>
-            <label className="field">
-              <span>Max concurrent calls</span>
-              <Input
-                type="number"
-                min={1}
-                value={maxConcurrentCalls}
-                onChange={(e) => setMaxConcurrentCalls(Math.max(1, parseInt(e.target.value) || 1))}
-              />
-            </label>
-          </div>
+
+          {plan === "custom" ? (
+            <>
+              <label className="field">
+                <span>Monthly budget (₹)</span>
+                <Input
+                  type="number"
+                  min={0}
+                  step={500}
+                  value={monthlyBudget}
+                  onChange={(e) => setMonthlyBudget(Math.max(0, parseInt(e.target.value) || 0))}
+                />
+              </label>
+              <div className="plat-derived">
+                <div className="plat-derived__head">
+                  Auto-sized at ₹{CUSTOM_RATE} / call-minute
+                </div>
+                <div className="plat-derived__grid">
+                  <div>
+                    <span>{derived.minutes.toLocaleString("en-IN")}</span>
+                    <small>minutes / month</small>
+                  </div>
+                  <div>
+                    <span>{derived.agents.toLocaleString("en-IN")}</span>
+                    <small>agents</small>
+                  </div>
+                  <div>
+                    <span>{derived.seats.toLocaleString("en-IN")}</span>
+                    <small>team seats</small>
+                  </div>
+                  <div>
+                    <span>{derived.concurrent.toLocaleString("en-IN")}</span>
+                    <small>concurrent calls</small>
+                  </div>
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="form-grid form-grid--2">
+              <label className="field">
+                <span>Max agents</span>
+                <Input
+                  type="number"
+                  min={0}
+                  value={maxAgents}
+                  onChange={(e) => setMaxAgents(Math.max(0, parseInt(e.target.value) || 0))}
+                />
+              </label>
+              <label className="field">
+                <span>Max team seats</span>
+                <Input
+                  type="number"
+                  min={1}
+                  value={maxSeats}
+                  onChange={(e) => setMaxSeats(Math.max(1, parseInt(e.target.value) || 1))}
+                />
+              </label>
+              <label className="field">
+                <span>Monthly minute limit</span>
+                <Input
+                  type="number"
+                  min={0}
+                  value={monthlyMinuteLimit}
+                  onChange={(e) => setMonthlyMinuteLimit(Math.max(0, parseInt(e.target.value) || 0))}
+                />
+              </label>
+              <label className="field">
+                <span>Max concurrent calls</span>
+                <Input
+                  type="number"
+                  min={1}
+                  value={maxConcurrentCalls}
+                  onChange={(e) => setMaxConcurrentCalls(Math.max(1, parseInt(e.target.value) || 1))}
+                />
+              </label>
+            </div>
+          )}
         </div>
 
         <div className="confirm-dialog__actions">
@@ -416,10 +468,194 @@ function EditOrgModal({ org, isSaving, onCancel, onSave }: EditOrgModalProps) {
             variant="primary"
             disabled={isSaving}
             onClick={() =>
-              onSave({ plan, maxAgents, maxSeats, monthlyMinuteLimit, maxConcurrentCalls })
+              onSave(
+                plan === "custom"
+                  ? { plan, monthlyBudget }
+                  : { plan, maxAgents, maxSeats, monthlyMinuteLimit, maxConcurrentCalls }
+              )
             }
           >
             {isSaving ? "Saving…" : "Save changes"}
+          </Button>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+// ─── Add super-admin dialog (promote existing OR create new) ──────────
+
+function AddSuperAdminModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const grantAdmin = useGrantPlatformAdmin();
+  const createAdmin = useCreatePlatformAdmin();
+  const [mode, setMode] = useState<"promote" | "create">("promote");
+  const [email, setEmail] = useState("");
+  const [name, setName] = useState("");
+  const [createEmail, setCreateEmail] = useState("");
+  const [password, setPassword] = useState("");
+
+  const busy = grantAdmin.isPending || createAdmin.isPending;
+
+  // Reset the form each time the modal opens, and lock background scroll.
+  useEffect(() => {
+    if (!open) return;
+    setMode("promote");
+    setEmail("");
+    setName("");
+    setCreateEmail("");
+    setPassword("");
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
+    document.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  function errMessage(err: unknown, fallback: string) {
+    return (
+      (err as { response?: { data?: { message?: string } } })?.response?.data?.message ?? fallback
+    );
+  }
+
+  function handlePromote() {
+    if (!email.trim()) {
+      toast.error("Enter the user's email address.");
+      return;
+    }
+    grantAdmin.mutate(email.trim(), {
+      onSuccess: () => {
+        toast.success("Super-admin access granted.");
+        onClose();
+      },
+      onError: (err) => toast.error(errMessage(err, "Failed to grant super-admin access."))
+    });
+  }
+
+  function handleCreate() {
+    if (!name.trim() || !createEmail.trim() || password.length < 8) {
+      toast.error("Enter a name, a valid email, and a password of at least 8 characters.");
+      return;
+    }
+    createAdmin.mutate(
+      { name: name.trim(), email: createEmail.trim(), password },
+      {
+        onSuccess: () => {
+          toast.success("Super-admin account created. They can sign in with that email and password.");
+          onClose();
+        },
+        onError: (err) => toast.error(errMessage(err, "Failed to create super-admin account."))
+      }
+    );
+  }
+
+  return createPortal(
+    <div className="confirm-dialog__backdrop" onClick={() => !busy && onClose()}>
+      <div
+        className="confirm-dialog batch-edit-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="add-admin-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button
+          type="button"
+          className="confirm-dialog__close"
+          aria-label="Close"
+          onClick={onClose}
+          disabled={busy}
+        >
+          <X size={16} />
+        </button>
+
+        <h3 id="add-admin-title" className="confirm-dialog__title batch-edit-dialog__title">
+          Add a super-admin
+        </h3>
+        <p className="confirm-dialog__description batch-edit-dialog__sub">
+          Promote an existing user, or create a brand-new super-admin account from scratch.
+        </p>
+
+        <div className="plat-modal-tabs">
+          <button
+            type="button"
+            className={`plat-modal-tab ${mode === "promote" ? "is-active" : ""}`}
+            onClick={() => setMode("promote")}
+          >
+            Promote existing user
+          </button>
+          <button
+            type="button"
+            className={`plat-modal-tab ${mode === "create" ? "is-active" : ""}`}
+            onClick={() => setMode("create")}
+          >
+            Create new account
+          </button>
+        </div>
+
+        <div className="batch-edit-dialog__form">
+          {mode === "promote" ? (
+            <label className="field">
+              <span>User email</span>
+              <Input
+                type="email"
+                placeholder="user@company.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </label>
+          ) : (
+            <>
+              <label className="field">
+                <span>Full name</span>
+                <Input
+                  placeholder="Jane Doe"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span>Email</span>
+                <Input
+                  type="email"
+                  placeholder="email@company.com"
+                  value={createEmail}
+                  onChange={(e) => setCreateEmail(e.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span>Password</span>
+                <Input
+                  type="password"
+                  placeholder="Minimum 8 characters"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </label>
+            </>
+          )}
+        </div>
+
+        <div className="confirm-dialog__actions">
+          <Button onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            disabled={busy}
+            onClick={mode === "promote" ? handlePromote : handleCreate}
+          >
+            {busy
+              ? "Working…"
+              : mode === "promote"
+                ? "Add super-admin"
+                : "Create account"}
           </Button>
         </div>
       </div>

@@ -7,6 +7,7 @@ import { Select } from "@/components/ui/Select";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { useNumbers, useCreateNumber, useDeleteNumber } from "@/hooks/useNumbers";
+import { toast } from "@/components/ui/Toast";
 
 export default function NumbersPage() {
   const { data: numbers = [], isLoading } = useNumbers();
@@ -21,12 +22,12 @@ export default function NumbersPage() {
   const activeCount = numbers.filter((n) => n.isActive).length;
 
   function handleAdd() {
-    if (!phoneNumber.trim()) { window.alert("Phone number is required."); return; }
+    if (!phoneNumber.trim()) { toast.error("Phone number is required."); return; }
     createNumber.mutate(
       { phoneNumber: phoneNumber.trim(), provider, label: label.trim() || undefined },
       {
         onSuccess: () => { setPhoneNumber(""); setProvider("plivo"); setLabel(""); setShowForm(false); },
-        onError: () => { window.alert("Failed to add phone number."); }
+        onError: () => { toast.error("Failed to add phone number."); }
       }
     );
   }

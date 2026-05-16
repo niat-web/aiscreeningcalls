@@ -12,6 +12,7 @@ import {
   type TelephonyProviderId,
   type TelephonyCredential
 } from "@/hooks/useTelephonyCredentials";
+import { toast } from "@/components/ui/Toast";
 
 const PROVIDERS: { id: TelephonyProviderId; label: string; description: string }[] = [
   { id: "plivo", label: "Plivo", description: "Add one or more Plivo accounts. Each account has its own phone number." }
@@ -71,16 +72,16 @@ export function TelephonyCredentialsManager() {
   async function handleSave() {
     if (!editingForm) return;
     if (!editingForm.name.trim()) {
-      window.alert("Please enter a name.");
+      toast.error("Please enter a name.");
       return;
     }
     if (!editingForm.phoneNumber.trim()) {
-      window.alert("Please enter a phone number.");
+      toast.error("Please enter a phone number.");
       return;
     }
 
     if (!editingId && (!editingForm.authId.trim() || !editingForm.authToken.trim())) {
-      window.alert("Auth ID and Auth Token are required.");
+      toast.error("Auth ID and Auth Token are required.");
       return;
     }
 
@@ -107,7 +108,7 @@ export function TelephonyCredentialsManager() {
       cancelEdit();
     } catch (err) {
       const error = err as { response?: { data?: { message?: string } } };
-      window.alert(error.response?.data?.message || "Failed to save credential.");
+      toast.error(error.response?.data?.message || "Failed to save credential.");
     }
   }
 
@@ -117,7 +118,7 @@ export function TelephonyCredentialsManager() {
       await deleteMutation.mutateAsync(credential.id);
     } catch (err) {
       const error = err as { response?: { data?: { message?: string } } };
-      window.alert(error.response?.data?.message || "Failed to delete credential.");
+      toast.error(error.response?.data?.message || "Failed to delete credential.");
     }
   }
 
@@ -125,7 +126,7 @@ export function TelephonyCredentialsManager() {
     try {
       await setDefaultMutation.mutateAsync(credential.id);
     } catch {
-      window.alert("Failed to set as default.");
+      toast.error("Failed to set as default.");
     }
   }
 

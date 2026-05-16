@@ -317,6 +317,96 @@ const roles = [
   { role: "Viewer", desc: "Read-only access to dashboards, call history, ratings, and documentation." }
 ];
 
+// ─── Plan tiers ───────────────────────────────────────────────────────────
+
+interface Plan {
+  name: string;
+  tagline: string;
+  price: string;
+  priceSuffix: string;
+  rateNote: string;
+  featured: boolean;
+  features: string[];
+}
+
+// Pricing model: ₹5 per call-minute. Each plan bundles a monthly minute
+// allowance — the monthly price is (minutes included × ₹5).
+const plans: Plan[] = [
+  {
+    name: "Starter",
+    tagline: "For small teams running their first screening campaigns.",
+    price: "₹2,500",
+    priceSuffix: "/ month",
+    rateNote: "₹5 / min · 500 minutes included",
+    featured: false,
+    features: [
+      "500 screening minutes every month",
+      "Extra minutes billed at ₹5 / min",
+      "Up to 3 voice agents",
+      "5 team seats",
+      "1 concurrent call",
+      "Transcripts, summaries & skill ratings",
+      "Campaigns, batches & CSV upload",
+      "Email support"
+    ]
+  },
+  {
+    name: "Growth",
+    tagline: "For scaling recruitment teams running high call volume.",
+    price: "₹25,000",
+    priceSuffix: "/ month",
+    rateNote: "₹5 / min · 5,000 minutes included",
+    featured: true,
+    features: [
+      "5,000 screening minutes every month",
+      "Extra minutes billed at ₹5 / min",
+      "Up to 15 voice agents",
+      "25 team seats",
+      "5 concurrent calls",
+      "Includes everything in Starter",
+      "Webhooks & developer API access",
+      "Audit log & role-based access",
+      "Priority email support"
+    ]
+  },
+  {
+    name: "Enterprise",
+    tagline: "For organizations screening at scale across many teams.",
+    price: "₹1,00,000",
+    priceSuffix: "/ month",
+    rateNote: "₹5 / min · 20,000 minutes included",
+    featured: false,
+    features: [
+      "20,000+ screening minutes every month",
+      "Volume rates below ₹5 / min available",
+      "Unlimited voice agents & team seats",
+      "High concurrency for peak hiring",
+      "Includes everything in Growth",
+      "Multi-organization platform console",
+      "Dedicated onboarding & SLA",
+      "Security review & procurement support",
+      "SSO / custom integrations on request"
+    ]
+  },
+  {
+    name: "Custom",
+    tagline: "Name your monthly budget — the plan sizes itself to fit.",
+    price: "You decide",
+    priceSuffix: "your budget",
+    rateNote: "₹5 / min · minutes scale to your spend",
+    featured: false,
+    features: [
+      "Set any monthly budget you want",
+      "Minutes auto-calculated at ₹5 / min",
+      "Agents, seats & concurrency scale automatically",
+      "Includes everything in Growth",
+      "Adjust your budget any time",
+      "Great for seasonal or unpredictable volume",
+      "Dedicated onboarding & support"
+    ]
+  }
+];
+
 // ─── Main landing page ────────────────────────────────────────────────────
 
 export default function LandingPage() {
@@ -351,13 +441,14 @@ export default function LandingPage() {
       <section className="lp-hero">
         <div className="lp-hero__copy">
           <h1>
-            AI voice screening for
+            AI voice agents for
             <br />
-            <span className="lp-hero__accent">high-volume hiring.</span>
+            <span className="lp-hero__accent">every conversation that scales.</span>
           </h1>
           <p>
-            Configure a voice agent, point it at a candidate list, and run hundreds of structured phone
-            interviews in parallel. Transcripts, summaries, and ratings ready the moment each call ends.
+            Build a voice agent, point it at a list of numbers, and run hundreds of natural phone
+            conversations in parallel — candidate screening, customer support, surveys, reminders,
+            lead qualification. Transcripts, summaries, and insights ready the moment each call ends.
           </p>
           <div className="lp-hero__ctas">
             <Link to="/login" className="lp-btn lp-btn--primary">
@@ -444,10 +535,52 @@ export default function LandingPage() {
             );
           })}
         </ol>
+        <div className="lp-section__cta">
+          <Link to="/register" className="lp-btn lp-btn--primary">
+            Start your first campaign
+            <ArrowRight size={14} />
+          </Link>
+        </div>
       </section>
 
-      {/* Pricing calculator */}
+      {/* Plans + pricing calculator */}
       <section id="pricing" className="lp-section">
+        <div className="lp-section__head">
+          <span className="lp-section__label">Plans</span>
+          <h2>A plan for every call volume.</h2>
+          <p>
+            Simple per-minute pricing at <strong>₹5 / call-minute</strong>. Every plan bundles a
+            monthly minute allowance — pick a fixed tier, or choose <strong>Custom</strong> and name
+            your own budget.
+          </p>
+        </div>
+
+        <div className="lp-plans">
+          {plans.map((plan) => (
+            <article
+              key={plan.name}
+              className={`lp-plan ${plan.featured ? "lp-plan--featured" : ""}`}
+            >
+              {plan.featured ? <span className="lp-plan__badge">Most popular</span> : null}
+              <h3 className="lp-plan__name">{plan.name}</h3>
+              <p className="lp-plan__tagline">{plan.tagline}</p>
+              <div className="lp-plan__price">
+                <span className="lp-plan__price-value">{plan.price}</span>
+                <span className="lp-plan__price-suffix">{plan.priceSuffix}</span>
+              </div>
+              <p className="lp-plan__rate">{plan.rateNote}</p>
+              <ul className="lp-plan__features">
+                {plan.features.map((f) => (
+                  <li key={f}>
+                    <Check size={14} />
+                    <span>{f}</span>
+                  </li>
+                ))}
+              </ul>
+            </article>
+          ))}
+        </div>
+
         <div className="lp-section__head lp-section__head--split">
           <div>
             <span className="lp-section__label">Pricing</span>
@@ -530,6 +663,26 @@ export default function LandingPage() {
               <p>Multi-team rollouts, custom quotas, and procurement.</p>
             </div>
           </a>
+        </div>
+      </section>
+
+      {/* Final call-to-action */}
+      <section className="lp-cta-band">
+        <div className="lp-cta-band__inner">
+          <h2>Ready to put AI on the phone?</h2>
+          <p>
+            Spin up a workspace, build your first voice agent for any use case, and place a
+            real call today — screening, support, surveys, and more.
+          </p>
+          <div className="lp-cta-band__actions">
+            <Link to="/register" className="lp-btn lp-btn--primary lp-btn--lg">
+              Create your workspace
+              <ArrowRight size={14} />
+            </Link>
+            <a href="mailto:sales@aicallagent.com" className="lp-btn lp-btn--ghost lp-btn--lg">
+              Talk to sales
+            </a>
+          </div>
         </div>
       </section>
 

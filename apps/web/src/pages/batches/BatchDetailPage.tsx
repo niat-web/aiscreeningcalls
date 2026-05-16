@@ -21,6 +21,7 @@ import {
   useUpdateBatch
 } from "@/hooks/useBatches";
 import { useAuthStore } from "@/stores/authStore";
+import { toast } from "@/components/ui/Toast";
 import type { BatchRecord, CallRecord, UserRole } from "@/types";
 
 interface BatchDetailPageProps {
@@ -123,17 +124,17 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
 
   function handleLaunch() {
     if (!batchId || !csvFile) {
-      window.alert("Please upload a CSV file first.");
+      toast.error("Please upload a CSV file first.");
       return;
     }
     startBatch.mutate(
       { batchId, file: csvFile },
       {
         onSuccess: (result) => {
-          window.alert(result.message);
+          toast.success(result.message);
           setCsvFile(null);
         },
-        onError: () => window.alert("Failed to launch batch.")
+        onError: () => toast.error("Failed to launch batch.")
       }
     );
   }
@@ -141,14 +142,14 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
   function handlePause() {
     if (!batchId) return;
     pauseBatch.mutate(batchId, {
-      onError: () => window.alert("Failed to pause batch.")
+      onError: () => toast.error("Failed to pause batch.")
     });
   }
 
   function handleResume() {
     if (!batchId) return;
     resumeBatch.mutate(batchId, {
-      onError: () => window.alert("Failed to resume batch.")
+      onError: () => toast.error("Failed to resume batch.")
     });
   }
 
@@ -161,7 +162,7 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
       },
       onError: () => {
         setIsDeleteOpen(false);
-        window.alert("Failed to delete batch.");
+        toast.error("Failed to delete batch.");
       }
     });
   }
@@ -386,7 +387,7 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
             { batchId, payload },
             {
               onSuccess: () => setIsEditOpen(false),
-              onError: () => window.alert("Failed to update batch.")
+              onError: () => toast.error("Failed to update batch.")
             }
           );
         }}

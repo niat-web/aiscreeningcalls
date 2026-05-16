@@ -1,4 +1,6 @@
 import { Router } from "express";
+import bcrypt from "bcryptjs";
+import { z } from "zod";
 import { prisma } from "../db/prisma.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
@@ -53,8 +55,22 @@ platformRoutes.get(
   })
 );
 
-const VALID_PLANS = ["starter", "growth", "enterprise"];
+const VALID_PLANS = ["starter", "growth", "enterprise", "custom"];
 const VALID_STATUSES = ["active", "suspended"];
+
+// Custom plan: the admin enters a monthly budget and every quota is derived
+// automatically at ₹5 / call-minute. Keep this in sync with the live preview
+// in EditOrgModal (apps/web · PlatformPage.tsx).
+const CUSTOM_RATE_PER_MIN = 5;
+function deriveCustomQuota(monthlyBudget: number) {
+  const minutes = Math.max(0, Math.floor(monthlyBudget / CUSTOM_RATE_PER_MIN));
+  return {
+    monthlyMinuteLimit: minutes,
+    maxSeats: Math.max(1, Math.floor(minutes / 100)),
+    maxAgents: Math.max(1, Math.floor(minutes / 250)),
+    maxConcurrentCalls: Math.max(1, Math.floor(minutes / 800))
+  };
+}
 
 // ─── Update an organization's plan / status / quotas ─────────────────────────
 platformRoutes.patch(
@@ -76,13 +92,23 @@ platformRoutes.patch(
     if (typeof body.status === "string" && VALID_STATUSES.includes(body.status)) {
       data.status = body.status;
     }
-    if (body.maxAgents !== undefined) data.maxAgents = Math.max(0, Number(body.maxAgents) || 0);
-    if (body.maxSeats !== undefined) data.maxSeats = Math.max(1, Number(body.maxSeats) || 1);
-    if (body.monthlyMinuteLimit !== undefined) {
-      data.monthlyMinuteLimit = Math.max(0, Number(body.monthlyMinuteLimit) || 0);
-    }
-    if (body.maxConcurrentCalls !== undefined) {
-      data.maxConcurrentCalls = Math.max(1, Number(body.maxConcurrentCalls) || 1);
+
+    if (data.plan === "custom" && body.monthlyBudget !== undefined) {
+      // Custom plan — derive every quota from the entered monthly budget.
+      const derived = deriveCustomQuota(Math.max(0, Number(body.monthlyBudget) || 0));
+      data.maxAgents = derived.maxAgents;
+      data.maxSeats = derived.maxSeats;
+      data.monthlyMinuteLimit = derived.monthlyMinuteLimit;
+      data.maxConcurrentCalls = derived.maxConcurrentCalls;
+    } else {
+      if (body.maxAgents !== undefined) data.maxAgents = Math.max(0, Number(body.maxAgents) || 0);
+      if (body.maxSeats !== undefined) data.maxSeats = Math.max(1, Number(body.maxSeats) || 1);
+      if (body.monthlyMinuteLimit !== undefined) {
+        data.monthlyMinuteLimit = Math.max(0, Number(body.monthlyMinuteLimit) || 0);
+      }
+      if (body.maxConcurrentCalls !== undefined) {
+        data.maxConcurrentCalls = Math.max(1, Number(body.maxConcurrentCalls) || 1);
+      }
     }
 
     if (Object.keys(data).length === 0) {
@@ -166,6 +192,64 @@ platformRoutes.post(
     });
 
     res.status(201).json({ id: user.id, name: user.name, email: user.email });
+  })
+);
+
+// ─── Create a brand-new super-admin account directly ─────────────────────────
+// Unlike POST /admins (which promotes an existing user), this creates the login
+// from scratch. The new account joins the creating super-admin's organization
+// and is flagged isPlatformAdmin so it has cross-org access immediately.
+const createAdminSchema = z.object({
+  name: z.string().trim().min(2),
+  email: z.string().trim().email(),
+  password: z.string().min(8)
+});
+
+platformRoutes.post(
+  "/admins/create",
+  asyncHandler(async (req, res) => {
+    const parsed = createAdminSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        message: "A name, a valid email, and a password of at least 8 characters are required."
+      });
+      return;
+    }
+    const name = parsed.data.name;
+    const email = parsed.data.email.toLowerCase();
+
+    const existing = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+    if (existing) {
+      res.status(409).json({
+        message: "An account with this email already exists — use 'Add super-admin' to promote it instead."
+      });
+      return;
+    }
+
+    // The new super-admin joins the creating super-admin's organization.
+    const creator = await prisma.user.findUnique({
+      where: { id: req.auth!.userId },
+      select: { organizationId: true }
+    });
+    if (!creator) {
+      res.status(400).json({ message: "Could not resolve your organization." });
+      return;
+    }
+
+    const passwordHash = await bcrypt.hash(parsed.data.password, 10);
+    const user = await prisma.user.create({
+      data: {
+        organizationId: creator.organizationId,
+        name,
+        email,
+        passwordHash,
+        role: "admin",
+        isPlatformAdmin: true
+      },
+      select: { id: true, name: true, email: true }
+    });
+
+    res.status(201).json(user);
   })
 );
 

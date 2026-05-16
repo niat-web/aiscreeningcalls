@@ -12,6 +12,7 @@ import {
   type AiProvider,
   type AiCredential
 } from "@/hooks/useAiCredentials";
+import { toast } from "@/components/ui/Toast";
 
 const PROVIDERS: { id: AiProvider; label: string; description: string }[] = [
   { id: "openai", label: "OpenAI", description: "LLM for agent responses (GPT-4o-mini, GPT-4o, etc.)" },
@@ -90,11 +91,11 @@ export function AiCredentialsManager() {
   async function handleSave() {
     if (!editingForm) return;
     if (!editingForm.name.trim()) {
-      window.alert("Please enter a name.");
+      toast.error("Please enter a name.");
       return;
     }
     if (!editingId && !editingForm.apiKey.trim()) {
-      window.alert("Please enter an API key.");
+      toast.error("Please enter an API key.");
       return;
     }
 
@@ -129,7 +130,7 @@ export function AiCredentialsManager() {
       cancelEdit();
     } catch (err) {
       const error = err as { response?: { data?: { message?: string } } };
-      window.alert(error.response?.data?.message || "Failed to save credential.");
+      toast.error(error.response?.data?.message || "Failed to save credential.");
     }
   }
 
@@ -139,7 +140,7 @@ export function AiCredentialsManager() {
       await deleteMutation.mutateAsync(credential.id);
     } catch (err) {
       const error = err as { response?: { data?: { message?: string } } };
-      window.alert(error.response?.data?.message || "Failed to delete credential.");
+      toast.error(error.response?.data?.message || "Failed to delete credential.");
     }
   }
 
@@ -147,7 +148,7 @@ export function AiCredentialsManager() {
     try {
       await setDefaultMutation.mutateAsync(credential.id);
     } catch (err) {
-      window.alert("Failed to set as default.");
+      toast.error("Failed to set as default.");
     }
   }
 

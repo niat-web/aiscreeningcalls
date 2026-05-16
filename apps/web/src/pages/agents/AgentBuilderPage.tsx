@@ -136,8 +136,14 @@ export default function AgentBuilderPage({ tab }: AgentBuilderPageProps) {
         navigate(`/agents/${agent.id}/${tab}`, { replace: true });
       },
       onError: (error) => {
-        creationStartedRef.current = false;
-        window.alert(getErrorMessage(error, "Unable to create a new agent draft right now."));
+        // Do NOT reset creationStartedRef here. This effect depends on
+        // `createAgent`, whose identity changes when the mutation settles —
+        // resetting the guard would re-fire the request in a loop (and spam
+        // the same error toast). One attempt per draft route is correct.
+        toast.error(getErrorMessage(error, "Unable to create a new agent draft right now."));
+        // Don't strand the user on a blank "Creating a new draft agent…" page
+        // (e.g. when /agents/new is opened directly while at the plan limit).
+        navigate("/agents", { replace: true });
       }
     });
   }, [createAgent, isDraftRoute, navigate, replaceDraft, tab]);
@@ -170,7 +176,7 @@ export default function AgentBuilderPage({ tab }: AgentBuilderPageProps) {
         replaceDraft(savedAgent.id, savedAgent, false);
       },
       onError: (error) => {
-        window.alert(getErrorMessage(error, "Unable to save this agent right now."));
+        toast.error(getErrorMessage(error, "Unable to save this agent right now."));
       }
     });
   }
@@ -195,7 +201,7 @@ export default function AgentBuilderPage({ tab }: AgentBuilderPageProps) {
       },
       onError: (error) => {
         setIsDeleteOpen(false);
-        window.alert(getErrorMessage(error, "Unable to delete this agent."));
+        toast.error(getErrorMessage(error, "Unable to delete this agent."));
       }
     });
   }
@@ -250,10 +256,10 @@ export default function AgentBuilderPage({ tab }: AgentBuilderPageProps) {
       },
       {
         onSuccess: (response) => {
-          window.alert(response.message);
+          toast.success(response.message);
         },
         onError: (error) => {
-          window.alert(getErrorMessage(error, "Unable to start a test call right now."));
+          toast.error(getErrorMessage(error, "Unable to start a test call right now."));
         }
       }
     );

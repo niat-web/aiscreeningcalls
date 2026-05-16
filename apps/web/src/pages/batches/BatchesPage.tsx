@@ -26,6 +26,7 @@ import {
   useResumeBatch
 } from "@/hooks/useBatches";
 import { useAuthStore } from "@/stores/authStore";
+import { toast } from "@/components/ui/Toast";
 import type { BatchRecord, UserRole } from "@/types";
 
 function statusKey(status: string): "draft" | "active" | "paused" | "completed" {
@@ -91,13 +92,13 @@ export default function BatchesPage() {
 
   function handlePause(batchId: string) {
     pauseBatch.mutate(batchId, {
-      onError: () => window.alert("Failed to pause batch.")
+      onError: () => toast.error("Failed to pause batch.")
     });
   }
 
   function handleResume(batchId: string) {
     resumeBatch.mutate(batchId, {
-      onError: () => window.alert("Failed to resume batch.")
+      onError: () => toast.error("Failed to resume batch.")
     });
   }
 
@@ -107,7 +108,7 @@ export default function BatchesPage() {
       onSuccess: () => setPendingDelete(null),
       onError: () => {
         setPendingDelete(null);
-        window.alert("Failed to delete batch.");
+        toast.error("Failed to delete batch.");
       }
     });
   }

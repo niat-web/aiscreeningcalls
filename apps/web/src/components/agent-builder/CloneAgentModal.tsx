@@ -5,6 +5,7 @@ import { Search, Bot, X, Copy } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { useAgents, useAgent, useCreateAgent } from "@/hooks/useAgents";
+import { toast } from "@/components/ui/Toast";
 import type { AgentRecord } from "@/types";
 
 interface CloneAgentModalProps {
@@ -68,7 +69,7 @@ export function CloneAgentModal({ open, onClose }: CloneAgentModalProps) {
     if (!selectedAgentId || !newName.trim()) return;
     const source = sourceAgentQuery.data;
     if (!source) {
-      window.alert("Source agent is still loading. Please wait a moment and try again.");
+      toast.error("Source agent is still loading. Please wait a moment and try again.");
       return;
     }
     const payload: Partial<AgentRecord> = {
@@ -80,7 +81,7 @@ export function CloneAgentModal({ open, onClose }: CloneAgentModalProps) {
       onClose();
       navigate(`/agents/${created.id}/agent`);
     } catch {
-      window.alert("Failed to clone agent. Please try again.");
+      toast.error("Failed to clone agent. Please try again.");
     }
   }
 
