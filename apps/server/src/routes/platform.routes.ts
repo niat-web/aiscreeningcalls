@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "../db/prisma.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
+import { getPlatformConfig } from "../utils/platformConfig.js";
 
 export const platformRoutes = Router();
 
@@ -13,7 +14,7 @@ platformRoutes.get(
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
 
-    const [orgs, monthCalls] = await Promise.all([
+    const [orgs, monthCalls, admins] = await Promise.all([
       prisma.organization.findMany({
         orderBy: { createdAt: "desc" },
         include: { _count: { select: { users: true, agents: true } } }
@@ -21,6 +22,13 @@ platformRoutes.get(
       prisma.call.findMany({
         where: { startedAt: { gte: monthStart } },
         select: { organizationId: true, durationSeconds: true }
+      }),
+      // The primary admin is the earliest-created admin user in each org —
+      // the account created alongside the organization.
+      prisma.user.findMany({
+        where: { role: "admin" },
+        orderBy: { createdAt: "asc" },
+        select: { organizationId: true, name: true, email: true }
       })
     ]);
 
@@ -31,6 +39,14 @@ platformRoutes.get(
       minutesByOrg.set(call.organizationId, prev + (call.durationSeconds ?? 0));
     }
 
+    // First admin seen per org (admins are already sorted oldest-first).
+    const primaryAdminByOrg = new Map<string, { name: string; email: string }>();
+    for (const admin of admins) {
+      if (!primaryAdminByOrg.has(admin.organizationId)) {
+        primaryAdminByOrg.set(admin.organizationId, { name: admin.name, email: admin.email });
+      }
+    }
+
     res.json(
       orgs.map((org) => ({
         id: org.id,
@@ -38,6 +54,7 @@ platformRoutes.get(
         slug: org.slug,
         plan: org.plan,
         status: org.status,
+        primaryAdmin: primaryAdminByOrg.get(org.id) ?? null,
         createdAt: org.createdAt.toISOString(),
         limits: {
           maxAgents: org.maxAgents,
@@ -130,6 +147,394 @@ platformRoutes.patch(
         maxConcurrentCalls: updated.maxConcurrentCalls
       }
     });
+  })
+);
+
+// ─── Full drill-down into one organization (super-admin tracking) ────────────
+// Returns everything inside an org: its users & roles, every agent with the
+// LLM / STT / TTS / telephony providers it uses, campaigns, batches, recent
+// calls, ratings, and the workspace's configured credentials.
+platformRoutes.get(
+  "/organizations/:orgId",
+  asyncHandler(async (req, res) => {
+    const orgId = String(req.params.orgId);
+    const org = await prisma.organization.findUnique({ where: { id: orgId } });
+    if (!org) {
+      res.status(404).json({ message: "Organization not found." });
+      return;
+    }
+
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+
+    const [
+      users,
+      agents,
+      campaigns,
+      batches,
+      aiCredentials,
+      telephony,
+      numbers,
+      voices,
+      recentCalls,
+      monthCalls,
+      totalCalls,
+      ratingCount,
+      recentRatings
+    ] = await Promise.all([
+      prisma.user.findMany({ where: { organizationId: orgId }, orderBy: { createdAt: "asc" } }),
+      prisma.agent.findMany({ where: { organizationId: orgId }, orderBy: { createdAt: "desc" } }),
+      prisma.campaign.findMany({ where: { organizationId: orgId }, orderBy: { createdAt: "desc" } }),
+      prisma.batch.findMany({ where: { organizationId: orgId }, orderBy: { createdAt: "desc" } }),
+      prisma.aiCredential.findMany({ where: { organizationId: orgId }, orderBy: { createdAt: "asc" } }),
+      prisma.telephonyConfig.findMany({ where: { organizationId: orgId }, orderBy: { createdAt: "asc" } }),
+      prisma.phoneNumber.findMany({ where: { organizationId: orgId }, orderBy: { createdAt: "asc" } }),
+      prisma.voice.findMany({ where: { organizationId: orgId }, orderBy: { createdAt: "asc" } }),
+      prisma.call.findMany({ where: { organizationId: orgId }, orderBy: { startedAt: "desc" }, take: 60 }),
+      prisma.call.findMany({
+        where: { organizationId: orgId, startedAt: { gte: monthStart } },
+        select: { durationSeconds: true }
+      }),
+      prisma.call.count({ where: { organizationId: orgId } }),
+      prisma.callRating.count({ where: { organizationId: orgId } }),
+      prisma.callRating.findMany({ where: { organizationId: orgId }, orderBy: { generatedAt: "desc" }, take: 60 })
+    ]);
+
+    const agentName = new Map(agents.map((a) => [a.id, a.name]));
+    const monthMinutes = Math.round(
+      monthCalls.reduce((s, c) => s + (c.durationSeconds ?? 0), 0) / 60
+    );
+
+    res.json({
+      id: org.id,
+      name: org.name,
+      slug: org.slug,
+      plan: org.plan,
+      status: org.status,
+      createdAt: org.createdAt.toISOString(),
+      limits: {
+        maxAgents: org.maxAgents,
+        maxSeats: org.maxSeats,
+        monthlyMinuteLimit: org.monthlyMinuteLimit,
+        maxConcurrentCalls: org.maxConcurrentCalls
+      },
+      usage: {
+        seats: users.length,
+        agents: agents.length,
+        campaigns: campaigns.length,
+        batches: batches.length,
+        calls: totalCalls,
+        ratings: ratingCount,
+        monthMinutes
+      },
+      users: users.map((u) => ({
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        role: u.role,
+        isActive: u.isActive,
+        isPlatformAdmin: u.isPlatformAdmin,
+        createdAt: u.createdAt.toISOString()
+      })),
+      agents: agents.map((a) => ({
+        id: a.id,
+        name: a.name,
+        status: a.status,
+        conversationEngine: a.conversationEngine,
+        language: a.language,
+        llmProvider: a.llmProvider,
+        llmModel: a.llmModel,
+        sttProvider: a.sttProvider,
+        sttModel: a.sttModel,
+        ttsProvider: a.ttsProvider,
+        ttsModel: a.ttsModel,
+        ttsVoiceId: a.ttsVoiceId,
+        telephonyProvider: a.telephonyProvider,
+        ratingTemplate: a.ratingTemplate,
+        createdAt: a.createdAt.toISOString()
+      })),
+      campaigns: campaigns.map((c) => ({
+        id: c.id,
+        name: c.name,
+        status: c.status,
+        agentName: agentName.get(c.agentId) ?? "—",
+        totalStudents: c.totalStudents,
+        createdAt: c.createdAt.toISOString()
+      })),
+      batches: batches.map((b) => ({
+        id: b.id,
+        name: b.name,
+        status: b.status,
+        agentName: agentName.get(b.agentId) ?? "—",
+        totalItems: b.totalItems,
+        processedItems: b.processedItems,
+        successCount: b.successCount,
+        failedCount: b.failedCount,
+        createdAt: b.createdAt.toISOString()
+      })),
+      workspace: {
+        aiCredentials: aiCredentials.map((c) => ({
+          id: c.id,
+          provider: c.provider,
+          name: c.name,
+          isDefault: c.isDefault
+        })),
+        telephony: telephony.map((t) => ({
+          id: t.id,
+          provider: t.provider,
+          displayName: t.displayName,
+          isDefault: t.isDefault,
+          status: t.status
+        })),
+        numbers: numbers.map((n) => ({
+          id: n.id,
+          phoneNumber: n.phoneNumber,
+          label: n.label,
+          isActive: n.isActive
+        })),
+        voices: voices.map((v) => ({
+          id: v.id,
+          name: v.name,
+          provider: v.provider,
+          voiceId: v.voiceId,
+          language: v.language
+        }))
+      },
+      recentCalls: recentCalls.map((c) => ({
+        id: c.id,
+        targetName: c.targetName,
+        targetPhone: c.targetPhone,
+        status: c.status,
+        durationSeconds: c.durationSeconds,
+        agentName: c.agentId ? agentName.get(c.agentId) ?? "—" : "—",
+        startedAt: c.startedAt.toISOString()
+      })),
+      ratings: recentRatings.map((r) => ({
+        id: r.id,
+        candidateName: r.candidateName,
+        candidatePhone: r.candidatePhone,
+        overallRating: r.overallRating,
+        template: r.template,
+        agentName: r.agentId ? agentName.get(r.agentId) ?? "—" : "—",
+        generatedAt: r.generatedAt.toISOString()
+      }))
+    });
+  })
+);
+
+// ─── Delete an organization and everything inside it (super-admin) ───────────
+platformRoutes.delete(
+  "/organizations/:orgId",
+  asyncHandler(async (req, res) => {
+    const orgId = String(req.params.orgId);
+
+    if (orgId === req.auth!.organizationId) {
+      res.status(400).json({ message: "You cannot delete the organization you belong to." });
+      return;
+    }
+
+    const org = await prisma.organization.findUnique({ where: { id: orgId } });
+    if (!org) {
+      res.status(404).json({ message: "Organization not found." });
+      return;
+    }
+
+    // Refuse if a super-admin lives in this org — deleting it would destroy
+    // their cross-org account. Revoke or move them first.
+    const superAdminHere = await prisma.user.count({
+      where: { organizationId: orgId, isPlatformAdmin: true }
+    });
+    if (superAdminHere > 0) {
+      res.status(409).json({
+        message: "This organization still has a super-admin account. Revoke it before deleting."
+      });
+      return;
+    }
+
+    // MongoDB has no cascading deletes — remove children before the org,
+    // deepest relations first.
+    await prisma.$transaction(async (tx) => {
+      const calls = await tx.call.findMany({ where: { organizationId: orgId }, select: { id: true } });
+      const campaigns = await tx.campaign.findMany({
+        where: { organizationId: orgId },
+        select: { id: true }
+      });
+      const callIds = calls.map((c) => c.id);
+      const campaignIds = campaigns.map((c) => c.id);
+
+      await tx.callTurn.deleteMany({ where: { callId: { in: callIds } } });
+      await tx.callRating.deleteMany({ where: { organizationId: orgId } });
+      await tx.call.deleteMany({ where: { organizationId: orgId } });
+      await tx.student.deleteMany({ where: { campaignId: { in: campaignIds } } });
+      await tx.campaign.deleteMany({ where: { organizationId: orgId } });
+      await tx.batch.deleteMany({ where: { organizationId: orgId } });
+      await tx.agent.deleteMany({ where: { organizationId: orgId } });
+      await tx.phoneNumber.deleteMany({ where: { organizationId: orgId } });
+      await tx.telephonyConfig.deleteMany({ where: { organizationId: orgId } });
+      await tx.aiCredential.deleteMany({ where: { organizationId: orgId } });
+      await tx.voice.deleteMany({ where: { organizationId: orgId } });
+      await tx.auditEvent.deleteMany({ where: { organizationId: orgId } });
+      await tx.apiKey.deleteMany({ where: { organizationId: orgId } });
+      await tx.webhookSubscription.deleteMany({ where: { organizationId: orgId } });
+      await tx.user.deleteMany({ where: { organizationId: orgId } });
+      await tx.organization.delete({ where: { id: orgId } });
+    });
+
+    res.status(204).send();
+  })
+);
+
+// ─── Platform configuration (super-admin governance toggles) ─────────────────
+const CONFIG_KEYS = ["registrationEnabled", "showInfraToOrgs", "showDeveloperApiToOrgs", "maintenanceMode"] as const;
+
+platformRoutes.get(
+  "/config",
+  asyncHandler(async (_req, res) => {
+    const config = await getPlatformConfig();
+    res.json({
+      registrationEnabled: config.registrationEnabled,
+      showInfraToOrgs: config.showInfraToOrgs,
+      showDeveloperApiToOrgs: config.showDeveloperApiToOrgs,
+      maintenanceMode: config.maintenanceMode
+    });
+  })
+);
+
+platformRoutes.patch(
+  "/config",
+  asyncHandler(async (req, res) => {
+    const config = await getPlatformConfig();
+    const body = req.body as Record<string, unknown>;
+    const data: Record<string, boolean> = {};
+    for (const key of CONFIG_KEYS) {
+      if (typeof body[key] === "boolean") data[key] = body[key] as boolean;
+    }
+    if (Object.keys(data).length === 0) {
+      res.status(400).json({ message: "No valid config fields to update." });
+      return;
+    }
+    const updated = await prisma.platformConfig.update({ where: { id: config.id }, data });
+    res.json({
+      registrationEnabled: updated.registrationEnabled,
+      showInfraToOrgs: updated.showInfraToOrgs,
+      showDeveloperApiToOrgs: updated.showDeveloperApiToOrgs,
+      maintenanceMode: updated.maintenanceMode
+    });
+  })
+);
+
+// ─── Create a new organization (super-admin) ─────────────────────────────────
+// With public registration disabled, this is how new organizations are added.
+const PLAN_QUOTAS: Record<
+  string,
+  { maxAgents: number; maxSeats: number; monthlyMinuteLimit: number; maxConcurrentCalls: number }
+> = {
+  starter: { maxAgents: 3, maxSeats: 5, monthlyMinuteLimit: 500, maxConcurrentCalls: 1 },
+  growth: { maxAgents: 15, maxSeats: 25, monthlyMinuteLimit: 5000, maxConcurrentCalls: 5 },
+  enterprise: { maxAgents: 60, maxSeats: 100, monthlyMinuteLimit: 20000, maxConcurrentCalls: 20 }
+};
+
+const createOrgSchema = z.object({
+  organizationName: z.string().trim().min(2),
+  plan: z.enum(["starter", "growth", "enterprise", "custom"]),
+  adminName: z.string().trim().min(2),
+  adminEmail: z.string().trim().email(),
+  adminPassword: z.string().min(8),
+  // Required when plan is "custom" — every quota is derived from this budget.
+  monthlyBudget: z.number().min(0).optional()
+});
+
+platformRoutes.post(
+  "/organizations",
+  asyncHandler(async (req, res) => {
+    const parsed = createOrgSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        message:
+          "Provide an organization name, plan, and the first admin's name, email, and an 8+ character password."
+      });
+      return;
+    }
+    const email = parsed.data.adminEmail.toLowerCase();
+    const existing = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+    if (existing) {
+      res.status(409).json({ message: "An account with that admin email already exists." });
+      return;
+    }
+
+    const base =
+      parsed.data.organizationName.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") ||
+      "workspace";
+    let slug = base;
+    let n = 2;
+    while (await prisma.organization.findUnique({ where: { slug } })) {
+      slug = `${base}-${n++}`;
+    }
+
+    // Custom plan derives quotas from the entered monthly budget; the named
+    // plans use their fixed quota presets.
+    const quotas =
+      parsed.data.plan === "custom"
+        ? deriveCustomQuota(Math.max(0, parsed.data.monthlyBudget ?? 0))
+        : PLAN_QUOTAS[parsed.data.plan];
+    const passwordHash = await bcrypt.hash(parsed.data.adminPassword, 10);
+
+    const org = await prisma.$transaction(async (tx) => {
+      const organization = await tx.organization.create({
+        data: { name: parsed.data.organizationName, slug, plan: parsed.data.plan, ...quotas }
+      });
+      await tx.user.create({
+        data: {
+          organizationId: organization.id,
+          name: parsed.data.adminName,
+          email,
+          passwordHash,
+          role: "admin"
+        }
+      });
+      return organization;
+    });
+
+    res.status(201).json({ id: org.id, name: org.name, slug: org.slug, plan: org.plan });
+  })
+);
+
+// ─── Landing-page lead / interest responses ─────────────────────────────────
+platformRoutes.get(
+  "/leads",
+  asyncHandler(async (_req, res) => {
+    const leads = await prisma.leadResponse.findMany({ orderBy: { createdAt: "desc" }, take: 500 });
+    res.json(
+      leads.map((l) => ({
+        id: l.id,
+        name: l.name,
+        email: l.email,
+        company: l.company,
+        message: l.message,
+        source: l.source,
+        status: l.status,
+        createdAt: l.createdAt.toISOString()
+      }))
+    );
+  })
+);
+
+platformRoutes.patch(
+  "/leads/:id",
+  asyncHandler(async (req, res) => {
+    const id = String(req.params.id);
+    const status = String((req.body as { status?: unknown }).status ?? "");
+    if (status !== "pending" && status !== "verified") {
+      res.status(400).json({ message: "Status must be 'pending' or 'verified'." });
+      return;
+    }
+    const lead = await prisma.leadResponse.findUnique({ where: { id } });
+    if (!lead) {
+      res.status(404).json({ message: "Response not found." });
+      return;
+    }
+    const updated = await prisma.leadResponse.update({ where: { id }, data: { status } });
+    res.json({ id: updated.id, status: updated.status });
   })
 );
 

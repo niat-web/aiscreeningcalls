@@ -10,9 +10,17 @@ import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useAgents } from "@/hooks/useAgents";
 import { useRatingDetail, useRatings, useRatingsByPhone, useRegenerateRating, useReloadRatings } from "@/hooks/useRatings";
-import type { RatingRow } from "@/types";
+import type { RatingRow, TemplateFieldValue } from "@/types";
 
 const AUTO_REFRESH_MS = 5 * 60 * 1000;
+
+const TEMPLATE_LABELS: Record<string, string> = {
+  screening: "Screening",
+  lead_qualification: "Lead Qualification",
+  sales: "Sales / Client Interest",
+  appointment: "Appointment Confirmation",
+  feedback: "Customer Feedback"
+};
 
 function formatCountdown(ms: number) {
   const total = Math.max(0, Math.floor(ms / 1000));
@@ -48,6 +56,35 @@ function RatingCell({ value, reason }: { value: number | null; reason?: string }
     <span title={reason || ""} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
       <Star size={12} fill="#f59e0b" color="#f59e0b" />
       <strong style={{ fontSize: 13 }}>{value}/5</strong>
+    </span>
+  );
+}
+
+// Renders one non-screening template field (Yes/No, label chip, or score).
+function TemplateFieldCell({ field }: { field?: TemplateFieldValue }) {
+  const v = field?.value ?? "";
+  if (!field || !v || v === "Unknown" || v === "N/A" || v === "Unclear") {
+    return <span style={mutedStyle}>{v || "—"}</span>;
+  }
+  if (field.kind === "score") {
+    const n = Number(v);
+    return <RatingCell value={Number.isFinite(n) ? n : null} reason={field.reason} />;
+  }
+  let bg = "#f3f4f6";
+  let color = "#374151";
+  if (field.kind === "boolean") {
+    if (v === "Yes") { bg = "#d1fae5"; color = "#065f46"; }
+    else if (v === "No") { bg = "#fee2e2"; color = "#991b1b"; }
+  } else if (/hot|positive|confirmed|ready to close/i.test(v)) {
+    bg = "#d1fae5"; color = "#065f46";
+  } else if (/cold|negative|cancelled|not interested|unlikely|no response/i.test(v)) {
+    bg = "#fee2e2"; color = "#991b1b";
+  } else if (/warm|neutral|follow-up|reschedul|unsure|some|later|this month/i.test(v)) {
+    bg = "#fef3c7"; color = "#92400e";
+  }
+  return (
+    <span title={field.reason || ""} style={{ ...chipStyle, background: bg, color }}>
+      {v}
     </span>
   );
 }
@@ -91,6 +128,28 @@ export default function RatingsPage() {
   const skillColumns = data?.skillColumns ?? [];
   const pendingCount = data?.pendingCount ?? 0;
 
+  // Adaptive columns: if every visible row belongs to the same non-screening
+  // template, switch the table to that template's fields. Mixed/screening →
+  // the default skill columns.
+  const activeTemplate = useMemo(() => {
+    const templated = rows.filter((r) => r.ratingTemplate && r.ratingTemplate !== "screening");
+    if (templated.length === 0) return "screening";
+    const first = templated[0].ratingTemplate;
+    return rows.every((r) => (r.ratingTemplate || "screening") === first) ? first : "screening";
+  }, [rows]);
+  const templateMode = activeTemplate !== "screening";
+
+  const templateColumns = useMemo(() => {
+    if (!templateMode) return [] as { key: string; label: string }[];
+    const seen = new Map<string, string>();
+    for (const r of rows) {
+      for (const [k, f] of Object.entries(r.templateFields || {})) {
+        if (!seen.has(k)) seen.set(k, f.label || k);
+      }
+    }
+    return Array.from(seen, ([key, label]) => ({ key, label }));
+  }, [rows, templateMode]);
+
   const stats = useMemo(() => {
     const rated = rows.filter((r) => r.ratingStatus === "rated").length;
     const numericOverall = rows.filter((r) => typeof r.overallRating === "number");
@@ -114,20 +173,19 @@ export default function RatingsPage() {
 
   function handleExport() {
     if (rows.length === 0) return;
-    const headers = [
-      "date",
-      "candidate",
-      "phone",
-      "source",
-      "agent",
-      "duration",
-      "selfIntro",
-      "communication",
-      ...skillColumns,
-      "overall"
-    ];
+    const dynHeaders = templateMode
+      ? templateColumns.map((c) => c.label)
+      : ["selfIntro", "communication", ...skillColumns];
+    const headers = ["date", "candidate", "phone", "source", "agent", "duration", ...dynHeaders, "overall"];
     const csv = [headers.join(",")];
     for (const r of rows) {
+      const dynCells = templateMode
+        ? templateColumns.map((c) => r.templateFields?.[c.key]?.value ?? "")
+        : [
+            r.selfIntroRating ?? "",
+            r.communicationRating ?? "",
+            ...skillColumns.map((s) => r.skillRatings[s]?.rating ?? "")
+          ];
       const cells = [
         r.startedAtIso,
         r.candidateName,
@@ -135,9 +193,7 @@ export default function RatingsPage() {
         r.source,
         r.agentName,
         r.duration,
-        r.selfIntroRating ?? "",
-        r.communicationRating ?? "",
-        ...skillColumns.map((s) => r.skillRatings[s]?.rating ?? ""),
+        ...dynCells,
         r.overallRating?.toFixed(2) ?? ""
       ];
       csv.push(cells.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","));
@@ -239,7 +295,7 @@ export default function RatingsPage() {
           <div style={{ padding: "12px 16px" }}>
             <div className="skeleton-stack">
               {Array.from({ length: 8 }).map((_, rowIdx) => {
-                const colCount = 11 + skillColumns.length;
+                const colCount = 9 + (templateMode ? templateColumns.length : 2 + skillColumns.length);
                 return (
                   <div key={rowIdx} className="skeleton-row" style={{ paddingBlock: 6 }}>
                     {Array.from({ length: colCount }).map((__, colIdx) => (
@@ -267,11 +323,19 @@ export default function RatingsPage() {
                 <th style={thStyle}>Agent</th>
                 <th style={thStyle}>Duration</th>
                 <th style={thStyle}>End Reason</th>
-                <th style={thStyle}>Self Intro</th>
-                <th style={thStyle}>Comm.</th>
-                {skillColumns.map((s) => (
-                  <th key={s} style={thStyle}>{s}</th>
-                ))}
+                {templateMode ? (
+                  templateColumns.map((c) => (
+                    <th key={c.key} style={thStyle}>{c.label}</th>
+                  ))
+                ) : (
+                  <>
+                    <th style={thStyle}>Self Intro</th>
+                    <th style={thStyle}>Comm.</th>
+                    {skillColumns.map((s) => (
+                      <th key={s} style={thStyle}>{s}</th>
+                    ))}
+                  </>
+                )}
                 <th style={thStyle}>Overall</th>
                 <th style={thStyle}>Actions</th>
               </tr>
@@ -316,21 +380,35 @@ export default function RatingsPage() {
                       </div>
                     ) : null}
                   </td>
-                  <td style={tdStyle}>
-                    {row.ratingStatus === "pending" || row.ratingStatus === "skipped" ? (
-                      <span style={mutedStyle}>{row.ratingStatus === "skipped" ? "skipped" : "pending"}</span>
-                    ) : (
-                      <RatingCell value={row.selfIntroRating} reason={row.selfIntroReason} />
-                    )}
-                  </td>
-                  <td style={tdStyle}>
-                    <RatingCell value={row.communicationRating} reason={row.communicationReason} />
-                  </td>
-                  {skillColumns.map((s) => (
-                    <td key={s} style={tdStyle}>
-                      <RatingCell value={row.skillRatings[s]?.rating ?? null} reason={row.skillRatings[s]?.reason} />
-                    </td>
-                  ))}
+                  {templateMode ? (
+                    templateColumns.map((c) => (
+                      <td key={c.key} style={tdStyle}>
+                        {row.ratingStatus === "pending" || row.ratingStatus === "skipped" ? (
+                          <span style={mutedStyle}>{row.ratingStatus === "skipped" ? "skipped" : "pending"}</span>
+                        ) : (
+                          <TemplateFieldCell field={row.templateFields?.[c.key]} />
+                        )}
+                      </td>
+                    ))
+                  ) : (
+                    <>
+                      <td style={tdStyle}>
+                        {row.ratingStatus === "pending" || row.ratingStatus === "skipped" ? (
+                          <span style={mutedStyle}>{row.ratingStatus === "skipped" ? "skipped" : "pending"}</span>
+                        ) : (
+                          <RatingCell value={row.selfIntroRating} reason={row.selfIntroReason} />
+                        )}
+                      </td>
+                      <td style={tdStyle}>
+                        <RatingCell value={row.communicationRating} reason={row.communicationReason} />
+                      </td>
+                      {skillColumns.map((s) => (
+                        <td key={s} style={tdStyle}>
+                          <RatingCell value={row.skillRatings[s]?.rating ?? null} reason={row.skillRatings[s]?.reason} />
+                        </td>
+                      ))}
+                    </>
+                  )}
                   <td style={tdStyle}>
                     {row.overallRating != null ? <StarRating value={row.overallRating} /> : <span style={mutedStyle}>—</span>}
                   </td>
@@ -448,39 +526,61 @@ export default function RatingsPage() {
                 </div>
               ) : null}
 
-              <div style={{ marginBottom: 16 }}>
-                <div style={drawerLabelStyle}>Self Introduction</div>
-                <RatingCell value={detail.selfIntroRating} />
-                {detail.selfIntroReason ? (
-                  <div style={drawerReasonStyle}>{detail.selfIntroReason}</div>
-                ) : null}
-              </div>
-
-              <div style={{ marginBottom: 16 }}>
-                <div style={drawerLabelStyle}>Communication</div>
-                <RatingCell value={detail.communicationRating} />
-                {detail.communicationReason ? (
-                  <div style={drawerReasonStyle}>{detail.communicationReason}</div>
-                ) : null}
-              </div>
-
-              {Object.keys(detail.skillRatings).length > 0 ? (
+              {detail.ratingTemplate && detail.ratingTemplate !== "screening" ? (
                 <div style={{ marginBottom: 16 }}>
-                  <div style={drawerLabelStyle}>Technical Skills</div>
-                  {Object.entries(detail.skillRatings).map(([skill, v]) => (
-                    <div key={skill} style={{ marginTop: 10, paddingBottom: 10, borderBottom: "1px solid #f3f4f6" }}>
+                  <div style={drawerLabelStyle}>
+                    {TEMPLATE_LABELS[detail.ratingTemplate] ?? "Call assessment"}
+                  </div>
+                  {Object.values(detail.templateFields ?? {}).map((f) => (
+                    <div
+                      key={f.label}
+                      style={{ marginTop: 10, paddingBottom: 10, borderBottom: "1px solid #f3f4f6" }}
+                    >
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                        <strong style={{ fontSize: 13 }}>{skill}</strong>
-                        <RatingCell value={v.rating} />
+                        <strong style={{ fontSize: 13 }}>{f.label}</strong>
+                        <TemplateFieldCell field={f} />
                       </div>
-                      {v.reason ? <div style={drawerReasonStyle}>{v.reason}</div> : null}
-                      {v.evidence ? (
-                        <div style={{ ...drawerReasonStyle, fontStyle: "italic", marginTop: 4 }}>"{v.evidence}"</div>
-                      ) : null}
+                      {f.reason ? <div style={drawerReasonStyle}>{f.reason}</div> : null}
                     </div>
                   ))}
                 </div>
-              ) : null}
+              ) : (
+                <>
+                  <div style={{ marginBottom: 16 }}>
+                    <div style={drawerLabelStyle}>Self Introduction</div>
+                    <RatingCell value={detail.selfIntroRating} />
+                    {detail.selfIntroReason ? (
+                      <div style={drawerReasonStyle}>{detail.selfIntroReason}</div>
+                    ) : null}
+                  </div>
+
+                  <div style={{ marginBottom: 16 }}>
+                    <div style={drawerLabelStyle}>Communication</div>
+                    <RatingCell value={detail.communicationRating} />
+                    {detail.communicationReason ? (
+                      <div style={drawerReasonStyle}>{detail.communicationReason}</div>
+                    ) : null}
+                  </div>
+
+                  {Object.keys(detail.skillRatings).length > 0 ? (
+                    <div style={{ marginBottom: 16 }}>
+                      <div style={drawerLabelStyle}>Technical Skills</div>
+                      {Object.entries(detail.skillRatings).map(([skill, v]) => (
+                        <div key={skill} style={{ marginTop: 10, paddingBottom: 10, borderBottom: "1px solid #f3f4f6" }}>
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                            <strong style={{ fontSize: 13 }}>{skill}</strong>
+                            <RatingCell value={v.rating} />
+                          </div>
+                          {v.reason ? <div style={drawerReasonStyle}>{v.reason}</div> : null}
+                          {v.evidence ? (
+                            <div style={{ ...drawerReasonStyle, fontStyle: "italic", marginTop: 4 }}>"{v.evidence}"</div>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                </>
+              )}
 
               {detail.summary ? (
                 <div style={{ marginBottom: 16 }}>

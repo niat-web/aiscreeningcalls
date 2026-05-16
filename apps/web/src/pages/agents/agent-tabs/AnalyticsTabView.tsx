@@ -2,6 +2,7 @@ import { Toggle } from "@/components/ui/Toggle";
 import { Textarea } from "@/components/ui/Textarea";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
+import { Select } from "@/components/ui/Select";
 import { SectionCard } from "@/components/agent-builder/SectionCard";
 import type { AgentRecord } from "@/types";
 
@@ -13,6 +14,26 @@ interface AnalyticsTabViewProps {
 export default function AnalyticsTabView({ agent, onAgentChange }: AnalyticsTabViewProps) {
   return (
     <div className="tab-stack">
+      <SectionCard title="Call Rating Template">
+        <label className="field">
+          <span>How calls from this agent are rated</span>
+          <Select
+            value={agent.ratingTemplate || "screening"}
+            onChange={(event) => onAgentChange({ ratingTemplate: event.target.value })}
+          >
+            <option value="screening">Candidate Screening — skill scores</option>
+            <option value="lead_qualification">Lead Qualification — interested? lead quality</option>
+            <option value="sales">Sales / Client Interest — conversion likelihood</option>
+            <option value="appointment">Appointment Confirmation — confirmed / reschedule</option>
+            <option value="feedback">Customer Feedback (CSAT) — sentiment & satisfaction</option>
+          </Select>
+        </label>
+        <p className="helper-text">
+          Decides what the post-call rating evaluates and which columns appear on the
+          Ratings page for this agent.
+        </p>
+      </SectionCard>
+
       <SectionCard title="Post Call Tasks">
         <label className="field">
           <span>Push all execution data to webhook</span>

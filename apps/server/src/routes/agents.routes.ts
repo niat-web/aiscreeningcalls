@@ -87,6 +87,14 @@ function slugify(value: string) {
     || "agent";
 }
 
+// The rating template decides what the post-call rating worker evaluates and
+// what columns the Ratings page shows for this agent.
+const RATING_TEMPLATES = ["screening", "lead_qualification", "sales", "appointment", "feedback"];
+function readRatingTemplate(value: unknown): string {
+  const v = typeof value === "string" ? value.trim() : "";
+  return RATING_TEMPLATES.includes(v) ? v : "screening";
+}
+
 /**
  * Build full agent write input for CREATE — includes all fields with defaults.
  * Used for POST /agents only.
@@ -141,6 +149,7 @@ function buildAgentCreateInput(payload: Record<string, unknown>) {
     summarizationEnabled: readBoolean(payload.summarizationEnabled, false),
     extractionEnabled: readBoolean(payload.extractionEnabled, false),
     extractionPrompt: readNullableString(payload.extractionPrompt),
+    ratingTemplate: readRatingTemplate(payload.ratingTemplate),
     analyticsWebhookUrl: readNullableString(payload.analyticsWebhookUrl),
     inboundNumberId: readNullableString(payload.inboundNumberId),
     llmCredentialId: readNullableString(payload.llmCredentialId) ?? null,
@@ -231,6 +240,7 @@ function buildAgentUpdateInput(payload: Record<string, unknown>): Record<string,
   if (has("summarizationEnabled")) update.summarizationEnabled = readBoolean(payload.summarizationEnabled, false);
   if (has("extractionEnabled")) update.extractionEnabled = readBoolean(payload.extractionEnabled, false);
   if (has("extractionPrompt")) update.extractionPrompt = readNullableString(payload.extractionPrompt);
+  if (has("ratingTemplate")) update.ratingTemplate = readRatingTemplate(payload.ratingTemplate);
   if (has("analyticsWebhookUrl")) update.analyticsWebhookUrl = readNullableString(payload.analyticsWebhookUrl);
   if (has("inboundNumberId")) update.inboundNumberId = readNullableString(payload.inboundNumberId);
 
@@ -464,6 +474,13 @@ agentRoutes.post(
 
     if (!agent || agent.organizationId !== req.auth!.organizationId) {
       res.status(404).json({ message: "Agent not found." });
+      return;
+    }
+
+    // Hard stop: no test calls once the monthly minute allowance is used up.
+    const minuteQuota = await checkQuota(req.auth!.organizationId, "minutes");
+    if (!minuteQuota.ok) {
+      res.status(403).json({ message: minuteQuota.message });
       return;
     }
 

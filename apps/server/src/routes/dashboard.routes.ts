@@ -2,6 +2,7 @@ import { Router } from "express";
 import { prisma } from "../db/prisma.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { formatDuration, mapCall, mapCampaign } from "../utils/viewModels.js";
+import { getOrgUsage } from "../utils/quota.js";
 
 export const dashboardRoutes = Router();
 
@@ -62,7 +63,25 @@ dashboardRoutes.get(
 
     const activeCampaignCount = campaigns.filter((c) => c.status === "active").length;
 
+    // Plan & minute usage — surfaced so every role sees the quota banner.
+    const [org, orgUsage] = await Promise.all([
+      prisma.organization.findUnique({ where: { id: organizationId } }),
+      getOrgUsage(organizationId)
+    ]);
+
     res.json({
+      plan: org?.plan ?? "starter",
+      limits: {
+        maxAgents: org?.maxAgents ?? 0,
+        maxSeats: org?.maxSeats ?? 0,
+        monthlyMinuteLimit: org?.monthlyMinuteLimit ?? 0,
+        maxConcurrentCalls: org?.maxConcurrentCalls ?? 0
+      },
+      usage: {
+        agents: orgUsage.agents,
+        seats: orgUsage.seats,
+        monthMinutes: orgUsage.monthMinutes
+      },
       stats: [
         {
           label: "Total Calls",

@@ -5,12 +5,14 @@ import {
   Boxes,
   ChevronDown,
   Hash,
+  Inbox,
   LayoutDashboard,
   LogOut,
   Menu,
   PhoneCall,
   PhoneForwarded,
   ShieldCheck,
+  SlidersHorizontal,
   Star,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -167,6 +169,18 @@ export function SidebarNav() {
         <NavLink to="/numbers" className="sidebar__account-action">
           <Hash size={17} />
           <span>Verified numbers</span>
+        </NavLink>
+      ) : null}
+      {currentUser?.isPlatformAdmin ? (
+        <NavLink to="/platform/responses" className="sidebar__account-action">
+          <Inbox size={17} />
+          <span>Responses</span>
+        </NavLink>
+      ) : null}
+      {currentUser?.isPlatformAdmin ? (
+        <NavLink to="/platform/config" className="sidebar__account-action">
+          <SlidersHorizontal size={17} />
+          <span>Config</span>
         </NavLink>
       ) : null}
       <button type="button" className="sidebar__account-action sidebar__account-action--logout" onClick={handleLogout}>

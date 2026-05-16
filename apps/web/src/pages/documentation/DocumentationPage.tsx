@@ -7,6 +7,19 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Card } from "@/components/ui/Card";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+
+// Sections that expose platform internals — shown to super-admins only.
+const SUPER_ONLY_SECTIONS = new Set([
+  "architecture",
+  "call-flow",
+  "providers",
+  "data-model",
+  "environment",
+  "pricing",
+  "deployment",
+  "troubleshooting"
+]);
 
 // ─── Data ────────────────────────────────────────────────────────────────────
 
@@ -113,6 +126,21 @@ const troubleshooting = [
 
 export default function DocumentationPage() {
   const [activeSection, setActiveSection] = useState("getting-started");
+  const { data: currentUser } = useCurrentUser();
+
+  // Role-scoped docs: super-admins get the full technical reference; org roles
+  // only get what their role needs. Agent docs are for admins & managers.
+  const isSuper = Boolean(currentUser?.isPlatformAdmin);
+  const role = (currentUser?.role || "viewer").toLowerCase();
+  const showAgents = isSuper || role === "admin" || role === "manager";
+
+  function canSeeSection(id: string): boolean {
+    if (isSuper) return true;
+    if (SUPER_ONLY_SECTIONS.has(id)) return false;
+    if (id === "agents") return showAgents;
+    return true;
+  }
+  const visibleSections = sections.filter((s) => canSeeSection(s.id));
 
   function scrollTo(id: string) {
     setActiveSection(id);
@@ -134,7 +162,7 @@ export default function DocumentationPage() {
         </Link>
 
         <nav className="doc__nav">
-          {sections.map(({ id, label, icon: Icon }) =>
+          {visibleSections.map(({ id, label, icon: Icon }) =>
             id === "pricing" ? (
               <Link
                 key={id}
@@ -173,7 +201,11 @@ export default function DocumentationPage() {
           <div className="doc__header">
             <div className="doc__badge">Documentation</div>
             <h1>AI CallAgent Platform</h1>
-            <p>Complete reference for configuring, operating, and scaling AI voice screening on your stack.</p>
+            <p>
+              {isSuper
+                ? "Complete reference for configuring, operating, and scaling AI voice screening on your stack."
+                : "Everything you need to build agents, run campaigns, and review results in your workspace."}
+            </p>
           </div>
 
           {/* Getting Started */}
@@ -192,10 +224,12 @@ export default function DocumentationPage() {
               ))}
             </div>
 
-            <div className="doc__callout">
-              <strong>Quick Setup</strong>
-              <pre><code>{`# 1. Start Redis\ndocker compose up -d\n\n# 2. Push database schema\nnpx prisma db push --schema apps/server/prisma/schema.prisma\n\n# 3. Start development servers\nnpm run dev\n\n# 4. Open in browser\nhttp://localhost:5173`}</code></pre>
-            </div>
+            {isSuper ? (
+              <div className="doc__callout">
+                <strong>Quick Setup</strong>
+                <pre><code>{`# 1. Start Redis\ndocker compose up -d\n\n# 2. Push database schema\nnpx prisma db push --schema apps/server/prisma/schema.prisma\n\n# 3. Start development servers\nnpm run dev\n\n# 4. Open in browser\nhttp://localhost:5173`}</code></pre>
+              </div>
+            ) : null}
           </section>
 
           {/* Overview */}
@@ -223,6 +257,8 @@ export default function DocumentationPage() {
             </div>
           </section>
 
+          {isSuper ? (
+          <>
           {/* Architecture */}
           <section id="architecture" className="doc__section">
             <h2><Server size={20} /> Architecture</h2>
@@ -278,7 +314,11 @@ export default function DocumentationPage() {
               ))}
             </div>
           </section>
+          </>
+          ) : null}
 
+          {showAgents ? (
+          <>
           {/* Agent Builder */}
           <section id="agents" className="doc__section">
             <h2><Bot size={20} /> Agent Builder</h2>
@@ -293,6 +333,8 @@ export default function DocumentationPage() {
               ))}
             </div>
           </section>
+          </>
+          ) : null}
 
           {/* Operations */}
           <section id="operations" className="doc__section">
@@ -321,6 +363,8 @@ export default function DocumentationPage() {
             </div>
           </section>
 
+          {isSuper ? (
+          <>
           {/* Providers */}
           <section id="providers" className="doc__section">
             <h2><Network size={20} /> Providers</h2>
@@ -357,6 +401,8 @@ export default function DocumentationPage() {
               ))}
             </div>
           </section>
+          </>
+          ) : null}
 
           {/* Roles */}
           <section id="roles" className="doc__section">
@@ -376,6 +422,8 @@ export default function DocumentationPage() {
             </div>
           </section>
 
+          {isSuper ? (
+          <>
           {/* Environment */}
           <section id="environment" className="doc__section">
             <h2><Terminal size={20} /> Environment</h2>
@@ -439,6 +487,8 @@ export default function DocumentationPage() {
               ))}
             </div>
           </section>
+          </>
+          ) : null}
 
         </div>
       </main>

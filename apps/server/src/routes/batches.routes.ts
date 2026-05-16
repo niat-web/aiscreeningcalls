@@ -6,6 +6,7 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { mapBatch, mapCall } from "../utils/viewModels.js";
 import { parseContactCsv } from "../utils/csv.js";
 import { callQueue } from "../queues/callQueue.js";
+import { checkQuota } from "../utils/quota.js";
 import type { CallJobData } from "../workers/callWorker.js";
 
 export const batchRoutes = Router();
@@ -249,6 +250,13 @@ batchRoutes.post(
       return;
     }
 
+    // Hard stop: no batch calls once the monthly minute allowance is used up.
+    const minuteQuota = await checkQuota(req.auth!.organizationId, "minutes");
+    if (!minuteQuota.ok) {
+      res.status(403).json({ message: minuteQuota.message });
+      return;
+    }
+
     // Set (not increment) so re-launching a paused batch reflects this run's
     // size rather than accumulating across runs.
     await prisma.batch.update({
@@ -338,6 +346,13 @@ batchRoutes.post(
 
     if (batch.status !== "paused") {
       res.status(400).json({ message: "Only paused batches can be resumed." });
+      return;
+    }
+
+    // Hard stop: don't resume dialing once the monthly minutes are used up.
+    const minuteQuota = await checkQuota(req.auth!.organizationId, "minutes");
+    if (!minuteQuota.ok) {
+      res.status(403).json({ message: minuteQuota.message });
       return;
     }
 

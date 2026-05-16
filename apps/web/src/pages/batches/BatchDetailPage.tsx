@@ -28,6 +28,12 @@ interface BatchDetailPageProps {
   tab: "overview" | "items";
 }
 
+function batchApiMessage(err: unknown, fallback: string) {
+  return (
+    (err as { response?: { data?: { message?: string } } })?.response?.data?.message ?? fallback
+  );
+}
+
 function statusKey(status?: string): "draft" | "active" | "paused" | "completed" {
   const s = (status ?? "").toLowerCase();
   if (s === "active" || s === "running") return "active";
@@ -134,7 +140,7 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
           toast.success(result.message);
           setCsvFile(null);
         },
-        onError: () => toast.error("Failed to launch batch.")
+        onError: (err) => toast.error(batchApiMessage(err, "Failed to launch batch."))
       }
     );
   }
@@ -149,7 +155,7 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
   function handleResume() {
     if (!batchId) return;
     resumeBatch.mutate(batchId, {
-      onError: () => toast.error("Failed to resume batch.")
+      onError: (err) => toast.error(batchApiMessage(err, "Failed to resume batch."))
     });
   }
 

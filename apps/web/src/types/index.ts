@@ -81,6 +81,7 @@ export interface AgentRecord {
   summarizationEnabled: boolean;
   extractionEnabled: boolean;
   extractionPrompt: string;
+  ratingTemplate: string;
   inboundNumberId?: string;
 }
 
@@ -134,6 +135,15 @@ export interface SkillRating {
   evidence: string;
 }
 
+// Non-screening rating templates (lead qualification, sales, etc.) produce
+// these generic fields instead of skill scores.
+export interface TemplateFieldValue {
+  label: string;
+  kind: string; // "score" | "boolean" | "label"
+  value: string;
+  reason: string;
+}
+
 export interface RatingRow {
   id: string;
   ratingStatus: "pending" | "rated" | "failed" | "skipped" | string;
@@ -158,6 +168,8 @@ export interface RatingRow {
   communicationRating: number | null;
   communicationReason: string;
   skillRatings: Record<string, SkillRating>;
+  ratingTemplate: string;
+  templateFields: Record<string, TemplateFieldValue>;
   overallRating: number | null;
   ratingModel: string;
   ratingError: string | null;
@@ -258,4 +270,16 @@ export interface DashboardOverview {
   activeCampaigns: CampaignRecord[];
   recentCalls: CallRecord[];
   totalCost: number;
+  plan: string;
+  limits: {
+    maxAgents: number;
+    maxSeats: number;
+    monthlyMinuteLimit: number;
+    maxConcurrentCalls: number;
+  };
+  usage: {
+    agents: number;
+    seats: number;
+    monthMinutes: number;
+  };
 }

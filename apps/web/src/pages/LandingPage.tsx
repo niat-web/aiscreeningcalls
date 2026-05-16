@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, Navigate } from "react-router-dom";
 import {
   ArrowRight,
   Check,
+  X,
   Settings2,
   Phone,
   Mic,
@@ -17,6 +19,8 @@ import {
   Building2
 } from "lucide-react";
 import { useAuthStore } from "@/stores/authStore";
+import { useSubmitLead } from "@/hooks/usePlatform";
+import { toast } from "@/components/ui/Toast";
 
 // ─── Pricing data ─────────────────────────────────────────────────────────
 // Defaults: Plivo + Deepgram Nova-3 + Gemini 2.5 Flash + Cartesia Sonic-3.
@@ -39,6 +43,20 @@ const inr = (n: number) =>
   })}`;
 
 const usd = (n: number) => `$${(n / USD_TO_INR).toFixed(2)}`;
+
+// ─── Custom-plan sizing (₹5 / call-minute) ────────────────────────────────
+// Mirrors deriveCustomQuota() on the server — used for the live preview when
+// a visitor picks the Custom plan in the lead form.
+const PLAN_RATE = 5;
+function deriveLeadQuota(monthlyBudget: number) {
+  const minutes = Math.max(0, Math.floor(monthlyBudget / PLAN_RATE));
+  return {
+    minutes,
+    agents: Math.max(1, Math.floor(minutes / 250)),
+    seats: Math.max(1, Math.floor(minutes / 100)),
+    concurrent: Math.max(1, Math.floor(minutes / 800))
+  };
+}
 
 // ─── Brand mark ───────────────────────────────────────────────────────────
 
@@ -407,10 +425,207 @@ const plans: Plan[] = [
   }
 ];
 
+// ─── Lead capture modal (opened by the landing-page CTAs) ─────────────────
+
+const LEAD_TITLES: Record<string, string> = {
+  get_started: "Get started with AI CallAgent",
+  start_campaign: "Start your first campaign",
+  create_workspace: "Create your workspace",
+  talk_to_sales: "Talk to our team"
+};
+
+const PLAN_OPTIONS = ["Starter", "Growth", "Enterprise", "Custom"] as const;
+
+function LeadModal({
+  source,
+  initialPlan,
+  onClose
+}: {
+  source: string;
+  initialPlan?: string;
+  onClose: () => void;
+}) {
+  const submitLead = useSubmitLead();
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [company, setCompany] = useState("");
+  const [message, setMessage] = useState("");
+  const [plan, setPlan] = useState(initialPlan ?? "");
+  const [budget, setBudget] = useState(50000);
+
+  const derived = deriveLeadQuota(budget);
+
+  useEffect(() => {
+    // Note: we intentionally do NOT lock body scroll here — locking removes the
+    // scrollbar and makes the landing page shift/jump. The modal is fixed-
+    // positioned over a dimmed backdrop, so the page stays exactly as usual.
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!name.trim() || !email.trim()) {
+      toast.error("Please enter your name and email.");
+      return;
+    }
+    // Fold the chosen plan (and the custom budget + auto-sized usage) into the
+    // message so the super-admin sees exactly what the visitor asked for.
+    let planNote = "";
+    if (plan === "Custom") {
+      planNote =
+        `Plan of interest: Custom — budget ₹${budget.toLocaleString("en-IN")}/month ` +
+        `(≈ ${derived.minutes.toLocaleString("en-IN")} min, ${derived.agents} agents, ` +
+        `${derived.seats} seats, ${derived.concurrent} concurrent).`;
+    } else if (plan) {
+      planNote = `Plan of interest: ${plan}.`;
+    }
+    const fullMessage = [planNote, message.trim()].filter(Boolean).join("\n\n");
+
+    submitLead.mutate(
+      {
+        name: name.trim(),
+        email: email.trim(),
+        company: company.trim() || undefined,
+        message: fullMessage || undefined,
+        source
+      },
+      {
+        onSuccess: () => {
+          onClose();
+          toast.success("Submitted! We'll reply or call you back within one day.");
+        },
+        onError: () => toast.error("Couldn't submit right now. Please try again.")
+      }
+    );
+  }
+
+  return createPortal(
+    <div className="lp-modal__backdrop" onClick={onClose}>
+      <div className="lp-modal lp-modal--lead" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+        <button type="button" className="lp-modal__close" aria-label="Close" onClick={onClose}>
+          <X size={16} />
+        </button>
+
+        <div className="lp-modal__header">
+          <div className="lp-modal__heading">
+            <h3 className="lp-modal__title">{LEAD_TITLES[source] ?? "Get in touch"}</h3>
+            <p className="lp-modal__sub">
+              Share a few details and our team will reach out within one business day.
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={handleSubmit} className="lp-modal__form">
+          <div className="lp-modal__row">
+            <label className="lp-modal__field">
+              <span>Full name <em>*</em></span>
+              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Jane Cooper" />
+            </label>
+            <label className="lp-modal__field">
+              <span>Work email <em>*</em></span>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@company.com"
+              />
+            </label>
+          </div>
+
+          <div className="lp-modal__row">
+            <label className="lp-modal__field">
+              <span>Company</span>
+              <input value={company} onChange={(e) => setCompany(e.target.value)} placeholder="Acme Inc." />
+            </label>
+            <label className="lp-modal__field">
+              <span>Plan of interest</span>
+              <select value={plan} onChange={(e) => setPlan(e.target.value)}>
+                <option value="">I'm not sure yet</option>
+                {PLAN_OPTIONS.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          {plan === "Custom" ? (
+            <>
+              <label className="lp-modal__field">
+                <span>Monthly budget (₹)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={500}
+                  value={budget}
+                  onChange={(e) => setBudget(Math.max(0, parseInt(e.target.value) || 0))}
+                />
+              </label>
+              <div className="lp-lead-derived">
+                <div className="lp-lead-derived__head">
+                  Auto-sized at ₹{PLAN_RATE} / call-minute
+                </div>
+                <div className="lp-lead-derived__grid">
+                  <div>
+                    <strong>{derived.minutes.toLocaleString("en-IN")}</strong>
+                    <small>minutes / month</small>
+                  </div>
+                  <div>
+                    <strong>{derived.agents.toLocaleString("en-IN")}</strong>
+                    <small>agents</small>
+                  </div>
+                  <div>
+                    <strong>{derived.seats.toLocaleString("en-IN")}</strong>
+                    <small>team seats</small>
+                  </div>
+                  <div>
+                    <strong>{derived.concurrent.toLocaleString("en-IN")}</strong>
+                    <small>concurrent calls</small>
+                  </div>
+                </div>
+              </div>
+            </>
+          ) : null}
+
+          <label className="lp-modal__field">
+            <span>How can we help?</span>
+            <textarea
+              rows={3}
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              placeholder="Tell us about your use case…"
+            />
+          </label>
+
+          <button
+            type="submit"
+            className="lp-btn lp-btn--primary lp-modal__submit"
+            disabled={submitLead.isPending}
+          >
+            {submitLead.isPending ? "Submitting…" : "Submit request"}
+            <ArrowRight size={14} />
+          </button>
+          <p className="lp-modal__note">
+            <Check size={12} /> No credit card required · We reply within one business day
+          </p>
+        </form>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
 // ─── Main landing page ────────────────────────────────────────────────────
 
 export default function LandingPage() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const [leadSource, setLeadSource] = useState<string | null>(null);
+  const [leadPlan, setLeadPlan] = useState<string | undefined>(undefined);
 
   if (isAuthenticated) {
     return <Navigate to="/dashboard" replace />;
@@ -430,10 +645,17 @@ export default function LandingPage() {
         </nav>
         <div className="lp-nav__actions">
           <Link to="/login" className="lp-nav__signin">Sign in</Link>
-          <Link to="/login" className="lp-nav__cta">
+          <button
+            type="button"
+            className="lp-nav__cta"
+            onClick={() => {
+              setLeadPlan(undefined);
+              setLeadSource("get_started");
+            }}
+          >
             Get started
             <ArrowRight size={14} />
-          </Link>
+          </button>
         </div>
       </header>
 
@@ -467,26 +689,6 @@ export default function LandingPage() {
           </ul>
         </div>
         <HeroVisual />
-      </section>
-
-      {/* Provider line */}
-      <section className="lp-providers">
-        <span className="lp-providers__label">Built on</span>
-        <div className="lp-providers__items">
-          <span>Plivo</span>
-          <span className="lp-providers__sep">·</span>
-          <span>Deepgram Nova-3</span>
-          <span className="lp-providers__sep">·</span>
-          <span>Google Gemini 2.5 Flash</span>
-          <span className="lp-providers__sep">·</span>
-          <span>Cartesia Sonic-3</span>
-          <span className="lp-providers__sep">·</span>
-          <span>OpenAI</span>
-          <span className="lp-providers__sep">·</span>
-          <span>MongoDB</span>
-          <span className="lp-providers__sep">·</span>
-          <span>Redis</span>
-        </div>
       </section>
 
       {/* Features */}
@@ -536,10 +738,17 @@ export default function LandingPage() {
           })}
         </ol>
         <div className="lp-section__cta">
-          <Link to="/register" className="lp-btn lp-btn--primary">
+          <button
+            type="button"
+            className="lp-btn lp-btn--primary"
+            onClick={() => {
+              setLeadPlan(undefined);
+              setLeadSource("start_campaign");
+            }}
+          >
             Start your first campaign
             <ArrowRight size={14} />
-          </Link>
+          </button>
         </div>
       </section>
 
@@ -577,6 +786,17 @@ export default function LandingPage() {
                   </li>
                 ))}
               </ul>
+              <button
+                type="button"
+                className={`lp-btn ${plan.featured ? "lp-btn--primary" : "lp-btn--ghost"} lp-plan__cta`}
+                onClick={() => {
+                  setLeadPlan(plan.name);
+                  setLeadSource("get_started");
+                }}
+              >
+                {plan.name === "Custom" ? "Build my plan" : `Get the ${plan.name} plan`}
+                <ArrowRight size={14} />
+              </button>
             </article>
           ))}
         </div>
@@ -639,11 +859,11 @@ export default function LandingPage() {
           </p>
         </div>
         <div className="lp-support">
-          <a href="mailto:support@aicallagent.com" className="lp-support__channel">
+          <a href="mailto:kellatirupathirao049@gmail.com" className="lp-support__channel">
             <span className="lp-support__icon"><Mail size={18} /></span>
             <div className="lp-support__body">
               <strong>Email support</strong>
-              <span>support@aicallagent.com</span>
+              <span>kellatirupathirao049@gmail.com</span>
               <p>For setup help, billing questions, and account issues.</p>
             </div>
           </a>
@@ -655,11 +875,11 @@ export default function LandingPage() {
               <p>Step-by-step setup, architecture, and troubleshooting.</p>
             </div>
           </Link>
-          <a href="mailto:sales@aicallagent.com" className="lp-support__channel">
+          <a href="mailto:kellatirupathirao049@gmail.com" className="lp-support__channel">
             <span className="lp-support__icon"><Building2 size={18} /></span>
             <div className="lp-support__body">
               <strong>Enterprise &amp; sales</strong>
-              <span>sales@aicallagent.com</span>
+              <span>kellatirupathirao049@gmail.com</span>
               <p>Multi-team rollouts, custom quotas, and procurement.</p>
             </div>
           </a>
@@ -675,13 +895,27 @@ export default function LandingPage() {
             real call today — screening, support, surveys, and more.
           </p>
           <div className="lp-cta-band__actions">
-            <Link to="/register" className="lp-btn lp-btn--primary lp-btn--lg">
+            <button
+              type="button"
+              className="lp-btn lp-btn--primary lp-btn--lg"
+              onClick={() => {
+                setLeadPlan(undefined);
+                setLeadSource("create_workspace");
+              }}
+            >
               Create your workspace
               <ArrowRight size={14} />
-            </Link>
-            <a href="mailto:sales@aicallagent.com" className="lp-btn lp-btn--ghost lp-btn--lg">
+            </button>
+            <button
+              type="button"
+              className="lp-btn lp-btn--ghost lp-btn--lg"
+              onClick={() => {
+                setLeadPlan(undefined);
+                setLeadSource("talk_to_sales");
+              }}
+            >
               Talk to sales
-            </a>
+            </button>
           </div>
         </div>
       </section>
@@ -718,7 +952,7 @@ export default function LandingPage() {
               <li><Link to="/documentation">Documentation</Link></li>
               <li><Link to="/documentation/pricing-cost">Pricing breakdown</Link></li>
               <li><a href="#support">Support</a></li>
-              <li><a href="mailto:support@aicallagent.com">Contact support</a></li>
+              <li><a href="mailto:kellatirupathirao049@gmail.com">Contact support</a></li>
             </ul>
           </div>
 
@@ -742,6 +976,17 @@ export default function LandingPage() {
           </div>
         </div>
       </footer>
+
+      {leadSource ? (
+        <LeadModal
+          source={leadSource}
+          initialPlan={leadPlan}
+          onClose={() => {
+            setLeadSource(null);
+            setLeadPlan(undefined);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

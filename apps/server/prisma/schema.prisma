@@ -31,6 +31,28 @@ model Organization {
   aiCredentials  AiCredential[]
 }
 
+// Platform-wide configuration — a single row, controlled only by super-admins.
+model PlatformConfig {
+  id                     String   @id @default(uuid()) @map("_id")
+  registrationEnabled    Boolean  @default(false) // public /register page on/off
+  showInfraToOrgs        Boolean  @default(false) // org roles see Providers/AI Services/Balances
+  showDeveloperApiToOrgs Boolean  @default(false) // org roles see API keys / webhooks
+  maintenanceMode        Boolean  @default(false) // platform-wide maintenance banner
+  updatedAt              DateTime @updatedAt
+}
+
+// Lead / interest form submissions from the public landing page CTAs.
+model LeadResponse {
+  id        String   @id @default(uuid()) @map("_id")
+  name      String
+  email     String
+  company   String?
+  message   String?
+  source    String   @default("get_started") // which CTA the form opened from
+  status    String   @default("pending")     // pending | verified
+  createdAt DateTime @default(now())
+}
+
 model AiCredential {
   id                   String       @id @default(uuid()) @map("_id")
   organizationId       String
@@ -145,6 +167,7 @@ model Agent {
   analyticsWebhookUrl        String?
   inboundNumberId            String?
   ratingSkills               Json?        // ["ReactJS","NodeJS","SQLite"] — dynamic rating columns
+  ratingTemplate             String       @default("screening") // screening | lead_qualification | sales | appointment | feedback
   createdAt                  DateTime     @default(now())
   updatedAt                  DateTime     @updatedAt
   campaigns                  Campaign[]
@@ -260,6 +283,8 @@ model CallRating {
   communicationRating Int?
   communicationReason String?
   skillRatings    Json     // { "ReactJS": { rating: 4, reason: "...", evidence: "..." }, ... }
+  template        String?  // rating template: screening (default/null) | lead_qualification | sales | appointment | feedback
+  templateFields  Json?    // non-screening templates: { key: { label, kind, value, reason } }
   overallRating   Float?
   model           String
   status          String   @default("rated") // rated | failed

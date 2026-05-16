@@ -17,6 +17,9 @@ import RatingsPage from "@/pages/ratings/RatingsPage";
 import DocumentationPage from "@/pages/documentation/DocumentationPage";
 import PricingPage from "@/pages/documentation/PricingPage";
 import PlatformPage from "@/pages/platform/PlatformPage";
+import OrgDetailPage from "@/pages/platform/OrgDetailPage";
+import PlatformConfigPage from "@/pages/platform/PlatformConfigPage";
+import PlatformResponsesPage from "@/pages/platform/PlatformResponsesPage";
 import NumbersPage from "@/pages/numbers/NumbersPage";
 import SettingsPage from "@/pages/settings/SettingsPage";
 import NotFoundPage from "@/pages/NotFoundPage";
@@ -74,7 +77,18 @@ export const router = createBrowserRouter([
       { path: "/settings/team", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="team" /></RoleGuard> },
       { path: "/settings/audit", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="audit" /></RoleGuard> },
       { path: "/settings/developer", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="developer" /></RoleGuard> },
-      { path: "/platform", element: <PlatformPage /> }
+      { path: "/platform", element: <PlatformPage /> },
+      { path: "/platform/config", element: <PlatformConfigPage /> },
+      { path: "/platform/responses", element: <PlatformResponsesPage /> },
+      { path: "/platform/organizations/:orgId", element: <Navigate to="overview" replace /> },
+      { path: "/platform/organizations/:orgId/overview", element: <OrgDetailPage section="overview" /> },
+      { path: "/platform/organizations/:orgId/agents", element: <OrgDetailPage section="agents" /> },
+      { path: "/platform/organizations/:orgId/team", element: <OrgDetailPage section="team" /> },
+      { path: "/platform/organizations/:orgId/campaigns", element: <OrgDetailPage section="campaigns" /> },
+      { path: "/platform/organizations/:orgId/batches", element: <OrgDetailPage section="batches" /> },
+      { path: "/platform/organizations/:orgId/calls", element: <OrgDetailPage section="calls" /> },
+      { path: "/platform/organizations/:orgId/ratings", element: <OrgDetailPage section="ratings" /> },
+      { path: "/platform/organizations/:orgId/workspace", element: <OrgDetailPage section="workspace" /> }
     ]
   },
   {

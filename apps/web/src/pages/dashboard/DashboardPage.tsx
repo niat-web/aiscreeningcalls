@@ -1,12 +1,84 @@
+import { useNavigate } from "react-router-dom";
+import { Building2 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { MetricCard } from "@/components/ui/MetricCard";
+import { MinutesAlert } from "@/components/ui/MinutesAlert";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { useDashboard } from "@/hooks/useDashboard";
 import { useAnalytics } from "@/hooks/useAnalytics";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { usePlatformOrganizations } from "@/hooks/usePlatform";
 
 const FUNNEL_COLORS = ["#8b5cf6", "#3b82f6", "#06b6d4", "#10b981"];
+
+const PLAN_LABELS: Record<string, string> = {
+  starter: "Starter",
+  growth: "Growth",
+  enterprise: "Enterprise",
+  custom: "Custom"
+};
+
+// Super-admin only: a per-organization overview across the whole platform.
+function PlatformOverview() {
+  const navigate = useNavigate();
+  const { data: orgs = [], isLoading } = usePlatformOrganizations();
+
+  return (
+    <Card>
+      <div className="section-title">Organizations overview</div>
+      {isLoading ? (
+        <div className="orgd-muted">Loading organizations…</div>
+      ) : orgs.length === 0 ? (
+        <EmptyState compact title="No organizations" description="Organizations appear here as workspaces are created." />
+      ) : (
+        <div className="orgd-table-wrap">
+          <table className="orgd-table orgd-table--rows">
+            <thead>
+              <tr>
+                <th>Organization</th>
+                <th>Plan</th>
+                <th>Status</th>
+                <th>Agents</th>
+                <th>Seats</th>
+                <th>Minutes (month)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {orgs.map((org) => (
+                <tr
+                  key={org.id}
+                  className="orgd-table__clickable"
+                  onClick={() => navigate(`/platform/organizations/${org.id}/overview`)}
+                >
+                  <td>
+                    <span className="orgd-orgcell">
+                      <Building2 size={14} />
+                      <strong>{org.name}</strong>
+                    </span>
+                  </td>
+                  <td><span className="plan-badge">{PLAN_LABELS[org.plan] ?? org.plan}</span></td>
+                  <td>
+                    <StatusBadge tone={org.status === "suspended" ? "danger" : "success"}>
+                      {org.status === "suspended" ? "Suspended" : "Active"}
+                    </StatusBadge>
+                  </td>
+                  <td>{org.usage.agents} / {org.limits.maxAgents}</td>
+                  <td>{org.usage.seats} / {org.limits.maxSeats}</td>
+                  <td>
+                    {org.usage.monthMinutes.toLocaleString("en-IN")} /{" "}
+                    {org.limits.monthlyMinuteLimit.toLocaleString("en-IN")}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}
 
 function inr(n: number) {
   return `₹${n.toLocaleString("en-IN", { maximumFractionDigits: n < 100 ? 2 : 0 })}`;
@@ -15,12 +87,23 @@ function inr(n: number) {
 export default function DashboardPage() {
   const { data, isLoading } = useDashboard();
   const { data: analytics } = useAnalytics();
+  const { data: currentUser } = useCurrentUser();
 
   return (
     <div className="page-stack">
       <PageHeader title="Dashboard" subtitle="Overview of your voice screening activity" />
 
       {isLoading ? <Card className="form-card">Loading dashboard...</Card> : null}
+
+      {data ? (
+        <MinutesAlert
+          monthMinutes={data.usage.monthMinutes}
+          monthlyMinuteLimit={data.limits.monthlyMinuteLimit}
+          plan={data.plan}
+        />
+      ) : null}
+
+      {currentUser?.isPlatformAdmin ? <PlatformOverview /> : null}
 
       <div className="metrics-grid">
         {(data?.stats ?? []).map((stat) => (

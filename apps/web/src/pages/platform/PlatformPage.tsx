@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { Navigate } from "react-router-dom";
-import { Building2, PauseCircle, PlayCircle, Pencil, Plus, ShieldCheck, Trash2, X } from "lucide-react";
+import { Navigate, useNavigate } from "react-router-dom";
+import { Building2, ChevronRight, PauseCircle, PlayCircle, Pencil, Plus, ShieldCheck, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -12,7 +12,9 @@ import { Select } from "@/components/ui/Select";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import {
+  useCreateOrganization,
   useCreatePlatformAdmin,
+  useDeleteOrganization,
   useGrantPlatformAdmin,
   usePlatformAdmins,
   usePlatformOrganizations,
@@ -57,14 +59,18 @@ function UsageCell({ used, limit, unit }: { used: number; limit: number; unit?: 
 }
 
 export default function PlatformPage() {
+  const navigate = useNavigate();
   const { data: currentUser, isLoading: userLoading } = useCurrentUser();
   const { data: orgs = [], isLoading } = usePlatformOrganizations();
   const { data: admins = [] } = usePlatformAdmins();
   const updateOrg = useUpdateOrganization();
+  const deleteOrg = useDeleteOrganization();
   const revokeAdmin = useRevokePlatformAdmin();
   const [editing, setEditing] = useState<PlatformOrg | null>(null);
+  const [orgToDelete, setOrgToDelete] = useState<PlatformOrg | null>(null);
   const [adminToRevoke, setAdminToRevoke] = useState<PlatformAdmin | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  const [addOrgOpen, setAddOrgOpen] = useState(false);
 
   const summary = useMemo(() => {
     return {
@@ -94,6 +100,23 @@ export default function PlatformPage() {
       onError: () => {
         setAdminToRevoke(null);
         toast.error("Failed to revoke super-admin access.");
+      }
+    });
+  }
+
+  function handleConfirmDeleteOrg() {
+    if (!orgToDelete) return;
+    deleteOrg.mutate(orgToDelete.id, {
+      onSuccess: () => {
+        setOrgToDelete(null);
+        toast.success("Organization deleted.");
+      },
+      onError: (err) => {
+        setOrgToDelete(null);
+        const msg =
+          (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??
+          "Failed to delete organization.";
+        toast.error(msg);
       }
     });
   }
@@ -186,6 +209,14 @@ export default function PlatformPage() {
         )}
       </Card>
 
+      <div className="plat-orgs-head">
+        <h3>Organizations</h3>
+        <Button variant="primary" onClick={() => setAddOrgOpen(true)}>
+          <Plus size={14} />
+          <span>Create organization</span>
+        </Button>
+      </div>
+
       {isLoading ? <Card className="form-card">Loading organizations...</Card> : null}
       {!isLoading && orgs.length === 0 ? (
         <EmptyState title="No organizations" description="Organizations will appear here as workspaces are created." />
@@ -209,7 +240,17 @@ export default function PlatformPage() {
               return (
                 <div
                   key={org.id}
-                  className={`data-table__row ${suspended ? "data-table__row--suspended" : ""}`}
+                  role="button"
+                  tabIndex={0}
+                  title={`Open ${org.name}`}
+                  className={`data-table__row data-table__row--clickable ${suspended ? "data-table__row--suspended" : ""}`}
+                  onClick={() => navigate(`/platform/organizations/${org.id}/overview`)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      navigate(`/platform/organizations/${org.id}/overview`);
+                    }
+                  }}
                 >
                   <div className="plat-org">
                     <div className="plat-org__icon">
@@ -217,8 +258,14 @@ export default function PlatformPage() {
                     </div>
                     <div className="plat-org__text">
                       <span className="plat-org__name">{org.name}</span>
-                      <span className="plat-org__slug">{org.slug}</span>
+                      <span
+                        className="plat-org__slug"
+                        title={org.primaryAdmin?.email ?? undefined}
+                      >
+                        {org.primaryAdmin ? org.primaryAdmin.name : "No primary admin"}
+                      </span>
                     </div>
+                    <ChevronRight size={15} className="plat-org__chev" />
                   </div>
                   <span>
                     <span className="plan-badge">{PLAN_LABELS[org.plan] ?? org.plan}</span>
@@ -236,7 +283,7 @@ export default function PlatformPage() {
                     unit="min"
                   />
                   <span className="plat-cell-num">{org.limits.maxConcurrentCalls}</span>
-                  <div className="plat-cell-actions">
+                  <div className="plat-cell-actions" onClick={(e) => e.stopPropagation()}>
                     <button
                       type="button"
                       className="plat-row-btn"
@@ -256,6 +303,15 @@ export default function PlatformPage() {
                       {suspended ? <PlayCircle size={13} /> : <PauseCircle size={13} />}
                       <span>{suspended ? "Reactivate" : "Suspend"}</span>
                     </button>
+                    <button
+                      type="button"
+                      className="plat-row-btn plat-row-btn--red"
+                      onClick={() => setOrgToDelete(org)}
+                      title="Delete organization"
+                    >
+                      <Trash2 size={13} />
+                      <span>Delete</span>
+                    </button>
                   </div>
                 </div>
               );
@@ -265,6 +321,8 @@ export default function PlatformPage() {
       ) : null}
 
       <AddSuperAdminModal open={addOpen} onClose={() => setAddOpen(false)} />
+
+      <CreateOrgModal open={addOrgOpen} onClose={() => setAddOrgOpen(false)} />
 
       <EditOrgModal
         org={editing}
@@ -292,6 +350,18 @@ export default function PlatformPage() {
         isLoading={revokeAdmin.isPending}
         onConfirm={handleConfirmRevoke}
         onCancel={() => setAdminToRevoke(null)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(orgToDelete)}
+        tone="danger"
+        title={`Delete ${orgToDelete?.name}?`}
+        description="This permanently removes the organization and everything inside it — users, agents, campaigns, batches, calls, ratings, and credentials. This cannot be undone."
+        confirmLabel="Delete organization"
+        cancelLabel="Cancel"
+        isLoading={deleteOrg.isPending}
+        onConfirm={handleConfirmDeleteOrg}
+        onCancel={() => setOrgToDelete(null)}
       />
     </div>
   );
@@ -656,6 +726,188 @@ function AddSuperAdminModal({ open, onClose }: { open: boolean; onClose: () => v
               : mode === "promote"
                 ? "Add super-admin"
                 : "Create account"}
+          </Button>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+// ─── Create organization dialog (super-admin) ────────────────────────
+
+function CreateOrgModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const createOrg = useCreateOrganization();
+  const [orgName, setOrgName] = useState("");
+  const [plan, setPlan] = useState("starter");
+  const [monthlyBudget, setMonthlyBudget] = useState(50000);
+  const [adminName, setAdminName] = useState("");
+  const [adminEmail, setAdminEmail] = useState("");
+  const [adminPassword, setAdminPassword] = useState("");
+
+  const derived = deriveCustomQuota(monthlyBudget);
+
+  useEffect(() => {
+    if (!open) return;
+    setOrgName("");
+    setPlan("starter");
+    setMonthlyBudget(50000);
+    setAdminName("");
+    setAdminEmail("");
+    setAdminPassword("");
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
+    document.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [open, onClose]);
+
+  if (!open) return null;
+  const busy = createOrg.isPending;
+
+  function handleCreate() {
+    if (!orgName.trim() || !adminName.trim() || !adminEmail.trim() || adminPassword.length < 8) {
+      toast.error("Fill in the organization name, admin name, a valid email, and an 8+ character password.");
+      return;
+    }
+    createOrg.mutate(
+      {
+        organizationName: orgName.trim(),
+        plan,
+        adminName: adminName.trim(),
+        adminEmail: adminEmail.trim(),
+        adminPassword,
+        ...(plan === "custom" ? { monthlyBudget } : {})
+      },
+      {
+        onSuccess: () => {
+          toast.success("Organization created.");
+          onClose();
+        },
+        onError: (err) => {
+          const msg =
+            (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??
+            "Failed to create organization.";
+          toast.error(msg);
+        }
+      }
+    );
+  }
+
+  return createPortal(
+    <div className="confirm-dialog__backdrop" onClick={() => !busy && onClose()}>
+      <div
+        className="confirm-dialog batch-edit-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="create-org-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button
+          type="button"
+          className="confirm-dialog__close"
+          aria-label="Close"
+          onClick={onClose}
+          disabled={busy}
+        >
+          <X size={16} />
+        </button>
+
+        <h3 id="create-org-title" className="confirm-dialog__title batch-edit-dialog__title">
+          Create organization
+        </h3>
+        <p className="confirm-dialog__description batch-edit-dialog__sub">
+          Creates a new workspace and its first admin account.
+        </p>
+
+        <div className="batch-edit-dialog__form">
+          <label className="field">
+            <span>Organization name</span>
+            <Input value={orgName} onChange={(e) => setOrgName(e.target.value)} placeholder="Acme Inc." />
+          </label>
+          <label className="field">
+            <span>Plan</span>
+            <Select value={plan} onChange={(e) => setPlan(e.target.value)}>
+              <option value="starter">Starter</option>
+              <option value="growth">Growth</option>
+              <option value="enterprise">Enterprise</option>
+              <option value="custom">Custom (budget-based)</option>
+            </Select>
+          </label>
+          {plan === "custom" ? (
+            <>
+              <label className="field">
+                <span>Monthly budget (₹)</span>
+                <Input
+                  type="number"
+                  min={0}
+                  step={500}
+                  value={monthlyBudget}
+                  onChange={(e) => setMonthlyBudget(Math.max(0, parseInt(e.target.value) || 0))}
+                />
+              </label>
+              <div className="plat-derived">
+                <div className="plat-derived__head">
+                  Auto-sized at ₹{CUSTOM_RATE} / call-minute
+                </div>
+                <div className="plat-derived__grid">
+                  <div>
+                    <span>{derived.minutes.toLocaleString("en-IN")}</span>
+                    <small>minutes / month</small>
+                  </div>
+                  <div>
+                    <span>{derived.agents.toLocaleString("en-IN")}</span>
+                    <small>agents</small>
+                  </div>
+                  <div>
+                    <span>{derived.seats.toLocaleString("en-IN")}</span>
+                    <small>team seats</small>
+                  </div>
+                  <div>
+                    <span>{derived.concurrent.toLocaleString("en-IN")}</span>
+                    <small>concurrent calls</small>
+                  </div>
+                </div>
+              </div>
+            </>
+          ) : null}
+          <div className="form-grid form-grid--2">
+            <label className="field">
+              <span>Admin name</span>
+              <Input value={adminName} onChange={(e) => setAdminName(e.target.value)} placeholder="Jane Doe" />
+            </label>
+            <label className="field">
+              <span>Admin email</span>
+              <Input
+                type="email"
+                value={adminEmail}
+                onChange={(e) => setAdminEmail(e.target.value)}
+                placeholder="admin@company.com"
+              />
+            </label>
+          </div>
+          <label className="field">
+            <span>Admin password</span>
+            <Input
+              type="password"
+              value={adminPassword}
+              onChange={(e) => setAdminPassword(e.target.value)}
+              placeholder="Minimum 8 characters"
+            />
+          </label>
+        </div>
+
+        <div className="confirm-dialog__actions">
+          <Button onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button variant="primary" disabled={busy} onClick={handleCreate}>
+            {busy ? "Creating…" : "Create organization"}
           </Button>
         </div>
       </div>

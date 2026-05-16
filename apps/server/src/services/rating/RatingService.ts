@@ -20,6 +20,48 @@ export interface RatingResult {
 
 const FALLBACK_SKILLS = ["Communication", "Clarity"];
 
+// ─── Non-screening rating templates ──────────────────────────────────────
+// Each template defines the fields the post-call evaluator fills in. "score"
+// = 1-5 number, "boolean" = Yes/No/Unclear, "label" = one of `options`.
+export interface TemplateField {
+  key: string;
+  label: string;
+  kind: "score" | "boolean" | "label";
+  options?: string[];
+}
+
+export interface TemplateFieldResult {
+  label: string;
+  kind: "score" | "boolean" | "label";
+  value: string;
+  reason: string;
+}
+
+export const TEMPLATE_SPECS: Record<string, TemplateField[]> = {
+  lead_qualification: [
+    { key: "interested", label: "Interested", kind: "boolean" },
+    { key: "leadQuality", label: "Lead quality", kind: "label", options: ["Hot", "Warm", "Cold"] },
+    { key: "budgetSignal", label: "Budget signal", kind: "label", options: ["Strong", "Some", "None"] },
+    { key: "timeline", label: "Timeline", kind: "label", options: ["Immediate", "This month", "Later"] }
+  ],
+  sales: [
+    { key: "interested", label: "Interested", kind: "boolean" },
+    { key: "conversionLikelihood", label: "Conversion likelihood", kind: "score" },
+    { key: "sentiment", label: "Sentiment", kind: "label", options: ["Positive", "Neutral", "Negative"] },
+    { key: "nextStep", label: "Next step", kind: "label", options: ["Ready to close", "Follow-up needed", "Send information", "Not interested"] }
+  ],
+  appointment: [
+    { key: "outcome", label: "Outcome", kind: "label", options: ["Confirmed", "Rescheduled", "Cancelled", "No response"] },
+    { key: "attendanceLikelihood", label: "Will attend", kind: "label", options: ["Likely", "Unsure", "Unlikely"] }
+  ],
+  feedback: [
+    { key: "sentiment", label: "Sentiment", kind: "label", options: ["Positive", "Neutral", "Negative"] },
+    { key: "satisfaction", label: "Satisfaction", kind: "score" },
+    { key: "issueResolved", label: "Issue resolved", kind: "boolean" },
+    { key: "wouldRecommend", label: "Would recommend", kind: "boolean" }
+  ]
+};
+
 function normalizeRatingValue(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) {
     const rounded = Math.round(value);
@@ -169,6 +211,114 @@ ${transcript}`;
     return { result, model };
   }
 
+  // Normalize one LLM-returned field value to the field's allowed shape.
+  private normalizeFieldValue(field: TemplateField, value: unknown): string {
+    const s =
+      typeof value === "string" ? value.trim()
+        : typeof value === "number" ? String(value)
+          : typeof value === "boolean" ? (value ? "Yes" : "No")
+            : "";
+    if (field.kind === "boolean") {
+      if (/^(y|true)/i.test(s)) return "Yes";
+      if (/^(n|false)/i.test(s)) return "No";
+      return "Unclear";
+    }
+    if (field.kind === "score") {
+      const n = normalizeRatingValue(s);
+      return n === null ? "N/A" : String(n);
+    }
+    // label
+    const opts = field.options ?? [];
+    const match = opts.find((o) => o.toLowerCase() === s.toLowerCase());
+    return match ?? "Unknown";
+  }
+
+  /**
+   * Generate a rating for a non-screening template (lead qualification, sales,
+   * appointment, feedback). Returns one { value, reason } per template field.
+   */
+  async generateTemplateRating(
+    organizationId: string,
+    transcript: string,
+    template: string
+  ): Promise<{ fields: Record<string, TemplateFieldResult>; overall: number | null; model: string }> {
+    const spec = TEMPLATE_SPECS[template];
+    if (!spec) throw new Error(`Unknown rating template: ${template}`);
+
+    const { client, model } = await this.getClient(organizationId);
+    const abortController = new AbortController();
+    const abortTimeout = setTimeout(() => abortController.abort(), 30_000);
+
+    const fieldRules = spec
+      .map((f) => {
+        if (f.kind === "boolean") return `"${f.key}": "Yes", "No" or "Unclear"`;
+        if (f.kind === "score") return `"${f.key}": integer 1-5 (1=poor, 5=excellent)`;
+        return `"${f.key}": one of ${JSON.stringify(f.options ?? [])}`;
+      })
+      .join("; ");
+
+    const systemPrompt =
+      "You are an impartial call evaluator. Based ONLY on the transcript, assess the call. " +
+      "For each field return an object { value, reason }, where reason is one short sentence (<=25 words). " +
+      "Field value rules — " + fieldRules + ". " +
+      'If the transcript does not cover a field, set value to "Unknown". ' +
+      'Return STRICT JSON only, no markdown, shaped as { "fields": { "<key>": { "value": ..., "reason": ... } } }.';
+
+    const userPrompt = `Fields to assess: ${spec.map((f) => f.key).join(", ")}
+
+Transcript:
+${transcript}`;
+
+    let completion;
+    try {
+      completion = await client.chat.completions.create(
+        {
+          model,
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: userPrompt }
+          ],
+          temperature: 0.1,
+          max_tokens: 700,
+          response_format: { type: "json_object" }
+        },
+        { signal: abortController.signal as AbortSignal }
+      );
+    } finally {
+      clearTimeout(abortTimeout);
+    }
+
+    const raw = completion.choices[0]?.message?.content ?? "{}";
+    const parsed = JSON.parse(raw) as {
+      fields?: Record<string, { value?: unknown; reason?: unknown }>;
+    };
+    const parsedFields = parsed.fields ?? {};
+
+    const fields: Record<string, TemplateFieldResult> = {};
+    let scoreSum = 0;
+    let scoreCount = 0;
+    for (const f of spec) {
+      const v = parsedFields[f.key] ?? {};
+      const value = this.normalizeFieldValue(f, v.value);
+      fields[f.key] = {
+        label: f.label,
+        kind: f.kind,
+        value,
+        reason: typeof v.reason === "string" ? v.reason : ""
+      };
+      if (f.kind === "score") {
+        const n = normalizeRatingValue(value);
+        if (n !== null) {
+          scoreSum += n;
+          scoreCount += 1;
+        }
+      }
+    }
+
+    const overall = scoreCount > 0 ? scoreSum / scoreCount : null;
+    return { fields, overall, model };
+  }
+
   /**
    * Generate and persist a rating for a single call.
    * Idempotent: overwrites existing rating row for the call.
@@ -199,6 +349,77 @@ ${transcript}`;
     if (duration < 30 || transcript.length < 200) {
       await prisma.call.update({ where: { id: callId }, data: { ratingStatus: "skipped" } });
       return { status: "skipped", reason: "call too short for meaningful rating" };
+    }
+
+    const ratingTemplate =
+      (call.agent as unknown as { ratingTemplate?: string }).ratingTemplate || "screening";
+
+    // ─── Non-screening templates (lead qualification, sales, appointment, feedback) ───
+    if (ratingTemplate !== "screening" && TEMPLATE_SPECS[ratingTemplate]) {
+      try {
+        const { fields, overall, model } = await this.generateTemplateRating(
+          call.organizationId,
+          transcript,
+          ratingTemplate
+        );
+        await prisma.callRating.upsert({
+          where: { callId },
+          create: {
+            callId,
+            organizationId: call.organizationId,
+            agentId: call.agentId ?? null,
+            candidatePhone,
+            candidateName,
+            skillRatings: {} as object,
+            template: ratingTemplate,
+            templateFields: fields as unknown as object,
+            overallRating: overall,
+            model,
+            status: "rated",
+            errorMessage: null
+          },
+          update: {
+            agentId: call.agentId ?? null,
+            candidatePhone,
+            candidateName,
+            skillRatings: {} as object,
+            template: ratingTemplate,
+            templateFields: fields as unknown as object,
+            overallRating: overall,
+            selfIntroRating: null,
+            selfIntroReason: null,
+            communicationRating: null,
+            communicationReason: null,
+            model,
+            status: "rated",
+            errorMessage: null,
+            generatedAt: new Date()
+          }
+        });
+        await prisma.call.update({ where: { id: callId }, data: { ratingStatus: "rated" } });
+        return { status: "rated" };
+      } catch (err) {
+        const msg = (err as Error).message;
+        console.error(`[RatingService] Template rating failed for call ${callId}:`, msg);
+        await prisma.callRating
+          .upsert({
+            where: { callId },
+            create: {
+              callId,
+              organizationId: call.organizationId,
+              agentId: call.agentId ?? null,
+              skillRatings: {} as object,
+              template: ratingTemplate,
+              model: "",
+              status: "failed",
+              errorMessage: msg
+            },
+            update: { status: "failed", errorMessage: msg, generatedAt: new Date() }
+          })
+          .catch(() => undefined);
+        await prisma.call.update({ where: { id: callId }, data: { ratingStatus: "failed" } });
+        return { status: "failed", reason: msg };
+      }
     }
 
     // Pull skills from agent.ratingSkills (Json), else auto-extract from prompt

@@ -51,6 +51,7 @@ interface AgentEntity {
   summarizationEnabled: boolean;
   extractionEnabled: boolean;
   extractionPrompt: string | null;
+  ratingTemplate: string | null;
   inboundNumberId: string | null;
 }
 
@@ -293,6 +294,7 @@ export function mapAgent(agent: AgentEntity) {
     summarizationEnabled: agent.summarizationEnabled,
     extractionEnabled: agent.extractionEnabled,
     extractionPrompt: agent.extractionPrompt ?? "",
+    ratingTemplate: agent.ratingTemplate ?? "screening",
     inboundNumberId: agent.inboundNumberId ?? undefined
   };
 }
@@ -380,6 +382,8 @@ export interface CallRatingEntity {
   communicationRating: number | null;
   communicationReason: string | null;
   skillRatings: unknown;
+  template: string | null;
+  templateFields: unknown;
   overallRating: number | null;
   model: string;
   status: string;
@@ -414,6 +418,15 @@ export function mapRatedCall(call: RatedCallEntity) {
       ? (call.rating.skillRatings as Record<string, { rating: number | null; reason: string; evidence: string }>)
       : {};
 
+  const templateFields =
+    call.rating?.templateFields && typeof call.rating.templateFields === "object"
+      ? (call.rating.templateFields as Record<
+          string,
+          { label: string; kind: string; value: string; reason: string }
+        >)
+      : {};
+  const ratingTemplate = call.rating?.template ?? call.agent?.ratingTemplate ?? "screening";
+
   const source: "test" | "campaign" | "batch" = call.campaignId ? "campaign" : "test";
   const agentSkills = Array.isArray(call.agent?.ratingSkills)
     ? ((call.agent?.ratingSkills as unknown[]).filter((v): v is string => typeof v === "string"))
@@ -446,6 +459,8 @@ export function mapRatedCall(call: RatedCallEntity) {
     communicationRating: call.rating?.communicationRating ?? null,
     communicationReason: call.rating?.communicationReason ?? "",
     skillRatings,
+    ratingTemplate,
+    templateFields,
     overallRating: call.rating?.overallRating ?? null,
     ratingModel: call.rating?.model ?? "",
     ratingError: call.rating?.errorMessage ?? null,

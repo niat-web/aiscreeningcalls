@@ -4,6 +4,7 @@ import { prisma } from "../db/prisma.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { mapCall, summarizeTranscript } from "../utils/viewModels.js";
 import { callQueue } from "../queues/callQueue.js";
+import { checkQuota } from "../utils/quota.js";
 import type { CallJobData } from "../workers/callWorker.js";
 
 export const callRoutes = Router();
@@ -140,6 +141,13 @@ callRoutes.post(
 
     if (!call.agentId) {
       res.status(400).json({ message: "Call has no agent assigned — cannot retry." });
+      return;
+    }
+
+    // Hard stop: no retries once the monthly minute allowance is used up.
+    const minuteQuota = await checkQuota(req.auth!.organizationId, "minutes");
+    if (!minuteQuota.ok) {
+      res.status(403).json({ message: minuteQuota.message });
       return;
     }
 

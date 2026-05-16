@@ -1,11 +1,13 @@
 import { Card } from "@/components/ui/Card";
+import { MinutesAlert } from "@/components/ui/MinutesAlert";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { useOrganization } from "@/hooks/useOrganization";
 
 const PLAN_LABELS: Record<string, string> = {
   starter: "Starter",
   growth: "Growth",
-  enterprise: "Enterprise"
+  enterprise: "Enterprise",
+  custom: "Custom"
 };
 
 interface UsageRow {
@@ -78,6 +80,17 @@ export function OrganizationPlanCard() {
           unit="min"
         />
       </div>
+
+      {org.limits.monthlyMinuteLimit > 0 &&
+      org.usage.monthMinutes / org.limits.monthlyMinuteLimit >= 0.8 ? (
+        <div style={{ marginTop: 14 }}>
+          <MinutesAlert
+            monthMinutes={org.usage.monthMinutes}
+            monthlyMinuteLimit={org.limits.monthlyMinuteLimit}
+            plan={org.plan}
+          />
+        </div>
+      ) : null}
 
       <div className="plan-foot">
         <span>

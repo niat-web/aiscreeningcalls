@@ -7,6 +7,7 @@ import { mapCall, mapCampaign, mapStudent } from "../utils/viewModels.js";
 import { parseContactCsv, csvSafeCell } from "../utils/csv.js";
 import { computeCallWindowDelay } from "../utils/callWindow.js";
 import { callQueue } from "../queues/callQueue.js";
+import { checkQuota } from "../utils/quota.js";
 import type { CallJobData } from "../workers/callWorker.js";
 
 export const campaignRoutes = Router();
@@ -178,6 +179,13 @@ campaignRoutes.post(
       return;
     }
 
+    // Hard stop: no campaign calls once the monthly minute allowance is used up.
+    const minuteQuota = await checkQuota(req.auth!.organizationId, "minutes");
+    if (!minuteQuota.ok) {
+      res.status(403).json({ message: minuteQuota.message });
+      return;
+    }
+
     // Activate campaign
     await prisma.campaign.update({ where: { id: campaignId }, data: { status: "active" } });
 
@@ -283,6 +291,13 @@ campaignRoutes.post(
 
     if (campaign.status !== "paused") {
       res.status(400).json({ message: "Only paused campaigns can be resumed." });
+      return;
+    }
+
+    // Hard stop: don't resume dialing once the monthly minutes are used up.
+    const minuteQuota = await checkQuota(req.auth!.organizationId, "minutes");
+    if (!minuteQuota.ok) {
+      res.status(403).json({ message: minuteQuota.message });
       return;
     }
 

@@ -7,6 +7,7 @@ export interface PlatformOrg {
   slug: string;
   plan: string;
   status: string;
+  primaryAdmin: { name: string; email: string } | null;
   createdAt: string;
   limits: {
     maxAgents: number;
@@ -109,5 +110,240 @@ export function useRevokePlatformAdmin() {
       await api.delete(`/platform/admins/${userId}`);
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["platform", "admins"] })
+  });
+}
+
+// ─── Platform config (super-admin governance) ────────────────────────────
+
+export interface PlatformConfig {
+  registrationEnabled: boolean;
+  showInfraToOrgs: boolean;
+  showDeveloperApiToOrgs: boolean;
+  maintenanceMode: boolean;
+}
+
+// Public status — readable by anyone (register page, in-app gating, banner).
+export function usePlatformStatus() {
+  return useQuery({
+    queryKey: ["platform", "status"],
+    staleTime: 60_000,
+    queryFn: async () => {
+      const res = await api.get<PlatformConfig>("/auth/platform-status");
+      return res.data;
+    }
+  });
+}
+
+// Full config — super-admin only (the Config page).
+export function usePlatformConfig() {
+  return useQuery({
+    queryKey: ["platform", "config"],
+    queryFn: async () => {
+      const res = await api.get<PlatformConfig>("/platform/config");
+      return res.data;
+    }
+  });
+}
+
+export function useUpdatePlatformConfig() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: Partial<PlatformConfig>) => {
+      const res = await api.patch<PlatformConfig>("/platform/config", payload);
+      return res.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["platform", "config"] });
+      qc.invalidateQueries({ queryKey: ["platform", "status"] });
+    }
+  });
+}
+
+export interface CreateOrgPayload {
+  organizationName: string;
+  plan: string;
+  adminName: string;
+  adminEmail: string;
+  adminPassword: string;
+  // For the "custom" plan — quotas are derived server-side from this budget.
+  monthlyBudget?: number;
+}
+
+export function useCreateOrganization() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: CreateOrgPayload) => {
+      const res = await api.post("/platform/organizations", payload);
+      return res.data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["platform", "organizations"] })
+  });
+}
+
+export function useDeleteOrganization() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (orgId: string) => {
+      await api.delete(`/platform/organizations/${orgId}`);
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["platform", "organizations"] })
+  });
+}
+
+// ─── Per-organization drill-down (super-admin tracking) ──────────────────────
+
+export interface OrgDetail {
+  id: string;
+  name: string;
+  slug: string;
+  plan: string;
+  status: string;
+  createdAt: string;
+  limits: {
+    maxAgents: number;
+    maxSeats: number;
+    monthlyMinuteLimit: number;
+    maxConcurrentCalls: number;
+  };
+  usage: {
+    seats: number;
+    agents: number;
+    campaigns: number;
+    batches: number;
+    calls: number;
+    ratings: number;
+    monthMinutes: number;
+  };
+  users: {
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+    isActive: boolean;
+    isPlatformAdmin: boolean;
+    createdAt: string;
+  }[];
+  agents: {
+    id: string;
+    name: string;
+    status: string;
+    conversationEngine: string;
+    language: string;
+    llmProvider: string;
+    llmModel: string;
+    sttProvider: string;
+    sttModel: string;
+    ttsProvider: string;
+    ttsModel: string;
+    ttsVoiceId: string | null;
+    telephonyProvider: string;
+    ratingTemplate: string;
+    createdAt: string;
+  }[];
+  campaigns: {
+    id: string;
+    name: string;
+    status: string;
+    agentName: string;
+    totalStudents: number;
+    createdAt: string;
+  }[];
+  batches: {
+    id: string;
+    name: string;
+    status: string;
+    agentName: string;
+    totalItems: number;
+    processedItems: number;
+    successCount: number;
+    failedCount: number;
+    createdAt: string;
+  }[];
+  workspace: {
+    aiCredentials: { id: string; provider: string; name: string; isDefault: boolean }[];
+    telephony: { id: string; provider: string; displayName: string; isDefault: boolean; status: string }[];
+    numbers: { id: string; phoneNumber: string; label: string; isActive: boolean }[];
+    voices: { id: string; name: string; provider: string; voiceId: string; language: string }[];
+  };
+  recentCalls: {
+    id: string;
+    targetName: string | null;
+    targetPhone: string | null;
+    status: string;
+    durationSeconds: number | null;
+    agentName: string;
+    startedAt: string;
+  }[];
+  ratings: {
+    id: string;
+    candidateName: string | null;
+    candidatePhone: string | null;
+    overallRating: number | null;
+    template: string | null;
+    agentName: string;
+    generatedAt: string;
+  }[];
+}
+
+export function useOrgDetail(orgId: string | undefined) {
+  return useQuery({
+    queryKey: ["platform", "organization", orgId],
+    enabled: Boolean(orgId),
+    queryFn: async () => {
+      const res = await api.get<OrgDetail>(`/platform/organizations/${orgId}`);
+      return res.data;
+    }
+  });
+}
+
+// ─── Landing-page lead / interest responses ──────────────────────────────
+
+export interface LeadSubmission {
+  name: string;
+  email: string;
+  company?: string;
+  message?: string;
+  source?: string;
+}
+
+// Public — submitted from the landing-page CTA form.
+export function useSubmitLead() {
+  return useMutation({
+    mutationFn: async (payload: LeadSubmission) => {
+      const res = await api.post("/auth/leads", payload);
+      return res.data;
+    }
+  });
+}
+
+export interface LeadResponse {
+  id: string;
+  name: string;
+  email: string;
+  company: string | null;
+  message: string | null;
+  source: string;
+  status: string;
+  createdAt: string;
+}
+
+export function usePlatformLeads() {
+  return useQuery({
+    queryKey: ["platform", "leads"],
+    queryFn: async () => {
+      const res = await api.get<LeadResponse[]>("/platform/leads");
+      return res.data;
+    }
+  });
+}
+
+export function useUpdateLeadStatus() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, status }: { id: string; status: string }) => {
+      const res = await api.patch(`/platform/leads/${id}`, { status });
+      return res.data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["platform", "leads"] })
   });
 }

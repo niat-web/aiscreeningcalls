@@ -123,11 +123,18 @@ export default function CampaignDetailPage({ tab }: CampaignDetailPageProps) {
     );
   }
 
+  function apiMessage(err: unknown, fallback: string) {
+    return (
+      (err as { response?: { data?: { message?: string } } })?.response?.data?.message ?? fallback
+    );
+  }
+
   function handleStart() {
     if (!campaignId) return;
     startCampaign.mutate(campaignId, {
       onSuccess: (r) => toast.success(r.message),
-      onError: () => toast.error("Failed to start campaign. Upload pending students first.")
+      onError: (err) =>
+        toast.error(apiMessage(err, "Failed to start campaign. Upload pending students first."))
     });
   }
 
@@ -141,7 +148,7 @@ export default function CampaignDetailPage({ tab }: CampaignDetailPageProps) {
   function handleResume() {
     if (!campaignId) return;
     resumeCampaign.mutate(campaignId, {
-      onError: () => toast.error("Failed to resume campaign.")
+      onError: (err) => toast.error(apiMessage(err, "Failed to resume campaign."))
     });
   }
 

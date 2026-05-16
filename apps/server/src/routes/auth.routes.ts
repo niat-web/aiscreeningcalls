@@ -6,6 +6,7 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { signAuthToken } from "../utils/auth.js";
 import { normalizeRole } from "../utils/roles.js";
 import { env } from "../config/env.js";
+import { getPlatformConfig } from "../utils/platformConfig.js";
 import { z } from "zod";
 
 export const authRoutes = Router();
@@ -70,6 +71,14 @@ function selectUserWithOrganization() {
 authRoutes.post(
   "/register",
   asyncHandler(async (req, res) => {
+    const platformConfig = await getPlatformConfig();
+    if (!platformConfig.registrationEnabled) {
+      res.status(403).json({
+        message: "Public registration is disabled. Please contact your administrator."
+      });
+      return;
+    }
+
     const payload = registerSchema.parse(req.body);
     const email = payload.email.toLowerCase();
 
@@ -187,6 +196,51 @@ authRoutes.post(
 authRoutes.post("/logout", (_req, res) => {
   res.status(204).send();
 });
+
+// Public — landing-page CTA forms submit interest/lead responses here.
+const leadSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  email: z.string().trim().email(),
+  company: z.string().trim().max(160).optional(),
+  message: z.string().trim().max(2000).optional(),
+  source: z.string().trim().max(60).optional()
+});
+
+authRoutes.post(
+  "/leads",
+  asyncHandler(async (req, res) => {
+    const parsed = leadSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ message: "A name and a valid email are required." });
+      return;
+    }
+    await prisma.leadResponse.create({
+      data: {
+        name: parsed.data.name,
+        email: parsed.data.email.toLowerCase(),
+        company: parsed.data.company || null,
+        message: parsed.data.message || null,
+        source: parsed.data.source || "get_started"
+      }
+    });
+    res.status(201).json({ message: "Thanks — we'll be in touch shortly." });
+  })
+);
+
+// Public — the login / register pages and in-app gating read this. These
+// flags are UI-visibility switches, not secrets, so a public read is fine.
+authRoutes.get(
+  "/platform-status",
+  asyncHandler(async (_req, res) => {
+    const config = await getPlatformConfig();
+    res.json({
+      registrationEnabled: config.registrationEnabled,
+      showInfraToOrgs: config.showInfraToOrgs,
+      showDeveloperApiToOrgs: config.showDeveloperApiToOrgs,
+      maintenanceMode: config.maintenanceMode
+    });
+  })
+);
 
 authRoutes.get(
   "/me",

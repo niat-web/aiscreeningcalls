@@ -79,7 +79,8 @@ function createDraftAgent(): AgentRecord {
     analyticsWebhookUrl: "",
     summarizationEnabled: false,
     extractionEnabled: false,
-    extractionPrompt: ""
+    extractionPrompt: "",
+    ratingTemplate: "screening"
   };
 }
 

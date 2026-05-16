@@ -16,6 +16,7 @@ import {
 } from "@/hooks/useSettings";
 import { useVoices, useCreateVoice, useUpdateVoice, useDeleteVoice, type VoiceRecord } from "@/hooks/useVoices";
 import { useCreateTeamMember, useUpdateTeamMember, useDeleteTeamMember } from "@/hooks/useTeam";
+import { usePlatformStatus } from "@/hooks/usePlatform";
 import { AiCredentialsManager } from "@/components/settings/AiCredentialsManager";
 import { TelephonyCredentialsManager } from "@/components/settings/TelephonyCredentialsManager";
 import { BalancesPanel } from "@/components/settings/BalancesPanel";
@@ -49,6 +50,12 @@ function TestBtn({ onClick, isPending }: { onClick: () => void; isPending: boole
 export default function SettingsPage({ tab }: SettingsPageProps) {
   const { data, isLoading } = useSettings();
   const { data: currentUser } = useCurrentUser();
+  const { data: platformStatus } = usePlatformStatus();
+  const isSuperAdmin = Boolean(currentUser?.isPlatformAdmin);
+  const canSeeInfra = isSuperAdmin || Boolean(platformStatus?.showInfraToOrgs);
+  const canSeeDeveloper = isSuperAdmin || Boolean(platformStatus?.showDeveloperApiToOrgs);
+  const infraTab = tab === "balances" || tab === "providers" || tab === "ai-services";
+  const tabBlocked = (infraTab && !canSeeInfra) || (tab === "developer" && !canSeeDeveloper);
   const { data: voices = [] } = useVoices();
   const createVoice = useCreateVoice();
   const updateVoice = useUpdateVoice();
@@ -220,13 +227,21 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
 
       <div className="subnav-tabs">
         <NavLink to="/settings/workspace" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Workspace</NavLink>
-        <NavLink to="/settings/balances" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Balances</NavLink>
-        <NavLink to="/settings/providers" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Providers</NavLink>
-        <NavLink to="/settings/ai-services" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>AI Services</NavLink>
+        {canSeeInfra ? (
+          <NavLink to="/settings/balances" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Balances</NavLink>
+        ) : null}
+        {canSeeInfra ? (
+          <NavLink to="/settings/providers" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Providers</NavLink>
+        ) : null}
+        {canSeeInfra ? (
+          <NavLink to="/settings/ai-services" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>AI Services</NavLink>
+        ) : null}
         <NavLink to="/settings/storage" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Storage</NavLink>
         <NavLink to="/settings/team" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Users & Roles</NavLink>
         <NavLink to="/settings/audit" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Audit Log</NavLink>
-        <NavLink to="/settings/developer" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Developer</NavLink>
+        {canSeeDeveloper ? (
+          <NavLink to="/settings/developer" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Developer</NavLink>
+        ) : null}
       </div>
 
       {/* ─── Workspace ─────────────────────────────────────────────── */}
@@ -255,22 +270,30 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
         </div>
       ) : null}
 
+      {/* Gated section the current role/plan cannot access. */}
+      {tabBlocked ? (
+        <Card className="form-card">
+          This section is managed by the platform administrator and isn't available
+          for your workspace.
+        </Card>
+      ) : null}
+
       {/* ─── Balances ──────────────────────────────────────────────── */}
-      {tab === "balances" ? <BalancesPanel /> : null}
+      {tab === "balances" && canSeeInfra ? <BalancesPanel /> : null}
 
       {/* ─── Audit Log ─────────────────────────────────────────────── */}
       {tab === "audit" ? <AuditLogPanel /> : null}
 
       {/* ─── Developer ─────────────────────────────────────────────── */}
-      {tab === "developer" ? <DeveloperPanel /> : null}
+      {tab === "developer" && canSeeDeveloper ? <DeveloperPanel /> : null}
 
       {/* ─── Providers ─────────────────────────────────────────────── */}
-      {tab === "providers" ? (
+      {tab === "providers" && canSeeInfra ? (
         <TelephonyCredentialsManager />
       ) : null}
 
       {/* ─── AI Services ───────────────────────────────────────────── */}
-      {tab === "ai-services" ? (
+      {tab === "ai-services" && canSeeInfra ? (
         <div className="tab-stack">
           <AiCredentialsManager />
 

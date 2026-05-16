@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { api } from "@/lib/api";
 import { useAuthStore } from "@/stores/authStore";
+import { usePlatformStatus } from "@/hooks/usePlatform";
 import type { CurrentUser } from "@/types";
 
 export default function RegisterPage() {
@@ -16,6 +17,7 @@ export default function RegisterPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const { data: platformStatus, isLoading: statusLoading } = usePlatformStatus();
 
   async function handleRegister() {
     setIsSubmitting(true);
@@ -45,6 +47,36 @@ export default function RegisterPage() {
 
   if (isAuthenticated) {
     return <Navigate to="/dashboard" replace />;
+  }
+
+  // Public registration is gated by the platform config. When it's off, the
+  // form is replaced with a notice — only super-admins create organizations.
+  if (!statusLoading && platformStatus && !platformStatus.registrationEnabled) {
+    return (
+      <div className="auth-shell">
+        <div className="auth-shell__glow auth-shell__glow--violet" aria-hidden="true" />
+        <div className="auth-shell__glow auth-shell__glow--pink" aria-hidden="true" />
+        <div className="auth-shell__glow auth-shell__glow--cyan" aria-hidden="true" />
+        <div className="auth-card">
+          <div className="auth-card__brand">
+            <div className="auth-card__logo" aria-hidden="true">
+              <span /><span /><span /><span /><span /><span />
+            </div>
+            <span className="auth-card__wordmark">AI CallAgent</span>
+          </div>
+          <div className="auth-card__head">
+            <h1>Registration is unavailable</h1>
+            <p>
+              New workspaces are created by the platform administrator. Please
+              contact your administrator to get access.
+            </p>
+          </div>
+          <Button variant="primary" fullWidth onClick={() => navigate("/login")}>
+            Back to sign in
+          </Button>
+        </div>
+      </div>
+    );
   }
 
   const canSubmit = organizationName && name && email && password;
