@@ -744,6 +744,7 @@ function CreateOrgModal({ open, onClose }: { open: boolean; onClose: () => void 
   const [adminName, setAdminName] = useState("");
   const [adminEmail, setAdminEmail] = useState("");
   const [adminPassword, setAdminPassword] = useState("");
+  const [plivoNumber, setPlivoNumber] = useState("");
 
   const derived = deriveCustomQuota(monthlyBudget);
 
@@ -755,6 +756,7 @@ function CreateOrgModal({ open, onClose }: { open: boolean; onClose: () => void 
     setAdminName("");
     setAdminEmail("");
     setAdminPassword("");
+    setPlivoNumber("");
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") onClose();
     }
@@ -782,7 +784,8 @@ function CreateOrgModal({ open, onClose }: { open: boolean; onClose: () => void 
         adminName: adminName.trim(),
         adminEmail: adminEmail.trim(),
         adminPassword,
-        ...(plan === "custom" ? { monthlyBudget } : {})
+        ...(plan === "custom" ? { monthlyBudget } : {}),
+        ...(plivoNumber.trim() ? { plivoPhoneNumber: plivoNumber.trim() } : {})
       },
       {
         onSuccess: () => {
@@ -802,7 +805,7 @@ function CreateOrgModal({ open, onClose }: { open: boolean; onClose: () => void 
   return createPortal(
     <div className="confirm-dialog__backdrop" onClick={() => !busy && onClose()}>
       <div
-        className="confirm-dialog batch-edit-dialog"
+        className="confirm-dialog batch-edit-dialog create-org-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="create-org-title"
@@ -899,6 +902,17 @@ function CreateOrgModal({ open, onClose }: { open: boolean; onClose: () => void 
               onChange={(e) => setAdminPassword(e.target.value)}
               placeholder="Minimum 8 characters"
             />
+          </label>
+          <label className="field">
+            <span>Plivo phone number (optional)</span>
+            <Input
+              value={plivoNumber}
+              onChange={(e) => setPlivoNumber(e.target.value)}
+              placeholder="+918031149337"
+            />
+            <small style={{ color: "var(--text-muted)", fontSize: 11 }}>
+              This organization's own outbound caller ID. Each org has a distinct number — it is never shared. The admin can also add or change it later on the Phone Numbers page.
+            </small>
           </label>
         </div>
 

@@ -1,10 +1,39 @@
 import { Router } from "express";
 import { prisma } from "../db/prisma.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
+import type { Response } from "express";
 import { encryptJson, decryptJson } from "../utils/crypto.js";
-import { seedEnvCredentialsForOrganization } from "../services/credentials/EnvCredentialSeeder.js";
+import { ensurePlatformAiCredentials, getPlatformOrgId } from "../services/credentials/EnvCredentialSeeder.js";
 
 export const aiCredentialRoutes = Router();
+
+/**
+ * AI credentials are CENTRAL — owned by the platform organization (the
+ * founding super-admin's org) and shared by every organization. This resolves
+ * that org, bootstrapping it from env on first use.
+ */
+async function resolvePlatformOrgId(): Promise<string | null> {
+  await ensurePlatformAiCredentials();
+  return getPlatformOrgId();
+}
+
+// Mutations (create/update/delete/set-default) are reserved for the platform
+// super-admin. Returns the platform org id, or null after sending a response.
+async function requirePlatformAdmin(
+  req: { auth?: { isPlatformAdmin?: boolean } },
+  res: Response
+): Promise<string | null> {
+  if (!req.auth?.isPlatformAdmin) {
+    res.status(403).json({ message: "Only the platform administrator can manage AI credentials." });
+    return null;
+  }
+  const platformOrgId = await getPlatformOrgId();
+  if (!platformOrgId) {
+    res.status(503).json({ message: "Platform organization is not configured." });
+    return null;
+  }
+  return platformOrgId;
+}
 
 const VALID_PROVIDERS = new Set(["openai", "groq", "cerebras", "cartesia", "elevenlabs", "deepgram", "gemini", "sarvam"]);
 
@@ -51,20 +80,17 @@ function readStr(v: unknown, fallback = ""): string {
 aiCredentialRoutes.get(
   "/",
   asyncHandler(async (req, res) => {
-    const orgId = req.auth!.organizationId;
     const provider = typeof req.query.provider === "string" ? req.query.provider : undefined;
 
-    // Lazy auto-seed: if this org is missing any provider credentials
-    // AND the corresponding env vars are set, create DB records from env.
-    // This runs once per org (idempotent — won't duplicate existing entries).
-    try {
-      await seedEnvCredentialsForOrganization(orgId);
-    } catch (err) {
-      console.error("[aiCredentials] Auto-seed from env failed:", (err as Error).message);
-      // Don't block the list — continue showing whatever DB credentials exist
+    // Every organization reads the SAME central credential set, owned by the
+    // platform org. Bootstrap it from env on first use if it is empty.
+    const platformOrgId = await resolvePlatformOrgId();
+    if (!platformOrgId) {
+      res.json({ credentials: [] });
+      return;
     }
 
-    const where: { organizationId: string; provider?: string } = { organizationId: orgId };
+    const where: { organizationId: string; provider?: string } = { organizationId: platformOrgId };
     if (provider) where.provider = provider;
 
     const credentials = await prisma.aiCredential.findMany({
@@ -82,12 +108,12 @@ aiCredentialRoutes.get(
 aiCredentialRoutes.get(
   "/:id",
   asyncHandler(async (req, res) => {
-    const orgId = req.auth!.organizationId;
+    const platformOrgId = await resolvePlatformOrgId();
     const credential = await prisma.aiCredential.findUnique({
       where: { id: String(req.params.id) }
     });
 
-    if (!credential || credential.organizationId !== orgId) {
+    if (!credential || credential.organizationId !== platformOrgId) {
       res.status(404).json({ message: "Credential not found." });
       return;
     }
@@ -148,12 +174,12 @@ function isLiveModel(m: GoogleModel): boolean {
 aiCredentialRoutes.get(
   "/:id/gemini-live-catalog",
   asyncHandler(async (req, res) => {
-    const orgId = req.auth!.organizationId;
+    const platformOrgId = await resolvePlatformOrgId();
     const credential = await prisma.aiCredential.findUnique({
       where: { id: String(req.params.id) }
     });
 
-    if (!credential || credential.organizationId !== orgId) {
+    if (!credential || credential.organizationId !== platformOrgId) {
       res.status(404).json({ message: "Credential not found." });
       return;
     }
@@ -217,7 +243,8 @@ aiCredentialRoutes.get(
 aiCredentialRoutes.post(
   "/",
   asyncHandler(async (req, res) => {
-    const orgId = req.auth!.organizationId;
+    const orgId = await requirePlatformAdmin(req, res);
+    if (!orgId) return;
     const body = (req.body ?? {}) as Record<string, unknown>;
 
     const provider = readStr(body.provider).toLowerCase();
@@ -279,7 +306,8 @@ aiCredentialRoutes.post(
 aiCredentialRoutes.patch(
   "/:id",
   asyncHandler(async (req, res) => {
-    const orgId = req.auth!.organizationId;
+    const orgId = await requirePlatformAdmin(req, res);
+    if (!orgId) return;
     const existing = await prisma.aiCredential.findUnique({
       where: { id: String(req.params.id) }
     });
@@ -331,7 +359,8 @@ aiCredentialRoutes.patch(
 aiCredentialRoutes.post(
   "/:id/set-default",
   asyncHandler(async (req, res) => {
-    const orgId = req.auth!.organizationId;
+    const orgId = await requirePlatformAdmin(req, res);
+    if (!orgId) return;
     const credential = await prisma.aiCredential.findUnique({
       where: { id: String(req.params.id) }
     });
@@ -360,7 +389,8 @@ aiCredentialRoutes.post(
 aiCredentialRoutes.delete(
   "/:id",
   asyncHandler(async (req, res) => {
-    const orgId = req.auth!.organizationId;
+    const orgId = await requirePlatformAdmin(req, res);
+    if (!orgId) return;
     const credential = await prisma.aiCredential.findUnique({
       where: { id: String(req.params.id) }
     });
@@ -370,10 +400,10 @@ aiCredentialRoutes.delete(
       return;
     }
 
-    // Block deletion if any agent is using this credential
+    // Block deletion if ANY agent in ANY organization is using this central
+    // credential — a shared credential can be referenced platform-wide.
     const inUseBy = await prisma.agent.findMany({
       where: {
-        organizationId: orgId,
         OR: [
           { llmCredentialId: credential.id },
           { sttCredentialId: credential.id },

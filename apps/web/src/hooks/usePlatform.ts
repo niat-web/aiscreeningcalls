@@ -167,6 +167,8 @@ export interface CreateOrgPayload {
   adminPassword: string;
   // For the "custom" plan — quotas are derived server-side from this budget.
   monthlyBudget?: number;
+  // This org's own outbound Plivo caller ID (distinct per organization).
+  plivoPhoneNumber?: string;
 }
 
 export function useCreateOrganization() {

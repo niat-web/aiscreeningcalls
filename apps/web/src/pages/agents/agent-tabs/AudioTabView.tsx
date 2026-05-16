@@ -108,8 +108,27 @@ export default function AudioTabView({ agent, onAgentChange }: AudioTabViewProps
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [voices.length]);
 
+  // Credentials come only from the database (no env fallback). Lock in the
+  // org's default credential once the provider's credentials load — and
+  // re-select whenever the saved one belongs to a different provider.
+  useEffect(() => {
+    if (sttCredentials.length === 0) return;
+    const valid = agent.sttCredentialId && sttCredentials.some((c) => c.id === agent.sttCredentialId);
+    if (valid) return;
+    const preferred = sttCredentials.find((c) => c.isDefault) ?? sttCredentials[0];
+    onAgentChange({ sttCredentialId: preferred.id });
+  }, [sttCredentials, agent.sttCredentialId, onAgentChange]);
+
+  useEffect(() => {
+    if (ttsCredentials.length === 0) return;
+    const valid = agent.ttsCredentialId && ttsCredentials.some((c) => c.id === agent.ttsCredentialId);
+    if (valid) return;
+    const preferred = ttsCredentials.find((c) => c.isDefault) ?? ttsCredentials[0];
+    onAgentChange({ ttsCredentialId: preferred.id });
+  }, [ttsCredentials, agent.ttsCredentialId, onAgentChange]);
+
   function handleSttProviderChange(provider: string) {
-    onAgentChange({ sttProvider: provider, sttModel: defaultSttModel(provider) });
+    onAgentChange({ sttProvider: provider, sttModel: defaultSttModel(provider), sttCredentialId: "" });
   }
 
   function handleTtsProviderChange(provider: string) {
@@ -117,7 +136,8 @@ export default function AudioTabView({ agent, onAgentChange }: AudioTabViewProps
     onAgentChange({
       ttsProvider: provider,
       ttsModel: defaultTtsModel(provider),
-      ttsVoiceName: ""
+      ttsVoiceName: "",
+      ttsCredentialId: ""
     });
   }
 
@@ -169,7 +189,7 @@ export default function AudioTabView({ agent, onAgentChange }: AudioTabViewProps
             value={agent.sttCredentialId || ""}
             onChange={(event) => onAgentChange({ sttCredentialId: event.target.value })}
           >
-            <option value="">Use default / env fallback</option>
+            {sttCredentials.length === 0 ? <option value="">No credentials</option> : null}
             {sttCredentials.map((cred) => (
               <option key={cred.id} value={cred.id}>
                 {cred.name} {cred.isDefault ? "(default)" : ""}
@@ -343,7 +363,7 @@ export default function AudioTabView({ agent, onAgentChange }: AudioTabViewProps
               value={agent.ttsCredentialId || ""}
               onChange={(event) => onAgentChange({ ttsCredentialId: event.target.value })}
             >
-              <option value="">Use default / env fallback</option>
+              {ttsCredentials.length === 0 ? <option value="">No credentials</option> : null}
               {ttsCredentials.map((cred) => (
                 <option key={cred.id} value={cred.id}>
                   {cred.name} {cred.isDefault ? "(default)" : ""}

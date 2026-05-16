@@ -6,6 +6,8 @@ import { createMediaBridgeServer, prewarmWelcomeAudio } from "./websocket/MediaB
 import { GroqService } from "./services/llm/GroqService.js";
 import { GeminiService } from "./services/llm/GeminiService.js";
 import { prisma } from "./db/prisma.js";
+import { ensurePlatformAiCredentials, getPlatformOrgId } from "./services/credentials/EnvCredentialSeeder.js";
+import { syncOrgOutboundNumber } from "./services/telephony/numberSync.js";
 import { decryptJson } from "./utils/crypto.js";
 import type { CredentialConfig } from "./routes/aiCredentials.routes.js";
 import "./workers/callWorker.js";
@@ -24,31 +26,35 @@ const server = createServer(app);
 
 createMediaBridgeServer(server);
 
-// Seed default phone numbers for all orgs that don't have them yet
+// Bootstrap the platform org's default phone number from env.
+//
+// Numbers are per-org and DISTINCT — they are never shared between orgs. Only
+// the platform (super-admin) org is bootstrapped from PLIVO_DEFAULT_NUMBER;
+// tenant orgs get their own number at creation time or via the Phone Numbers
+// page.
 async function seedDefaultNumbers() {
-  const orgs = await prisma.organization.findMany({ select: { id: true } });
+  if (!env.PLIVO_DEFAULT_NUMBER) return;
 
-  for (const org of orgs) {
-    if (env.PLIVO_DEFAULT_NUMBER) {
-      const exists = await prisma.phoneNumber.findFirst({
-        where: { organizationId: org.id, phoneNumber: env.PLIVO_DEFAULT_NUMBER }
-      });
-      if (!exists) {
-        await prisma.phoneNumber.create({
-          data: {
-            organizationId: org.id,
-            provider: "plivo",
-            phoneNumber: env.PLIVO_DEFAULT_NUMBER,
-            label: "Plivo Default",
-            isActive: true,
-            isDefaultOutbound: true
-          }
-        });
-        console.log(`Seeded Plivo default number for org ${org.id}`);
-      }
+  const platformOrgId = await getPlatformOrgId();
+  if (!platformOrgId) return;
+
+  const exists = await prisma.phoneNumber.findFirst({
+    where: { organizationId: platformOrgId, phoneNumber: env.PLIVO_DEFAULT_NUMBER }
+  });
+  if (exists) return;
+
+  await prisma.phoneNumber.create({
+    data: {
+      organizationId: platformOrgId,
+      provider: "plivo",
+      phoneNumber: env.PLIVO_DEFAULT_NUMBER,
+      label: "Plivo Default",
+      isActive: true,
+      isDefaultOutbound: true
     }
-
-  }
+  });
+  await syncOrgOutboundNumber(platformOrgId);
+  console.log(`Seeded Plivo default number for platform org ${platformOrgId}`);
 }
 
 async function resolveProviderKey(provider: string, envFallback?: string): Promise<string | null> {
@@ -157,11 +163,30 @@ function startKeepAlive(): void {
   }, KEEPALIVE_MS).unref();
 }
 
+// Align every org's telephony config with the number it already has on the
+// Phone Numbers page. Heals orgs created before per-org number-sync existed
+// (their telephony config had an empty defaultFromNumber). Idempotent.
+async function backfillOutboundNumbers(): Promise<void> {
+  try {
+    const orgs = await prisma.organization.findMany({ select: { id: true } });
+    for (const org of orgs) {
+      await syncOrgOutboundNumber(org.id);
+    }
+  } catch (err) {
+    console.warn(`[boot] Telephony number backfill failed: ${(err as Error).message}`);
+  }
+}
+
 server.listen(env.PORT, async () => {
   console.log(`Server running on ${env.SERVER_URL}`);
+  // Bootstrap the platform org's central AI credentials from env (idempotent).
+  await ensurePlatformAiCredentials().catch((err) =>
+    console.error("[boot] AI credential bootstrap error:", err.message)
+  );
   void reapStaleCallsAtBoot();
   void warmConfiguredLlmPools();
   void prewarmAllAgentWelcomes();
   startKeepAlive();
   await seedDefaultNumbers().catch((err) => console.error("Seed error:", err.message));
+  await backfillOutboundNumbers();
 });

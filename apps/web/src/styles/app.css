@@ -2560,6 +2560,15 @@
   padding-top: 28px;
 }
 
+/* The Create Organization modal has many fields (org, plan, derived quotas,
+   admin details, phone number). Give it a wider column, and let it scroll
+   when the viewport is short so the whole form stays reachable. */
+.create-org-dialog {
+  max-width: 620px;
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+}
+
 .batch-edit-dialog__title {
   text-align: center;
   margin: 0;
@@ -3900,6 +3909,33 @@
 
 .ab-list__item-info {
   min-width: 0;
+  flex: 1;
+}
+
+/* Delete affordance — hidden until the row is hovered. */
+.ab-list__item-delete {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+
+.ab-list__item:hover .ab-list__item-delete,
+.ab-list__item:focus-within .ab-list__item-delete {
+  opacity: 1;
+}
+
+.ab-list__item-delete:hover {
+  background: #fee2e2;
+  color: #dc2626;
 }
 
 .ab-list__item-name {

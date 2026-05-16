@@ -74,6 +74,17 @@ export default function LLMTabView({ agent, onAgentChange }: LLMTabViewProps) {
     }
   }, [provider, agent.llmModel, modelOptions, onAgentChange]);
 
+  // Credentials come only from the database (no env fallback). Once this
+  // provider's credentials load, lock in the org's default credential — or
+  // re-select if the saved one belongs to a different provider.
+  useEffect(() => {
+    if (credentials.length === 0) return;
+    const valid = agent.llmCredentialId && credentials.some((c) => c.id === agent.llmCredentialId);
+    if (valid) return;
+    const preferred = credentials.find((c) => c.isDefault) ?? credentials[0];
+    onAgentChange({ llmCredentialId: preferred.id });
+  }, [credentials, agent.llmCredentialId, onAgentChange]);
+
   return (
     <div className="tab-stack">
       <SectionCard title="Choose LLM model">
@@ -111,15 +122,12 @@ export default function LLMTabView({ agent, onAgentChange }: LLMTabViewProps) {
           <Combobox
             value={agent.llmCredentialId || ""}
             ariaLabel="API credential"
-            placeholder="Use default / env fallback"
-            options={[
-              { value: "", label: "Use default / env fallback", hint: "Fallback" },
-              ...credentials.map((cred) => ({
-                value: cred.id,
-                label: cred.name,
-                hint: cred.isDefault ? "default" : undefined
-              }))
-            ]}
+            placeholder="Select a credential"
+            options={credentials.map((cred) => ({
+              value: cred.id,
+              label: cred.name,
+              hint: cred.isDefault ? "default" : undefined
+            }))}
             onChange={(newCredId) => onAgentChange({ llmCredentialId: newCredId })}
           />
           {credentials.length === 0 && (

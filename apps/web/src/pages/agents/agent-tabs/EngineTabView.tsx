@@ -62,6 +62,18 @@ export default function EngineTabView({ agent, onAgentChange }: EngineTabViewPro
     }
   }, [isGemini, dynamicVoices, agent.geminiVoice, onAgentChange]);
 
+  // Credentials come only from the central database (no env fallback). Once
+  // the Gemini credentials load, lock in the default — or re-select if the
+  // saved one is stale (e.g. an id from the old per-org credential scheme).
+  useEffect(() => {
+    if (!isGemini || geminiCredentials.length === 0) return;
+    const valid =
+      agent.geminiCredentialId && geminiCredentials.some((c) => c.id === agent.geminiCredentialId);
+    if (valid) return;
+    const preferred = geminiCredentials.find((c) => c.isDefault) ?? geminiCredentials[0];
+    onAgentChange({ geminiCredentialId: preferred.id });
+  }, [isGemini, geminiCredentials, agent.geminiCredentialId, onAgentChange]);
+
   return (
     <div className="tab-stack">
       <SectionCard
@@ -131,7 +143,7 @@ export default function EngineTabView({ agent, onAgentChange }: EngineTabViewPro
                 value={agent.geminiCredentialId || ""}
                 onChange={(event) => onAgentChange({ geminiCredentialId: event.target.value })}
               >
-                <option value="">Use default / env fallback</option>
+                {geminiCredentials.length === 0 ? <option value="">No credentials</option> : null}
                 {geminiCredentials.map((cred) => (
                   <option key={cred.id} value={cred.id}>
                     {cred.name} {cred.isDefault ? "(default)" : ""}

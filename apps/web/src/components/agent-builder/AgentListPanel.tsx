@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Search, Plus, Bot, ChevronDown, Copy, FilePlus } from "lucide-react";
+import { Search, Plus, Bot, ChevronDown, Copy, FilePlus, Trash2 } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
-import { useAgents } from "@/hooks/useAgents";
+import { useAgents, useDeleteAgent } from "@/hooks/useAgents";
 import { useOrganization } from "@/hooks/useOrganization";
 import { toast } from "@/components/ui/Toast";
 import { CloneAgentModal } from "./CloneAgentModal";
@@ -14,9 +15,11 @@ export function AgentListPanel() {
   const navigate = useNavigate();
   const { data: agents = [], isLoading } = useAgents();
   const { data: org } = useOrganization();
+  const deleteAgent = useDeleteAgent();
   const [searchValue, setSearchValue] = useState("");
   const [newMenuOpen, setNewMenuOpen] = useState(false);
   const [cloneOpen, setCloneOpen] = useState(false);
+  const [agentToDelete, setAgentToDelete] = useState<{ id: string; name: string } | null>(null);
   const newMenuRef = useRef<HTMLDivElement | null>(null);
 
   const filteredAgents = agents.filter((agent) =>
@@ -48,6 +51,25 @@ export function AgentListPanel() {
       return;
     }
     navigate("/agents/new");
+  }
+
+  function handleConfirmDelete() {
+    if (!agentToDelete) return;
+    const { id } = agentToDelete;
+    deleteAgent.mutate(id, {
+      onSuccess: () => {
+        setAgentToDelete(null);
+        toast.success("Agent deleted.");
+        // If the deleted agent was the one open in the builder, step away.
+        if (location.pathname.includes(id)) {
+          navigate("/agents");
+        }
+      },
+      onError: () => {
+        setAgentToDelete(null);
+        toast.error("Failed to delete agent.");
+      }
+    });
   }
 
   return (
@@ -174,10 +196,35 @@ export function AgentListPanel() {
                 <div className="ab-list__item-name">{agent.name}</div>
                 <div className="ab-list__item-provider">{agent.telephonyProvider}</div>
               </div>
+              <button
+                type="button"
+                className="ab-list__item-delete"
+                title="Delete agent"
+                aria-label={`Delete ${agent.name}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setAgentToDelete({ id: agent.id, name: agent.name });
+                }}
+              >
+                <Trash2 size={14} />
+              </button>
             </Link>
           );
         })}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(agentToDelete)}
+        tone="danger"
+        title={`Delete ${agentToDelete?.name}?`}
+        description="This permanently deletes the agent and its configuration. This cannot be undone."
+        confirmLabel="Delete agent"
+        cancelLabel="Cancel"
+        isLoading={deleteAgent.isPending}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setAgentToDelete(null)}
+      />
     </div>
   );
 }

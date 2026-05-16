@@ -230,10 +230,14 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
         {canSeeInfra ? (
           <NavLink to="/settings/balances" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Balances</NavLink>
         ) : null}
-        {canSeeInfra ? (
+        {/* Providers & AI Services are managed centrally by the super-admin —
+            whatever they configure here is copied to every organization. Org
+            admins/managers never see these tabs; their agents just inherit and
+            use the credentials through the agent-builder. */}
+        {isSuperAdmin ? (
           <NavLink to="/settings/providers" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Providers</NavLink>
         ) : null}
-        {canSeeInfra ? (
+        {isSuperAdmin ? (
           <NavLink to="/settings/ai-services" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>AI Services</NavLink>
         ) : null}
         <NavLink to="/settings/storage" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Storage</NavLink>

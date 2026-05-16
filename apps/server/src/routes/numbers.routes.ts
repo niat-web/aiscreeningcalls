@@ -3,6 +3,7 @@ import { requireRoles } from "../middleware/auth.middleware.js";
 import { prisma } from "../db/prisma.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { mapPhoneNumber } from "../utils/viewModels.js";
+import { syncOrgOutboundNumber } from "../services/telephony/numberSync.js";
 
 export const numberRoutes = Router();
 
@@ -100,6 +101,9 @@ numberRoutes.post(
       }
     });
 
+    // Mirror the org's chosen number onto its telephony config.
+    await syncOrgOutboundNumber(req.auth!.organizationId);
+
     res.status(201).json(mapPhoneNumber(number));
   })
 );
@@ -144,6 +148,10 @@ numberRoutes.patch(
       }
     });
 
+    // Keep the telephony config's number in sync (default-outbound or
+    // active state may have changed).
+    await syncOrgOutboundNumber(req.auth!.organizationId);
+
     const assignedAgentName = assignedAgentId
       ? (
           await prisma.agent.findUnique({
@@ -174,6 +182,9 @@ numberRoutes.delete(
     await prisma.phoneNumber.delete({
       where: { id: numberId }
     });
+
+    // Re-point the telephony config at the org's remaining number (if any).
+    await syncOrgOutboundNumber(req.auth!.organizationId);
 
     res.status(204).send();
   })

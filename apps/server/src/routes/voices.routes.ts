@@ -1,40 +1,80 @@
 import { Router } from "express";
+import type { Response } from "express";
 import { requireRoles } from "../middleware/auth.middleware.js";
 import { prisma } from "../db/prisma.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { seedSarvamVoicesForOrganization } from "../services/voices/SarvamVoiceSeeder.js";
+import { getPlatformOrgId } from "../services/credentials/EnvCredentialSeeder.js";
 
 export const voiceRoutes = Router();
 
-// List all voices for the org
+/**
+ * Voices — like AI credentials — are CENTRAL. The platform organization (the
+ * founding super-admin's org) owns the master voice catalog and EVERY
+ * organization reads that same list. The super-admin manages it once in
+ * Settings → AI Services → Voice Library; org admins/managers just pick from
+ * it in the agent builder.
+ *
+ * Resolves the platform org and seeds its standard Sarvam voice set on first
+ * use.
+ */
+async function resolvePlatformOrgId(): Promise<string | null> {
+  const platformOrgId = await getPlatformOrgId();
+  if (!platformOrgId) return null;
+  try {
+    await seedSarvamVoicesForOrganization(platformOrgId);
+  } catch (err) {
+    console.error("[voices] Sarvam voice seed failed:", (err as Error).message);
+    // Don't block listing — continue with whatever voices already exist.
+  }
+  return platformOrgId;
+}
+
+// Mutations are reserved for the platform super-admin and always operate on
+// the central platform org. Returns the platform org id, or null after
+// sending a 403/503 response.
+async function requirePlatformAdmin(
+  req: { auth?: { isPlatformAdmin?: boolean } },
+  res: Response
+): Promise<string | null> {
+  if (!req.auth?.isPlatformAdmin) {
+    res.status(403).json({ message: "Only the platform administrator can manage voices." });
+    return null;
+  }
+  const platformOrgId = await getPlatformOrgId();
+  if (!platformOrgId) {
+    res.status(503).json({ message: "Platform organization is not configured." });
+    return null;
+  }
+  return platformOrgId;
+}
+
+// List all voices — the central platform catalog, shared by every org.
 voiceRoutes.get(
   "/",
-  asyncHandler(async (req, res) => {
-    const orgId = req.auth!.organizationId;
-
-    // Lazy auto-seed: if this org has no Sarvam voices yet, create the
-    // standard speaker set so the agent's Voice dropdown is populated
-    // without the user manually adding each one.
-    try {
-      await seedSarvamVoicesForOrganization(orgId);
-    } catch (err) {
-      console.error("[voices] Sarvam voice seed failed:", (err as Error).message);
-      // Don't block listing — continue with whatever voices already exist
+  asyncHandler(async (_req, res) => {
+    const platformOrgId = await resolvePlatformOrgId();
+    if (!platformOrgId) {
+      res.json([]);
+      return;
     }
 
     const voices = await prisma.voice.findMany({
-      where: { organizationId: orgId },
+      where: { organizationId: platformOrgId },
       orderBy: { createdAt: "desc" }
     });
     res.json(voices);
   })
 );
 
-// Create a voice
+// Create a voice (platform super-admin only)
 voiceRoutes.post(
   "/",
   requireRoles(["admin", "manager"]),
   asyncHandler(async (req, res) => {
+    const orgId = await requirePlatformAdmin(req, res);
+    if (!orgId) return;
+
     const { name, provider, voiceId, language, gender, description, isDefault } = req.body as Record<string, unknown>;
 
     if (!name || !voiceId) {
@@ -46,7 +86,7 @@ voiceRoutes.post(
     if (isDefault) {
       await prisma.voice.updateMany({
         where: {
-          organizationId: req.auth!.organizationId,
+          organizationId: orgId,
           provider: String(provider || "cartesia").toLowerCase(),
           isDefault: true
         },
@@ -56,7 +96,7 @@ voiceRoutes.post(
 
     const voice = await prisma.voice.create({
       data: {
-        organizationId: req.auth!.organizationId,
+        organizationId: orgId,
         name: String(name).trim(),
         provider: String(provider || "cartesia").toLowerCase(),
         voiceId: String(voiceId).trim(),
@@ -71,15 +111,18 @@ voiceRoutes.post(
   })
 );
 
-// Update a voice
+// Update a voice (platform super-admin only)
 voiceRoutes.patch(
   "/:id",
   requireRoles(["admin", "manager"]),
   asyncHandler(async (req, res) => {
+    const orgId = await requirePlatformAdmin(req, res);
+    if (!orgId) return;
+
     const id = String(req.params.id);
     const existing = await prisma.voice.findUnique({ where: { id } });
 
-    if (!existing || existing.organizationId !== req.auth!.organizationId) {
+    if (!existing || existing.organizationId !== orgId) {
       res.status(404).json({ message: "Voice not found." });
       return;
     }
@@ -89,7 +132,7 @@ voiceRoutes.patch(
     if (isDefault) {
       await prisma.voice.updateMany({
         where: {
-          organizationId: req.auth!.organizationId,
+          organizationId: orgId,
           provider: existing.provider,
           isDefault: true,
           id: { not: id }
@@ -114,15 +157,18 @@ voiceRoutes.patch(
   })
 );
 
-// Delete a voice
+// Delete a voice (platform super-admin only)
 voiceRoutes.delete(
   "/:id",
   requireRoles(["admin"]),
   asyncHandler(async (req, res) => {
+    const orgId = await requirePlatformAdmin(req, res);
+    if (!orgId) return;
+
     const id = String(req.params.id);
     const existing = await prisma.voice.findUnique({ where: { id } });
 
-    if (!existing || existing.organizationId !== req.auth!.organizationId) {
+    if (!existing || existing.organizationId !== orgId) {
       res.status(404).json({ message: "Voice not found." });
       return;
     }

@@ -3,10 +3,15 @@ import { env } from "../../config/env.js";
 import { decryptJson } from "../../utils/crypto.js";
 import type { CredentialConfig } from "../../routes/aiCredentials.routes.js";
 import type { TelephonyCredentialConfig } from "../../routes/telephonyCredentials.routes.js";
+import { getPlatformOrgId } from "./EnvCredentialSeeder.js";
 
 /**
  * Resolved credential for an agent's AI service.
- * Falls back to env vars if no credentialId is assigned.
+ *
+ * AI credentials are CENTRAL — they all belong to the platform organization
+ * and are shared by every organization. There is NO environment-variable
+ * fallback at call time: if the platform org has no credential for a provider,
+ * resolution returns source "none" and the caller must surface a clear error.
  */
 export interface ResolvedCredential {
   apiKey: string;
@@ -16,14 +21,23 @@ export interface ResolvedCredential {
   ttsModel?: string;
   defaultVoice?: string;
   modelId?: string;
-  source: "database" | "env" | "none";
+  source: "database" | "none";
 }
 
-async function loadCredentialFromDb(credentialId: string | null | undefined): Promise<CredentialConfig | null> {
+/**
+ * Load a specific credential by id, but only honor it if it belongs to the
+ * central platform org. Stale ids left over from the old per-org copy scheme
+ * resolve to null and fall through to the platform default.
+ */
+async function loadCredentialFromDb(
+  credentialId: string | null | undefined,
+  platformOrgId: string | null
+): Promise<CredentialConfig | null> {
   if (!credentialId) return null;
   try {
     const cred = await prisma.aiCredential.findUnique({ where: { id: credentialId } });
     if (!cred) return null;
+    if (platformOrgId && cred.organizationId !== platformOrgId) return null;
     return decryptJson<CredentialConfig>(cred.credentialsEncrypted);
   } catch (err) {
     console.error("[CredentialResolver] Failed to load credential:", (err as Error).message);
@@ -31,14 +45,23 @@ async function loadCredentialFromDb(credentialId: string | null | undefined): Pr
   }
 }
 
+/**
+ * The platform org's default credential for a provider — falls back to any
+ * credential for that provider if none is explicitly flagged default.
+ */
 async function loadDefaultForProvider(
-  organizationId: string,
+  platformOrgId: string | null,
   provider: string
 ): Promise<CredentialConfig | null> {
+  if (!platformOrgId) return null;
   try {
-    const cred = await prisma.aiCredential.findFirst({
-      where: { organizationId, provider, isDefault: true }
-    });
+    const cred =
+      (await prisma.aiCredential.findFirst({
+        where: { organizationId: platformOrgId, provider, isDefault: true }
+      })) ??
+      (await prisma.aiCredential.findFirst({
+        where: { organizationId: platformOrgId, provider }
+      }));
     if (!cred) return null;
     return decryptJson<CredentialConfig>(cred.credentialsEncrypted);
   } catch {
@@ -48,91 +71,55 @@ async function loadDefaultForProvider(
 
 /**
  * Resolve OpenAI credential for an agent.
- * Priority: agent.llmCredentialId → org default for openai → env.OPENAI_API_KEY
+ * Priority: agent.llmCredentialId → platform org default for openai.
  */
 export async function resolveOpenAiCredential(
-  organizationId: string,
+  _organizationId: string,
   credentialId?: string | null
 ): Promise<ResolvedCredential> {
-  let config = await loadCredentialFromDb(credentialId);
-  if (!config) config = await loadDefaultForProvider(organizationId, "openai");
+  const platformOrgId = await getPlatformOrgId();
+  let config = await loadCredentialFromDb(credentialId, platformOrgId);
+  if (!config) config = await loadDefaultForProvider(platformOrgId, "openai");
 
   if (config?.apiKey) {
-    return {
-      apiKey: config.apiKey,
-      defaultModel: config.defaultModel,
-      source: "database"
-    };
+    return { apiKey: config.apiKey, defaultModel: config.defaultModel, source: "database" };
   }
-
-  if (env.OPENAI_API_KEY) {
-    return {
-      apiKey: env.OPENAI_API_KEY,
-      defaultModel: env.OPENAI_MODEL,
-      source: "env"
-    };
-  }
-
   return { apiKey: "", source: "none" };
 }
 
 /**
  * Resolve Groq credential for an agent.
- * Priority: agent.llmCredentialId → org default for groq → env.GROQ_API_KEY
+ * Priority: agent.llmCredentialId → platform org default for groq.
  */
 export async function resolveGroqCredential(
-  organizationId: string,
+  _organizationId: string,
   credentialId?: string | null
 ): Promise<ResolvedCredential> {
-  let config = await loadCredentialFromDb(credentialId);
-  if (!config) config = await loadDefaultForProvider(organizationId, "groq");
+  const platformOrgId = await getPlatformOrgId();
+  let config = await loadCredentialFromDb(credentialId, platformOrgId);
+  if (!config) config = await loadDefaultForProvider(platformOrgId, "groq");
 
   if (config?.apiKey) {
-    return {
-      apiKey: config.apiKey,
-      defaultModel: config.defaultModel,
-      source: "database"
-    };
+    return { apiKey: config.apiKey, defaultModel: config.defaultModel, source: "database" };
   }
-
-  if (env.GROQ_API_KEY) {
-    return {
-      apiKey: env.GROQ_API_KEY,
-      defaultModel: env.GROQ_MODEL,
-      source: "env"
-    };
-  }
-
   return { apiKey: "", source: "none" };
 }
 
 /**
  * Resolve Cerebras credential for an agent.
- * Priority: agent.llmCredentialId → org default for cerebras → env.CEREBRAS_API_KEY
+ * Priority: agent.llmCredentialId → platform org default for cerebras.
  */
 export async function resolveCerebrasCredential(
-  organizationId: string,
+  _organizationId: string,
   credentialId?: string | null
 ): Promise<ResolvedCredential> {
-  let config = await loadCredentialFromDb(credentialId);
-  if (!config) config = await loadDefaultForProvider(organizationId, "cerebras");
+  const platformOrgId = await getPlatformOrgId();
+  let config = await loadCredentialFromDb(credentialId, platformOrgId);
+  if (!config) config = await loadDefaultForProvider(platformOrgId, "cerebras");
 
   if (config?.apiKey) {
-    return {
-      apiKey: config.apiKey,
-      defaultModel: config.defaultModel,
-      source: "database"
-    };
+    return { apiKey: config.apiKey, defaultModel: config.defaultModel, source: "database" };
   }
-
-  if (env.CEREBRAS_API_KEY) {
-    return {
-      apiKey: env.CEREBRAS_API_KEY,
-      defaultModel: env.CEREBRAS_MODEL,
-      source: "env"
-    };
-  }
-
   return { apiKey: "", source: "none" };
 }
 
@@ -159,14 +146,15 @@ export async function resolveLlmCredential(
 
 /**
  * Resolve Cartesia credential (used for both STT and TTS).
- * Priority: specific credentialId → org default for cartesia → env vars
+ * Priority: specific credentialId → platform org default for cartesia.
  */
 export async function resolveCartesiaCredential(
-  organizationId: string,
+  _organizationId: string,
   credentialId?: string | null
 ): Promise<ResolvedCredential> {
-  let config = await loadCredentialFromDb(credentialId);
-  if (!config) config = await loadDefaultForProvider(organizationId, "cartesia");
+  const platformOrgId = await getPlatformOrgId();
+  let config = await loadCredentialFromDb(credentialId, platformOrgId);
+  if (!config) config = await loadDefaultForProvider(platformOrgId, "cartesia");
 
   if (config?.apiKey) {
     return {
@@ -177,17 +165,6 @@ export async function resolveCartesiaCredential(
       source: "database"
     };
   }
-
-  if (env.CARTESIA_API_KEY) {
-    return {
-      apiKey: env.CARTESIA_API_KEY,
-      defaultVoiceId: env.CARTESIA_DEFAULT_VOICE_ID,
-      sttModel: env.CARTESIA_STT_MODEL,
-      ttsModel: env.CARTESIA_TTS_MODEL,
-      source: "env"
-    };
-  }
-
   return { apiKey: "", source: "none" };
 }
 
@@ -195,11 +172,12 @@ export async function resolveCartesiaCredential(
  * Resolve ElevenLabs credential.
  */
 export async function resolveElevenLabsCredential(
-  organizationId: string,
+  _organizationId: string,
   credentialId?: string | null
 ): Promise<ResolvedCredential> {
-  let config = await loadCredentialFromDb(credentialId);
-  if (!config) config = await loadDefaultForProvider(organizationId, "elevenlabs");
+  const platformOrgId = await getPlatformOrgId();
+  let config = await loadCredentialFromDb(credentialId, platformOrgId);
+  if (!config) config = await loadDefaultForProvider(platformOrgId, "elevenlabs");
 
   if (config?.apiKey) {
     return {
@@ -209,28 +187,19 @@ export async function resolveElevenLabsCredential(
       source: "database"
     };
   }
-
-  if (env.ELEVENLABS_API_KEY) {
-    return {
-      apiKey: env.ELEVENLABS_API_KEY,
-      defaultVoiceId: env.ELEVENLABS_DEFAULT_VOICE_ID,
-      modelId: env.ELEVENLABS_DEFAULT_MODEL,
-      source: "env"
-    };
-  }
-
   return { apiKey: "", source: "none" };
 }
 
 /**
- * Resolve Sarvam credential (TTS provider for Indian languages).
+ * Resolve Sarvam credential (TTS / STT provider for Indian languages).
  */
 export async function resolveSarvamCredential(
-  organizationId: string,
+  _organizationId: string,
   credentialId?: string | null
 ): Promise<ResolvedCredential> {
-  let config = await loadCredentialFromDb(credentialId);
-  if (!config) config = await loadDefaultForProvider(organizationId, "sarvam");
+  const platformOrgId = await getPlatformOrgId();
+  let config = await loadCredentialFromDb(credentialId, platformOrgId);
+  if (!config) config = await loadDefaultForProvider(platformOrgId, "sarvam");
 
   if (config?.apiKey) {
     return {
@@ -240,16 +209,6 @@ export async function resolveSarvamCredential(
       source: "database"
     };
   }
-
-  if (env.SARVAM_API_KEY) {
-    return {
-      apiKey: env.SARVAM_API_KEY,
-      defaultVoiceId: env.SARVAM_DEFAULT_VOICE_ID,
-      ttsModel: env.SARVAM_TTS_MODEL,
-      source: "env"
-    };
-  }
-
   return { apiKey: "", source: "none" };
 }
 
@@ -257,28 +216,16 @@ export async function resolveSarvamCredential(
  * Resolve Deepgram credential.
  */
 export async function resolveDeepgramCredential(
-  organizationId: string,
+  _organizationId: string,
   credentialId?: string | null
 ): Promise<ResolvedCredential> {
-  let config = await loadCredentialFromDb(credentialId);
-  if (!config) config = await loadDefaultForProvider(organizationId, "deepgram");
+  const platformOrgId = await getPlatformOrgId();
+  let config = await loadCredentialFromDb(credentialId, platformOrgId);
+  if (!config) config = await loadDefaultForProvider(platformOrgId, "deepgram");
 
   if (config?.apiKey) {
-    return {
-      apiKey: config.apiKey,
-      defaultModel: config.defaultModel,
-      source: "database"
-    };
+    return { apiKey: config.apiKey, defaultModel: config.defaultModel, source: "database" };
   }
-
-  if (env.DEEPGRAM_API_KEY) {
-    return {
-      apiKey: env.DEEPGRAM_API_KEY,
-      defaultModel: env.DEEPGRAM_MODEL,
-      source: "env"
-    };
-  }
-
   return { apiKey: "", source: "none" };
 }
 
@@ -286,11 +233,12 @@ export async function resolveDeepgramCredential(
  * Resolve Gemini credential.
  */
 export async function resolveGeminiCredential(
-  organizationId: string,
+  _organizationId: string,
   credentialId?: string | null
 ): Promise<ResolvedCredential> {
-  let config = await loadCredentialFromDb(credentialId);
-  if (!config) config = await loadDefaultForProvider(organizationId, "gemini");
+  const platformOrgId = await getPlatformOrgId();
+  let config = await loadCredentialFromDb(credentialId, platformOrgId);
+  if (!config) config = await loadDefaultForProvider(platformOrgId, "gemini");
 
   if (config?.apiKey) {
     return {
@@ -300,16 +248,6 @@ export async function resolveGeminiCredential(
       source: "database"
     };
   }
-
-  if (env.GEMINI_API_KEY) {
-    return {
-      apiKey: env.GEMINI_API_KEY,
-      defaultModel: env.GEMINI_MODEL,
-      defaultVoice: env.GEMINI_VOICE,
-      source: "env"
-    };
-  }
-
   return { apiKey: "", source: "none" };
 }
 

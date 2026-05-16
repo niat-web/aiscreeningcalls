@@ -4,6 +4,8 @@ import { z } from "zod";
 import { prisma } from "../db/prisma.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { getPlatformConfig } from "../utils/platformConfig.js";
+import { seedTelephonyCredentialsForOrganization } from "../services/credentials/EnvCredentialSeeder.js";
+import { syncOrgOutboundNumber } from "../services/telephony/numberSync.js";
 
 export const platformRoutes = Router();
 
@@ -441,7 +443,11 @@ const createOrgSchema = z.object({
   adminEmail: z.string().trim().email(),
   adminPassword: z.string().min(8),
   // Required when plan is "custom" — every quota is derived from this budget.
-  monthlyBudget: z.number().min(0).optional()
+  monthlyBudget: z.number().min(0).optional(),
+  // This org's OWN outbound Plivo caller ID. Each organization has a distinct
+  // number — it is never shared. Optional here; the org admin can also add it
+  // later on the Phone Numbers page.
+  plivoPhoneNumber: z.string().trim().optional()
 });
 
 platformRoutes.post(
@@ -494,6 +500,38 @@ platformRoutes.post(
       });
       return organization;
     });
+
+    // AI credentials are central — the new org reads the platform org's
+    // shared set live, so nothing is provisioned here. The Plivo auth account
+    // is copied; the phone NUMBER is this org's own (never shared) and is set
+    // from the optional plivoPhoneNumber field below.
+    try {
+      const telSeeded = await seedTelephonyCredentialsForOrganization(org.id);
+      console.log(`[platform] Auto-provisioned org ${org.id}: ${telSeeded} telephony account(s).`);
+
+      const plivoNumber = parsed.data.plivoPhoneNumber?.trim();
+      if (plivoNumber) {
+        await prisma.phoneNumber.create({
+          data: {
+            organizationId: org.id,
+            provider: "plivo",
+            phoneNumber: plivoNumber,
+            label: "Primary",
+            isActive: true,
+            isDefaultOutbound: true
+          }
+        });
+        // Mirror it onto the org's telephony config so its agents are
+        // call-ready immediately.
+        await syncOrgOutboundNumber(org.id);
+        console.log(`[platform] Assigned Plivo number ${plivoNumber} to org ${org.id}.`);
+      }
+    } catch (err) {
+      console.error(
+        "[platform] Telephony auto-provision failed for new org:",
+        (err as Error).message
+      );
+    }
 
     res.status(201).json({ id: org.id, name: org.name, slug: org.slug, plan: org.plan });
   })
