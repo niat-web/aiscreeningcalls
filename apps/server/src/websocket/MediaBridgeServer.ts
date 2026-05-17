@@ -382,6 +382,11 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
   // refreshes it, so the agent simply keeps listening.
   const END_OF_TURN_SILENCE_MS = 1500;
   const END_OF_TURN_SILENCE_INCOMPLETE_MS = 3000;
+  // Sarvam STT sends no mid-speech transcript, so its barge-in must fire on the
+  // VAD speech-start event. Ignore speech-start within this window after the
+  // agent's audio starts — that is when Sarvam's echo-phantom START_SPEECH
+  // fires (~0.8-1.3s in). A real interruption after the window aborts the agent.
+  const SARVAM_BARGE_PROTECT_MS = 1500;
 
   const recentAgentSpeech: Array<{ normalized: string; at: number }> = [];
 
@@ -1458,14 +1463,35 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
       return;
     }
 
-    // VAD speech-start ALONE never aborts the agent. Deepgram's VAD fires on
-    // line noise and on the agent's own TTS echoing back through the phone
-    // line — aborting on it cut the agent off mid-question on nearly every
-    // turn (the candidate then never heard a complete question). Barge-in is
-    // now confirmed ONLY by a real candidate transcript (>=2 words, echo- and
-    // lockout-filtered) in handleTranscriptFragment's phase==="speaking" path.
     if (phase === "speaking") {
-      log(`[MediaBridge] Speech-start during speaking — informational only (barge-in requires a confirmed transcript)`);
+      // Deepgram streams mid-speech transcripts → its barge-in is confirmed by
+      // real candidate words (handleTranscriptFragment). VAD speech-start alone
+      // is NOT used for Deepgram: it fired on line noise and on the agent's own
+      // echo, cutting the agent off mid-question.
+      //
+      // Sarvam sends NO mid-speech transcript — only one transcript AFTER the
+      // utterance ends, far too late to stop the agent. So for Sarvam, VAD
+      // speech-start IS the barge-in signal, gated by a per-sentence protection
+      // window that skips Sarvam's echo-phantom START_SPEECH. Set
+      // MEDIABRIDGE_SARVAM_BARGE_IN=0 to disable if echo causes false barges.
+      if (
+        agent.sttProvider === "sarvam" &&
+        activeResponse &&
+        process.env.MEDIABRIDGE_SARVAM_BARGE_IN !== "0"
+      ) {
+        const elapsed = activeResponse.firstAudioSentAt > 0
+          ? Date.now() - activeResponse.firstAudioSentAt
+          : 0;
+        if (elapsed > SARVAM_BARGE_PROTECT_MS) {
+          log(`[MediaBridge] Sarvam VAD barge-in: speech-start +${elapsed}ms after first audio`);
+          convo(`[STT] SARVAM BARGE-IN via VAD speech-start (+${elapsed}ms after first audio)`);
+          bargeInCurrentResponse(`Sarvam VAD speech-start +${elapsed}ms`);
+        } else {
+          log(`[MediaBridge] Sarvam speech-start ignored — within ${SARVAM_BARGE_PROTECT_MS}ms echo-protection window (elapsed=${elapsed}ms)`);
+        }
+        return;
+      }
+      log(`[MediaBridge] Speech-start during speaking — informational only (Deepgram barge-in requires a confirmed transcript)`);
       return;
     }
 
