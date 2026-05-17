@@ -387,6 +387,11 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
   // agent's audio starts — that is when Sarvam's echo-phantom START_SPEECH
   // fires (~0.8-1.3s in). A real interruption after the window aborts the agent.
   const SARVAM_BARGE_PROTECT_MS = 1500;
+  // Sarvam sends no interim words, so a candidate who pauses then RESUMES
+  // mid-answer is invisible to the silence timer. While Sarvam's VAD reports
+  // they are speaking again, hold the turn — capped so a stuck speech-start
+  // (noise with no following transcript) cannot freeze the turn forever.
+  const SARVAM_SPEAKING_HOLD_CAP_MS = 12000;
 
   const recentAgentSpeech: Array<{ normalized: string; at: number }> = [];
 
@@ -1258,6 +1263,21 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
   function fireTurnIfReady(): void {
     utteranceTimer = null;
     if (isClosed || isTerminating || !pendingUtterance.trim()) return;
+
+    // Sarvam streams no interim words, so lastVoiceAt cannot see a candidate
+    // who PAUSED and then RESUMED mid-answer (e.g. "...JavaScript library"
+    // [1.4s pause] "...used for single-page apps"). Sarvam's speech-start VAD
+    // CAN see it: while it reports the candidate is speaking again, hold the
+    // turn so the resumed speech is never cut off and the agent never talks
+    // over them. Capped so a stuck speech-start cannot freeze the turn.
+    if (agent.sttProvider === "sarvam" && candidateSpeaking) {
+      const sinceVoiceNow = lastVoiceAt > 0 ? Date.now() - lastVoiceAt : 0;
+      if (sinceVoiceNow < SARVAM_SPEAKING_HOLD_CAP_MS) {
+        log(`[MediaBridge] Turn-end held — Sarvam VAD: candidate still speaking (${sinceVoiceNow}ms since last transcript)`);
+        utteranceTimer = setTimeout(fireTurnIfReady, 400);
+        return;
+      }
+    }
 
     // Pick the silence window from grammatical completeness — NOT answer
     // length. A finished-sounding sentence ends the turn after 1.5s; a phrase

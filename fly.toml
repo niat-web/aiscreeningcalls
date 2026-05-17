@@ -6,8 +6,6 @@ primary_region = "iad"
 [env]
   PORT = "8080"
   NODE_ENV = "development"
-  MEDIABRIDGE_VAD_BARGE_IN = "1"
-  MEDIABRIDGE_VAD_BARGE_MIN_MS = "800"
 
 [http_service]
   internal_port = 8080
