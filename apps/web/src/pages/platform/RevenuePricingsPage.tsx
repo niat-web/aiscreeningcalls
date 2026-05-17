@@ -24,7 +24,7 @@ const STORAGE_KEY = "revenue-pricing-config-v2";
 interface CostConfig {
   plivoCallPerMin: number;   // Plivo outbound call, ₹ / min
   plivoNumberMonthly: number; // Plivo number rental, ₹ / month (flat)
-  deepgramPerMin: number;    // Deepgram STT, ₹ / min
+  sarvamPerMin: number;      // Sarvam STT, ₹ / min
   cartesiaPerMin: number;    // Cartesia TTS, ₹ / min
   geminiPerMin: number;      // Gemini LLM, ₹ / min
   sellRatePerMin: number;    // Enterprise selling rate, ₹ / min
@@ -34,7 +34,7 @@ interface CostConfig {
 const DEFAULT_CONFIG: CostConfig = {
   plivoCallPerMin: 0.7,
   plivoNumberMonthly: 250,
-  deepgramPerMin: 0.7,
+  sarvamPerMin: 0.5,
   cartesiaPerMin: 1.6,
   geminiPerMin: 0.3,
   sellRatePerMin: 6
@@ -90,7 +90,7 @@ export default function RevenuePricingsPage() {
 
   // ─── Cost model ───────────────────────────────────────────────────────────
   const costPerMin =
-    config.plivoCallPerMin + config.deepgramPerMin + config.cartesiaPerMin + config.geminiPerMin;
+    config.plivoCallPerMin + config.sarvamPerMin + config.cartesiaPerMin + config.geminiPerMin;
   const marginPerMin = config.sellRatePerMin - costPerMin;
   const marginPct = config.sellRatePerMin > 0 ? (marginPerMin / config.sellRatePerMin) * 100 : 0;
   const monthlyCost = (minutes: number) => minutes * costPerMin + config.plivoNumberMonthly;
@@ -180,7 +180,7 @@ export default function RevenuePricingsPage() {
           </div>
 
           <RateRow label="Plivo — outbound call" hint="Telephony per call-minute" field="plivoCallPerMin" suffix="/ min" />
-          <RateRow label="Deepgram — STT" hint="Speech-to-text per minute" field="deepgramPerMin" suffix="/ min" />
+          <RateRow label="Sarvam — STT" hint="Speech-to-text per minute" field="sarvamPerMin" suffix="/ min" />
           <RateRow label="Cartesia — TTS" hint="Text-to-speech per minute" field="cartesiaPerMin" suffix="/ min" />
           <RateRow label="Gemini — LLM" hint="Language model per minute" field="geminiPerMin" suffix="/ min" />
           <RateRow label="Plivo — number rental" hint="Flat monthly cost per number" field="plivoNumberMonthly" suffix="/ month" />
