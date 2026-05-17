@@ -12,7 +12,7 @@ interface AudioTabViewProps {
   onAgentChange: (changes: Partial<AgentRecord>) => void;
 }
 
-const languages = ["English", "Hindi", "Telugu", "Tamil", "Kannada", "Malayalam", "Bengali", "Marathi"];
+const languages = ["English", "Telugu", "Hindi"];
 
 const languageCodeMap: Record<string, string> = {
   english: "en",
