@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
+import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { SectionCard } from "@/components/agent-builder/SectionCard";
 import type { AgentRecord } from "@/types";
 
@@ -16,8 +17,12 @@ export default function AgentTabView({ agent, onAgentChange, onAiEdit }: AgentTa
   return (
     <div className="tab-stack">
       <SectionCard
-        title="Agent type"
-        description="Real conversation runs a two-way AI interview. Announcement plays the welcome message once and ends the call."
+        title={
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            Agent type
+            <InfoTooltip text="Real conversation runs a two-way AI interview. Announcement plays the welcome message once and ends the call." />
+          </span>
+        }
       >
         <Select
           value={isAnnouncement ? "announcement" : "conversation"}

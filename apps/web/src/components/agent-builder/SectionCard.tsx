@@ -2,7 +2,7 @@ import type { PropsWithChildren, ReactNode } from "react";
 import { Card } from "@/components/ui/Card";
 
 interface SectionCardProps {
-  title: string;
+  title: ReactNode;
   description?: string;
   action?: ReactNode;
 }

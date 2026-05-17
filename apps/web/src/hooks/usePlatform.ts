@@ -7,6 +7,8 @@ export interface PlatformOrg {
   slug: string;
   plan: string;
   status: string;
+  /** Super-admin revenue flag — true once the org has settled its bill. */
+  revenuePaid: boolean;
   primaryAdmin: { name: string; email: string } | null;
   createdAt: string;
   limits: {
@@ -33,6 +35,8 @@ export interface OrgUpdatePayload {
   maxConcurrentCalls?: number;
   // For the "custom" plan — quotas are derived server-side from this budget.
   monthlyBudget?: number;
+  // Super-admin revenue flag — whether the org has settled its bill.
+  revenuePaid?: boolean;
 }
 
 export function usePlatformOrganizations() {

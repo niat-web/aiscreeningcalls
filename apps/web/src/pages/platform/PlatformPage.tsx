@@ -25,7 +25,6 @@ import {
   type PlatformOrg
 } from "@/hooks/usePlatform";
 import { toast } from "@/components/ui/Toast";
-import { getPaidOrgIds, setPaidOrg } from "@/lib/paidOrgs";
 
 const PLAN_LABELS: Record<string, string> = {
   starter: "Starter",
@@ -422,7 +421,7 @@ function EditOrgModal({ org, isSaving, onCancel, onSave }: EditOrgModalProps) {
       setMonthlyBudget(
         org.plan === "custom" ? org.limits.monthlyMinuteLimit * CUSTOM_RATE : 50000
       );
-      setAmountPaid(getPaidOrgIds().has(org.id));
+      setAmountPaid(org.revenuePaid ?? false);
     }
   }, [org]);
 
@@ -444,22 +443,17 @@ function EditOrgModal({ org, isSaving, onCancel, onSave }: EditOrgModalProps) {
 
   if (!org) return null;
 
-  // Captured after the null-guard — control-flow narrowing doesn't reach
-  // into the nested handleSave closure, so grab a non-null id here.
-  const orgId = org.id;
-
   function handleSave() {
     if (name.trim().length < 2) {
       toast.error("Organization name must be at least 2 characters.");
       setTab("org");
       return;
     }
-    // The paid flag is a device-local revenue annotation (localStorage),
-    // independent of the org record — persist it alongside the save.
-    setPaidOrg(orgId, amountPaid);
+    // `revenuePaid` is persisted on the org record itself — it travels with
+    // the normal save so every super-admin and device sees the same state.
     onSave(
       plan === "custom"
-        ? { name: name.trim(), status, plan, monthlyBudget }
+        ? { name: name.trim(), status, plan, monthlyBudget, revenuePaid: amountPaid }
         : {
             name: name.trim(),
             status,
@@ -467,7 +461,8 @@ function EditOrgModal({ org, isSaving, onCancel, onSave }: EditOrgModalProps) {
             maxAgents,
             maxSeats,
             monthlyMinuteLimit,
-            maxConcurrentCalls
+            maxConcurrentCalls,
+            revenuePaid: amountPaid
           }
     );
   }
@@ -894,6 +889,7 @@ function AddSuperAdminModal({ open, onClose }: { open: boolean; onClose: () => v
 
 function CreateOrgModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const createOrg = useCreateOrganization();
+  const updateOrg = useUpdateOrganization();
   const [orgName, setOrgName] = useState("");
   const [plan, setPlan] = useState("starter");
   const [monthlyBudget, setMonthlyBudget] = useState(50000);
@@ -948,8 +944,11 @@ function CreateOrgModal({ open, onClose }: { open: boolean; onClose: () => void 
       },
       {
         onSuccess: (data) => {
-          // Record the paid flag for the Revenue & Pricing page.
-          if (amountPaid && data?.id) setPaidOrg(data.id, true);
+          // Persist the paid flag on the new org record so the Revenue &
+          // Pricing page reflects it server-side (not just on this device).
+          if (amountPaid && data?.id) {
+            updateOrg.mutate({ orgId: data.id, payload: { revenuePaid: true } });
+          }
           toast.success("Organization created.");
           onClose();
         },

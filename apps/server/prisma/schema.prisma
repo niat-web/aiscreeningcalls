@@ -18,6 +18,9 @@ model Organization {
   maxSeats           Int       @default(5)
   monthlyMinuteLimit Int       @default(500)
   maxConcurrentCalls Int       @default(1)
+  // Super-admin revenue annotation: true once this org has settled its bill.
+  // Optional so documents that predate the field still read cleanly.
+  revenuePaid        Boolean?  @default(false)
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
   users          User[]

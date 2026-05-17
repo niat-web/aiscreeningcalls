@@ -56,6 +56,7 @@ platformRoutes.get(
         slug: org.slug,
         plan: org.plan,
         status: org.status,
+        revenuePaid: org.revenuePaid ?? false,
         primaryAdmin: primaryAdminByOrg.get(org.id) ?? null,
         createdAt: org.createdAt.toISOString(),
         limits: {
@@ -116,6 +117,10 @@ platformRoutes.patch(
     if (typeof body.name === "string" && body.name.trim().length >= 2) {
       data.name = body.name.trim();
     }
+    // Super-admin revenue annotation — whether this org has settled its bill.
+    if (typeof body.revenuePaid === "boolean") {
+      data.revenuePaid = body.revenuePaid;
+    }
 
     if (data.plan === "custom" && body.monthlyBudget !== undefined) {
       // Custom plan — derive every quota from the entered monthly budget.
@@ -147,6 +152,7 @@ platformRoutes.patch(
       name: updated.name,
       plan: updated.plan,
       status: updated.status,
+      revenuePaid: updated.revenuePaid ?? false,
       limits: {
         maxAgents: updated.maxAgents,
         maxSeats: updated.maxSeats,

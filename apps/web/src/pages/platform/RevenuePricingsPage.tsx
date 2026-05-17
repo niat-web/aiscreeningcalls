@@ -5,8 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
-import { usePlatformOrganizations } from "@/hooks/usePlatform";
-import { getPaidOrgIds, setPaidOrg } from "@/lib/paidOrgs";
+import { usePlatformOrganizations, useUpdateOrganization } from "@/hooks/usePlatform";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Revenue & Pricing — super-admin cost/profit console.
@@ -70,8 +69,8 @@ export default function RevenuePricingsPage() {
   const navigate = useNavigate();
   const { data: currentUser } = useCurrentUser();
   const { data: orgs = [], isLoading } = usePlatformOrganizations();
+  const updateOrg = useUpdateOrganization();
   const [config, setConfig] = useState<CostConfig>(loadConfig);
-  const [paidOrgs, setPaidOrgs] = useState<Set<string>>(getPaidOrgIds);
 
   useEffect(() => {
     try {
@@ -100,7 +99,7 @@ export default function RevenuePricingsPage() {
   // An org's plan amount counts as revenue only once it is marked "Paid".
   const rows = orgs.map((o) => {
     const planAmount = o.limits.monthlyMinuteLimit * config.sellRatePerMin;
-    const paid = paidOrgs.has(o.id);
+    const paid = o.revenuePaid ?? false;
     const revenue = paid ? planAmount : 0;
     const minutesUsed = o.usage.monthMinutes;
     const cost = minutesUsed * costPerMin + config.plivoNumberMonthly; // what I actually spend
@@ -111,8 +110,12 @@ export default function RevenuePricingsPage() {
   const totalProfit = totalRevenue - totalCost;
 
   function togglePaid(orgId: string, paid: boolean) {
-    setPaidOrg(orgId, paid);
-    setPaidOrgs(getPaidOrgIds());
+    // Persisted on the org record — the change refetches the org list so the
+    // table, the Platform page, and every other admin stay in sync.
+    updateOrg.mutate(
+      { orgId, payload: { revenuePaid: paid } },
+      { onError: () => alert("Failed to update paid status. Please try again.") }
+    );
   }
 
   // A single editable provider-rate row.
@@ -254,7 +257,9 @@ export default function RevenuePricingsPage() {
       </div>
 
       {/* ─── Per-organization revenue / cost / profit ─────────────────────── */}
-      <Card className="form-card" style={{ padding: 0, overflow: "hidden" }}>
+      {/* flexShrink:0 — without it the parent .ch-page flex column squashes
+          this card and `overflow:hidden` clips the table rows out of view. */}
+      <Card className="form-card" style={{ padding: 0, overflow: "hidden", flexShrink: 0 }}>
         <div style={{ padding: "14px 16px", borderBottom: "1px solid #e5e7eb" }}>
           <h3 style={cardTitleStyle}>Revenue by organization</h3>
           <p style={cardSubStyle}>
@@ -290,6 +295,7 @@ export default function RevenuePricingsPage() {
                     <input
                       type="checkbox"
                       checked={r.paid}
+                      disabled={updateOrg.isPending}
                       onChange={(e) => togglePaid(r.org.id, e.target.checked)}
                       aria-label={`Mark ${r.org.name} as paid`}
                     />
@@ -327,8 +333,8 @@ export default function RevenuePricingsPage() {
       <p style={{ fontSize: 11, color: "#9ca3af" }}>
         Tick "Paid" once an organization has settled its bill — only then does its plan amount
         (monthly minutes × selling rate) count toward revenue and profit. "Your cost" is this
-        month's actual usage × provider cost + number rental. Provider rates and paid status are
-        saved on this device.
+        month's actual usage × provider cost + number rental. Paid status is saved on the
+        organization record; provider rates are saved on this device.
       </p>
     </div>
   );
