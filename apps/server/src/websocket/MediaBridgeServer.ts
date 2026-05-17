@@ -284,6 +284,10 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     return;
   }
 
+  // Announcement agents play the welcome message once and then the call ends —
+  // no STT, no LLM, no conversation loop. Conversation agents are unaffected.
+  const isAnnouncement = agent.conversationEngine === "announcement";
+
   type Phase = "connecting" | "speaking" | "listening" | "thinking" | "interrupted" | "ending";
 
   type ActiveResponse = {
@@ -773,8 +777,14 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
       // If the welcome ends on a question, the candidate's first reply is an
       // answer-to-a-question → give it the patient end-of-turn window.
       candidateAnsweringQuestion = /\?\s*$/.test(text);
-      log(`[MediaBridge] Welcome delivered (${result.bytesSent}B) — listening, check-in armed at ${POST_WELCOME_CHECKIN_MS}ms`);
-      armCheckInTimer();
+      if (isAnnouncement) {
+        // Announcement agent — the message has finished playing; end the call.
+        log(`[MediaBridge] Announcement delivered (${result.bytesSent}B) — ending call`);
+        setTimeout(() => { void endCall("completed"); }, 1000);
+      } else {
+        log(`[MediaBridge] Welcome delivered (${result.bytesSent}B) — listening, check-in armed at ${POST_WELCOME_CHECKIN_MS}ms`);
+        armCheckInTimer();
+      }
     } else {
       log(`[MediaBridge] Welcome interrupted by candidate`);
     }
@@ -1490,7 +1500,8 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     }
   }
 
-  connectStt();
+  // Announcement agents never listen — skip the STT connection entirely.
+  if (!isAnnouncement) connectStt();
 
   // Eagerly open ONE Cartesia WS for the lifetime of this call. The handshake
   // overlaps with Plivo's connect-and-first-media setup (which we're going to

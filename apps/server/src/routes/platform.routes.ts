@@ -111,6 +111,11 @@ platformRoutes.patch(
     if (typeof body.status === "string" && VALID_STATUSES.includes(body.status)) {
       data.status = body.status;
     }
+    // Organization-detail edit: rename the workspace. The slug is the stable
+    // URL identifier and is intentionally left unchanged on rename.
+    if (typeof body.name === "string" && body.name.trim().length >= 2) {
+      data.name = body.name.trim();
+    }
 
     if (data.plan === "custom" && body.monthlyBudget !== undefined) {
       // Custom plan — derive every quota from the entered monthly budget.

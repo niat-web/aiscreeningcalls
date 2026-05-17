@@ -74,6 +74,30 @@ export default function EngineTabView({ agent, onAgentChange }: EngineTabViewPro
     onAgentChange({ geminiCredentialId: preferred.id });
   }, [isGemini, geminiCredentials, agent.geminiCredentialId, onAgentChange]);
 
+  if (agent.conversationEngine === "announcement") {
+    return (
+      <div className="tab-stack">
+        <SectionCard title="Conversation Engine" description="Not used for announcement agents.">
+          <div
+            style={{
+              padding: "10px 14px",
+              borderRadius: 8,
+              background: "var(--blue-soft)",
+              fontSize: 13,
+              color: "var(--text-secondary)",
+              lineHeight: 1.5
+            }}
+          >
+            This is an <strong>Announcement</strong> agent — it plays the Welcome Message once
+            and then ends the call. There is no live conversation, so the conversation engine,
+            STT and LLM are not used. Switch the agent type to &quot;Real conversation&quot; on
+            the Agent tab to use a conversation engine.
+          </div>
+        </SectionCard>
+      </div>
+    );
+  }
+
   return (
     <div className="tab-stack">
       <SectionCard

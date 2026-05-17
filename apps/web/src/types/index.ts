@@ -25,7 +25,7 @@ export interface MetricStat {
   tone?: "default" | "success" | "warning";
 }
 
-export type ConversationEngine = "pipeline" | "gemini-live";
+export type ConversationEngine = "pipeline" | "gemini-live" | "announcement";
 
 export interface AgentRecord {
   id: string;

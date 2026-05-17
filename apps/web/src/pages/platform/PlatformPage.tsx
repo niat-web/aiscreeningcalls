@@ -25,6 +25,7 @@ import {
   type PlatformOrg
 } from "@/hooks/usePlatform";
 import { toast } from "@/components/ui/Toast";
+import { getPaidOrgIds, setPaidOrg } from "@/lib/paidOrgs";
 
 const PLAN_LABELS: Record<string, string> = {
   starter: "Starter",
@@ -306,7 +307,7 @@ export default function PlatformPage() {
                       type="button"
                       className="plat-row-btn"
                       onClick={() => setEditing(org)}
-                      title="Edit plan & quotas"
+                      title="Edit organization details & plan"
                     >
                       <Pencil size={13} />
                       <span>Edit</span>
@@ -385,7 +386,7 @@ export default function PlatformPage() {
   );
 }
 
-// ─── Edit plan & quotas dialog ────────────────────────────────────────
+// ─── Edit organization dialog — two tabs: details + plan ──────────────
 
 interface EditOrgModalProps {
   org: PlatformOrg | null;
@@ -395,15 +396,24 @@ interface EditOrgModalProps {
 }
 
 function EditOrgModal({ org, isSaving, onCancel, onSave }: EditOrgModalProps) {
+  const [tab, setTab] = useState<"org" | "plan">("org");
+  const [name, setName] = useState("");
+  const [status, setStatus] = useState("active");
   const [plan, setPlan] = useState("starter");
   const [maxAgents, setMaxAgents] = useState(3);
   const [maxSeats, setMaxSeats] = useState(5);
   const [monthlyMinuteLimit, setMonthlyMinuteLimit] = useState(500);
   const [maxConcurrentCalls, setMaxConcurrentCalls] = useState(1);
   const [monthlyBudget, setMonthlyBudget] = useState(50000);
+  const [amountPaid, setAmountPaid] = useState(false);
 
+  // Re-seed every field each time a different org is opened, and reset
+  // back to the first ("Organization details") tab.
   useEffect(() => {
     if (org) {
+      setTab("org");
+      setName(org.name);
+      setStatus(org.status);
       setPlan(org.plan);
       setMaxAgents(org.limits.maxAgents);
       setMaxSeats(org.limits.maxSeats);
@@ -412,6 +422,7 @@ function EditOrgModal({ org, isSaving, onCancel, onSave }: EditOrgModalProps) {
       setMonthlyBudget(
         org.plan === "custom" ? org.limits.monthlyMinuteLimit * CUSTOM_RATE : 50000
       );
+      setAmountPaid(getPaidOrgIds().has(org.id));
     }
   }, [org]);
 
@@ -433,6 +444,40 @@ function EditOrgModal({ org, isSaving, onCancel, onSave }: EditOrgModalProps) {
 
   if (!org) return null;
 
+  // Captured after the null-guard — control-flow narrowing doesn't reach
+  // into the nested handleSave closure, so grab a non-null id here.
+  const orgId = org.id;
+
+  function handleSave() {
+    if (name.trim().length < 2) {
+      toast.error("Organization name must be at least 2 characters.");
+      setTab("org");
+      return;
+    }
+    // The paid flag is a device-local revenue annotation (localStorage),
+    // independent of the org record — persist it alongside the save.
+    setPaidOrg(orgId, amountPaid);
+    onSave(
+      plan === "custom"
+        ? { name: name.trim(), status, plan, monthlyBudget }
+        : {
+            name: name.trim(),
+            status,
+            plan,
+            maxAgents,
+            maxSeats,
+            monthlyMinuteLimit,
+            maxConcurrentCalls
+          }
+    );
+  }
+
+  const createdLabel = new Date(org.createdAt).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric"
+  });
+
   return createPortal(
     <div className="confirm-dialog__backdrop" onClick={() => !isSaving && onCancel()}>
       <div
@@ -453,98 +498,201 @@ function EditOrgModal({ org, isSaving, onCancel, onSave }: EditOrgModalProps) {
         </button>
 
         <h3 id="org-edit-title" className="confirm-dialog__title batch-edit-dialog__title">
-          {org.name}
+          Edit {org.name}
         </h3>
         <p className="confirm-dialog__description batch-edit-dialog__sub">
-          Set the plan and quota limits for this organization.
+          Update this organization's details and plan. Changes apply immediately on save.
         </p>
 
-        <div className="batch-edit-dialog__form">
-          <label className="field">
-            <span>Plan</span>
-            <Select value={plan} onChange={(e) => setPlan(e.target.value)}>
-              <option value="starter">Starter</option>
-              <option value="growth">Growth</option>
-              <option value="enterprise">Enterprise</option>
-              <option value="custom">Custom (budget-based)</option>
-            </Select>
-          </label>
+        <div className="plat-modal-tabs">
+          <button
+            type="button"
+            className={`plat-modal-tab ${tab === "org" ? "is-active" : ""}`}
+            onClick={() => setTab("org")}
+          >
+            Organization details
+          </button>
+          <button
+            type="button"
+            className={`plat-modal-tab ${tab === "plan" ? "is-active" : ""}`}
+            onClick={() => setTab("plan")}
+          >
+            Plan details
+          </button>
+        </div>
 
-          {plan === "custom" ? (
+        <div className="batch-edit-dialog__form">
+          {tab === "org" ? (
             <>
               <label className="field">
-                <span>Monthly budget (₹)</span>
+                <span>Organization name</span>
                 <Input
-                  type="number"
-                  min={0}
-                  step={500}
-                  value={monthlyBudget}
-                  onChange={(e) => setMonthlyBudget(Math.max(0, parseInt(e.target.value) || 0))}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Acme Inc."
                 />
               </label>
+              <label className="field">
+                <span>Status</span>
+                <Select value={status} onChange={(e) => setStatus(e.target.value)}>
+                  <option value="active">Active</option>
+                  <option value="suspended">Suspended</option>
+                </Select>
+                <small style={{ color: "var(--text-muted)", fontSize: 11 }}>
+                  Suspending an organization blocks its users from signing in and halts new calls.
+                </small>
+              </label>
+              <div className="form-grid form-grid--2">
+                <label className="field">
+                  <span>Workspace URL slug</span>
+                  <Input readOnly value={org.slug} />
+                </label>
+                <label className="field">
+                  <span>Created</span>
+                  <Input readOnly value={createdLabel} />
+                </label>
+              </div>
+              <label className="field">
+                <span>Primary admin</span>
+                <Input
+                  readOnly
+                  value={
+                    org.primaryAdmin
+                      ? `${org.primaryAdmin.name} · ${org.primaryAdmin.email}`
+                      : "No primary admin"
+                  }
+                />
+              </label>
+            </>
+          ) : (
+            <>
               <div className="plat-derived">
-                <div className="plat-derived__head">
-                  Auto-sized at ₹{CUSTOM_RATE} / call-minute
-                </div>
-                <div className="plat-derived__grid">
+                <div className="plat-derived__head">Current usage</div>
+                <div
+                  className="plat-derived__grid"
+                  style={{ gridTemplateColumns: "repeat(3, 1fr)" }}
+                >
                   <div>
-                    <span>{derived.minutes.toLocaleString("en-IN")}</span>
-                    <small>minutes / month</small>
+                    <span>{org.usage.agents.toLocaleString("en-IN")}</span>
+                    <small>agents in use</small>
                   </div>
                   <div>
-                    <span>{derived.agents.toLocaleString("en-IN")}</span>
-                    <small>agents</small>
+                    <span>{org.usage.seats.toLocaleString("en-IN")}</span>
+                    <small>seats in use</small>
                   </div>
                   <div>
-                    <span>{derived.seats.toLocaleString("en-IN")}</span>
-                    <small>team seats</small>
-                  </div>
-                  <div>
-                    <span>{derived.concurrent.toLocaleString("en-IN")}</span>
-                    <small>concurrent calls</small>
+                    <span>{org.usage.monthMinutes.toLocaleString("en-IN")}</span>
+                    <small>minutes this month</small>
                   </div>
                 </div>
               </div>
+
+              <label className="field">
+                <span>Plan</span>
+                <Select value={plan} onChange={(e) => setPlan(e.target.value)}>
+                  <option value="starter">Starter</option>
+                  <option value="growth">Growth</option>
+                  <option value="enterprise">Enterprise</option>
+                  <option value="custom">Custom (budget-based)</option>
+                </Select>
+              </label>
+
+              {plan === "custom" ? (
+                <>
+                  <label className="field">
+                    <span>Monthly budget (₹)</span>
+                    <Input
+                      type="number"
+                      min={0}
+                      step={500}
+                      value={monthlyBudget}
+                      onChange={(e) => setMonthlyBudget(Math.max(0, parseInt(e.target.value) || 0))}
+                    />
+                  </label>
+                  <div className="plat-derived">
+                    <div className="plat-derived__head">
+                      Auto-sized at ₹{CUSTOM_RATE} / call-minute
+                    </div>
+                    <div className="plat-derived__grid">
+                      <div>
+                        <span>{derived.minutes.toLocaleString("en-IN")}</span>
+                        <small>minutes / month</small>
+                      </div>
+                      <div>
+                        <span>{derived.agents.toLocaleString("en-IN")}</span>
+                        <small>agents</small>
+                      </div>
+                      <div>
+                        <span>{derived.seats.toLocaleString("en-IN")}</span>
+                        <small>team seats</small>
+                      </div>
+                      <div>
+                        <span>{derived.concurrent.toLocaleString("en-IN")}</span>
+                        <small>concurrent calls</small>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className="form-grid form-grid--2">
+                  <label className="field">
+                    <span>Max agents</span>
+                    <Input
+                      type="number"
+                      min={0}
+                      value={maxAgents}
+                      onChange={(e) => setMaxAgents(Math.max(0, parseInt(e.target.value) || 0))}
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Max team seats</span>
+                    <Input
+                      type="number"
+                      min={1}
+                      value={maxSeats}
+                      onChange={(e) => setMaxSeats(Math.max(1, parseInt(e.target.value) || 1))}
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Monthly minute limit</span>
+                    <Input
+                      type="number"
+                      min={0}
+                      value={monthlyMinuteLimit}
+                      onChange={(e) => setMonthlyMinuteLimit(Math.max(0, parseInt(e.target.value) || 0))}
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Max concurrent calls</span>
+                    <Input
+                      type="number"
+                      min={1}
+                      value={maxConcurrentCalls}
+                      onChange={(e) => setMaxConcurrentCalls(Math.max(1, parseInt(e.target.value) || 1))}
+                    />
+                  </label>
+                </div>
+              )}
+
+              <label
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  fontSize: 13,
+                  color: "var(--text-secondary)",
+                  cursor: "pointer",
+                  marginTop: 2
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={amountPaid}
+                  onChange={(e) => setAmountPaid(e.target.checked)}
+                />
+                <span>Amount paid — count this organization's plan amount as received revenue.</span>
+              </label>
             </>
-          ) : (
-            <div className="form-grid form-grid--2">
-              <label className="field">
-                <span>Max agents</span>
-                <Input
-                  type="number"
-                  min={0}
-                  value={maxAgents}
-                  onChange={(e) => setMaxAgents(Math.max(0, parseInt(e.target.value) || 0))}
-                />
-              </label>
-              <label className="field">
-                <span>Max team seats</span>
-                <Input
-                  type="number"
-                  min={1}
-                  value={maxSeats}
-                  onChange={(e) => setMaxSeats(Math.max(1, parseInt(e.target.value) || 1))}
-                />
-              </label>
-              <label className="field">
-                <span>Monthly minute limit</span>
-                <Input
-                  type="number"
-                  min={0}
-                  value={monthlyMinuteLimit}
-                  onChange={(e) => setMonthlyMinuteLimit(Math.max(0, parseInt(e.target.value) || 0))}
-                />
-              </label>
-              <label className="field">
-                <span>Max concurrent calls</span>
-                <Input
-                  type="number"
-                  min={1}
-                  value={maxConcurrentCalls}
-                  onChange={(e) => setMaxConcurrentCalls(Math.max(1, parseInt(e.target.value) || 1))}
-                />
-              </label>
-            </div>
           )}
         </div>
 
@@ -552,17 +700,7 @@ function EditOrgModal({ org, isSaving, onCancel, onSave }: EditOrgModalProps) {
           <Button onClick={onCancel} disabled={isSaving}>
             Cancel
           </Button>
-          <Button
-            variant="primary"
-            disabled={isSaving}
-            onClick={() =>
-              onSave(
-                plan === "custom"
-                  ? { plan, monthlyBudget }
-                  : { plan, maxAgents, maxSeats, monthlyMinuteLimit, maxConcurrentCalls }
-              )
-            }
-          >
+          <Button variant="primary" disabled={isSaving} onClick={handleSave}>
             {isSaving ? "Saving…" : "Save changes"}
           </Button>
         </div>
@@ -763,6 +901,7 @@ function CreateOrgModal({ open, onClose }: { open: boolean; onClose: () => void 
   const [adminEmail, setAdminEmail] = useState("");
   const [adminPassword, setAdminPassword] = useState("");
   const [plivoNumber, setPlivoNumber] = useState("");
+  const [amountPaid, setAmountPaid] = useState(false);
 
   const derived = deriveCustomQuota(monthlyBudget);
   const planAmount = plan === "custom" ? monthlyBudget : (PLAN_AMOUNTS[plan] ?? 0);
@@ -776,6 +915,7 @@ function CreateOrgModal({ open, onClose }: { open: boolean; onClose: () => void 
     setAdminEmail("");
     setAdminPassword("");
     setPlivoNumber("");
+    setAmountPaid(false);
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") onClose();
     }
@@ -807,7 +947,9 @@ function CreateOrgModal({ open, onClose }: { open: boolean; onClose: () => void 
         ...(plivoNumber.trim() ? { plivoPhoneNumber: plivoNumber.trim() } : {})
       },
       {
-        onSuccess: () => {
+        onSuccess: (data) => {
+          // Record the paid flag for the Revenue & Pricing page.
+          if (amountPaid && data?.id) setPaidOrg(data.id, true);
           toast.success("Organization created.");
           onClose();
         },
@@ -939,6 +1081,24 @@ function CreateOrgModal({ open, onClose }: { open: boolean; onClose: () => void 
             <small style={{ color: "var(--text-muted)", fontSize: 11 }}>
               This organization's own outbound caller ID. Each org has a distinct number — it is never shared. The admin can also add or change it later on the Phone Numbers page.
             </small>
+          </label>
+          <label
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              fontSize: 13,
+              color: "var(--text-secondary)",
+              cursor: "pointer",
+              marginTop: 2
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={amountPaid}
+              onChange={(e) => setAmountPaid(e.target.checked)}
+            />
+            <span>Amount paid — count this organization's plan amount as received revenue.</span>
           </label>
         </div>
 

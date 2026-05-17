@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/Card";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { usePlatformOrganizations } from "@/hooks/usePlatform";
+import { getPaidOrgIds, setPaidOrg } from "@/lib/paidOrgs";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Revenue & Pricing — super-admin cost/profit console.
@@ -19,7 +20,7 @@ import { usePlatformOrganizations } from "@/hooks/usePlatform";
 // not hard-coded, because real costs vary by provider plan and negotiation.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const STORAGE_KEY = "revenue-pricing-config-v1";
+const STORAGE_KEY = "revenue-pricing-config-v2";
 
 interface CostConfig {
   plivoCallPerMin: number;   // Plivo outbound call, ₹ / min
@@ -33,7 +34,7 @@ interface CostConfig {
 // Default estimates (₹). Plivo call ≈ $0.0075/min from observed BillRate.
 const DEFAULT_CONFIG: CostConfig = {
   plivoCallPerMin: 0.7,
-  plivoNumberMonthly: 150,
+  plivoNumberMonthly: 250,
   deepgramPerMin: 0.7,
   cartesiaPerMin: 1.6,
   geminiPerMin: 0.3,
@@ -70,6 +71,7 @@ export default function RevenuePricingsPage() {
   const { data: currentUser } = useCurrentUser();
   const { data: orgs = [], isLoading } = usePlatformOrganizations();
   const [config, setConfig] = useState<CostConfig>(loadConfig);
+  const [paidOrgs, setPaidOrgs] = useState<Set<string>>(getPaidOrgIds);
 
   useEffect(() => {
     try {
@@ -95,15 +97,23 @@ export default function RevenuePricingsPage() {
   const monthlyCost = (minutes: number) => minutes * costPerMin + config.plivoNumberMonthly;
 
   // ─── Per-organization revenue / cost / profit ─────────────────────────────
+  // An org's plan amount counts as revenue only once it is marked "Paid".
   const rows = orgs.map((o) => {
-    const revenue = o.limits.monthlyMinuteLimit * config.sellRatePerMin; // what they pay
+    const planAmount = o.limits.monthlyMinuteLimit * config.sellRatePerMin;
+    const paid = paidOrgs.has(o.id);
+    const revenue = paid ? planAmount : 0;
     const minutesUsed = o.usage.monthMinutes;
     const cost = minutesUsed * costPerMin + config.plivoNumberMonthly; // what I actually spend
-    return { org: o, revenue, minutesUsed, cost, profit: revenue - cost };
+    return { org: o, planAmount, paid, revenue, minutesUsed, cost, profit: revenue - cost };
   });
   const totalRevenue = rows.reduce((s, r) => s + r.revenue, 0);
   const totalCost = rows.reduce((s, r) => s + r.cost, 0);
   const totalProfit = totalRevenue - totalCost;
+
+  function togglePaid(orgId: string, paid: boolean) {
+    setPaidOrg(orgId, paid);
+    setPaidOrgs(getPaidOrgIds());
+  }
 
   // A single editable provider-rate row.
   const RateRow = ({
@@ -262,6 +272,7 @@ export default function RevenuePricingsPage() {
               <tr style={{ background: "#f9fafb", textAlign: "left" }}>
                 <th style={thStyle}>Organization</th>
                 <th style={thStyle}>Plan</th>
+                <th style={{ ...thStyle, textAlign: "center" }}>Paid</th>
                 <th style={thRightStyle}>Amount paid</th>
                 <th style={thRightStyle}>Minutes used</th>
                 <th style={thRightStyle}>Your cost</th>
@@ -275,7 +286,17 @@ export default function RevenuePricingsPage() {
                   <td style={tdStyle}>
                     <span className="plan-badge">{PLAN_LABELS[r.org.plan] ?? r.org.plan}</span>
                   </td>
-                  <td style={tdRightStyle}>{inr(r.revenue)}</td>
+                  <td style={{ ...tdStyle, textAlign: "center" }}>
+                    <input
+                      type="checkbox"
+                      checked={r.paid}
+                      onChange={(e) => togglePaid(r.org.id, e.target.checked)}
+                      aria-label={`Mark ${r.org.name} as paid`}
+                    />
+                  </td>
+                  <td style={tdRightStyle}>
+                    {r.paid ? inr(r.planAmount) : <span style={{ color: "#9ca3af" }}>₹0</span>}
+                  </td>
                   <td style={tdRightStyle}>{r.minutesUsed.toLocaleString("en-IN")} min</td>
                   <td style={tdRightStyle}>{inr(r.cost)}</td>
                   <td style={{ ...tdRightStyle, color: r.profit >= 0 ? "#047857" : "#dc2626", fontWeight: 700 }}>
@@ -290,6 +311,7 @@ export default function RevenuePricingsPage() {
                   <TrendingUp size={13} style={{ verticalAlign: "-2px", marginRight: 6 }} />
                   Total ({rows.length} org{rows.length === 1 ? "" : "s"})
                 </td>
+                <td />
                 <td style={{ ...tdRightStyle, fontWeight: 700 }}>{inr(totalRevenue)}</td>
                 <td style={tdRightStyle}>—</td>
                 <td style={{ ...tdRightStyle, fontWeight: 700 }}>{inr(totalCost)}</td>
@@ -303,9 +325,10 @@ export default function RevenuePricingsPage() {
       </Card>
 
       <p style={{ fontSize: 11, color: "#9ca3af" }}>
-        "Amount paid" is the plan revenue (monthly minutes × selling rate). "Your cost" is this
-        month's actual usage × provider cost + number rental. Provider rates above are estimates —
-        edit them to your real invoices; they are saved on this device.
+        Tick "Paid" once an organization has settled its bill — only then does its plan amount
+        (monthly minutes × selling rate) count toward revenue and profit. "Your cost" is this
+        month's actual usage × provider cost + number rental. Provider rates and paid status are
+        saved on this device.
       </p>
     </div>
   );

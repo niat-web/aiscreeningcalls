@@ -23,6 +23,8 @@ export interface PlatformOrg {
 }
 
 export interface OrgUpdatePayload {
+  // Organization-detail edits — rename / suspend the workspace.
+  name?: string;
   plan?: string;
   status?: string;
   maxAgents?: number;
