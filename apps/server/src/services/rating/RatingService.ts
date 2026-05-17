@@ -125,7 +125,7 @@ export class RatingService {
   /**
    * Generate a structured rating for a completed call.
    * Returns parsed rating + the model name used.
-   * Rating always uses Google Gemini (independent of the agent's LLM provider).
+   * Rating always uses Groq llama-3.3-70b (independent of the agent's LLM provider).
    */
   async generate(
     organizationId: string,
@@ -141,10 +141,14 @@ export class RatingService {
 
     const systemPrompt =
       "You are an impartial technical interview evaluator. Based ONLY on the transcript, rate the candidate. " +
-      "For each skill, give an integer rating 1-5, a one-sentence reason (<= 25 words), and a short exact quote from the candidate as evidence (<= 20 words). " +
-      "Rating scale: 1=no knowledge/wrong, 2=vague/partial, 3=basic correct, 4=solid with specifics, 5=expert-level with examples. " +
+      "CRITICAL — the candidate's answers were captured by automatic speech-to-text over a noisy phone call, so the transcript frequently contains MISRECOGNIZED words: technical terms come out garbled (e.g. \"North East\" or \"Note JS\" for \"NodeJS\", \"crops\" for \"props\", \"escalator\" for a library name). " +
+      "Rate the candidate's UNDERLYING TECHNICAL MEANING and INTENT — never the literal wording or transcription quality. " +
+      "If the candidate clearly intended a correct concept, give full credit as if they had said it cleanly. Do NOT lower the score for garbled words, broken grammar, accent, or speech-to-text errors. " +
+      "Give a LOW score ONLY when the answer is genuinely technically WRONG, irrelevant, or the concept is absent — not when it is merely poorly transcribed. " +
+      "For each skill, give an integer rating 1-5, a one-sentence reason (<= 25 words), and a short quote from the candidate as evidence (<= 20 words). " +
+      "Rating scale (judged on INTENT, not wording): 1=wrong or no relevant knowledge, 2=partially correct intent, 3=correct basic intent, 4=correct intent with specifics, 5=correct intent with strong detail or examples. " +
       "If a skill was never discussed, set rating to null and reason to 'not assessed'. " +
-      "Also rate selfIntro (clarity, relevance, confidence) and communication (fluency across the call). " +
+      "Also rate selfIntro (clarity, relevance, confidence) and communication (fluency) — for these too, do not penalize speech-to-text garbling, only a genuine inability to communicate. " +
       "Return STRICT JSON only, no markdown.";
 
     const schemaHint = {
