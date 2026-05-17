@@ -252,18 +252,42 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
   const agent: AgentConfig = call.agent as unknown as AgentConfig;
   sessionStore.create(callId, agent.id);
 
-  await prisma.call.update({
-    where: { id: callId },
-    data: { status: "in-progress", answeredAt: new Date() }
-  });
+  // Mark the call in-progress WITHOUT blocking. The candidate is waiting to
+  // hear the welcome; this DB write is not on that path, so fire-and-forget.
+  prisma.call
+    .update({ where: { id: callId }, data: { status: "in-progress", answeredAt: new Date() } })
+    .catch((err) => console.error("[MediaBridge] call status update failed:", (err as Error).message));
 
-  const creds = await resolveCredentialsForAgent(agent);
-  log(
-    `[MediaBridge] Session started call=${callId} agent="${agent.name}" engine=${agent.conversationEngine} ` +
-    `llm=${creds.llmProvider}/${agent.llmModel} stt=${agent.sttProvider}/${agent.sttModel} ` +
-    `tts=${agent.ttsProvider}/${agent.ttsModel} ` +
-    `creds: llm=${creds.llm.source} stt=${creds.stt.source} tts=${creds.tts.source}`
-  );
+  // Resolve credentials in the BACKGROUND. The cached welcome audio needs only
+  // the agent record — not credentials — so we do NOT await here. That lets the
+  // welcome dispatch the instant Plivo's first media arrives, instead of after
+  // a second DB round trip. STT, the LLM and live TTS each await credsReady
+  // before they run; by then (the welcome plays for several seconds) credential
+  // resolution has long since finished.
+  let creds!: ResolvedCredentials;
+  let credsResolved = false;
+  const credsReady: Promise<void> = resolveCredentialsForAgent(agent)
+    .then((c) => {
+      creds = c;
+      credsResolved = true;
+      log(
+        `[MediaBridge] Credentials resolved call=${callId} agent="${agent.name}" ` +
+        `llm=${c.llmProvider}/${agent.llmModel} stt=${agent.sttProvider}/${agent.sttModel} ` +
+        `tts=${agent.ttsProvider}/${agent.ttsModel} ` +
+        `creds: llm=${c.llm.source} stt=${c.stt.source} tts=${c.tts.source}`
+      );
+      if (c.llmProvider === "groq" && /70b/i.test(agent.llmModel)) {
+        console.warn(
+          `[MediaBridge] CONFIG NOTE: Using Groq ${agent.llmModel} — high quality but ~3x slower first-token ` +
+          `than llama-3.1-8b-instant. Switch in the agent's LLM config if response latency is the priority.`
+        );
+      }
+    })
+    .catch((err) => {
+      console.error("[MediaBridge] Credential resolution failed:", (err as Error).message);
+    });
+
+  log(`[MediaBridge] Session started call=${callId} agent="${agent.name}" engine=${agent.conversationEngine}`);
 
   if (agent.ttsSpeedRate < 0.6 || agent.ttsSpeedRate > 1.4) {
     console.warn(
@@ -272,14 +296,14 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
       `Cartesia internally clamps the equivalent slider to [-1, +1].`
     );
   }
-  if (creds.llmProvider === "groq" && /70b/i.test(agent.llmModel)) {
-    console.warn(
-      `[MediaBridge] CONFIG NOTE: Using Groq ${agent.llmModel} — high quality but ~3x slower first-token than ` +
-      `llama-3.1-8b-instant. Switch in the agent's LLM config if response latency is the priority.`
-    );
-  }
 
   if (agent.conversationEngine === "gemini-live") {
+    await credsReady;
+    if (!credsResolved) {
+      console.error("[MediaBridge] Cannot start gemini-live engine — credential resolution failed");
+      ws.close(1011, "Credential error");
+      return;
+    }
     handleGeminiSession(ws, callId, agent, creds);
     return;
   }
@@ -322,6 +346,10 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
   let lastSpeechEndedAt = 0;
   let lastTranscriptNormalized = "";
   let lastTranscriptAt = 0;
+  // Timestamp of the most recent transcript word (interim OR final) confirmed
+  // to be the candidate, not agent echo. This is the silence-window anchor:
+  // end-of-turn = END_OF_TURN_SILENCE_MS elapsed since this moment.
+  let lastVoiceAt = 0;
   let interruptionCount = 0;
   let plivoMediaEventsReceived = 0;
   let sttBytesForwarded = 0;
@@ -342,12 +370,13 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
   // A "barge-in" sooner than this after the agent's first audio means the agent
   // cut in on a candidate who was still answering — treat it as a continuation.
   const CONTINUATION_BARGE_MS = 1500;
-  // While VAD says the candidate is still talking, re-poll the turn-end check
-  // at this cadence instead of ending the turn.
-  const TURN_RECHECK_MS = 600;
-  // If VAD says "speaking" but no transcript has arrived for this long, treat
-  // the VAD state as stuck and end the turn anyway (safety valve).
-  const VAD_STUCK_MS = 7000;
+  // ── Constant turn-taking model (enterprise spec) ─────────────────────────
+  // The candidate's turn is complete ONLY after this much CONTINUOUS silence
+  // (no transcript words — interim OR final) following their last spoken word.
+  // ONE constant for short, medium AND long answers — there is NO answer-shape
+  // logic. A pause shorter than this is NOT end-of-turn: the silence window is
+  // refreshed by every new word, so the agent simply keeps listening.
+  const END_OF_TURN_SILENCE_MS = 1500;
 
   const recentAgentSpeech: Array<{ normalized: string; at: number }> = [];
 
@@ -663,17 +692,32 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     const text = agent.welcomeMessage.trim();
     if (!text) {
       log(`[MediaBridge] No welcome configured — bridging to LLM bootstrap`);
-      void processUserUtterance(
-        "The call has just started. Begin the conversation as instructed in your prompt."
-      );
+      // The LLM bootstrap needs credentials — wait for them first.
+      void credsReady.then(() => {
+        if (isClosed || !credsResolved) return;
+        void processUserUtterance(
+          "The call has just started. Begin the conversation as instructed in your prompt."
+        );
+      });
       return;
     }
 
-    log(`[MediaBridge] Welcome: streaming live (no cache) — "${text.slice(0, 60)}${text.length > 60 ? "…" : ""}"`);
+    // Resolve the welcome voice. agent.ttsVoiceId (set on most agents) lets us
+    // build the cache key and hit the pre-rendered welcome WITHOUT waiting for
+    // credential resolution — this is what dispatches the welcome ~1-2s sooner.
+    // Only fall back to the provider default voice (which needs credentials) if
+    // the agent has no voice of its own.
+    let cacheVoiceId = agent.ttsVoiceId ?? "";
+    if (!cacheVoiceId) {
+      await credsReady;
+      cacheVoiceId = (credsResolved ? creds.tts.defaultVoiceId : undefined) ?? "";
+    }
+
+    log(`[MediaBridge] Welcome dispatch — "${text.slice(0, 60)}${text.length > 60 ? "…" : ""}"`);
     convo(
       `\n┌─[AGENT WELCOME]──────────────────────────────────────────\n` +
       `│ "${text}"\n` +
-      `│ tts=${agent.ttsProvider}/${agent.ttsModel} voice=${agent.ttsVoiceId ?? creds.tts.defaultVoiceId ?? "-"}\n` +
+      `│ tts=${agent.ttsProvider}/${agent.ttsModel} voice=${cacheVoiceId || "-"}\n` +
       `└──────────────────────────────────────────────────────────`
     );
 
@@ -695,7 +739,6 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     speechStartedAt = Date.now();
     rememberAgentSpeech(text);
 
-    const cacheVoiceId = agent.ttsVoiceId ?? creds.tts.defaultVoiceId ?? "";
     const cacheKey = welcomeCacheKey(
       text,
       agent.ttsProvider,
@@ -728,6 +771,9 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
 
       result = { status: "completed" as const, bytesSent: cached.length, firstChunkAt: response.firstAudioSentAt };
     } else {
+      // No pre-rendered audio — synthesize live. This path needs credentials,
+      // so wait for them here (the cached path above never reaches this point).
+      await credsReady;
       const collected: Buffer[] = [];
       try {
         result = await streamSentenceToPlivo(
@@ -1168,48 +1214,20 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     return true;
   }
 
-  // ─── Adaptive end-of-turn detection ──────────────────────────────────────
-  // Turn-end is decided by whether the candidate's utterance SOUNDS COMPLETE,
-  // NOT by Deepgram's speech_final. Deepgram fires speech_final at every
-  // sentence boundary, but a screening answer is several sentences with
-  // thinking pauses between them — so speech_final alone must never end the
-  // turn. It is used here only as a minor confidence booster.
-  //
-  //   - Short confirmation ("yes", "I'm ready")        → respond fast
-  //   - Cut-off fragment (no terminal punctuation)      → wait long, they paused
-  //   - Mid-thought word at the end ("and", "to")       → wait the longest
-  //   - Complete sentence, confidently done             → moderate
-  //   - First answer right after the agent's question   → extra patience
+  // ─── Constant end-of-turn detection ──────────────────────────────────────
+  // Per the enterprise turn-taking spec there is NO short/medium/long
+  // distinction: every answer uses the SAME silence window. This function
+  // therefore returns one constant. fireTurnIfReady() re-checks the real
+  // silence elapsed since the candidate's last word (lastVoiceAt), so this
+  // value is just the cadence at which that check first runs. The previous
+  // 0.35-3.2s answer-shape grace is what made a candidate's normal ~1s
+  // thinking pause end the turn early — the agent then talked over them.
   function getEndOfTurnGraceMs(
-    text: string,
-    speechFinal: boolean,
-    answeringQuestion: boolean
+    _text: string,
+    _speechFinal: boolean,
+    _answeringQuestion: boolean
   ): number {
-    const trimmed = text.trim().toLowerCase();
-    const wc = countWords(trimmed);
-
-    const endsWithMidThought = /\b(and|so|but|or|because|if|when|then|that|the|a|an|i|we|you|he|she|it|to|of|in|on|at|for|like|with|as|from|by|about|into|onto|over|under|my|our|your|their|his|her|its|am|is|are|was|were|be|been|being|do|does|did|have|has|had|will|would|should|could|can|may|might|must)$/i.test(trimmed);
-    const endsComplete = /[.!?]$/.test(trimmed) && wc >= 3;
-
-    // Short acknowledgement — a complete answer on its own; respond quickly.
-    // (Whole-utterance check — not just the trailing word.)
-    if (isShortConfirmation(trimmed)) return speechFinal ? 350 : 900;
-
-    // Grammatically mid-thought — more words are guaranteed to be coming.
-    if (endsWithMidThought) return 3200;
-
-    // No terminal punctuation — the candidate was almost certainly cut off by
-    // a thinking pause mid-sentence. This is the #1 cause of fragmented turns.
-    if (!endsComplete) return answeringQuestion ? 3000 : 2600;
-
-    // Ends on a complete sentence. speech_final + a substantial sentence is a
-    // fairly confident "they finished" signal — respond without long dead air.
-    const confidentlyDone = speechFinal && wc >= 6;
-    if (confidentlyDone) return answeringQuestion ? 1600 : 1200;
-
-    // Complete but short, or no speech_final — they may add another sentence.
-    // The first answer to a question gets the full patient window.
-    return answeringQuestion ? 2800 : 1900;
+    return END_OF_TURN_SILENCE_MS;
   }
 
   // Arm (or re-arm) the end-of-turn timer. When it fires, fireTurnIfReady
@@ -1219,18 +1237,24 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     utteranceTimer = setTimeout(fireTurnIfReady, graceMs);
   }
 
-  // Called when the grace timer expires. The turn is ONLY handed to the LLM if
-  // Deepgram's VAD agrees the candidate has stopped talking. If VAD still says
-  // "speaking" (the transcript just hasn't caught up), the check is deferred —
-  // this is what prevents the agent from talking over the candidate.
+  // Called when the grace timer expires. The ONLY end-of-turn signal is
+  // continuous silence since the candidate's last word (lastVoiceAt). Every
+  // interim/final transcript word refreshes lastVoiceAt, so a pause shorter
+  // than END_OF_TURN_SILENCE_MS keeps the turn open and the agent keeps
+  // listening. Crucially, line noise and agent echo never produce candidate
+  // words, so they can no longer hold the turn open — this is what fixes the
+  // multi-second "late reply" (the old VAD-stuck hold could stall a turn up to
+  // 7s while Deepgram's VAD fired on background noise).
   function fireTurnIfReady(): void {
     utteranceTimer = null;
     if (isClosed || isTerminating || !pendingUtterance.trim()) return;
 
-    const sinceFragment = lastTranscriptAt > 0 ? Date.now() - lastTranscriptAt : Number.POSITIVE_INFINITY;
-    if (candidateSpeaking && sinceFragment < VAD_STUCK_MS) {
-      log(`[MediaBridge] Turn-end HELD — candidate still speaking per VAD (${sinceFragment}ms since last transcript)`);
-      utteranceTimer = setTimeout(fireTurnIfReady, TURN_RECHECK_MS);
+    const sinceVoice = lastVoiceAt > 0 ? Date.now() - lastVoiceAt : Number.POSITIVE_INFINITY;
+    if (sinceVoice < END_OF_TURN_SILENCE_MS) {
+      // A word arrived within the silence window — the candidate is still
+      // talking or paused < 1.5s. Re-check exactly when the window elapses.
+      log(`[MediaBridge] Turn-end held — candidate spoke ${sinceVoice}ms ago (< ${END_OF_TURN_SILENCE_MS}ms silence)`);
+      utteranceTimer = setTimeout(fireTurnIfReady, END_OF_TURN_SILENCE_MS - sinceVoice + 30);
       return;
     }
 
@@ -1239,8 +1263,31 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     candidateSpeaking = false;
     const continuation = pendingFromContinuationBargeIn;
     pendingFromContinuationBargeIn = false;
-    log(`[MediaBridge] End-of-turn (vad confirmed stop, ${continuation ? "continuation" : "new turn"}): "${full}"`);
+    log(`[MediaBridge] End-of-turn (${END_OF_TURN_SILENCE_MS}ms continuous silence, ${continuation ? "continuation" : "new turn"}): "${full}"`);
     void processUserUtterance(full, continuation);
+  }
+
+  // Called for EVERY Deepgram result — interim AND final. Interim hypotheses
+  // stream every ~100-300ms while the candidate is actually speaking, so they
+  // are what keeps the silence window open across natural sentence-to-sentence
+  // pauses (Deepgram only emits a *final* every few seconds during continuous
+  // speech — too sparse to anchor a 1.5s window on its own). Agent echo and
+  // welcome-message bleed are filtered so the agent's own voice can never
+  // refresh the window or be mistaken for the candidate.
+  function noteVoiceActivity(transcript: string): void {
+    if (isClosed || isTerminating) return;
+    const text = transcript.trim();
+    if (text.length <= 1) return;
+    if (welcomeStreaming) return;
+    if (
+      lastSpeechEndedAt > 0 &&
+      Date.now() - lastSpeechEndedAt < POST_SPEECH_ECHO_GUARD_MS &&
+      isLikelyAgentEcho(text)
+    ) {
+      return;
+    }
+    if (isLikelyAgentEcho(text)) return;
+    lastVoiceAt = Date.now();
   }
 
   function handleTranscriptFragment(
@@ -1373,11 +1420,11 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     if (isClosed || isTerminating) return;
     candidateSpeaking = false;
     if (!pendingUtterance.trim() || phase !== "listening" || activeResponse) return;
-    // Candidate genuinely stopped — collapse any long fallback grace to a short
-    // completeness-based settle so the agent answers promptly.
-    const settleMs = looksComplete(pendingUtterance) ? 300 : 1100;
-    log(`[MediaBridge] UtteranceEnd — candidate stopped (VAD); settling turn in ${settleMs}ms`);
-    armTurnTimer(settleMs);
+    // Deepgram VAD confirms real silence. fireTurnIfReady still verifies the
+    // full END_OF_TURN_SILENCE_MS window against lastVoiceAt before firing, so
+    // this is only a prompt re-check — never an independent (variable) settle.
+    log(`[MediaBridge] UtteranceEnd — candidate stopped (VAD); re-checking turn`);
+    armTurnTimer(150);
   }
 
   function handleSpeechStarted(): void {
@@ -1400,28 +1447,14 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
       return;
     }
 
-    // Optional fast VAD barge-in: trades 500-900ms of latency for one extra
-    // false-positive risk window (Sarvam fires phantom START_SPEECH ~800-1300ms
-    // after TTS begins, on speakerphone echo). Off by default.
+    // VAD speech-start ALONE never aborts the agent. Deepgram's VAD fires on
+    // line noise and on the agent's own TTS echoing back through the phone
+    // line — aborting on it cut the agent off mid-question on nearly every
+    // turn (the candidate then never heard a complete question). Barge-in is
+    // now confirmed ONLY by a real candidate transcript (>=2 words, echo- and
+    // lockout-filtered) in handleTranscriptFragment's phase==="speaking" path.
     if (phase === "speaking") {
-      if (process.env.MEDIABRIDGE_VAD_BARGE_IN === "1" && activeResponse) {
-        const minMs = Number(process.env.MEDIABRIDGE_VAD_BARGE_MIN_MS ?? "1500");
-        const elapsedFirstAudio = activeResponse.firstAudioSentAt > 0
-          ? Date.now() - activeResponse.firstAudioSentAt
-          : 0;
-        const sinceLastAgentSpeech = lastSpeechEndedAt > 0
-          ? Date.now() - lastSpeechEndedAt
-          : Number.POSITIVE_INFINITY;
-        if (elapsedFirstAudio > minMs && sinceLastAgentSpeech > 800) {
-          log(`[MediaBridge] Fast VAD barge-in: speech-start +${elapsedFirstAudio}ms after first audio`);
-          convo(`[STT] FAST BARGE-IN via VAD speech-start (+${elapsedFirstAudio}ms after first audio)`);
-          bargeInCurrentResponse(`VAD speech-start +${elapsedFirstAudio}ms`);
-          return;
-        }
-        log(`[MediaBridge] Speech-start ignored (elapsed=${elapsedFirstAudio}ms, sinceLastAgent=${Number.isFinite(sinceLastAgentSpeech) ? sinceLastAgentSpeech : "∞"}ms — within phantom window)`);
-        return;
-      }
-      log(`[MediaBridge] Speech-start during speaking — informational only (waiting for transcript before barge-in)`);
+      log(`[MediaBridge] Speech-start during speaking — informational only (barge-in requires a confirmed transcript)`);
       return;
     }
 
@@ -1445,6 +1478,9 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
         agent.sttModel,
         sarvamLangCode(agent.language),
         (transcript, isFinal, speechFinal) => {
+          // Track interim + final words so the 1.5s silence window is anchored
+          // on real speech, not on noisy VAD events.
+          noteVoiceActivity(transcript);
           if (isFinal || speechFinal) {
             handleTranscriptFragment(transcript, { isFinal, speechFinal });
           }
@@ -1465,6 +1501,9 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
         creds.stt.apiKey,
         agent.sttModel,
         (transcript, isFinal, speechFinal) => {
+          // Track interim + final words so the 1.5s silence window is anchored
+          // on real speech, not on noisy VAD events.
+          noteVoiceActivity(transcript);
           if (isFinal || speechFinal) {
             handleTranscriptFragment(transcript, { isFinal, speechFinal });
           }
@@ -1482,6 +1521,9 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
         creds.stt.apiKey,
         agent.sttModel,
         (transcript, isFinal, speechFinal) => {
+          // Track interim + final words so the 1.5s silence window is anchored
+          // on real speech, not on noisy VAD events.
+          noteVoiceActivity(transcript);
           if (isFinal || speechFinal) {
             handleTranscriptFragment(transcript, { isFinal, speechFinal });
           }
@@ -1500,23 +1542,28 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     }
   }
 
-  // Announcement agents never listen — skip the STT connection entirely.
-  if (!isAnnouncement) connectStt();
-
-  // Eagerly open ONE Cartesia WS for the lifetime of this call. The handshake
-  // overlaps with Plivo's connect-and-first-media setup (which we're going to
-  // block on anyway), so by the time the welcome fires the WS is already
-  // warm. Every sentence in the call will reuse this socket — saving the
-  // 200–3500 ms TLS-handshake-per-sentence cost.
+  // STT and the eager Cartesia WS both need credentials, so they start the
+  // moment credsReady settles — in parallel with the welcome, never before it.
+  // The candidate is silent during the welcome, so STT coming up ~1s later is
+  // invisible; every sentence still reuses the warm Cartesia socket.
   let cartesiaSession: CartesiaTtsSession | null = null;
-  if (agent.ttsProvider === "cartesia" && creds.tts.apiKey) {
-    cartesiaSession = new CartesiaTtsSession(creds.tts.apiKey);
-    void cartesiaSession.ensureOpen().catch((err) => {
-      console.error(`[MediaBridge] Cartesia session pre-open failed: ${(err as Error).message}. ` +
-        `Falling back to per-sentence WS.`);
-      cartesiaSession = null;
-    });
-  }
+  void credsReady.then(() => {
+    if (isClosed) return;
+    if (!credsResolved) {
+      convo(`[STT] DISABLED — credential resolution failed for ${agent.sttProvider}. Candidate audio will NOT be transcribed.`);
+      return;
+    }
+    // Announcement agents never listen — skip the STT connection entirely.
+    if (!isAnnouncement) connectStt();
+    if (agent.ttsProvider === "cartesia" && creds.tts.apiKey) {
+      cartesiaSession = new CartesiaTtsSession(creds.tts.apiKey);
+      void cartesiaSession.ensureOpen().catch((err) => {
+        console.error(`[MediaBridge] Cartesia session pre-open failed: ${(err as Error).message}. ` +
+          `Falling back to per-sentence WS.`);
+        cartesiaSession = null;
+      });
+    }
+  });
 
   if (agent.callTimeoutSeconds > 0) {
     callTimeoutTimer = setTimeout(() => {
@@ -1541,7 +1588,7 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
       `\n══════════════════════════════════════════════════════════\n` +
       ` CALL ENDED — reason=${reason}\n` +
       ` call=${callId} agent="${agent.name}"\n` +
-      ` providers: stt=${agent.sttProvider}/${agent.sttModel} llm=${creds.llmProvider}/${agent.llmModel} tts=${agent.ttsProvider}/${agent.ttsModel}\n` +
+      ` providers: stt=${agent.sttProvider}/${agent.sttModel} llm=${credsResolved ? creds.llmProvider : "?"}/${agent.llmModel} tts=${agent.ttsProvider}/${agent.ttsModel}\n` +
       ` stats: mediaEvents=${plivoMediaEventsReceived} sttBytes=${sttBytesForwarded}B interruptions=${interruptionCount} ` +
       `welcomeSent=${welcomeSent} checkInFired=${checkInFired}\n` +
       ` final pending="${pendingUtterance.slice(0, 40)}"\n` +
