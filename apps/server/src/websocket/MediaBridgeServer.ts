@@ -370,13 +370,18 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
   // A "barge-in" sooner than this after the agent's first audio means the agent
   // cut in on a candidate who was still answering — treat it as a continuation.
   const CONTINUATION_BARGE_MS = 1500;
-  // ── Constant turn-taking model (enterprise spec) ─────────────────────────
-  // The candidate's turn is complete ONLY after this much CONTINUOUS silence
-  // (no transcript words — interim OR final) following their last spoken word.
-  // ONE constant for short, medium AND long answers — there is NO answer-shape
-  // logic. A pause shorter than this is NOT end-of-turn: the silence window is
-  // refreshed by every new word, so the agent simply keeps listening.
+  // ── Completeness-based turn-taking ───────────────────────────────────────
+  // The candidate's turn ends after a window of CONTINUOUS silence (no
+  // transcript words, interim OR final). The window length depends ONLY on
+  // whether the sentence sounds grammatically FINISHED — NOT on answer length:
+  //   - finished (ends "." / "?" on a real word)        → 1.5s  (fast reply)
+  //   - clearly mid-thought ("...and", "...to", no stop) → 3.0s  (still pausing)
+  // This stops slow / ESL candidates being chopped into fragments mid-answer,
+  // while a candidate who has clearly finished still gets a fast reply.
+  // A pause shorter than the window is NOT end-of-turn — every new word
+  // refreshes it, so the agent simply keeps listening.
   const END_OF_TURN_SILENCE_MS = 1500;
+  const END_OF_TURN_SILENCE_INCOMPLETE_MS = 3000;
 
   const recentAgentSpeech: Array<{ normalized: string; at: number }> = [];
 
@@ -1249,12 +1254,18 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     utteranceTimer = null;
     if (isClosed || isTerminating || !pendingUtterance.trim()) return;
 
+    // Pick the silence window from grammatical completeness — NOT answer
+    // length. A finished-sounding sentence ends the turn after 1.5s; a phrase
+    // that clearly cut off mid-thought waits 3.0s so a pausing candidate is
+    // never chopped. Either way, any new word refreshes lastVoiceAt and the
+    // candidate keeps the floor.
+    const complete = looksComplete(pendingUtterance);
+    const silenceNeeded = complete ? END_OF_TURN_SILENCE_MS : END_OF_TURN_SILENCE_INCOMPLETE_MS;
+
     const sinceVoice = lastVoiceAt > 0 ? Date.now() - lastVoiceAt : Number.POSITIVE_INFINITY;
-    if (sinceVoice < END_OF_TURN_SILENCE_MS) {
-      // A word arrived within the silence window — the candidate is still
-      // talking or paused < 1.5s. Re-check exactly when the window elapses.
-      log(`[MediaBridge] Turn-end held — candidate spoke ${sinceVoice}ms ago (< ${END_OF_TURN_SILENCE_MS}ms silence)`);
-      utteranceTimer = setTimeout(fireTurnIfReady, END_OF_TURN_SILENCE_MS - sinceVoice + 30);
+    if (sinceVoice < silenceNeeded) {
+      log(`[MediaBridge] Turn-end held — candidate spoke ${sinceVoice}ms ago (< ${silenceNeeded}ms silence, ${complete ? "complete" : "incomplete"})`);
+      utteranceTimer = setTimeout(fireTurnIfReady, silenceNeeded - sinceVoice + 30);
       return;
     }
 
@@ -1263,7 +1274,7 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     candidateSpeaking = false;
     const continuation = pendingFromContinuationBargeIn;
     pendingFromContinuationBargeIn = false;
-    log(`[MediaBridge] End-of-turn (${END_OF_TURN_SILENCE_MS}ms continuous silence, ${continuation ? "continuation" : "new turn"}): "${full}"`);
+    log(`[MediaBridge] End-of-turn (${silenceNeeded}ms continuous silence, ${complete ? "complete" : "incomplete"}, ${continuation ? "continuation" : "new turn"}): "${full}"`);
     void processUserUtterance(full, continuation);
   }
 

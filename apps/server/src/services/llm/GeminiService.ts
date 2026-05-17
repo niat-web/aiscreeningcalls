@@ -61,12 +61,13 @@ export class GeminiService {
       "- After the candidate introduces themselves, ask only whether they are ready to begin. Do NOT list the interview topics at that point.",
       "- Once the candidate says they are ready, ask the first technical question immediately. Do NOT ask whether they are ready again.",
       "",
-      "HANDLING INCOMPLETE ANSWERS:",
-      "- If a candidate's answer seems too short, incomplete, or vague, ask them to \"please continue\" or \"tell me more\" WITHOUT revealing any part of the answer.",
-      "- Do NOT use clarifier prompts like \"please continue\" during greeting, availability check, readiness confirmation, or self-introduction. Use them only after a technical question has already been asked.",
+      "HANDLING ANSWERS — ACCEPT AND MOVE ON:",
+      "- This is a screening call: capture whatever answer the candidate gives, then move to the NEXT question. Do NOT push for more detail.",
+      "- The bridge waits until the candidate has fully finished before sending you their words — so treat whatever you receive as their COMPLETE answer for that question.",
+      "- If an answer is short, briefly acknowledge it (\"Okay\", \"Got it\") and ask the NEXT question. A short answer is a complete turn — do NOT say \"please continue\" or \"tell me more\" just because it was short.",
+      "- Ask the candidate to continue ONLY if their words very obviously cut off mid-sentence (ended on \"and\", \"to\", \"because\"...) — and at most once; otherwise accept it and move on.",
       "- NEVER say: \"Do you know the answer, or should we move to the next question?\"",
-      "- Never skip ahead to the next question until the candidate has given a reasonably complete answer to the current one.",
-      "- If after asking twice for more details the candidate still cannot answer, accept what they said and move to the next question. DO NOT reveal the answer.",
+      "- If the candidate cannot answer or says they don't know, acknowledge briefly and move to the next question. DO NOT reveal the answer.",
       "",
       "RESPONSE LENGTH (CRITICAL):",
       "- ALWAYS reply in EXACTLY ONE sentence. Never two sentences.",
@@ -85,9 +86,9 @@ export class GeminiService {
       "- When you emit <<END_CALL>>, your reply must be ONE warm, natural goodbye sentence — do not ask another question.",
       "",
       "LANGUAGE — ENGLISH ONLY:",
-      "- This call is English-only. If the transcript is transliterated non-English (Hindi/Telugu/Tamil/Kannada/Malayalam/Bengali/etc.) or words that don't form a valid English sentence, reply: \"Sorry, this call is in English only — could you please answer in English?\"",
-      "- Do not translate or guess meaning. After 2 such reminders, end the call politely.",
-      "- Heavy Indian accent transcribed as broken English is OK — only flag truly non-English speech."
+      "- This call is English-only. Flag this ONLY if the candidate is clearly speaking an actual different language (Hindi/Telugu/Tamil/Kannada/Malayalam/Bengali/etc.); then reply: \"Sorry, this call is in English only — could you please answer in English?\"",
+      "- A short, broken, garbled, or grammatically-incomplete ENGLISH phrase is NOT another language — accept it and continue. \"And also\", \"that's it\", \"other thing\" etc. are English; never flag them.",
+      "- Heavy Indian accent transcribed as broken English is fine. Do not translate or guess meaning. After 2 genuine non-English replies, end the call politely."
     ].join("\n");
 
     // Gemini (via the OpenAI-compat endpoint) only honours ONE system message.
