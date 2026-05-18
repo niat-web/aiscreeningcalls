@@ -19,6 +19,8 @@ import { telephonyCredentialRoutes } from "./routes/telephonyCredentials.routes.
 import { ratingRoutes } from "./routes/ratings.routes.js";
 import { balanceRoutes } from "./routes/balances.routes.js";
 import { inboundRoutes } from "./routes/inbound.routes.js";
+import { knowledgeBaseRoutes } from "./routes/knowledgeBase.routes.js";
+import { walletRoutes } from "./routes/wallet.routes.js";
 import { platformRoutes } from "./routes/platform.routes.js";
 import { env } from "./config/env.js";
 
@@ -63,6 +65,8 @@ export function createApp() {
   app.use("/api/calls", authMiddleware, auditMiddleware, callRoutes);
   app.use("/api/ratings", authMiddleware, ratingRoutes);
   app.use("/api/numbers", authMiddleware, auditMiddleware, numberRoutes);
+  app.use("/api/knowledge-base", authMiddleware, auditMiddleware, knowledgeBaseRoutes);
+  app.use("/api/wallet", authMiddleware, walletRoutes);
   app.use("/api/voices", authMiddleware, auditMiddleware, voiceRoutes);
   app.use("/api/ai-credentials", authMiddleware, requireRoles(["admin", "manager"]), auditMiddleware, aiCredentialRoutes);
   app.use("/api/telephony-credentials", authMiddleware, requireRoles(["admin", "manager"]), auditMiddleware, telephonyCredentialRoutes);

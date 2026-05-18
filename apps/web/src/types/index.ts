@@ -82,7 +82,23 @@ export interface AgentRecord {
   extractionEnabled: boolean;
   extractionPrompt: string;
   ratingTemplate: string;
+  knowledgeBaseIds?: string[];
   inboundNumberId?: string;
+}
+
+export interface KnowledgeBaseSummary {
+  id: string;
+  name: string;
+  description: string;
+  sourceType: string;
+  sourceFileName: string;
+  contentChars: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface KnowledgeBaseRecord extends KnowledgeBaseSummary {
+  content: string;
 }
 
 export interface CallRecord {

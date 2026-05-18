@@ -21,6 +21,10 @@ model Organization {
   // Super-admin revenue annotation: true once this org has settled its bill.
   // Optional so documents that predate the field still read cleanly.
   revenuePaid        Boolean?  @default(false)
+  // Prepaid wallet (₹) credited by a super-admin when an "Add more funds"
+  // request is fulfilled. Optional so pre-existing org documents read cleanly;
+  // code treats a missing value as 0.
+  walletCredits      Float?    @default(0)
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
   users          User[]
@@ -32,6 +36,7 @@ model Organization {
   telephony      TelephonyConfig[]
   voices         Voice[]
   aiCredentials  AiCredential[]
+  knowledgeBases KnowledgeBase[]
 }
 
 // Platform-wide configuration — a single row, controlled only by super-admins.
@@ -51,8 +56,13 @@ model LeadResponse {
   email     String
   company   String?
   message   String?
-  source    String   @default("get_started") // which CTA the form opened from
+  source    String   @default("get_started") // get_started (new lead) | add_more_funds (existing org)
   status    String   @default("pending")     // pending | verified
+  // Set when an "Add more funds" request is submitted by a logged-in org —
+  // distinguishes an existing-org top-up from a brand-new landing-page lead.
+  phone           String?
+  organizationId  String?
+  requestedAmount Float?
   createdAt DateTime @default(now())
 }
 
@@ -171,10 +181,27 @@ model Agent {
   inboundNumberId            String?
   ratingSkills               Json?        // ["ReactJS","NodeJS","SQLite"] — dynamic rating columns
   ratingTemplate             String       @default("screening") // screening | lead_qualification | sales | appointment | feedback
+  knowledgeBaseIds           String[]     // KnowledgeBase ids whose content is injected into this agent's prompt
   createdAt                  DateTime     @default(now())
   updatedAt                  DateTime     @updatedAt
   campaigns                  Campaign[]
   calls                      Call[]
+}
+
+// A knowledge base = one document of reference text (FAQs, policies, course
+// info). Agents link one or more by id via Agent.knowledgeBaseIds; at call
+// time the linked content is injected into the agent's system prompt.
+model KnowledgeBase {
+  id             String       @id @default(uuid()) @map("_id")
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  name           String
+  description    String?
+  content        String       // the reference text fed to the agent
+  sourceType     String       @default("text") // text | file
+  sourceFileName String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
 }
 
 model Campaign {

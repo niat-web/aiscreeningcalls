@@ -1,14 +1,13 @@
 import {
   Bot,
   Building2,
-  BookOpen,
   Boxes,
   ChevronDown,
   Hash,
   Inbox,
   LayoutDashboard,
+  Library,
   LogOut,
-  Menu,
   PhoneCall,
   PhoneForwarded,
   ShieldCheck,
@@ -26,12 +25,12 @@ import type { UserRole } from "@/types";
 const navItems = [
   { label: "Dashboard", to: "/dashboard", icon: LayoutDashboard, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] },
   { label: "Agent Setup", to: "/agents", icon: Bot, roles: ["admin", "manager"] as UserRole[] },
+  { label: "Knowledge Base", to: "/knowledge-base", icon: Library, roles: ["admin", "manager"] as UserRole[] },
   { label: "Call History", to: "/calls", icon: PhoneCall, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] },
   { label: "Ratings", to: "/ratings", icon: Star, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] },
   { label: "My Numbers", to: "/numbers", icon: Hash, roles: ["admin", "manager"] as UserRole[] },
   { label: "Batches", to: "/batches", icon: Boxes, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] },
-  { label: "Campaigns", to: "/campaigns", icon: PhoneForwarded, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] },
-  { label: "Documentation", to: "/documentation", icon: BookOpen, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] }
+  { label: "Campaigns", to: "/campaigns", icon: PhoneForwarded, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] }
 ];
 
 const accountItems = [
@@ -204,29 +203,16 @@ export function SidebarNav() {
 
         {visibleNavItems.length > 0 ? <div className="sidebar__section-label">Platform</div> : null}
         <nav className="sidebar__nav">
-          {visibleNavItems.map(({ label, to, icon: Icon }) =>
-            to === "/documentation" ? (
-              <a
-                key={label}
-                href={to}
-                target="_blank"
-                rel="noreferrer"
-                className={`sidebar__link ${location.pathname === to ? "sidebar__link--active" : ""}`}
-              >
-                <Icon size={18} />
-                <span>{label}</span>
-              </a>
-            ) : (
-              <NavLink
-                key={label}
-                to={to}
-                className={({ isActive }) => `sidebar__link ${isActive ? "sidebar__link--active" : ""}`}
-              >
-                <Icon size={18} />
-                <span>{label}</span>
-              </NavLink>
-            )
-          )}
+          {visibleNavItems.map(({ label, to, icon: Icon }) => (
+            <NavLink
+              key={label}
+              to={to}
+              className={({ isActive }) => `sidebar__link ${isActive ? "sidebar__link--active" : ""}`}
+            >
+              <Icon size={18} />
+              <span>{label}</span>
+            </NavLink>
+          ))}
         </nav>
 
         {visibleAccountItems.length > 0 ? <div className="sidebar__section-label">Account</div> : null}

@@ -121,6 +121,10 @@ platformRoutes.patch(
     if (typeof body.revenuePaid === "boolean") {
       data.revenuePaid = body.revenuePaid;
     }
+    // Prepaid wallet (₹) — set when fulfilling an "Add more funds" request.
+    if (body.walletCredits !== undefined) {
+      data.walletCredits = Math.max(0, Number(body.walletCredits) || 0);
+    }
 
     if (data.plan === "custom" && body.monthlyBudget !== undefined) {
       // Custom plan — derive every quota from the entered monthly budget.
@@ -153,6 +157,7 @@ platformRoutes.patch(
       plan: updated.plan,
       status: updated.status,
       revenuePaid: updated.revenuePaid ?? false,
+      walletCredits: updated.walletCredits ?? 0,
       limits: {
         maxAgents: updated.maxAgents,
         maxSeats: updated.maxSeats,
@@ -553,6 +558,16 @@ platformRoutes.get(
   "/leads",
   asyncHandler(async (_req, res) => {
     const leads = await prisma.leadResponse.findMany({ orderBy: { createdAt: "desc" }, take: 500 });
+    const orgIds = [
+      ...new Set(leads.map((l) => l.organizationId).filter((id): id is string => Boolean(id)))
+    ];
+    const orgs = orgIds.length
+      ? await prisma.organization.findMany({
+          where: { id: { in: orgIds } },
+          select: { id: true, name: true }
+        })
+      : [];
+    const orgName = new Map(orgs.map((o) => [o.id, o.name]));
     res.json(
       leads.map((l) => ({
         id: l.id,
@@ -562,6 +577,12 @@ platformRoutes.get(
         message: l.message,
         source: l.source,
         status: l.status,
+        phone: l.phone ?? null,
+        organizationId: l.organizationId ?? null,
+        organizationName: l.organizationId ? orgName.get(l.organizationId) ?? null : null,
+        requestedAmount: l.requestedAmount ?? null,
+        // "fund_request" = existing org adding funds; "new_lead" = brand-new prospect.
+        requestType: l.source === "add_more_funds" ? "fund_request" : "new_lead",
         createdAt: l.createdAt.toISOString()
       }))
     );

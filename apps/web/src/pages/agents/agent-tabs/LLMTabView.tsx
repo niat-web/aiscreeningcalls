@@ -1,10 +1,10 @@
 import { useEffect } from "react";
 import { Input } from "@/components/ui/Input";
-import { Select } from "@/components/ui/Select";
 import { Combobox } from "@/components/ui/Combobox";
 import { Slider } from "@/components/ui/Slider";
 import { SectionCard } from "@/components/agent-builder/SectionCard";
 import { useAiCredentials, type AiProvider } from "@/hooks/useAiCredentials";
+import { useKnowledgeBases } from "@/hooks/useKnowledgeBases";
 import type { AgentRecord } from "@/types";
 
 interface LLMTabViewProps {
@@ -64,7 +64,16 @@ function providerKey(llmProvider: string): AiProvider {
 export default function LLMTabView({ agent, onAgentChange }: LLMTabViewProps) {
   const provider = providerKey(agent.llmProvider);
   const { data: credentials = [] } = useAiCredentials(provider);
+  const { data: knowledgeBases = [] } = useKnowledgeBases();
   const modelOptions = MODELS_BY_PROVIDER[provider] ?? MODELS_BY_PROVIDER.openai;
+  const selectedKbIds = agent.knowledgeBaseIds ?? [];
+
+  function toggleKnowledgeBase(id: string) {
+    const next = selectedKbIds.includes(id)
+      ? selectedKbIds.filter((kbId) => kbId !== id)
+      : [...selectedKbIds, id];
+    onAgentChange({ knowledgeBaseIds: next });
+  }
 
   // If the currently selected model isn't valid for the selected provider,
   // snap it to the first valid model for that provider.
@@ -176,12 +185,37 @@ export default function LLMTabView({ agent, onAgentChange }: LLMTabViewProps) {
             </div>
           </div>
         </div>
-        <label className="field">
+        <div className="field">
           <span>Add knowledge base (Multi-select)</span>
-          <Select disabled>
-            <option>Knowledge base linking is not configured yet</option>
-          </Select>
-        </label>
+          {knowledgeBases.length === 0 ? (
+            <small style={{ color: "#94a3b8" }}>
+              No knowledge bases yet. Create one in the Knowledge Base section, then link it here.
+            </small>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 4 }}>
+              {knowledgeBases.map((kb) => (
+                <label
+                  key={kb.id}
+                  style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={selectedKbIds.includes(kb.id)}
+                    onChange={() => toggleKnowledgeBase(kb.id)}
+                  />
+                  <span>{kb.name}</span>
+                  <span style={{ color: "#94a3b8" }}>· {kb.contentChars.toLocaleString()} chars</span>
+                </label>
+              ))}
+            </div>
+          )}
+          {selectedKbIds.length > 0 ? (
+            <small style={{ color: "#94a3b8", marginTop: 4 }}>
+              {selectedKbIds.length} knowledge base{selectedKbIds.length === 1 ? "" : "s"} linked — their
+              content is given to this agent on every call.
+            </small>
+          ) : null}
+        </div>
       </SectionCard>
     </div>
   );

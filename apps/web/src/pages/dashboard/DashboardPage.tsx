@@ -6,6 +6,7 @@ import { MetricCard } from "@/components/ui/MetricCard";
 import { MinutesAlert } from "@/components/ui/MinutesAlert";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { TopUtilityBar } from "@/components/layout/TopUtilityBar";
 import { useDashboard } from "@/hooks/useDashboard";
 import { useAnalytics } from "@/hooks/useAnalytics";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
@@ -91,7 +92,10 @@ export default function DashboardPage() {
 
   return (
     <div className="page-stack">
-      <PageHeader title="Dashboard" subtitle="Overview of your voice screening activity" />
+      <div className="page-header-row page-header-row--toolbar-safe">
+        <PageHeader title="Dashboard" subtitle="Overview of your voice screening activity" />
+        <TopUtilityBar />
+      </div>
 
       {isLoading ? <Card className="form-card">Loading dashboard...</Card> : null}
 

@@ -52,6 +52,7 @@ interface AgentEntity {
   extractionEnabled: boolean;
   extractionPrompt: string | null;
   ratingTemplate: string | null;
+  knowledgeBaseIds: string[] | null;
   inboundNumberId: string | null;
 }
 
@@ -295,6 +296,7 @@ export function mapAgent(agent: AgentEntity) {
     extractionEnabled: agent.extractionEnabled,
     extractionPrompt: agent.extractionPrompt ?? "",
     ratingTemplate: agent.ratingTemplate ?? "screening",
+    knowledgeBaseIds: agent.knowledgeBaseIds ?? [],
     inboundNumberId: agent.inboundNumberId ?? undefined
   };
 }

@@ -69,6 +69,11 @@ function readBoolean(value: unknown, fallback = false) {
   return fallback;
 }
 
+function readStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((v): v is string => typeof v === "string" && v.trim().length > 0);
+}
+
 function readProvider(value: unknown, fallback: string, allowed?: Set<string>) {
   const normalized = readTrimmedString(value, fallback).toLowerCase();
 
@@ -151,6 +156,7 @@ function buildAgentCreateInput(payload: Record<string, unknown>) {
     extractionEnabled: readBoolean(payload.extractionEnabled, false),
     extractionPrompt: readNullableString(payload.extractionPrompt),
     ratingTemplate: readRatingTemplate(payload.ratingTemplate),
+    knowledgeBaseIds: readStringArray(payload.knowledgeBaseIds),
     analyticsWebhookUrl: readNullableString(payload.analyticsWebhookUrl),
     inboundNumberId: readNullableString(payload.inboundNumberId),
     llmCredentialId: readNullableString(payload.llmCredentialId) ?? null,
@@ -242,6 +248,7 @@ function buildAgentUpdateInput(payload: Record<string, unknown>): Record<string,
   if (has("extractionEnabled")) update.extractionEnabled = readBoolean(payload.extractionEnabled, false);
   if (has("extractionPrompt")) update.extractionPrompt = readNullableString(payload.extractionPrompt);
   if (has("ratingTemplate")) update.ratingTemplate = readRatingTemplate(payload.ratingTemplate);
+  if (has("knowledgeBaseIds")) update.knowledgeBaseIds = readStringArray(payload.knowledgeBaseIds);
   if (has("analyticsWebhookUrl")) update.analyticsWebhookUrl = readNullableString(payload.analyticsWebhookUrl);
   if (has("inboundNumberId")) update.inboundNumberId = readNullableString(payload.inboundNumberId);
 
@@ -441,7 +448,16 @@ agentRoutes.post(
 
     const { OpenAIService } = await import("../services/llm/OpenAIService.js");
     const openai = new OpenAIService();
-    const prompt = systemPrompt || agent.systemPrompt;
+    // Inject the agent's linked knowledge base so chat testing matches a real
+    // call's behaviour.
+    const { buildKnowledgeBaseBlock } = await import(
+      "../services/knowledgeBase/knowledgeBasePrompt.js"
+    );
+    const kbBlock = await buildKnowledgeBaseBlock(
+      req.auth!.organizationId,
+      agent.knowledgeBaseIds
+    );
+    const prompt = (systemPrompt || agent.systemPrompt) + kbBlock;
     const history = (messages || []).map((m) => ({
       role: m.role as "user" | "assistant",
       content: m.content
@@ -457,7 +473,8 @@ agentRoutes.post(
       model,
       agent.llmTemperature,
       agent.llmMaxTokens,
-      apiKey
+      apiKey,
+      agent.language
     );
 
     res.json({ reply });

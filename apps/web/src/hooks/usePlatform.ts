@@ -37,6 +37,8 @@ export interface OrgUpdatePayload {
   monthlyBudget?: number;
   // Super-admin revenue flag — whether the org has settled its bill.
   revenuePaid?: boolean;
+  // Prepaid wallet (₹) — set when fulfilling an "Add more funds" request.
+  walletCredits?: number;
 }
 
 export function usePlatformOrganizations() {
@@ -332,6 +334,12 @@ export interface LeadResponse {
   message: string | null;
   source: string;
   status: string;
+  phone: string | null;
+  organizationId: string | null;
+  organizationName: string | null;
+  requestedAmount: number | null;
+  /** "fund_request" = existing org adding funds · "new_lead" = new prospect. */
+  requestType: string;
   createdAt: string;
 }
 

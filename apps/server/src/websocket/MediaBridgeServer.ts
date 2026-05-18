@@ -11,6 +11,7 @@ import { GeminiService } from "../services/llm/GeminiService.js";
 import { ElevenLabsService } from "../services/tts/ElevenLabsService.js";
 import { CartesiaTtsService, CartesiaTtsSession } from "../services/tts/CartesiaTtsService.js";
 import { SarvamTtsService } from "../services/tts/SarvamTtsService.js";
+import { buildKnowledgeBaseBlock } from "../services/knowledgeBase/knowledgeBasePrompt.js";
 import { GeminiLiveService } from "../services/gemini/GeminiLiveService.js";
 import { AnalyticsService } from "../services/analytics/AnalyticsService.js";
 import { prisma } from "../db/prisma.js";
@@ -132,6 +133,7 @@ interface AgentConfig {
   endpointingMs: number;
   linearDelayMs: number;
   userOnlineDetection: boolean;
+  knowledgeBaseIds: string[];
 }
 
 interface ResolvedCredentials {
@@ -251,6 +253,19 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
 
   const agent: AgentConfig = call.agent as unknown as AgentConfig;
   sessionStore.create(callId, agent.id);
+
+  // Load the agent's linked knowledge base OFF the critical path. The welcome
+  // does not need it, and the first LLM turn is many seconds away (welcome
+  // playback + caller speaking + end-of-turn silence). The first turn awaits
+  // this promise once and folds the result into agent.systemPrompt.
+  const knowledgeReady: Promise<string> = buildKnowledgeBaseBlock(
+    agent.organizationId,
+    agent.knowledgeBaseIds
+  ).catch((err) => {
+    console.error(`[MediaBridge] Knowledge base load failed: ${(err as Error).message}`);
+    return "";
+  });
+  let knowledgeApplied = false;
 
   // Mark the call in-progress WITHOUT blocking. The candidate is waiting to
   // hear the welcome; this DB write is not on that path, so fire-and-forget.
@@ -1050,6 +1065,18 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
       const MAX_LLM_ATTEMPTS = 2;
       const effectiveMaxTokens = Math.max(120, agent.llmMaxTokens);
 
+      // Fold the knowledge base into the system prompt once, before the very
+      // first LLM turn. The promise was started at session creation, so by now
+      // it has long since resolved — this await is effectively instant.
+      if (!knowledgeApplied) {
+        knowledgeApplied = true;
+        const kbBlock = await knowledgeReady;
+        if (kbBlock) {
+          agent.systemPrompt = agent.systemPrompt + kbBlock;
+          log(`[MediaBridge] Knowledge base applied (+${kbBlock.length} chars to prompt)`);
+        }
+      }
+
       let fullReply = "";
       for (let attempt = 1; attempt <= MAX_LLM_ATTEMPTS; attempt++) {
         if (response.aborted || isClosed || sawFirstToken) break;
@@ -1084,7 +1111,8 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
             effectiveMaxTokens,
             onSentenceCallback,
             creds.llm.apiKey,
-            innerAbort.signal
+            innerAbort.signal,
+            agent.language
           );
           if (llmStallTimer) clearTimeout(llmStallTimer);
           llmStallTimer = null;

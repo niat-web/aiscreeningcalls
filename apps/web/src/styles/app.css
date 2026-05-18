@@ -26,7 +26,7 @@
   padding: 14px 10px 12px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 8px;
   height: 100vh;
   overflow-y: auto;
   overflow-x: hidden;
@@ -128,7 +128,7 @@
 }
 
 .sidebar__section-label {
-  margin-top: 6px;
+  margin-top: 2px;
   font-size: 11px;
   text-transform: uppercase;
   font-weight: 700;
@@ -139,16 +139,16 @@
 .sidebar__nav {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
 .sidebar__link {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 42px;
-  padding: 9px 12px;
-  border-radius: 12px;
+  min-height: 38px;
+  padding: 8px 12px;
+  border-radius: 10px;
   color: var(--text-secondary);
   font-size: 13px;
   font-weight: 600;
@@ -544,6 +544,143 @@
 .icon-square {
   width: 44px;
   padding: 0;
+}
+
+/* ─── Top utility bar (balance / add funds / help) — lives in the
+   Dashboard header row only, right-aligned. ─────────────────────────────── */
+.top-utility-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.balance-chip {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 14px 5px 6px;
+  background: #fff;
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-card);
+}
+
+.balance-chip__icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: #eef4ff;
+  color: var(--blue);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.balance-chip span {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.balance-chip strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--text-primary);
+}
+
+/* Small info icon on the left of the wallet card — reveals an explanation
+   of the balance on hover (or keyboard focus). */
+.wallet-info {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  color: #94a3b8;
+  cursor: help;
+  flex: none;
+}
+
+.wallet-info:hover,
+.wallet-info:focus-visible {
+  color: var(--blue);
+  outline: none;
+}
+
+.wallet-info__pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: -4px;
+  width: 230px;
+  background: #0f172a;
+  color: #f1f5f9;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: 0;
+  text-transform: none;
+  padding: 8px 10px;
+  border-radius: 8px;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.35);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.12s ease;
+  z-index: 50;
+  pointer-events: none;
+}
+
+.wallet-info:hover .wallet-info__pop,
+.wallet-info:focus-visible .wallet-info__pop {
+  opacity: 1;
+  visibility: visible;
+}
+
+.help-menu-wrap {
+  position: relative;
+}
+
+.help-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 210px;
+  background: #fff;
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 40;
+}
+
+.help-menu button,
+.help-menu a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border: none;
+  background: transparent;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+  text-decoration: none;
+}
+
+.help-menu button:hover,
+.help-menu a:hover {
+  background: #f2f5fb;
+  color: var(--text-primary);
 }
 
 .app-input,
@@ -5590,15 +5727,30 @@ body:has(.lp) {
 
 /* ── Responses table (super-admin) ───────────────────────────────────────── */
 .data-table--responses {
-  min-width: 980px;
+  min-width: 1040px;
   padding: 0 18px;
 }
 
 .data-table--responses .data-table__head,
 .data-table--responses .data-table__row {
-  grid-template-columns: 1fr 1.5fr 1fr 0.9fr 1.6fr 0.9fr 0.8fr 1.1fr;
+  /* minmax(0,…) lets every column shrink so its cell can ellipsis-truncate
+     instead of pushing the layout out of alignment. */
+  grid-template-columns:
+    minmax(0, 1.1fr) minmax(0, 1.5fr) minmax(0, 0.9fr) minmax(0, 1.05fr)
+    minmax(0, 1.4fr) minmax(0, 0.8fr) minmax(0, 0.85fr) minmax(0, 1.6fr);
   gap: 10px;
   align-items: center;
+}
+
+/* Every text cell stays on ONE line and truncates with “…”. The full value
+   is available on hover via each cell's title attribute. The Action cell is
+   a <div> (buttons), so it is intentionally excluded. */
+.data-table--responses .data-table__row > span,
+.data-table--responses .data-table__row > strong {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .plat-resp-msg {
@@ -5607,6 +5759,11 @@ body:has(.lp) {
   text-overflow: ellipsis;
   color: var(--text-muted);
   font-size: 13px;
+}
+
+/* Badges never wrap onto a second line — keeps rows a uniform height. */
+.status-badge {
+  white-space: nowrap;
 }
 
 @media (max-width: 1100px) {

@@ -22,6 +22,8 @@ import PlatformConfigPage from "@/pages/platform/PlatformConfigPage";
 import PlatformResponsesPage from "@/pages/platform/PlatformResponsesPage";
 import RevenuePricingsPage from "@/pages/platform/RevenuePricingsPage";
 import NumbersPage from "@/pages/numbers/NumbersPage";
+import KnowledgeBasePage from "@/pages/knowledge/KnowledgeBasePage";
+import AddMoreFundsPage from "@/pages/funds/AddMoreFundsPage";
 import SettingsPage from "@/pages/settings/SettingsPage";
 import NotFoundPage from "@/pages/NotFoundPage";
 import { RoleGuard } from "./role-guard";
@@ -69,6 +71,8 @@ export const router = createBrowserRouter([
       { path: "/ratings", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter", "viewer"]}><RatingsPage /></RoleGuard> },
       { path: "/ratings/:callId", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter", "viewer"]}><RatingsPage /></RoleGuard> },
       { path: "/numbers", element: <RoleGuard allowedRoles={["admin", "manager"]}><NumbersPage /></RoleGuard> },
+      { path: "/knowledge-base", element: <RoleGuard allowedRoles={["admin", "manager"]}><KnowledgeBasePage /></RoleGuard> },
+      { path: "/add-more-funds", element: <AddMoreFundsPage /> },
       { path: "/settings", element: <Navigate to="/settings/providers" replace /> },
       { path: "/settings/workspace", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="workspace" /></RoleGuard> },
       { path: "/settings/balances", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="balances" /></RoleGuard> },
