@@ -6,6 +6,7 @@ import RegisterPage from "@/pages/auth/RegisterPage";
 import DashboardPage from "@/pages/dashboard/DashboardPage";
 import AgentsIndexPage from "@/pages/agents/AgentsIndexPage";
 import AgentBuilderPage from "@/pages/agents/AgentBuilderPage";
+import AgentsReadmePage from "@/pages/agents/AgentsReadmePage";
 import CampaignsPage from "@/pages/campaigns/CampaignsPage";
 import CampaignCreatePage from "@/pages/campaigns/CampaignCreatePage";
 import CampaignDetailPage from "@/pages/campaigns/CampaignDetailPage";
@@ -101,7 +102,8 @@ export const router = createBrowserRouter([
     element: <ProtectedRoutes withLayout={false} />,
     children: [
       { path: "/documentation", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter", "viewer"]}><DocumentationPage /></RoleGuard> },
-      { path: "/documentation/pricing-cost", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter", "viewer"]}><PricingPage /></RoleGuard> }
+      { path: "/documentation/pricing-cost", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter", "viewer"]}><PricingPage /></RoleGuard> },
+      { path: "/agents-readme/documentation", element: <AgentsReadmePage /> }
     ]
   },
   {
