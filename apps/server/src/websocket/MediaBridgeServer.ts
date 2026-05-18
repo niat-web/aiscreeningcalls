@@ -509,6 +509,11 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
   }
 
   function resetSilenceTimer(): void {
+    // Announcement agents are one-way: they play the welcome and never listen,
+    // so "silence" is the entire call. Arming the silence timer would cut the
+    // announcement off early (e.g. a 20s timeout killing a 31s message). The
+    // announcement ends itself once the audio has fully played.
+    if (isAnnouncement) return;
     if (!agent.hangupOnSilence) return;
     if (silenceTimer) clearTimeout(silenceTimer);
     silenceTimer = setTimeout(() => {
