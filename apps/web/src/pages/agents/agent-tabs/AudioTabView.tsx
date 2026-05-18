@@ -40,7 +40,9 @@ const baseSttModels: Record<string, string[]> = {
 const ttsProviders = ["cartesia", "elevenlabs", "sarvam"];
 const ttsProviderLabels: Record<string, string> = { cartesia: "Cartesia", elevenlabs: "Elevenlabs", sarvam: "Sarvam" };
 const baseTtsModels: Record<string, string[]> = {
-  cartesia: ["sonic-2", "sonic-turbo"],
+  // sonic-3 = current Cartesia model: 42-language support (incl. Telugu) and
+  // better naturalness. sonic-2 / sonic-turbo are deprecated (June 1, 2026).
+  cartesia: ["sonic-3", "sonic-2", "sonic-turbo"],
   elevenlabs: ["eleven_turbo_v2_5", "eleven_multilingual_v2"],
   sarvam: ["bulbul:v2", "bulbul:v3"]
 };

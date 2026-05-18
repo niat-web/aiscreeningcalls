@@ -5,6 +5,23 @@ export interface CartesiaSynthesisOptions {
   modelId: string;   // e.g. "sonic-2"
   voiceId: string;   // Cartesia voice UUID
   speedRate?: number;
+  language?: string; // Cartesia language code (en, hi, te, ta…); defaults to "en"
+}
+
+/**
+ * Map an agent's configured language NAME ("Telugu", "Hindi", …) to the
+ * ISO-639-1 code Cartesia Sonic expects. Sending the wrong code (or always
+ * "en", as this service used to) makes Cartesia pronounce the text with the
+ * wrong language's phonetics — e.g. Telugu text read with English rules.
+ */
+export function cartesiaLanguageCode(lang?: string): string {
+  switch ((lang ?? "").trim().toLowerCase()) {
+    case "hindi":   return "hi";
+    case "telugu":  return "te";
+    case "tamil":   return "ta";
+    case "english": return "en";
+    default:        return "en";
+  }
 }
 
 /**
@@ -38,7 +55,7 @@ export class CartesiaTtsService {
    * Use this for pre-synthesis (welcome message caching) where latency doesn't matter.
    */
   async synthesize(text: string, options: CartesiaSynthesisOptions): Promise<Buffer> {
-    const { apiKey, modelId, voiceId, speedRate } = options;
+    const { apiKey, modelId, voiceId, speedRate, language } = options;
 
     if (!voiceId) {
       throw new Error("Cartesia voiceId is not configured on this agent.");
@@ -53,7 +70,7 @@ export class CartesiaTtsService {
         encoding: "pcm_mulaw",
         sample_rate: 8000
       },
-      language: "en"
+      language: language || "en"
     };
 
     if (typeof speedRate === "number" && speedRate !== 1) {
@@ -108,7 +125,7 @@ export class CartesiaTtsService {
     onChunk: (chunk: Buffer) => void,
     abortSignal?: AbortSignal
   ): Promise<Buffer> {
-    const { apiKey, modelId, voiceId, speedRate } = options;
+    const { apiKey, modelId, voiceId, speedRate, language } = options;
 
     if (!voiceId) {
       throw new Error("Cartesia voiceId is not configured on this agent.");
@@ -200,7 +217,7 @@ export class CartesiaTtsService {
             encoding: "pcm_mulaw",
             sample_rate: 8000
           },
-          language: "en",
+          language: language || "en",
           continue: false,
           add_timestamps: false
         };
@@ -414,7 +431,7 @@ export class CartesiaTtsSession {
    */
   async synthesize(
     text: string,
-    options: { modelId: string; voiceId: string; speedRate?: number },
+    options: { modelId: string; voiceId: string; speedRate?: number; language?: string },
     onChunk: (chunk: Buffer) => void,
     abortSignal?: AbortSignal
   ): Promise<Buffer> {
@@ -479,7 +496,7 @@ export class CartesiaTtsSession {
         transcript: text,
         voice: { mode: "id", id: options.voiceId },
         output_format: { container: "raw", encoding: "pcm_mulaw", sample_rate: 8000 },
-        language: "en",
+        language: options.language || "en",
         continue: false,
         add_timestamps: false
       };

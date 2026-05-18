@@ -9,7 +9,7 @@ import { GroqService } from "../services/llm/GroqService.js";
 import { CerebrasService } from "../services/llm/CerebrasService.js";
 import { GeminiService } from "../services/llm/GeminiService.js";
 import { ElevenLabsService } from "../services/tts/ElevenLabsService.js";
-import { CartesiaTtsService, CartesiaTtsSession } from "../services/tts/CartesiaTtsService.js";
+import { CartesiaTtsService, CartesiaTtsSession, cartesiaLanguageCode } from "../services/tts/CartesiaTtsService.js";
 import { SarvamTtsService } from "../services/tts/SarvamTtsService.js";
 import { buildKnowledgeBaseBlock } from "../services/knowledgeBase/knowledgeBasePrompt.js";
 import { GeminiLiveService } from "../services/gemini/GeminiLiveService.js";
@@ -196,7 +196,8 @@ export async function prewarmWelcomeAudio(agentId: string): Promise<void> {
       apiKey: creds.tts.apiKey,
       modelId: agent.ttsModel,
       voiceId,
-      speedRate: agent.ttsSpeedRate ?? 1
+      speedRate: agent.ttsSpeedRate ?? 1,
+      language: cartesiaLanguageCode(agent.language)
     });
 
     if (!audio || audio.length < 4_000) {
@@ -576,7 +577,12 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
         if (cartesiaSession) {
           await cartesiaSession.synthesize(
             text,
-            { modelId: agent.ttsModel, voiceId, speedRate: agent.ttsSpeedRate },
+            {
+              modelId: agent.ttsModel,
+              voiceId,
+              speedRate: agent.ttsSpeedRate,
+              language: cartesiaLanguageCode(agent.language)
+            },
             onChunk,
             abortSignal
           );
@@ -587,7 +593,8 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
               apiKey: creds.tts.apiKey,
               modelId: agent.ttsModel,
               voiceId,
-              speedRate: agent.ttsSpeedRate
+              speedRate: agent.ttsSpeedRate,
+              language: cartesiaLanguageCode(agent.language)
             },
             onChunk,
             abortSignal
@@ -601,7 +608,8 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
             apiKey: creds.tts.apiKey,
             modelId: agent.ttsModel,
             voiceId,
-            speedRate: agent.ttsSpeedRate
+            speedRate: agent.ttsSpeedRate,
+            language: cartesiaLanguageCode(agent.language)
           });
           if (audio && audio.length > 0 && !abortSignal.aborted) {
             // 32KB ≈ 4s of mulaw 8kHz — small enough that barge-in mid-playback

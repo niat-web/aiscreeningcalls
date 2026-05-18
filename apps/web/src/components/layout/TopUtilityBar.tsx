@@ -4,7 +4,6 @@ import { BadgeIndianRupee, BookOpen, CircleHelp, Compass, Info, PlayCircle } fro
 import { Button } from "@/components/ui/Button";
 import { toast } from "@/components/ui/Toast";
 import { useWallet } from "@/hooks/useWallet";
-import { useCurrentUser } from "@/hooks/useCurrentUser";
 
 const WALLET_INFO_TEXT =
   "Your account credits are usage-based and never expire — you're charged " +
@@ -12,12 +11,9 @@ const WALLET_INFO_TEXT =
 
 export function TopUtilityBar() {
   const navigate = useNavigate();
-  const { data: currentUser } = useCurrentUser();
   const { data: wallet } = useWallet();
   const [helpOpen, setHelpOpen] = useState(false);
   const helpWrapRef = useRef<HTMLDivElement | null>(null);
-
-  const isPlatformAdmin = Boolean(currentUser?.isPlatformAdmin);
 
   // Close the Help menu on any outside click.
   useEffect(() => {
@@ -60,24 +56,8 @@ export function TopUtilityBar() {
     </div>
   ) : null;
 
-  // Super-admins are not a paying organization — show only Help.
-  if (isPlatformAdmin) {
-    return (
-      <div className="top-utility-bar">
-        <div className="help-menu-wrap" ref={helpWrapRef}>
-          <Button
-            className="icon-square"
-            aria-label="Help"
-            onClick={() => setHelpOpen((v) => !v)}
-          >
-            <CircleHelp size={18} />
-          </Button>
-          {helpMenu}
-        </div>
-      </div>
-    );
-  }
-
+  // Wallet + Add more funds + Help — shown to every user, including
+  // super-admins (their account belongs to an organization too).
   return (
     <div className="top-utility-bar">
       <span className="wallet-info" tabIndex={0} aria-label="About this balance">
