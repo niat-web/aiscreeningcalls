@@ -2166,6 +2166,53 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Cost card header: title on the left, month/year pickers on the right. */
+.cost-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.cost-header__title {
+  margin-bottom: 0;
+}
+
+.cost-period {
+  display: flex;
+  gap: 8px;
+}
+
+.cost-period__select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 6px 30px 6px 12px;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  background-color: var(--card-bg);
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  background-size: 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: border-color 140ms ease;
+}
+
+.cost-period__select:hover {
+  border-color: var(--text-muted);
+}
+
+.cost-period__select:focus-visible {
+  outline: none;
+  border-color: #6366f1;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.16);
+}
+
 /* ─── Platform super-admin console ───────────────────────────────────── */
 
 .plat-superadmin-tag {

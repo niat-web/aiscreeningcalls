@@ -190,7 +190,18 @@ dashboardRoutes.get(
   asyncHandler(async (req, res) => {
     const organizationId = req.auth!.organizationId;
     const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+
+    // The Cost card can be viewed for any month/year via ?month=0-11&year=YYYY.
+    // Falls back to the current month when params are missing or invalid.
+    const yearParam = Number.parseInt(String(req.query.year), 10);
+    const monthParam = Number.parseInt(String(req.query.month), 10);
+    const year = Number.isInteger(yearParam) ? yearParam : now.getFullYear();
+    const month =
+      Number.isInteger(monthParam) && monthParam >= 0 && monthParam <= 11
+        ? monthParam
+        : now.getMonth();
+    const monthStart = new Date(year, month, 1);
+    const monthEnd = new Date(year, month + 1, 1);
 
     const [placed, completed, failed, noAnswer, rated, monthCalls] = await Promise.all([
       prisma.call.count({ where: { organizationId } }),
@@ -199,17 +210,27 @@ dashboardRoutes.get(
       prisma.call.count({ where: { organizationId, status: "no-answer" } }),
       prisma.call.count({ where: { organizationId, ratingStatus: "rated" } }),
       prisma.call.findMany({
-        where: { organizationId, startedAt: { gte: monthStart } },
-        select: { costEstimate: true, durationSeconds: true }
+        where: { organizationId, startedAt: { gte: monthStart, lt: monthEnd } },
+        select: { costEstimate: true, durationSeconds: true, status: true }
       })
     ]);
 
+    // Outcome breakdown scoped to THIS month, so the Cost card footer
+    // matches the "calls / minutes / spent" figures above it (those are
+    // all month-only). The funnel above still uses all-time counts.
+    const monthCompleted = monthCalls.filter((c) => c.status === "completed").length;
+    const monthNoAnswer = monthCalls.filter((c) => c.status === "no-answer").length;
+    const monthFailed = monthCalls.filter((c) => c.status === "failed").length;
+
     // "Connected" = the candidate picked up — everything except dial-time failures.
     const connected = Math.max(0, placed - failed - noAnswer);
-    const monthCost = monthCalls.reduce((s, c) => s + (c.costEstimate ?? 0), 0);
     const monthMinutes = Math.round(
       monthCalls.reduce((s, c) => s + (c.durationSeconds ?? 0), 0) / 60
     );
+    // Cost = minutes used × ₹6/min (the per-minute rate). The per-call
+    // costEstimate field is unreliable/zero, so derive spend from minutes.
+    const COST_PER_MINUTE = 6;
+    const monthCost = monthMinutes * COST_PER_MINUTE;
 
     const rate = (n: number) => (placed === 0 ? 0 : Math.round((n / placed) * 100));
 
@@ -227,7 +248,7 @@ dashboardRoutes.get(
         monthMinutes,
         costPerCall: monthCalls.length === 0 ? 0 : monthCost / monthCalls.length
       },
-      outcomes: { completed, failed, noAnswer }
+      outcomes: { completed: monthCompleted, failed: monthFailed, noAnswer: monthNoAnswer }
     });
   })
 );
