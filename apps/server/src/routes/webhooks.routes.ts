@@ -84,7 +84,18 @@ webhookRoutes.post(
       canceled: "failed",
       ringing: "ringing"
     };
-    const normalizedStatus = statusMap[plivoStatus.toLowerCase()] ?? "failed";
+    // An unrecognised or empty CallStatus is NOT a failure. Defaulting unknown
+    // values to "failed" wrongly killed completed calls — and because "failed"
+    // is terminal, it then blocked the real "completed" webhook that arrived
+    // afterwards (duplicate guard below). Ignore unknown values instead.
+    const normalizedStatus = statusMap[plivoStatus.toLowerCase()];
+    if (!normalizedStatus) {
+      console.log(
+        `[webhook/plivo/status] Unmapped CallStatus "${plivoStatus || "(empty)"}" ` +
+        `for call ${providerCallId} — ignoring (not marking failed)`
+      );
+      return;
+    }
 
     void (async () => {
       try {
