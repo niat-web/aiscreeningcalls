@@ -1,4 +1,4 @@
-# robots.txt — AI CallAgent
+# robots.txt — Nexivo AI
 # The marketing site is public; the application is gated behind login and
 # should not be crawled or indexed.
 

@@ -7934,6 +7934,126 @@ body:has(.lp) {
   object-fit: cover;
 }
 
+/* ── Price comparison table (one row per platform) ──────────────────────── */
+.lp-cmp {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--lp-line);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--lp-bg);
+}
+.lp-cmp__head,
+.lp-cmp__row {
+  display: grid;
+  grid-template-columns: 1.5fr 0.9fr 1.7fr 1fr;
+  align-items: center;
+  gap: 20px;
+  padding: 18px 24px;
+}
+.lp-cmp__head {
+  background: var(--lp-alt);
+}
+.lp-cmp__head span {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--lp-soft);
+}
+.lp-cmp__row {
+  border-top: 1px solid var(--lp-line);
+  transition: background 150ms ease;
+}
+.lp-cmp__row:hover {
+  background: var(--lp-alt);
+}
+.lp-cmp__row--us,
+.lp-cmp__row--us:hover {
+  background: var(--lp-accent-soft);
+  box-shadow: inset 3px 0 0 var(--lp-accent);
+}
+.lp-cmp__platform {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.lp-cmp__name {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--lp-ink);
+}
+.lp-cmp__badge {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--lp-accent);
+  color: #ffffff;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.lp-cmp__price {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--lp-ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lp-cmp__price small {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--lp-muted);
+  margin-left: 2px;
+}
+.lp-cmp__row--us .lp-cmp__price {
+  color: var(--lp-accent-deep);
+}
+.lp-cmp__model,
+.lp-cmp__fees {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--lp-text);
+}
+.lp-cmp__val {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.lp-cmp__yes {
+  color: var(--lp-green);
+}
+.lp-cmp__rowlabel {
+  display: none;
+}
+.lp-cmp__disclaimer {
+  margin: 22px auto 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--lp-soft);
+}
+
+@media (max-width: 720px) {
+  .lp-cmp__head {
+    display: none;
+  }
+  .lp-cmp__row {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 20px;
+  }
+  .lp-cmp__rowlabel {
+    display: block;
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--lp-soft);
+    margin-bottom: 3px;
+  }
+}
+
 /* ── Section eyebrow accent ──────────────────────────────────────────────── */
 .lp-section__label {
   position: relative;

@@ -69,7 +69,7 @@ function BrandMark({ size = "default" }: { size?: "default" | "small" }) {
       <div className="lp-brand__bars" aria-hidden="true">
         <span /><span /><span /><span /><span /><span />
       </div>
-      <span className="lp-brand__text">AI CallAgent</span>
+      <span className="lp-brand__text">Nexivo AI</span>
     </Link>
   );
 }
@@ -429,12 +429,25 @@ const roles = [
   { role: "Viewer", desc: "Read-only access to dashboards, call history, ratings, and documentation." }
 ];
 
+// ─── Price comparison ─────────────────────────────────────────────────────
+// Competitor rates are INDICATIVE only — rough ₹ conversions of publicly
+// listed pricing. Verify and edit before relying on them publicly.
+const PRICE_COMPARISON = [
+  { name: "Nexivo AI", rate: 6, model: "Flat, all-inclusive", fees: "None", us: true },
+  { name: "Bland AI", rate: 7.5, model: "All-inclusive per-minute", fees: "Minimal" },
+  { name: "Retell AI", rate: 10, model: "Platform fee + provider costs", fees: "Yes" },
+  { name: "Vapi", rate: 14, model: "Platform fee + passthrough", fees: "Yes" }
+];
+
+const COMPARE_MAX = Math.max(...PRICE_COMPARISON.map((row) => row.rate));
+const COMPARE_SAVINGS = Math.round((1 - 6 / COMPARE_MAX) * 100);
+
 // ─── FAQ ──────────────────────────────────────────────────────────────────
 
 const FAQS = [
   {
-    q: "What is AI CallAgent?",
-    a: "AI CallAgent places real phone calls to your candidates, runs a voice interview with an AI agent, and returns transcripts, summaries and skill ratings — so your team reviews results instead of dialing."
+    q: "What is Nexivo AI?",
+    a: "Nexivo AI places real phone calls to your candidates, runs a voice interview with an AI agent, and returns transcripts, summaries and skill ratings — so your team reviews results instead of dialing."
   },
   {
     q: "How does pricing work?",
@@ -605,7 +618,7 @@ const plans: Plan[] = [
 // ─── Lead capture modal (opened by the landing-page CTAs) ─────────────────
 
 const LEAD_TITLES: Record<string, string> = {
-  get_started: "Get started with AI CallAgent",
+  get_started: "Get started with Nexivo AI",
   start_campaign: "Start your first campaign",
   create_workspace: "Create your workspace",
   talk_to_sales: "Talk to our team"
@@ -951,6 +964,7 @@ export default function LandingPage() {
             </a>
           </div>
           <ul className="lp-hero__meta">
+            <li><Check size={13} /> Calls placed from Indian +91 numbers</li>
             <li><Check size={13} /> Bring your own provider keys</li>
             <li><Check size={13} /> Self-hostable</li>
             <li><Check size={13} /> Per-call transcripts and ratings</li>
@@ -1095,6 +1109,63 @@ export default function LandingPage() {
         <PricingCalculator />
       </section>
 
+      {/* Price comparison */}
+      <section id="comparison" className="lp-section">
+        <div className="lp-section__head">
+          <span className="lp-section__label">Comparison</span>
+          <h2>Same calls — up to {COMPARE_SAVINGS}% lower cost.</h2>
+          <p>
+            A flat <strong>₹6 per call-minute</strong> with telephony, speech-to-text, the
+            language model and text-to-speech all included — and calls placed from Indian{" "}
+            <strong>+91</strong> numbers. No platform fee, no provider passthrough. Here is how
+            that compares to other voice-agent platforms.
+          </p>
+        </div>
+
+        <div className="lp-cmp">
+          <div className="lp-cmp__head">
+            <span>Platform</span>
+            <span>Price / min</span>
+            <span>Pricing model</span>
+            <span>Add-on fees</span>
+          </div>
+          {PRICE_COMPARISON.map((p) => (
+            <div key={p.name} className={`lp-cmp__row ${p.us ? "lp-cmp__row--us" : ""}`}>
+              <div className="lp-cmp__platform">
+                <span className="lp-cmp__name">{p.name}</span>
+                {p.us ? <span className="lp-cmp__badge">Best value</span> : null}
+              </div>
+              <div className="lp-cmp__price">
+                ₹{p.rate}
+                <small>/min</small>
+              </div>
+              <div className="lp-cmp__model">
+                <span className="lp-cmp__rowlabel">Pricing model</span>
+                <span className="lp-cmp__val">{p.model}</span>
+              </div>
+              <div className="lp-cmp__fees">
+                <span className="lp-cmp__rowlabel">Add-on fees</span>
+                <span className="lp-cmp__val">
+                  {p.fees === "None" ? (
+                    <>
+                      <Check size={14} className="lp-cmp__yes" /> None
+                    </>
+                  ) : (
+                    p.fees
+                  )}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <p className="lp-cmp__disclaimer">
+          Competitor rates are indicative — converted to ₹ from publicly listed pricing and
+          exclude add-on provider or passthrough fees where applicable. Verify current pricing
+          with each provider.
+        </p>
+      </section>
+
       {/* Roles */}
       <section className="lp-section lp-section--alt">
         <div className="lp-section__head">
@@ -1201,7 +1272,7 @@ export default function LandingPage() {
 
         <div className="lp-footer__bar">
           <div className="lp-footer__bar-left">
-            <span>© {new Date().getFullYear()} AI CallAgent</span>
+            <span>© {new Date().getFullYear()} Nexivo AI</span>
             <span className="lp-footer__bar-sep">·</span>
           </div>
           <div className="lp-footer__bar-right">
