@@ -643,6 +643,100 @@
   position: relative;
 }
 
+/* ─── Super-admin notification bell ─────────────────────────────────────── */
+.notif-wrap {
+  position: relative;
+}
+.notif-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #fff;
+  pointer-events: none;
+}
+.notif-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 300px;
+  background: #fff;
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+  padding: 6px;
+  z-index: 40;
+}
+.notif-menu__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 7px 9px 9px;
+  border-bottom: 1px solid var(--card-border);
+  margin-bottom: 4px;
+}
+.notif-menu__head strong { font-size: 13px; }
+.notif-menu__head span {
+  font-size: 11px;
+  font-weight: 700;
+  color: #b45309;
+  background: #fef3c7;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+.notif-menu__empty {
+  padding: 18px 10px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.notif-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+  padding: 8px 9px;
+  border: none;
+  background: transparent;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.notif-item:hover { background: #f2f5fb; }
+.notif-item__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.notif-item__sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.notif-menu__all {
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px;
+  border: none;
+  background: transparent;
+  border-top: 1px solid var(--card-border);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--blue);
+  cursor: pointer;
+}
+.notif-menu__all:hover { background: #f2f5fb; }
+
 .help-menu {
   position: absolute;
   top: calc(100% + 8px);

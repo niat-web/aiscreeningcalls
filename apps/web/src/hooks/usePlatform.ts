@@ -343,9 +343,16 @@ export interface LeadResponse {
   createdAt: string;
 }
 
-export function usePlatformLeads() {
+/**
+ * Landing-page leads & fund requests. `enabled` lets non-super-admin callers
+ * (e.g. the dashboard notification bell mounted for everyone) skip the
+ * platform-only request. Polls so new responses surface without a refresh.
+ */
+export function usePlatformLeads(enabled = true) {
   return useQuery({
     queryKey: ["platform", "leads"],
+    enabled,
+    refetchInterval: 60_000,
     queryFn: async () => {
       const res = await api.get<LeadResponse[]>("/platform/leads");
       return res.data;
