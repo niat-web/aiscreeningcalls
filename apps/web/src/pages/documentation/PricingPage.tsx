@@ -155,7 +155,7 @@ export default function PricingPage() {
             <span /><span /><span /><span /><span /><span />
           </div>
           <div>
-            <div className="doc__brand-name doc__brand-name--gradient">Nexivo AI</div>
+            <div className="doc__brand-name doc__brand-name--gradient">Veytrix AI</div>
             <div className="doc__brand-sub">Documentation</div>
           </div>
         </Link>

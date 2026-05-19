@@ -156,7 +156,7 @@ export default function DocumentationPage() {
             <span /><span /><span /><span /><span /><span />
           </div>
           <div>
-            <div className="doc__brand-name doc__brand-name--gradient">Nexivo AI</div>
+            <div className="doc__brand-name doc__brand-name--gradient">Veytrix AI</div>
             <div className="doc__brand-sub">Documentation</div>
           </div>
         </Link>
@@ -200,7 +200,7 @@ export default function DocumentationPage() {
           {/* Header */}
           <div className="doc__header">
             <div className="doc__badge">Documentation</div>
-            <h1>Nexivo AI Platform</h1>
+            <h1>Veytrix AI Platform</h1>
             <p>
               {isSuper
                 ? "Complete reference for configuring, operating, and scaling AI voice screening on your stack."

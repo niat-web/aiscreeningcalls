@@ -62,7 +62,7 @@ export default function RegisterPage() {
             <div className="auth-card__logo" aria-hidden="true">
               <span /><span /><span /><span /><span /><span />
             </div>
-            <span className="auth-card__wordmark">Nexivo AI</span>
+            <span className="auth-card__wordmark">Veytrix AI</span>
           </div>
           <div className="auth-card__head">
             <h1>Registration is unavailable</h1>
@@ -97,7 +97,7 @@ export default function RegisterPage() {
             <span />
             <span />
           </div>
-          <span className="auth-card__wordmark">Nexivo AI</span>
+          <span className="auth-card__wordmark">Veytrix AI</span>
         </div>
 
         <div className="auth-card__head">

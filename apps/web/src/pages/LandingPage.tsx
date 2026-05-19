@@ -69,7 +69,7 @@ function BrandMark({ size = "default" }: { size?: "default" | "small" }) {
       <div className="lp-brand__bars" aria-hidden="true">
         <span /><span /><span /><span /><span /><span />
       </div>
-      <span className="lp-brand__text">Nexivo AI</span>
+      <span className="lp-brand__text">Veytrix AI</span>
     </Link>
   );
 }
@@ -433,7 +433,7 @@ const roles = [
 // Competitor rates are INDICATIVE only — rough ₹ conversions of publicly
 // listed pricing. Verify and edit before relying on them publicly.
 const PRICE_COMPARISON = [
-  { name: "Nexivo AI", rate: 6, model: "Flat, all-inclusive", fees: "None", us: true },
+  { name: "Veytrix AI", rate: 6, model: "Flat, all-inclusive", fees: "None", us: true },
   { name: "Bland AI", rate: 7.5, model: "All-inclusive per-minute", fees: "Minimal" },
   { name: "Retell AI", rate: 10, model: "Platform fee + provider costs", fees: "Yes" },
   { name: "Vapi", rate: 14, model: "Platform fee + passthrough", fees: "Yes" }
@@ -446,8 +446,8 @@ const COMPARE_SAVINGS = Math.round((1 - 6 / COMPARE_MAX) * 100);
 
 const FAQS = [
   {
-    q: "What is Nexivo AI?",
-    a: "Nexivo AI places real phone calls to your candidates, runs a voice interview with an AI agent, and returns transcripts, summaries and skill ratings — so your team reviews results instead of dialing."
+    q: "What is Veytrix AI?",
+    a: "Veytrix AI places real phone calls to your candidates, runs a voice interview with an AI agent, and returns transcripts, summaries and skill ratings — so your team reviews results instead of dialing."
   },
   {
     q: "How does pricing work?",
@@ -618,7 +618,7 @@ const plans: Plan[] = [
 // ─── Lead capture modal (opened by the landing-page CTAs) ─────────────────
 
 const LEAD_TITLES: Record<string, string> = {
-  get_started: "Get started with Nexivo AI",
+  get_started: "Get started with Veytrix AI",
   start_campaign: "Start your first campaign",
   create_workspace: "Create your workspace",
   talk_to_sales: "Talk to our team"
@@ -1272,7 +1272,7 @@ export default function LandingPage() {
 
         <div className="lp-footer__bar">
           <div className="lp-footer__bar-left">
-            <span>© {new Date().getFullYear()} Nexivo AI</span>
+            <span>© {new Date().getFullYear()} Veytrix AI</span>
             <span className="lp-footer__bar-sep">·</span>
           </div>
           <div className="lp-footer__bar-right">

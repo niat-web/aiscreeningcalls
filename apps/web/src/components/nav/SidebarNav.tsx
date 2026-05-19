@@ -197,7 +197,7 @@ export function SidebarNav() {
             <span className="sidebar__wave-logo-icon" aria-hidden="true">
               <span /><span /><span /><span /><span /><span />
             </span>
-            <strong>Nexivo AI</strong>
+            <strong>Veytrix AI</strong>
           </div>
         </div>
 

@@ -64,7 +64,7 @@ export default function LoginPage() {
             <span />
             <span />
           </div>
-          <span className="auth-card__wordmark">Nexivo AI</span>
+          <span className="auth-card__wordmark">Veytrix AI</span>
         </div>
 
         <div className="auth-card__head">
