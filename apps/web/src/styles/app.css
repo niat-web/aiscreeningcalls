@@ -5941,13 +5941,13 @@ body:has(.lp) {
 
 .lp-hero {
   display: grid;
-  grid-template-columns: 1.1fr 1fr;
-  gap: 72px;
+  grid-template-columns: 1fr 1.1fr;
+  gap: 64px;
   align-items: center;
   padding-block: clamp(72px, 11vw, 128px) clamp(48px, 6vw, 72px);
 }
 
-.lp-hero__copy { min-width: 0; }
+.lp-hero__copy { min-width: 0; margin-left: -24px; }
 
 .lp-hero h1 {
   margin: 0 0 22px;
@@ -6209,6 +6209,140 @@ body:has(.lp) {
 
 .lp-hero-card__bubble.is-agent .lp-hero-card__typing { color: #4f46e5; }
 .lp-hero-card__bubble.is-user  .lp-hero-card__typing { color: #10b981; }
+
+/* ─── Hero card: outbound call stage (dial → connect → hang up) ───────── */
+
+/* Status pill colour shifts with the call state. */
+.lp-hero-card__live--dialing { color: #d97706; }
+.lp-hero-card__live--dialing .lp-hero-card__live-dot { background: #f59e0b; }
+.lp-hero-card__live--connecting { color: #15803d; }
+.lp-hero-card__live--connecting .lp-hero-card__live-dot { background: #22c55e; }
+.lp-hero-card__live--ended { color: var(--lp-soft); }
+.lp-hero-card__live--ended .lp-hero-card__live-dot {
+  background: #94a3b8;
+  animation: none;
+}
+
+/* Avatar gently pulses while the line is ringing. */
+.lp-hero-card__caller-avatar.is-ringing {
+  animation: lpAvatarRing 1.4s ease-in-out infinite;
+}
+@keyframes lpAvatarRing {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.5); }
+  50%      { box-shadow: 0 0 0 7px rgba(99, 102, 241, 0); }
+}
+
+/* Calling / connecting / ended stage fills the body, centred. */
+.lp-hero-card__stage {
+  flex: 1;
+  min-height: 240px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  text-align: center;
+  animation: lp-msg-in 320ms ease-out;
+}
+
+.lp-hero-card__dialer {
+  position: relative;
+  width: 108px;
+  height: 108px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 4px;
+}
+
+.lp-hero-card__dialer-core {
+  position: relative;
+  z-index: 2;
+  width: 74px;
+  height: 74px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #ffffff;
+  background: linear-gradient(140deg, #6366f1, #a855f7);
+  box-shadow: 0 14px 32px -10px rgba(99, 102, 241, 0.6);
+}
+
+/* While dialing the handset wobbles like a ringing phone. */
+.lp-hero-card__dialer--dialing .lp-hero-card__dialer-core {
+  animation: lpHandsetRing 1.4s ease-in-out infinite;
+}
+@keyframes lpHandsetRing {
+  0%, 100% { transform: rotate(0deg); }
+  20%      { transform: rotate(-13deg); }
+  40%      { transform: rotate(13deg); }
+  60%      { transform: rotate(-8deg); }
+  80%      { transform: rotate(8deg); }
+}
+
+/* On answer the core flips to green and pops in. */
+.lp-hero-card__dialer--connecting .lp-hero-card__dialer-core {
+  background: linear-gradient(140deg, #16a34a, #22c55e);
+  box-shadow: 0 14px 32px -10px rgba(34, 197, 94, 0.6);
+  animation: lpCorePop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes lpCorePop {
+  0%   { transform: scale(0.5); }
+  100% { transform: scale(1); }
+}
+
+.lp-hero-card__dialer--ended .lp-hero-card__dialer-core {
+  background: var(--lp-line-strong);
+  color: var(--lp-muted);
+  box-shadow: none;
+}
+
+/* Expanding ripple rings radiate while the line rings. */
+.lp-hero-card__ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(99, 102, 241, 0.55);
+  animation: lpRingExpand 2.1s cubic-bezier(0.16, 0.84, 0.44, 1) infinite;
+}
+.lp-hero-card__ring:nth-child(2) { animation-delay: 0.7s; }
+.lp-hero-card__ring:nth-child(3) { animation-delay: 1.4s; }
+@keyframes lpRingExpand {
+  0%   { transform: scale(0.6); opacity: 0.85; }
+  100% { transform: scale(1.9); opacity: 0; }
+}
+
+.lp-hero-card__stage-text {
+  display: inline-flex;
+  align-items: center;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--lp-ink);
+}
+
+.lp-hero-card__stage-sub {
+  font-size: 12px;
+  color: var(--lp-muted);
+}
+
+/* Animated "…" trailing "Calling Priya" */
+.lp-hero-card__dots {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 5px;
+}
+.lp-hero-card__dots span {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #6366f1;
+  animation: lpCallDot 1.3s ease-in-out infinite;
+}
+.lp-hero-card__dots span:nth-child(2) { animation-delay: 0.18s; }
+.lp-hero-card__dots span:nth-child(3) { animation-delay: 0.36s; }
+@keyframes lpCallDot {
+  0%, 100% { opacity: 0.25; transform: translateY(0); }
+  50%      { opacity: 1; transform: translateY(-4px); }
+}
 
 /* ─── Provider line ─────────────────────────────────────────────────── */
 
@@ -6959,6 +7093,8 @@ body:has(.lp) {
   .lp-calc__totals { grid-template-columns: 1fr; }
   .lp-roles { grid-template-columns: repeat(2, 1fr); }
   .lp-section__head--split { flex-direction: column; align-items: flex-start; gap: 18px; }
+  .lp-hero-video { height: 320px; margin-right: 0; }
+  .lp-hero__copy { margin-left: 0; }
   .lp-calc__row { grid-template-columns: 1.2fr 1fr 1fr; }
   .lp-calc__row > :nth-child(4) { display: none; }
   .lp-step__line { display: none; }
@@ -7775,6 +7911,27 @@ body:has(.lp) {
   -webkit-mask-composite: xor;
           mask-composite: exclude;
   pointer-events: none;
+}
+
+/* ── Hero: looping product video (replaces the live-call card) ──────────── */
+.lp-hero-video {
+  /* Wide cinematic panel — a small negative right margin extends only the
+     right edge slightly past the container; the left edge stays put. */
+  height: 430px;
+  margin-right: calc(-1 * clamp(28px, 5vw, 110px));
+  border-radius: 18px;
+  overflow: hidden;
+  background: #0b1020;
+  box-shadow:
+    0 1px 0 rgba(0, 0, 0, 0.02),
+    0 34px 64px -34px rgba(67, 56, 202, 0.42),
+    0 14px 30px -20px rgba(15, 23, 42, 0.24);
+}
+.lp-hero-video__el {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 /* ── Section eyebrow accent ──────────────────────────────────────────────── */

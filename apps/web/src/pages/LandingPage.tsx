@@ -7,6 +7,7 @@ import {
   X,
   Settings2,
   Phone,
+  PhoneOff,
   Mic,
   FileText,
   Star,
@@ -96,24 +97,70 @@ function formatClock(s: number) {
   return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
 }
 
+// The card plays a full outbound call on a loop: dial the candidate, wait
+// for them to pick up, run the conversation, hang up, then redial.
+type CallState = "dialing" | "connecting" | "in-call" | "ended";
+
+const CALL_STATUS_LABEL: Record<CallState, string> = {
+  dialing: "Dialing",
+  connecting: "Connected",
+  "in-call": "Live call",
+  ended: "Call ended"
+};
+
+const DIAL_MS = 3200;       // ringing duration before the candidate answers
+const CONNECT_MS = 1150;    // "answered" beat before the conversation starts
+const HANGUP_MS = 900;      // pause on the last turn before hanging up
+const ENDED_MS = 2400;      // "call ended" screen before redialing
+
 function HeroVisual() {
+  const [callState, setCallState] = useState<CallState>("dialing");
   const [turnIdx, setTurnIdx] = useState(0);
   const [phase, setPhase] = useState<"typing" | "speaking">("typing");
   const [history, setHistory] = useState<HistoryItem[]>([]);
-  const [elapsed, setElapsed] = useState(24);
+  const [elapsed, setElapsed] = useState(0);
   const idCounter = useRef(0);
 
-  // Tick call duration once per second.
+  // Call lifecycle: dial → connect → talk → hang up → (loop back to dial).
   useEffect(() => {
+    if (callState === "dialing") {
+      const t = window.setTimeout(() => setCallState("connecting"), DIAL_MS);
+      return () => window.clearTimeout(t);
+    }
+    if (callState === "connecting") {
+      const t = window.setTimeout(() => {
+        setHistory([]);
+        setTurnIdx(0);
+        setElapsed(0);
+        setPhase("typing");
+        setCallState("in-call");
+      }, CONNECT_MS);
+      return () => window.clearTimeout(t);
+    }
+    if (callState === "ended") {
+      const t = window.setTimeout(() => setCallState("dialing"), ENDED_MS);
+      return () => window.clearTimeout(t);
+    }
+  }, [callState]);
+
+  // The duration clock ticks only while the call is live.
+  useEffect(() => {
+    if (callState !== "in-call") return;
     const id = window.setInterval(() => setElapsed((e) => e + 1), 1000);
     return () => window.clearInterval(id);
-  }, []);
+  }, [callState]);
 
-  // For each turn: start typing, switch to speaking, then advance.
-  // Cleanup clears the timers so StrictMode's double-invocation in dev
-  // can't double-schedule (and we don't need a manual mount guard).
+  // Drive the conversation one turn at a time; hang up after the last turn.
+  // Cleanup clears timers so StrictMode's double-invocation can't double-fire.
   useEffect(() => {
-    const current = CALL_SCRIPT[turnIdx % CALL_SCRIPT.length];
+    if (callState !== "in-call") return;
+
+    if (turnIdx >= CALL_SCRIPT.length) {
+      const t = window.setTimeout(() => setCallState("ended"), HANGUP_MS);
+      return () => window.clearTimeout(t);
+    }
+
+    const current = CALL_SCRIPT[turnIdx];
     const readMs = Math.max(READ_MIN_MS, current.text.length * READ_MS_PER_CHAR);
 
     setPhase("typing");
@@ -128,24 +175,33 @@ function HeroVisual() {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
     };
-  }, [turnIdx]);
+  }, [callState, turnIdx]);
 
   const current = CALL_SCRIPT[turnIdx % CALL_SCRIPT.length];
+  const isLive = callState === "in-call";
+  const showActive = isLive && turnIdx < CALL_SCRIPT.length;
 
   return (
     <div className="lp-hero-card">
-      {/* Top strip: live indicator + timer */}
+      {/* Top strip: call-state indicator + timer */}
       <div className="lp-hero-card__head">
-        <div className="lp-hero-card__live">
+        <div className={`lp-hero-card__live lp-hero-card__live--${callState}`}>
           <span className="lp-hero-card__live-dot" aria-hidden="true" />
-          <span>Live call</span>
+          <span>{CALL_STATUS_LABEL[callState]}</span>
         </div>
-        <div className="lp-hero-card__clock">{formatClock(elapsed)}</div>
+        <div className="lp-hero-card__clock">
+          {isLive || callState === "ended" ? formatClock(elapsed) : "--:--"}
+        </div>
       </div>
 
       {/* Caller info */}
       <div className="lp-hero-card__caller">
-        <div className="lp-hero-card__caller-avatar" aria-hidden="true">PR</div>
+        <div
+          className={`lp-hero-card__caller-avatar ${callState === "dialing" ? "is-ringing" : ""}`}
+          aria-hidden="true"
+        >
+          PR
+        </div>
         <div className="lp-hero-card__caller-info">
           <strong>Priya Ramesh</strong>
           <span>Java Fullstack · +91 98XXX 4321</span>
@@ -153,34 +209,83 @@ function HeroVisual() {
         <div className="lp-hero-card__caller-badge">Outbound</div>
       </div>
 
-      {/* Chat: alternating left (agent) / right (candidate) bubbles */}
-      <div className="lp-hero-card__chat">
-        {history.map((msg) => (
-          <div key={msg.id} className={`lp-hero-card__bubble is-${msg.speaker}`}>
-            <span className="lp-hero-card__bubble-label">
-              {msg.speaker === "agent" ? "Agent" : "Candidate"}
-            </span>
-            <span className="lp-hero-card__bubble-text">{msg.text}</span>
-          </div>
-        ))}
+      {isLive ? (
+        /* Chat: alternating left (agent) / right (candidate) bubbles */
+        <div className="lp-hero-card__chat">
+          {history.map((msg) => (
+            <div key={msg.id} className={`lp-hero-card__bubble is-${msg.speaker}`}>
+              <span className="lp-hero-card__bubble-label">
+                {msg.speaker === "agent" ? "Agent" : "Candidate"}
+              </span>
+              <span className="lp-hero-card__bubble-text">{msg.text}</span>
+            </div>
+          ))}
 
-        {/* Active bubble — re-keyed per turn so the fade-in re-fires */}
-        <div
-          key={`active-${turnIdx}`}
-          className={`lp-hero-card__bubble is-${current.speaker} is-active`}
-        >
-          <span className="lp-hero-card__bubble-label">
-            {current.speaker === "agent" ? "Agent" : "Candidate"}
-          </span>
-          {phase === "typing" ? (
-            <span className="lp-hero-card__typing" aria-label="speaking">
-              <span /><span /><span />
-            </span>
-          ) : (
-            <span className="lp-hero-card__bubble-text">{current.text}</span>
-          )}
+          {/* Active bubble — re-keyed per turn so the fade-in re-fires */}
+          {showActive ? (
+            <div
+              key={`active-${turnIdx}`}
+              className={`lp-hero-card__bubble is-${current.speaker} is-active`}
+            >
+              <span className="lp-hero-card__bubble-label">
+                {current.speaker === "agent" ? "Agent" : "Candidate"}
+              </span>
+              {phase === "typing" ? (
+                <span className="lp-hero-card__typing" aria-label="speaking">
+                  <span /><span /><span />
+                </span>
+              ) : (
+                <span className="lp-hero-card__bubble-text">{current.text}</span>
+              )}
+            </div>
+          ) : null}
         </div>
-      </div>
+      ) : (
+        /* Dialing / connecting / ended stage */
+        <div className="lp-hero-card__stage">
+          <div className={`lp-hero-card__dialer lp-hero-card__dialer--${callState}`}>
+            {callState === "dialing" ? (
+              <>
+                <span className="lp-hero-card__ring" />
+                <span className="lp-hero-card__ring" />
+                <span className="lp-hero-card__ring" />
+              </>
+            ) : null}
+            <span className="lp-hero-card__dialer-core">
+              {callState === "connecting" ? (
+                <Check size={28} strokeWidth={3} />
+              ) : callState === "ended" ? (
+                <PhoneOff size={22} strokeWidth={2} />
+              ) : (
+                <Phone size={24} strokeWidth={2} />
+              )}
+            </span>
+          </div>
+
+          <div className="lp-hero-card__stage-text">
+            {callState === "dialing" ? (
+              <>
+                Calling Priya
+                <span className="lp-hero-card__dots" aria-hidden="true">
+                  <span /><span /><span />
+                </span>
+              </>
+            ) : callState === "connecting" ? (
+              "Priya answered the call"
+            ) : (
+              `Call ended · ${formatClock(elapsed)}`
+            )}
+          </div>
+
+          <div className="lp-hero-card__stage-sub">
+            {callState === "dialing"
+              ? "Outbound voice agent · Maya"
+              : callState === "connecting"
+                ? "Starting the screening conversation"
+                : "Transcript, summary & rating ready"}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -851,7 +956,19 @@ export default function LandingPage() {
             <li><Check size={13} /> Per-call transcripts and ratings</li>
           </ul>
         </div>
-        <HeroVisual />
+        {/* Looping product video — muted, autoplay, loops continuously. */}
+        <div className="lp-hero-video">
+          <video
+            className="lp-hero-video__el"
+            src="https://res.cloudinary.com/dja7l3iq8/video/upload/v1779220453/mp__lsi8ix.mp4"
+            autoPlay
+            loop
+            muted
+            playsInline
+            preload="auto"
+            aria-hidden="true"
+          />
+        </div>
       </section>
 
       {/* Features */}
