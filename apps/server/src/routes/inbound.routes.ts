@@ -27,10 +27,16 @@ function escapeXml(s: string): string {
 function streamXml(callId: string): string {
   const wsUrl = env.SERVER_URL.replace(/^http/, "ws");
   const mediaStreamUrl = `${wsUrl}/ws/media/${callId}`;
+  // noiseCancellation strips background noise/voices from the caller's audio
+  // before it reaches us — the inbound equivalent of krisp_noise_suppression
+  // on outbound calls. Level 85 is Plivo's default; raise toward 100 for very
+  // noisy callers. (Plivo silently ignores it if not provisioned on the account.)
   return (
     `<?xml version="1.0" encoding="UTF-8"?>\n` +
     `<Response>\n` +
-    `  <Stream streamTimeout="86400" keepCallAlive="true" bidirectional="true" contentType="audio/x-mulaw;rate=8000">\n` +
+    `  <Stream streamTimeout="86400" keepCallAlive="true" bidirectional="true" ` +
+    `noiseCancellation="true" noiseCancellationLevel="85" ` +
+    `contentType="audio/x-mulaw;rate=8000">\n` +
     `    ${mediaStreamUrl}\n` +
     `  </Stream>\n` +
     `</Response>`
