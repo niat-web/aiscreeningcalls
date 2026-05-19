@@ -481,7 +481,7 @@ const plans: Plan[] = [
   {
     name: "Custom",
     tagline: "Name your monthly budget — the plan sizes itself to fit.",
-    price: "You decide",
+    price: "Flexible",
     priceSuffix: "your budget",
     rateNote: "₹6 / min · minutes scale to your spend",
     featured: false,
@@ -724,13 +724,75 @@ export default function LandingPage() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const [leadSource, setLeadSource] = useState<string | null>(null);
   const [leadPlan, setLeadPlan] = useState<string | undefined>(undefined);
+  const [scrollPct, setScrollPct] = useState(0);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  // Scroll-reveal: sections fade/rise into view as they enter the viewport.
+  // The `.lp--reveal-ready` class is what arms the hidden initial state — if
+  // this effect never runs (no JS) the page renders fully visible.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+
+    const targets = Array.from(
+      root.querySelectorAll<HTMLElement>(
+        ".lp-section__head, .lp-feature, .lp-step, .lp-plan, .lp-role, " +
+          ".lp-support__channel, .lp-calc, .lp-cta-band__inner, " +
+          ".lp-hero h1, .lp-hero__copy > p, .lp-hero__ctas, .lp-hero__meta, .lp-hero-card"
+      )
+    );
+    root.classList.add("lp--reveal-ready");
+
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduceMotion || !("IntersectionObserver" in window)) {
+      targets.forEach((el) => el.classList.add("is-visible"));
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-visible");
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { rootMargin: "0px 0px -12% 0px", threshold: 0.15 }
+    );
+    targets.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, []);
+
+  // Sticky-nav shadow + top scroll-progress indicator.
+  useEffect(() => {
+    function onScroll() {
+      const doc = document.documentElement;
+      const max = doc.scrollHeight - doc.clientHeight;
+      const y = window.scrollY;
+      rootRef.current?.classList.toggle("lp--scrolled", y > 6);
+      setScrollPct(max > 0 ? Math.min(100, (y / max) * 100) : 0);
+    }
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, []);
 
   if (isAuthenticated) {
     return <Navigate to="/dashboard" replace />;
   }
 
   return (
-    <div className="lp">
+    <div className="lp" ref={rootRef}>
+      <div
+        className="lp-progress"
+        style={{ transform: `scaleX(${scrollPct / 100})` }}
+        aria-hidden="true"
+      />
       {/* Top navigation */}
       <header className="lp-nav">
         <BrandMark />
@@ -759,6 +821,9 @@ export default function LandingPage() {
 
       {/* Hero */}
       <section className="lp-hero">
+        <div className="lp-hero__aurora" aria-hidden="true">
+          <span /><span /><span />
+        </div>
         <div className="lp-hero__copy">
           <h1>
             AI voice agents for
@@ -968,40 +1033,6 @@ export default function LandingPage() {
               <p>Multi-team rollouts, custom quotas, and procurement.</p>
             </div>
           </a>
-        </div>
-      </section>
-
-      {/* Final call-to-action */}
-      <section className="lp-cta-band">
-        <div className="lp-cta-band__inner">
-          <h2>Ready to put AI on the phone?</h2>
-          <p>
-            Spin up a workspace, build your first voice agent for any use case, and place a
-            real call today — screening, support, surveys, and more.
-          </p>
-          <div className="lp-cta-band__actions">
-            <button
-              type="button"
-              className="lp-btn lp-btn--primary lp-btn--lg"
-              onClick={() => {
-                setLeadPlan(undefined);
-                setLeadSource("create_workspace");
-              }}
-            >
-              Create your workspace
-              <ArrowRight size={14} />
-            </button>
-            <button
-              type="button"
-              className="lp-btn lp-btn--ghost lp-btn--lg"
-              onClick={() => {
-                setLeadPlan(undefined);
-                setLeadSource("talk_to_sales");
-              }}
-            >
-              Talk to sales
-            </button>
-          </div>
         </div>
       </section>
 
