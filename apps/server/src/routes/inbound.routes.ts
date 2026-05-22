@@ -1,9 +1,42 @@
-import { Router } from "express";
+import { Router, type Request } from "express";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { env } from "../config/env.js";
 import { inboundCallService } from "../services/inbound/InboundCallService.js";
+import { verifyPlivoSignatureLenient } from "../utils/plivoSignature.js";
+import { signMediaToken } from "../utils/mediaToken.js";
+import { prisma } from "../db/prisma.js";
+import { resolveTelephonyCredential } from "../services/credentials/CredentialResolver.js";
 
 export const inboundRoutes = Router();
+
+/**
+ * Resolve the Plivo auth-token to verify an inbound webhook against. We look
+ * up the dialled number's owning org and use that org's Plivo credential.
+ * Falls back to env when the number isn't configured yet (request will be
+ * rejected later anyway by handlePlivoAnswer).
+ */
+async function resolveInboundAuthToken(toNumber: string): Promise<string | undefined> {
+  if (toNumber) {
+    try {
+      const row = await prisma.phoneNumber.findFirst({
+        where: { phoneNumber: toNumber },
+        select: { organizationId: true }
+      });
+      if (row) {
+        const cred = await resolveTelephonyCredential(row.organizationId, "plivo");
+        if (cred.authToken) return cred.authToken;
+      }
+    } catch {
+      // fall through
+    }
+  }
+  return env.PLIVO_AUTH_TOKEN;
+}
+
+async function verifyInboundSignature(req: Request, toNumber: string): Promise<{ ok: boolean; reason?: string }> {
+  const authToken = await resolveInboundAuthToken(toNumber);
+  return verifyPlivoSignatureLenient(req, authToken);
+}
 
 function rejectXml(reason: string): string {
   return (
@@ -26,7 +59,10 @@ function escapeXml(s: string): string {
 
 function streamXml(callId: string): string {
   const wsUrl = env.SERVER_URL.replace(/^http/, "ws");
-  const mediaStreamUrl = `${wsUrl}/ws/media/${callId}`;
+  // Embed a short-lived token bound to this callId so the media WS upgrade
+  // handler can reject any unsigned / forged connection.
+  const mediaToken = signMediaToken(callId);
+  const mediaStreamUrl = `${wsUrl}/ws/media/${callId}?t=${mediaToken}`;
   // noiseCancellation strips background noise/voices from the caller's audio
   // before it reaches us — the inbound equivalent of krisp_noise_suppression
   // on outbound calls. Level 85 is Plivo's default; raise toward 100 for very
@@ -86,10 +122,17 @@ async function handlePlivoAnswer(
 inboundRoutes.post(
   "/plivo/answer",
   asyncHandler(async (req, res) => {
-    const xml = await handlePlivoAnswer(
-      (req.body ?? {}) as Record<string, string>,
-      req.query as Record<string, string | undefined>
-    );
+    const body = (req.body ?? {}) as Record<string, string>;
+    const toNumber = body.To ?? body.to ?? (req.query.To as string | undefined) ?? (req.query.to as string | undefined) ?? "";
+    const sig = await verifyInboundSignature(req, toNumber);
+    if (!sig.ok) {
+      console.warn(`[inbound/plivo/answer POST] Rejected — ${sig.reason}`);
+      res.status(401).type("application/xml").send(
+        `<?xml version="1.0" encoding="UTF-8"?>\n<Response><Hangup/></Response>`
+      );
+      return;
+    }
+    const xml = await handlePlivoAnswer(body, req.query as Record<string, string | undefined>);
     res.setHeader("Content-Type", "application/xml");
     res.send(xml);
   })
@@ -98,10 +141,16 @@ inboundRoutes.post(
 inboundRoutes.get(
   "/plivo/answer",
   asyncHandler(async (req, res) => {
-    const xml = await handlePlivoAnswer(
-      {},
-      req.query as Record<string, string | undefined>
-    );
+    const toNumber = (req.query.To as string | undefined) ?? (req.query.to as string | undefined) ?? "";
+    const sig = await verifyInboundSignature(req, toNumber);
+    if (!sig.ok) {
+      console.warn(`[inbound/plivo/answer GET] Rejected — ${sig.reason}`);
+      res.status(401).type("application/xml").send(
+        `<?xml version="1.0" encoding="UTF-8"?>\n<Response><Hangup/></Response>`
+      );
+      return;
+    }
+    const xml = await handlePlivoAnswer({}, req.query as Record<string, string | undefined>);
     res.setHeader("Content-Type", "application/xml");
     res.send(xml);
   })

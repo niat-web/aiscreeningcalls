@@ -129,6 +129,19 @@ export default function AudioTabView({ agent, onAgentChange }: AudioTabViewProps
     onAgentChange({ ttsCredentialId: preferred.id });
   }, [ttsCredentials, agent.ttsCredentialId, onAgentChange]);
 
+  // New-agent default: when the voice is unset, pre-pick the platform-marked
+  // default voice for the current TTS provider from the Voice Library. The
+  // draft becomes dirty so the next "Save agent" click persists the voiceId.
+  useEffect(() => {
+    if (voices.length === 0) return;
+    if (agent.ttsVoiceName) return;
+    const providerVoices = voices.filter((v) => v.provider === normalizedTts);
+    const defaultVoice = providerVoices.find((v) => v.isDefault) ?? providerVoices[0];
+    if (defaultVoice) {
+      onAgentChange({ ttsVoiceName: defaultVoice.voiceId });
+    }
+  }, [voices, agent.ttsVoiceName, normalizedTts, onAgentChange]);
+
   function handleSttProviderChange(provider: string) {
     onAgentChange({ sttProvider: provider, sttModel: defaultSttModel(provider), sttCredentialId: "" });
   }

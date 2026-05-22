@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Plus,
   Package,
@@ -17,7 +17,10 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { ListSearch } from "@/components/ui/ListSearch";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { Pagination } from "@/components/ui/Pagination";
+import { Select } from "@/components/ui/Select";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import {
   useBatches,
@@ -80,15 +83,54 @@ function canResume(role: UserRole, status: string): boolean {
 
 export default function BatchesPage() {
   const role = useAuthStore((s) => s.role);
-  const { data: batches = [], isLoading } = useBatches();
+  // URL-synced pagination + filter state.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const page = Math.max(1, parseInt(searchParams.get("page") ?? "1", 10));
+  const pageSize = Math.min(200, Math.max(1, parseInt(searchParams.get("limit") ?? "50", 10)));
+  const searchQuery = searchParams.get("search") ?? "";
+  const statusFilter = searchParams.get("status") ?? "";
+
+  function updateParams(next: Record<string, string | number | null>): void {
+    const sp = new URLSearchParams(searchParams);
+    for (const [k, v] of Object.entries(next)) {
+      if (v == null || v === "" || v === 0) sp.delete(k);
+      else sp.set(k, String(v));
+    }
+    setSearchParams(sp, { replace: true });
+  }
+
+  // Debounced search input — see CallHistoryPage for the same pattern.
+  const [searchInput, setSearchInput] = useState(searchQuery);
+  useEffect(() => {
+    setSearchInput(searchQuery);
+  }, [searchQuery]);
+  useEffect(() => {
+    const id = setTimeout(() => {
+      if (searchInput !== searchQuery) updateParams({ search: searchInput, page: 1 });
+    }, 300);
+    return () => clearTimeout(id);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchInput]);
+
+  const { data, isLoading } = useBatches({
+    page,
+    limit: pageSize,
+    search: searchQuery || undefined,
+    status: statusFilter || undefined
+  });
+  const batches = data?.rows ?? [];
+  const total = data?.total ?? 0;
+
   const pauseBatch = usePauseBatch();
   const resumeBatch = useResumeBatch();
   const deleteBatch = useDeleteBatch();
   const [pendingDelete, setPendingDelete] = useState<BatchRecord | null>(null);
 
-  const totalItems = batches.reduce((s, b) => s + b.totalItems, 0);
+  // Stat aggregates are computed over the visible page only. The total card
+  // shows the full filtered count from the server.
   const successCount = batches.reduce((s, b) => s + b.successCount, 0);
   const failedCount = batches.reduce((s, b) => s + b.failedCount, 0);
+  const totalItems = batches.reduce((s, b) => s + b.totalItems, 0);
 
   function handlePause(batchId: string) {
     pauseBatch.mutate(batchId, {
@@ -127,25 +169,50 @@ export default function BatchesPage() {
       <div className="ch-stats">
         <div className="ch-stat">
           <div className="ch-stat__icon ch-stat__icon--blue"><Package size={16} /></div>
-          <div><div className="ch-stat__value">{batches.length}</div><div className="ch-stat__label">Total Batches</div></div>
+          <div><div className="ch-stat__value">{total.toLocaleString()}</div><div className="ch-stat__label">Total Batches</div></div>
         </div>
         <div className="ch-stat">
           <div className="ch-stat__icon ch-stat__icon--green"><CheckCircle size={16} /></div>
-          <div><div className="ch-stat__value">{successCount}</div><div className="ch-stat__label">Successful</div></div>
+          <div><div className="ch-stat__value">{successCount}</div><div className="ch-stat__label">Successful (page)</div></div>
         </div>
         <div className="ch-stat">
           <div className="ch-stat__icon ch-stat__icon--red"><XCircle size={16} /></div>
-          <div><div className="ch-stat__value">{failedCount}</div><div className="ch-stat__label">Failed</div></div>
+          <div><div className="ch-stat__value">{failedCount}</div><div className="ch-stat__label">Failed (page)</div></div>
         </div>
         <div className="ch-stat">
           <div className="ch-stat__icon ch-stat__icon--amber"><Loader size={16} /></div>
-          <div><div className="ch-stat__value">{totalItems}</div><div className="ch-stat__label">Total Contacts</div></div>
+          <div><div className="ch-stat__value">{totalItems}</div><div className="ch-stat__label">Contacts (page)</div></div>
         </div>
+      </div>
+
+      <div style={{ display: "flex", gap: 12 }}>
+        <ListSearch
+          value={searchInput}
+          onChange={setSearchInput}
+          placeholder="Search batches by name or from-number..."
+        />
+        <Select
+          value={statusFilter}
+          onChange={(e) => updateParams({ status: e.target.value, page: 1 })}
+        >
+          <option value="">All status</option>
+          <option value="draft">Draft</option>
+          <option value="active">Active</option>
+          <option value="paused">Paused</option>
+          <option value="completed">Completed</option>
+        </Select>
       </div>
 
       {isLoading ? <Card className="form-card">Loading batches...</Card> : null}
       {!isLoading && batches.length === 0 ? (
-        <EmptyState title="No batches yet" description="Upload a CSV batch to start bulk screening calls." />
+        <EmptyState
+          title={searchQuery || statusFilter ? "No batches match" : "No batches yet"}
+          description={
+            searchQuery || statusFilter
+              ? "Try a different search query or status filter."
+              : "Upload a CSV batch to start bulk screening calls."
+          }
+        />
       ) : null}
 
       <div className="batch-list">
@@ -266,6 +333,19 @@ export default function BatchesPage() {
           );
         })}
       </div>
+
+      {!isLoading && total > 0 ? (
+        <Card style={{ padding: 0 }}>
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            visibleCount={batches.length}
+            onPageChange={(next) => updateParams({ page: next })}
+            onPageSizeChange={(next) => updateParams({ limit: next, page: 1 })}
+          />
+        </Card>
+      ) : null}
 
       <ConfirmDialog
         open={Boolean(pendingDelete)}

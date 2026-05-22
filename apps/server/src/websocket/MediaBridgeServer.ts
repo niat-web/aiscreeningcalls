@@ -23,6 +23,7 @@ import {
   resolveGeminiCredential,
   type ResolvedCredential
 } from "../services/credentials/CredentialResolver.js";
+import { verifyMediaToken } from "../utils/mediaToken.js";
 
 // Real-time voice screening pipeline.
 // Load-bearing invariants:
@@ -224,12 +225,42 @@ export function createMediaBridgeServer(server: Server) {
 
   server.on("upgrade", (request, socket, head) => {
     if (!request.url?.startsWith("/ws/media/")) {
+      // Not ours — return WITHOUT destroying. Other upgrade handlers
+      // (e.g. NotificationHub at /ws/notifications) need a chance to claim
+      // the socket. Destroying it here would kill every non-media WS.
+      return;
+    }
+
+    // Parse callId + token from the URL. Plivo connects with
+    //   /ws/media/<callId>?t=<jwt>
+    // where the token was issued by the /answer endpoint and is bound to
+    // this specific callId. Without this gate, anyone who guesses a
+    // callId could open a WebSocket and stream audio into the bridge as
+    // if they were Plivo.
+    const url = request.url!;
+    const pathPart = url.split("/ws/media/")[1] ?? "";
+    const [callIdRaw, queryString] = pathPart.split("?");
+    const callId = callIdRaw || "unknown";
+    const queryParams = new URLSearchParams(queryString ?? "");
+    const token = queryParams.get("t");
+
+    const verification = verifyMediaToken(token, callId);
+    if (!verification.ok) {
+      console.warn(
+        `[MediaBridge] Rejecting WS upgrade for call ${callId} — ${verification.reason}`
+      );
+      // Polite HTTP 401 before closing the socket so dev tooling sees a
+      // useful response code.
+      socket.write(
+        "HTTP/1.1 401 Unauthorized\r\n" +
+          "Content-Length: 0\r\n" +
+          "Connection: close\r\n\r\n"
+      );
       socket.destroy();
       return;
     }
 
     wss.handleUpgrade(request, socket, head, (ws) => {
-      const callId = request.url!.split("/ws/media/")[1]?.split("?")[0] ?? "unknown";
       void handleCallSession(ws, callId);
     });
   });

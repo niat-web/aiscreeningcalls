@@ -19,12 +19,41 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 *
 campaignRoutes.get(
   "/",
   asyncHandler(async (req, res) => {
-    const campaigns = await prisma.campaign.findMany({
-      where: { organizationId: req.auth!.organizationId },
-      include: { agent: true, students: true },
-      orderBy: { createdAt: "desc" }
-    });
-    res.json(campaigns.map(mapCampaign));
+    const orgId = req.auth!.organizationId;
+    const page = Math.max(1, parseInt(String(req.query.page ?? "1"), 10));
+    const limit = Math.min(200, Math.max(1, parseInt(String(req.query.limit ?? "50"), 10)));
+    const skip = (page - 1) * limit;
+    const search = String(req.query.search ?? "").trim();
+    const status = String(req.query.status ?? "").trim();
+
+    const where: Record<string, unknown> = { organizationId: orgId };
+    if (status) where.status = status;
+    if (search) {
+      where.OR = [
+        { name: { contains: search, mode: "insensitive" } },
+        { fromNumber: { contains: search } }
+      ];
+    }
+
+    const paginated =
+      req.query.page !== undefined || req.query.limit !== undefined || !!search || !!status;
+
+    const [campaigns, total] = await Promise.all([
+      prisma.campaign.findMany({
+        where,
+        include: { agent: true, students: true },
+        orderBy: { createdAt: "desc" },
+        ...(paginated ? { skip, take: limit } : {})
+      }),
+      prisma.campaign.count({ where })
+    ]);
+
+    const rows = campaigns.map(mapCampaign);
+    if (!paginated) {
+      res.json(rows);
+      return;
+    }
+    res.json({ rows, total, page, limit });
   })
 );
 

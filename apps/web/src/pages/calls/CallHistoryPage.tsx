@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Phone, Clock, Download, RefreshCw, Search, ChevronRight, Bot, User, FileText } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -7,19 +7,12 @@ import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { Pagination } from "@/components/ui/Pagination";
 import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { useCalls } from "@/hooks/useCalls";
+import { useCall, useCalls } from "@/hooks/useCalls";
 import type { CallRecord } from "@/types";
-
-function parseDurationToSeconds(value: string) {
-  const minutesMatch = value.match(/(\d+)m/);
-  const secondsMatch = value.match(/(\d+)s/);
-  const minutes = minutesMatch ? Number(minutesMatch[1]) : 0;
-  const seconds = secondsMatch ? Number(secondsMatch[1]) : 0;
-  return minutes * 60 + seconds;
-}
 
 function statusTone(status: string): "success" | "danger" | "warning" | "info" | "neutral" {
   switch (status) {
@@ -35,30 +28,68 @@ export default function CallHistoryPage() {
   const { callId } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { data: calls = [], isLoading } = useCalls();
-  const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [providerFilter, setProviderFilter] = useState("all");
+  // URL-synced filter + pagination state. Refresh keeps the user on the same
+  // view; the URL is shareable.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const page = Math.max(1, parseInt(searchParams.get("page") ?? "1", 10));
+  const pageSize = Math.min(200, Math.max(1, parseInt(searchParams.get("limit") ?? "50", 10)));
+  const searchQuery = searchParams.get("search") ?? "";
+  const statusFilter = searchParams.get("status") ?? "";
+  const providerFilter = searchParams.get("provider") ?? "";
 
-  const filteredCalls = useMemo(() => {
-    return calls.filter((call) => {
-      if (searchQuery && !call.id.toLowerCase().includes(searchQuery.toLowerCase()) && !call.phone?.toLowerCase().includes(searchQuery.toLowerCase())) return false;
-      if (statusFilter !== "all" && call.status !== statusFilter) return false;
-      if (providerFilter !== "all" && call.provider !== providerFilter) return false;
-      return true;
-    });
-  }, [calls, searchQuery, statusFilter, providerFilter]);
+  function updateParams(next: Record<string, string | number | null>): void {
+    const sp = new URLSearchParams(searchParams);
+    for (const [k, v] of Object.entries(next)) {
+      if (v == null || v === "" || v === 0) sp.delete(k);
+      else sp.set(k, String(v));
+    }
+    setSearchParams(sp, { replace: true });
+  }
 
-  const selectedCall = useMemo(() => {
-    if (callId) return calls.find((c) => c.id === callId) ?? null;
-    return filteredCalls[0] ?? null;
-  }, [callId, calls, filteredCalls]);
+  // Debounce the search input so typing doesn't fire a new request per
+  // keystroke. 300ms is the sweet spot — feels instant but coalesces fast
+  // typing.
+  const [searchInput, setSearchInput] = useState(searchQuery);
+  useEffect(() => {
+    setSearchInput(searchQuery);
+  }, [searchQuery]);
+  useEffect(() => {
+    const id = setTimeout(() => {
+      if (searchInput !== searchQuery) updateParams({ search: searchInput, page: 1 });
+    }, 300);
+    return () => clearTimeout(id);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchInput]);
 
-  const completedCount = calls.filter((c) => c.status === "Completed").length;
-  const failedCount = calls.filter((c) => c.status === "Failed").length;
-  const runningCount = calls.filter((c) => c.status === "Running").length;
-  const avgDurationSeconds = calls.length === 0 ? 0 : Math.round(calls.reduce((sum, c) => sum + parseDurationToSeconds(c.duration), 0) / calls.length);
-  const avgDuration = avgDurationSeconds > 0 ? `${Math.floor(avgDurationSeconds / 60)}m ${avgDurationSeconds % 60}s` : "0s";
+  const { data, isLoading } = useCalls({
+    page,
+    limit: pageSize,
+    search: searchQuery || undefined,
+    status: statusFilter || undefined,
+    provider: providerFilter || undefined
+  });
+
+  const calls = data?.rows ?? [];
+  const total = data?.total ?? 0;
+  const stats = data?.stats;
+
+  // Drawer/detail panel: when the URL has a specific callId, use the
+  // dedicated single-call fetch so detail still works for calls that aren't
+  // on the current page. Otherwise default to the first row of the page.
+  const { data: detailCall } = useCall(callId);
+  const selectedCall: CallRecord | null = useMemo(() => {
+    if (callId) {
+      if (detailCall) return detailCall;
+      return calls.find((c) => c.id === callId) ?? null;
+    }
+    return calls[0] ?? null;
+  }, [callId, calls, detailCall]);
+
+  const avgDurationSeconds = stats?.avgDurationSeconds ?? 0;
+  const avgDuration =
+    avgDurationSeconds > 0
+      ? `${Math.floor(avgDurationSeconds / 60)}m ${avgDurationSeconds % 60}s`
+      : "0s";
 
   function handleSelectCall(call: CallRecord) {
     navigate(`/calls/${call.id}`, { replace: true });
@@ -70,14 +101,44 @@ export default function CallHistoryPage() {
 
   function handleDownload() {
     if (!calls.length) return;
-    const headers = ["id", "phone", "studentName", "agentName", "campaignName", "provider", "status", "duration", "startedAt", "summary"];
-    const rows = calls.map((call) => headers.map((h) => `"${String((call as unknown as Record<string, unknown>)[h] ?? "").replace(/"/g, '""')}"`).join(","));
+    // Export only the CURRENT PAGE — users who want a full export should
+    // increase the page size first (caps at 200) or filter then export.
+    // Avoids accidentally pulling 50k rows on a "download" click.
+    const headers = [
+      "Call ID",
+      "Phone",
+      "Candidate Name",
+      "Agent",
+      "Campaign",
+      "Provider",
+      "Status",
+      "Duration",
+      "Started At",
+      "Summary"
+    ];
+    const fields: (keyof CallRecord)[] = [
+      "id",
+      "phone",
+      "studentName",
+      "agentName",
+      "campaignName",
+      "provider",
+      "status",
+      "duration",
+      "startedAt",
+      "summary"
+    ];
+    const rows = calls.map((call) =>
+      fields
+        .map((f) => `"${String(call[f] ?? "").replace(/"/g, '""')}"`)
+        .join(",")
+    );
     const csv = [headers.join(","), ...rows].join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `call-history-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `call-history-page-${page}-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -99,26 +160,27 @@ export default function CallHistoryPage() {
         </div>
       </div>
 
-      {/* Stats */}
+      {/* Stats — these reflect the FULL filtered set, not just the current
+          page, because the server returns aggregate counts alongside rows. */}
       <div className="ch-stats">
         <div className="ch-stat">
           <div className="ch-stat__icon ch-stat__icon--blue"><Phone size={16} /></div>
           <div>
-            <div className="ch-stat__value">{calls.length}</div>
+            <div className="ch-stat__value">{(stats?.total ?? total).toLocaleString()}</div>
             <div className="ch-stat__label">Total Calls</div>
           </div>
         </div>
         <div className="ch-stat">
           <div className="ch-stat__icon ch-stat__icon--green"><Phone size={16} /></div>
           <div>
-            <div className="ch-stat__value">{completedCount}</div>
+            <div className="ch-stat__value">{(stats?.completedCount ?? 0).toLocaleString()}</div>
             <div className="ch-stat__label">Completed</div>
           </div>
         </div>
         <div className="ch-stat">
           <div className="ch-stat__icon ch-stat__icon--red"><Phone size={16} /></div>
           <div>
-            <div className="ch-stat__value">{failedCount}</div>
+            <div className="ch-stat__value">{(stats?.failedCount ?? 0).toLocaleString()}</div>
             <div className="ch-stat__label">Failed</div>
           </div>
         </div>
@@ -131,26 +193,37 @@ export default function CallHistoryPage() {
         </div>
       </div>
 
-      {/* Filters */}
+      {/* Filters — synced to URL so refresh + sharing both work. Status
+          values map directly to raw DB statuses (the server's enum). */}
       <div className="ch-filters">
         <div className="ch-search">
           <Search size={15} className="ch-search__icon" />
           <Input
-            placeholder="Search by call ID or phone number..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search by call ID, phone, or candidate name..."
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
           />
         </div>
-        <Select value={providerFilter} onChange={(e) => setProviderFilter(e.target.value)}>
-          <option value="all">All Providers</option>
+        <Select
+          value={providerFilter}
+          onChange={(e) => updateParams({ provider: e.target.value, page: 1 })}
+        >
+          <option value="">All Providers</option>
           <option value="plivo">Plivo</option>
         </Select>
-        <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-          <option value="all">All Status</option>
-          <option value="Completed">Completed</option>
-          <option value="Failed">Failed</option>
-          <option value="Running">Running</option>
-          <option value="No Answer">No Answer</option>
+        <Select
+          value={statusFilter}
+          onChange={(e) => updateParams({ status: e.target.value, page: 1 })}
+        >
+          <option value="">All Status</option>
+          <option value="completed">Completed</option>
+          <option value="failed">Failed</option>
+          <option value="no-answer">No Answer</option>
+          <option value="silence-timeout">Candidate Went Silent</option>
+          <option value="timeout">Time Limit Reached</option>
+          <option value="busy">Busy</option>
+          <option value="in-progress">Running</option>
+          <option value="ringing">Ringing</option>
         </Select>
       </div>
 
@@ -178,12 +251,20 @@ export default function CallHistoryPage() {
                 </div>
               ))}
             </>
-          ) : filteredCalls.length === 0 ? (
+          ) : calls.length === 0 ? (
             <Card className="ch-list__empty">
-              <EmptyState compact title="No calls found" description={searchQuery ? "Try a different search query." : "Calls will appear here after you make them."} />
+              <EmptyState
+                compact
+                title="No calls found"
+                description={
+                  searchQuery || statusFilter || providerFilter
+                    ? "Try a different search query or filter."
+                    : "Calls will appear here after you make them."
+                }
+              />
             </Card>
           ) : (
-            filteredCalls.map((call) => (
+            calls.map((call) => (
               <div
                 key={call.id}
                 className={`ch-call-card ${selectedCall?.id === call.id ? "ch-call-card--active" : ""}`}
@@ -208,6 +289,16 @@ export default function CallHistoryPage() {
               </div>
             ))
           )}
+          {!isLoading && total > 0 ? (
+            <Pagination
+              page={page}
+              pageSize={pageSize}
+              total={total}
+              visibleCount={calls.length}
+              onPageChange={(next) => updateParams({ page: next })}
+              onPageSizeChange={(next) => updateParams({ limit: next, page: 1 })}
+            />
+          ) : null}
         </div>
 
         {/* Transcript panel */}

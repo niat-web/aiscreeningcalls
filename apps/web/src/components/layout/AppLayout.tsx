@@ -2,9 +2,13 @@ import { Outlet } from "react-router-dom";
 import { Wrench } from "lucide-react";
 import { SidebarNav } from "@/components/nav/SidebarNav";
 import { usePlatformStatus } from "@/hooks/usePlatform";
+import { useNotifications } from "@/hooks/useNotifications";
 
 export function AppLayout() {
   const { data: platformStatus } = usePlatformStatus();
+  // Single global subscription to the real-time notification hub. Stays open
+  // as long as the user is inside the authenticated app shell.
+  useNotifications();
 
   return (
     <div className="app-shell">

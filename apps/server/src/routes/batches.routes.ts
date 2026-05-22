@@ -69,20 +69,47 @@ async function computeOneBatchCounts(batchId: string): Promise<BatchCounts> {
 batchRoutes.get(
   "/",
   asyncHandler(async (req, res) => {
-    const [batches, agents] = await Promise.all([
+    const orgId = req.auth!.organizationId;
+    const page = Math.max(1, parseInt(String(req.query.page ?? "1"), 10));
+    const limit = Math.min(200, Math.max(1, parseInt(String(req.query.limit ?? "50"), 10)));
+    const skip = (page - 1) * limit;
+    const search = String(req.query.search ?? "").trim();
+    const status = String(req.query.status ?? "").trim();
+
+    const where: Record<string, unknown> = { organizationId: orgId };
+    if (status) where.status = status;
+    if (search) {
+      where.OR = [
+        { name: { contains: search, mode: "insensitive" } },
+        { fromNumber: { contains: search } }
+      ];
+    }
+
+    const paginated = req.query.page !== undefined || req.query.limit !== undefined || !!search || !!status;
+
+    const [batches, total, agents] = await Promise.all([
       prisma.batch.findMany({
-        where: { organizationId: req.auth!.organizationId },
-        orderBy: { createdAt: "desc" }
+        where,
+        orderBy: { createdAt: "desc" },
+        ...(paginated ? { skip, take: limit } : {})
       }),
+      prisma.batch.count({ where }),
       prisma.agent.findMany({
-        where: { organizationId: req.auth!.organizationId },
+        where: { organizationId: orgId },
         select: { id: true, name: true }
       })
     ]);
 
     const agentNames = new Map(agents.map((a) => [a.id, a.name]));
-    const countsByBatch = await computeAllBatchCounts(req.auth!.organizationId);
-    res.json(batches.map((b) => mapBatch(b, agentNames.get(b.agentId), countsByBatch.get(b.id))));
+    const countsByBatch = await computeAllBatchCounts(orgId);
+    const rows = batches.map((b) => mapBatch(b, agentNames.get(b.agentId), countsByBatch.get(b.id)));
+
+    // Back-compat: legacy callers without ?page= get a plain array.
+    if (!paginated) {
+      res.json(rows);
+      return;
+    }
+    res.json({ rows, total, page, limit });
   })
 );
 

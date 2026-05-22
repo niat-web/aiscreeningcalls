@@ -12,22 +12,70 @@ export const callRoutes = Router();
 callRoutes.get(
   "/",
   asyncHandler(async (req, res) => {
-    const calls = await prisma.call.findMany({
-      where: {
-        organizationId: req.auth!.organizationId
-      },
-      include: {
-        student: true,
-        campaign: true,
-        agent: true,
-        turns: {
-          orderBy: { sequence: "asc" }
-        }
-      },
-      orderBy: { startedAt: "desc" }
-    });
+    const orgId = req.auth!.organizationId;
+    const page = Math.max(1, parseInt(String(req.query.page ?? "1"), 10));
+    const limit = Math.min(200, Math.max(1, parseInt(String(req.query.limit ?? "50"), 10)));
+    const skip = (page - 1) * limit;
+    const search = String(req.query.search ?? "").trim().toLowerCase();
+    const status = String(req.query.status ?? "").trim();
+    const provider = String(req.query.provider ?? "").trim();
 
-    res.json(calls.map(mapCall));
+    const where: Record<string, unknown> = { organizationId: orgId };
+    if (status) where.status = status;
+    if (provider) where.telephonyProvider = provider;
+
+    // Search runs against call ID prefix, target/student phone, and target
+    // name. For free-text search we OR across the indexable fields; the
+    // candidate-name search is post-filtered after mapCall because Student
+    // joins make it expensive to query inline.
+    if (search) {
+      where.OR = [
+        { id: { startsWith: search } },
+        { providerCallId: { contains: search, mode: "insensitive" } },
+        { targetPhone: { contains: search } },
+        { targetName: { contains: search, mode: "insensitive" } }
+      ];
+    }
+
+    // Run rows + counts in parallel so the stat cards (Total / Completed /
+    // Failed / Avg Duration) stay accurate against the FULL filtered set
+    // instead of the visible page.
+    const [calls, total, completedCount, failedCount, durationAgg] = await Promise.all([
+      prisma.call.findMany({
+        where,
+        include: {
+          student: true,
+          campaign: true,
+          agent: true,
+          turns: { orderBy: { sequence: "asc" } }
+        },
+        orderBy: { startedAt: "desc" },
+        skip,
+        take: limit
+      }),
+      prisma.call.count({ where }),
+      prisma.call.count({ where: { ...where, status: "completed" } }),
+      prisma.call.count({
+        where: { ...where, status: { in: ["failed", "no-answer", "busy"] } }
+      }),
+      prisma.call.aggregate({
+        where: { ...where, durationSeconds: { gt: 0 } },
+        _avg: { durationSeconds: true }
+      })
+    ]);
+
+    res.json({
+      rows: calls.map(mapCall),
+      total,
+      page,
+      limit,
+      stats: {
+        total,
+        completedCount,
+        failedCount,
+        avgDurationSeconds: Math.round(durationAgg._avg.durationSeconds ?? 0)
+      }
+    });
   })
 );
 

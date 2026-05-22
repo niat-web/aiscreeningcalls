@@ -370,3 +370,125 @@ export function useUpdateLeadStatus() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["platform", "leads"] })
   });
 }
+
+// ─── Stage 4: super-admin cross-org Numbers + Templates ─────────────────
+
+export interface OrgNumberRecord {
+  id: string;
+  provider: string;
+  phoneNumber: string;
+  label: string;
+  isActive: boolean;
+  isDefaultOutbound: boolean;
+  assignedAgentId?: string;
+  assignedAgentName?: string;
+}
+
+export function useOrgNumbers(orgId: string | undefined) {
+  return useQuery({
+    queryKey: ["platform", "org-numbers", orgId],
+    enabled: Boolean(orgId),
+    queryFn: async () => {
+      const res = await api.get<OrgNumberRecord[]>(`/platform/organizations/${orgId}/numbers`);
+      return res.data;
+    }
+  });
+}
+
+export function useCreateOrgNumber(orgId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: { phoneNumber: string; provider?: string; label?: string }) => {
+      const res = await api.post<OrgNumberRecord>(`/platform/organizations/${orgId}/numbers`, payload);
+      return res.data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["platform", "org-numbers", orgId] })
+  });
+}
+
+export function useUpdateOrgNumber(orgId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ numberId, payload }: { numberId: string; payload: Partial<OrgNumberRecord> }) => {
+      const res = await api.patch<OrgNumberRecord>(`/platform/organizations/${orgId}/numbers/${numberId}`, payload);
+      return res.data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["platform", "org-numbers", orgId] })
+  });
+}
+
+export function useDeleteOrgNumber(orgId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (numberId: string) => {
+      await api.delete(`/platform/organizations/${orgId}/numbers/${numberId}`);
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["platform", "org-numbers", orgId] })
+  });
+}
+
+export interface OrgRatingTemplate {
+  id: string;
+  organizationId: string;
+  slug: string;
+  name: string;
+  description: string;
+  prompt: string;
+  columnHeaders: string[];
+  isSystem: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OrgRatingTemplateInput {
+  name: string;
+  description?: string;
+  prompt: string;
+  columnHeaders: string[];
+}
+
+export function useOrgRatingTemplates(orgId: string | undefined) {
+  return useQuery({
+    queryKey: ["platform", "org-templates", orgId],
+    enabled: Boolean(orgId),
+    queryFn: async () => {
+      const res = await api.get<OrgRatingTemplate[]>(`/platform/organizations/${orgId}/rating-templates`);
+      return res.data;
+    }
+  });
+}
+
+export function useCreateOrgRatingTemplate(orgId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: OrgRatingTemplateInput) => {
+      const res = await api.post<OrgRatingTemplate>(`/platform/organizations/${orgId}/rating-templates`, payload);
+      return res.data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["platform", "org-templates", orgId] })
+  });
+}
+
+export function useUpdateOrgRatingTemplate(orgId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, ...payload }: OrgRatingTemplateInput & { id: string }) => {
+      const res = await api.patch<OrgRatingTemplate>(
+        `/platform/organizations/${orgId}/rating-templates/${id}`,
+        payload
+      );
+      return res.data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["platform", "org-templates", orgId] })
+  });
+}
+
+export function useDeleteOrgRatingTemplate(orgId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      await api.delete(`/platform/organizations/${orgId}/rating-templates/${id}`);
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["platform", "org-templates", orgId] })
+  });
+}

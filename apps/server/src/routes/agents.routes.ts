@@ -7,6 +7,7 @@ import { mapAgent } from "../utils/viewModels.js";
 import { checkQuota } from "../utils/quota.js";
 import { callQueue } from "../queues/callQueue.js";
 import type { CallJobData } from "../workers/callWorker.js";
+import { getPlatformOrgId } from "../services/credentials/EnvCredentialSeeder.js";
 
 export const agentRoutes = Router();
 
@@ -93,11 +94,14 @@ function slugify(value: string) {
 }
 
 // The rating template decides what the post-call rating worker evaluates and
-// what columns the Ratings page shows for this agent.
-const RATING_TEMPLATES = ["screening", "lead_qualification", "sales", "appointment", "feedback"];
+// what columns the Ratings page shows for this agent. The value is a slug
+// pointing at a row in the RatingTemplate table — either a system template
+// ("screening", "lead_qualification", "sales", "appointment", "feedback") or
+// an org-custom slug. Any non-empty string is accepted; lookup at rate-time
+// falls back to "screening" if the slug resolves to nothing.
 function readRatingTemplate(value: unknown): string {
   const v = typeof value === "string" ? value.trim() : "";
-  return RATING_TEMPLATES.includes(v) ? v : "screening";
+  return v || "screening";
 }
 
 /**
@@ -127,7 +131,10 @@ function buildAgentCreateInput(payload: Record<string, unknown>) {
     keywords: readNullableString(payload.keywords),
     ttsProvider: readProvider(payload.ttsProvider, "cartesia"),
     ttsModel: readTrimmedString(payload.ttsModel, "sonic-2"),
-    ttsVoiceId: readNullableString(payload.ttsVoiceName ?? payload.ttsVoiceId) ?? env.CARTESIA_DEFAULT_VOICE_ID ?? null,
+    // Voice default is resolved in the POST handler from the platform Voice
+    // Library (Voice.isDefault) — not from env — so the super-admin can pick
+    // which voice new agents start with via Settings → Voice Library.
+    ttsVoiceId: readNullableString(payload.ttsVoiceName ?? payload.ttsVoiceId),
     ttsBufferSize: Math.max(0, Math.round(readNumber(payload.ttsBufferSize, 200))),
     ttsSpeedRate: readNumber(payload.ttsSpeedRate, 1),
     ttsSampleRate: Math.max(8000, Math.round(readNumber(payload.ttsSampleRate, 8000))),
@@ -258,14 +265,49 @@ function buildAgentUpdateInput(payload: Record<string, unknown>): Record<string,
 agentRoutes.get(
   "/",
   asyncHandler(async (req, res) => {
-    const agents = await prisma.agent.findMany({
-      where: {
-        organizationId: req.auth!.organizationId
-      },
-      orderBy: { updatedAt: "desc" }
-    });
+    const orgId = req.auth!.organizationId;
+    const page = Math.max(1, parseInt(String(req.query.page ?? "1"), 10));
+    const limit = Math.min(200, Math.max(1, parseInt(String(req.query.limit ?? "50"), 10)));
+    const skip = (page - 1) * limit;
+    const search = String(req.query.search ?? "").trim();
 
-    res.json(agents.map(mapAgent));
+    // Back-compat: callers that don't pass `?page=…` get the legacy "return
+    // a plain array of every agent" shape so the AgentChatPanel and other
+    // helpers that consume `useAgents()` without pagination params keep
+    // working. New paginated callers pass `?page=1` (set by useAgents()
+    // when they care).
+    const paginated = req.query.page !== undefined || req.query.limit !== undefined;
+
+    const where: Record<string, unknown> = { organizationId: orgId };
+    if (search) {
+      where.OR = [
+        { name: { contains: search, mode: "insensitive" } },
+        { slug: { contains: search, mode: "insensitive" } }
+      ];
+    }
+
+    if (!paginated && !search) {
+      const agents = await prisma.agent.findMany({ where, orderBy: { updatedAt: "desc" } });
+      res.json(agents.map(mapAgent));
+      return;
+    }
+
+    const [agents, total] = await Promise.all([
+      prisma.agent.findMany({
+        where,
+        orderBy: { updatedAt: "desc" },
+        skip,
+        take: limit
+      }),
+      prisma.agent.count({ where })
+    ]);
+
+    res.json({
+      rows: agents.map(mapAgent),
+      total,
+      page,
+      limit
+    });
   })
 );
 
@@ -280,10 +322,26 @@ agentRoutes.post(
     }
 
     const payload = (req.body ?? {}) as Record<string, unknown>;
+    const input = buildAgentCreateInput(payload);
+
+    // If no voice was supplied, fall back to the platform Voice Library's
+    // current default for the chosen TTS provider. Lets the super-admin
+    // control what new agents start with via Settings → Voice Library
+    // (instead of the old env-var hardcode).
+    if (!input.ttsVoiceId) {
+      const platformOrgId = await getPlatformOrgId();
+      if (platformOrgId) {
+        const defaultVoice = await prisma.voice.findFirst({
+          where: { organizationId: platformOrgId, provider: input.ttsProvider, isDefault: true }
+        });
+        if (defaultVoice) input.ttsVoiceId = defaultVoice.voiceId;
+      }
+    }
+
     const agent = await prisma.agent.create({
       data: {
         organizationId: req.auth!.organizationId,
-        ...buildAgentCreateInput(payload)
+        ...input
       }
     });
 
@@ -418,8 +476,12 @@ agentRoutes.delete(
 );
 
 // ─── Chat with agent (text-based prompt testing) ────────────────────────────
+// Admin/manager only — the chat endpoint hits a real LLM and burns API credits
+// on every request. Viewers/recruiters were previously able to drive it
+// freely just by being authenticated.
 agentRoutes.post(
   "/:agentId/chat",
+  requireRoles(["admin", "manager"]),
   asyncHandler(async (req, res) => {
     const agentId = String(req.params.agentId);
     const agent = await prisma.agent.findUnique({ where: { id: agentId } });

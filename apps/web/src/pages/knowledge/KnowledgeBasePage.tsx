@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Trash2, BookText, Pencil, X, Upload } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
+import { ListSearch } from "@/components/ui/ListSearch";
 import { Textarea } from "@/components/ui/Textarea";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { toast } from "@/components/ui/Toast";
@@ -30,6 +31,18 @@ export default function KnowledgeBasePage() {
   const [content, setContent] = useState("");
   const [sourceFileName, setSourceFileName] = useState("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Client-side search across name + description. Knowledge bases stay small
+  // (typically <30 per org) so in-memory filter is the right tool.
+  const [searchQuery, setSearchQuery] = useState("");
+  const filteredItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter((kb) => {
+      const haystack = `${kb.name} ${kb.description ?? ""} ${kb.sourceFileName ?? ""}`.toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [items, searchQuery]);
 
   // When editing, pull the full record (the list view omits content).
   const { data: editingDetail } = useKnowledgeBase(editingId ?? undefined);
@@ -199,8 +212,27 @@ export default function KnowledgeBasePage() {
         </Card>
       ) : null}
 
+      {!isLoading && items.length > 0 ? (
+        <div style={{ display: "flex", gap: 12 }}>
+          <ListSearch
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder="Search knowledge bases by name or description..."
+          />
+        </div>
+      ) : null}
+
+      {!isLoading && items.length > 0 && filteredItems.length === 0 ? (
+        <Card
+          className="form-card"
+          style={{ textAlign: "center", padding: "32px 20px", color: "var(--text-muted)" }}
+        >
+          No knowledge bases match "{searchQuery}".
+        </Card>
+      ) : null}
+
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: 12 }}>
-        {items.map((kb) => (
+        {filteredItems.map((kb) => (
           <Card key={kb.id} className="form-card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
               <span style={{ fontSize: 16, fontWeight: 700, display: "flex", alignItems: "center", gap: 8 }}>

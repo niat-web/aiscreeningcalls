@@ -3,10 +3,13 @@ import dns from "node:dns";
 import { env } from "./config/env.js";
 import { createApp } from "./app.js";
 import { createMediaBridgeServer, prewarmWelcomeAudio } from "./websocket/MediaBridgeServer.js";
+import { mountNotificationHub } from "./websocket/NotificationHub.js";
 import { GroqService } from "./services/llm/GroqService.js";
 import { GeminiService } from "./services/llm/GeminiService.js";
 import { prisma } from "./db/prisma.js";
 import { ensurePlatformAiCredentials, getPlatformOrgId } from "./services/credentials/EnvCredentialSeeder.js";
+import { ensureSystemRatingTemplates } from "./services/ratingTemplate/RatingTemplateSeeder.js";
+import { correctMisclassifiedSilenceTimeouts } from "./workers/ratingWorker.js";
 import { syncOrgOutboundNumber } from "./services/telephony/numberSync.js";
 import { decryptJson } from "./utils/crypto.js";
 import type { CredentialConfig } from "./routes/aiCredentials.routes.js";
@@ -25,6 +28,9 @@ const app = createApp();
 const server = createServer(app);
 
 createMediaBridgeServer(server);
+// Mount the app-level notification hub on the same HTTP server. Each WS
+// upgrade handler claims its own URL prefix so they coexist cleanly.
+mountNotificationHub(server);
 
 // Bootstrap the platform org's default phone number from env.
 //
@@ -180,7 +186,21 @@ server.listen(env.PORT, async () => {
   await ensurePlatformAiCredentials().catch((err) =>
     console.error("[boot] AI credential bootstrap error:", err.message)
   );
+  // Seed the five system rating templates at the platform org (idempotent).
+  await ensureSystemRatingTemplates().catch((err) =>
+    console.error("[boot] Rating template seed error:", err.message)
+  );
   void reapStaleCallsAtBoot();
+  // One-shot back-fill: heal historical calls that were stamped "no-answer"
+  // despite a real conversation (silence-timeout mis-classification). After
+  // this, those rows resurface in the Ratings page and get queued for rating.
+  void correctMisclassifiedSilenceTimeouts()
+    .then((n) => {
+      if (n > 0) console.log(`[boot] Healed ${n} mis-stamped silence-timeout call(s)`);
+    })
+    .catch((err) =>
+      console.warn(`[boot] Silence-timeout back-fill failed: ${(err as Error).message}`)
+    );
   void warmConfiguredLlmPools();
   void prewarmAllAgentWelcomes();
   startKeepAlive();

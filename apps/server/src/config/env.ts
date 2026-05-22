@@ -48,12 +48,44 @@ const envSchema = z.object({
 
 export const env = envSchema.parse(process.env);
 
-// Safety check: crash on startup if production uses default secrets
-if (env.NODE_ENV === "production") {
-  if (env.ENCRYPTION_KEY === "dev-encryption-key-change-this") {
-    throw new Error("ENCRYPTION_KEY must be set to a strong random value in production.");
+// Safety checks: in production, crash hard on weak secrets. In development we
+// warn loudly so devs don't ship the defaults by accident.
+const isProduction = env.NODE_ENV === "production";
+const DEV_ENCRYPTION_KEY = "dev-encryption-key-change-this";
+const DEV_JWT_SECRET = "replace-me";
+
+function enforceEncryptionKey(): void {
+  if (env.ENCRYPTION_KEY === DEV_ENCRYPTION_KEY) {
+    const msg =
+      "ENCRYPTION_KEY is still set to the development default. " +
+      "Generate a strong 32+ byte random value (e.g. `openssl rand -hex 32`) " +
+      "and set it in your environment before running in production.";
+    if (isProduction) throw new Error(msg);
+    console.warn(`[env] WARNING: ${msg}`);
   }
-  if (env.JWT_SECRET === "replace-me") {
-    throw new Error("JWT_SECRET must be set to a strong random value in production.");
+  // ENCRYPTION_KEY drives AES-256, which needs a 32-byte derived key. Require
+  // at least 32 chars of input to make brute-force pointless.
+  if (env.ENCRYPTION_KEY.length < 32) {
+    const msg = `ENCRYPTION_KEY must be at least 32 characters (got ${env.ENCRYPTION_KEY.length}).`;
+    if (isProduction) throw new Error(msg);
+    console.warn(`[env] WARNING: ${msg}`);
   }
 }
+
+function enforceJwtSecret(): void {
+  if (env.JWT_SECRET === DEV_JWT_SECRET) {
+    const msg =
+      "JWT_SECRET is still set to the development default. " +
+      "Generate a strong random value before running in production.";
+    if (isProduction) throw new Error(msg);
+    console.warn(`[env] WARNING: ${msg}`);
+  }
+  if (env.JWT_SECRET.length < 32) {
+    const msg = `JWT_SECRET should be at least 32 characters (got ${env.JWT_SECRET.length}).`;
+    if (isProduction) throw new Error(msg);
+    console.warn(`[env] WARNING: ${msg}`);
+  }
+}
+
+enforceEncryptionKey();
+enforceJwtSecret();

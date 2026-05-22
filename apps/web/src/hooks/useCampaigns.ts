@@ -1,13 +1,38 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import type { CallRecord, CampaignRecord, StudentRecord } from "@/types";
 
-export function useCampaigns() {
+export interface CampaignListParams {
+  page?: number;
+  limit?: number;
+  search?: string;
+  status?: string;
+}
+
+export interface CampaignListResponse {
+  rows: CampaignRecord[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export function useCampaigns(params: CampaignListParams = {}) {
+  const { page, limit, search, status } = params;
+  const isPaginated = page !== undefined || limit !== undefined || !!search || !!status;
   return useQuery({
-    queryKey: ["campaigns"],
+    queryKey: ["campaigns", { page, limit, search, status }],
+    placeholderData: keepPreviousData,
     queryFn: async () => {
-      const response = await api.get<CampaignRecord[]>("/campaigns");
-      return response.data;
+      const qs = new URLSearchParams();
+      if (page !== undefined) qs.set("page", String(page));
+      if (limit !== undefined) qs.set("limit", String(limit));
+      if (search) qs.set("search", search);
+      if (status) qs.set("status", status);
+      const url = qs.toString() ? `/campaigns?${qs.toString()}` : "/campaigns";
+      const response = await api.get<CampaignListResponse | CampaignRecord[]>(url);
+      if (isPaginated) return response.data as CampaignListResponse;
+      const rows = response.data as CampaignRecord[];
+      return { rows, total: rows.length, page: 1, limit: rows.length } satisfies CampaignListResponse;
     }
   });
 }

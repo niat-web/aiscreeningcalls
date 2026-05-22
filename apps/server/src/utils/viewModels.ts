@@ -386,6 +386,8 @@ export interface CallRatingEntity {
   skillRatings: unknown;
   template: string | null;
   templateFields: unknown;
+  cells: unknown;
+  columnHeaders: string[];
   overallRating: number | null;
   model: string;
   status: string;
@@ -429,6 +431,62 @@ export function mapRatedCall(call: RatedCallEntity) {
       : {};
   const ratingTemplate = call.rating?.template ?? call.agent?.ratingTemplate ?? "screening";
 
+  // ─── Stage 2: unified header-based view ──────────────────────────────
+  // New ratings persist into `cells` + `columnHeaders`. Old rows (with only
+  // skillRatings / templateFields / selfIntroRating / communicationRating)
+  // are mapped on-read into the same shape so the Ratings page renders both
+  // the new and the legacy data uniformly.
+  const liveCells =
+    call.rating?.cells && typeof call.rating.cells === "object"
+      ? (call.rating.cells as Record<string, { value: string; reason: string; kind: string }>)
+      : null;
+
+  const cells: Record<string, { value: string; reason: string; kind: string }> = {};
+  let columnHeaders: string[] = Array.isArray(call.rating?.columnHeaders)
+    ? (call.rating!.columnHeaders as string[])
+    : [];
+
+  if (liveCells && columnHeaders.length > 0) {
+    for (const header of columnHeaders) {
+      const c = liveCells[header];
+      if (c) cells[header] = { value: c.value ?? "", reason: c.reason ?? "", kind: c.kind || "text" };
+    }
+  } else {
+    // Legacy projection: fold old shape into cells so the UI is unified.
+    if (call.rating?.selfIntroRating != null || call.rating?.selfIntroReason) {
+      cells["Self Intro"] = {
+        value: call.rating?.selfIntroRating != null ? String(call.rating.selfIntroRating) : "N/A",
+        reason: call.rating?.selfIntroReason ?? "",
+        kind: "rating"
+      };
+    }
+    if (call.rating?.communicationRating != null || call.rating?.communicationReason) {
+      cells["Communication"] = {
+        value: call.rating?.communicationRating != null ? String(call.rating.communicationRating) : "N/A",
+        reason: call.rating?.communicationReason ?? "",
+        kind: "rating"
+      };
+    }
+    for (const [skill, v] of Object.entries(skillRatings)) {
+      cells[skill] = {
+        value: v.rating != null ? String(v.rating) : "N/A",
+        reason: v.reason ?? "",
+        kind: "rating"
+      };
+    }
+    for (const [, f] of Object.entries(templateFields)) {
+      const label = f.label || "";
+      if (!label) continue;
+      const kind =
+        f.kind === "score" ? "rating"
+          : f.kind === "boolean" ? "boolean"
+            : f.kind === "label" ? "label"
+              : "text";
+      cells[label] = { value: f.value ?? "", reason: f.reason ?? "", kind };
+    }
+    columnHeaders = Object.keys(cells);
+  }
+
   const source: "test" | "campaign" | "batch" = call.campaignId ? "campaign" : "test";
   const agentSkills = Array.isArray(call.agent?.ratingSkills)
     ? ((call.agent?.ratingSkills as unknown[]).filter((v): v is string => typeof v === "string"))
@@ -463,6 +521,8 @@ export function mapRatedCall(call: RatedCallEntity) {
     skillRatings,
     ratingTemplate,
     templateFields,
+    cells,
+    columnHeaders,
     overallRating: call.rating?.overallRating ?? null,
     ratingModel: call.rating?.model ?? "",
     ratingError: call.rating?.errorMessage ?? null,

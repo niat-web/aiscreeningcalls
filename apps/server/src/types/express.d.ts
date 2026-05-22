@@ -3,7 +3,12 @@ import type { AuthTokenPayload } from "../utils/auth.js";
 declare global {
   namespace Express {
     interface Request {
-      auth?: AuthTokenPayload;
+      auth?: AuthTokenPayload & {
+        /** JWT id of the current bearer token — used by /auth/logout to revoke. */
+        tokenJti?: string;
+        /** JWT expiry (epoch seconds) — used to size the blacklist TTL. */
+        tokenExp?: number;
+      };
     }
   }
 }

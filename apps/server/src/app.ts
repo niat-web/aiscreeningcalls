@@ -20,6 +20,7 @@ import { ratingRoutes } from "./routes/ratings.routes.js";
 import { balanceRoutes } from "./routes/balances.routes.js";
 import { inboundRoutes } from "./routes/inbound.routes.js";
 import { knowledgeBaseRoutes } from "./routes/knowledgeBase.routes.js";
+import { ratingTemplateRoutes } from "./routes/ratingTemplates.routes.js";
 import { walletRoutes } from "./routes/wallet.routes.js";
 import { platformRoutes } from "./routes/platform.routes.js";
 import { env } from "./config/env.js";
@@ -28,27 +29,54 @@ export function createApp() {
   const app = express();
 
   const isProduction = env.NODE_ENV === "production";
-  const allowedOrigins = [
-    "http://localhost:5173",
-    "http://localhost:3000",
-    env.SERVER_URL
-  ].filter(Boolean);
-
-  app.use(cors({
-    origin: isProduction
-      ? (origin, callback) => {
-          if (!origin || allowedOrigins.some((o) => origin!.startsWith(o))) {
-            callback(null, true);
-          } else {
-            callback(null, false);
-          }
+  // Normalize once so the runtime comparison is a single equality check, never
+  // a substring or prefix match (that was the source of the prefix-bypass
+  // bug — "https://yoursite.com.evil.com".startsWith("https://yoursite.com")
+  // would have passed).
+  const allowedOrigins = new Set(
+    ["http://localhost:5173", "http://localhost:3000", env.SERVER_URL]
+      .filter(Boolean)
+      .map((u) => {
+        try {
+          return new URL(u as string).origin;
+        } catch {
+          return null;
         }
-      : true,
-    credentials: true
-  }));
-  app.use(express.json());
-  // urlencoded needed for Plivo webhook form-posts
-  app.use(express.urlencoded({ extended: true }));
+      })
+      .filter((u): u is string => !!u)
+  );
+
+  app.use(
+    cors({
+      origin: isProduction
+        ? (origin, callback) => {
+            // No Origin header (server-to-server / curl) → allow.
+            if (!origin) {
+              callback(null, true);
+              return;
+            }
+            try {
+              const incoming = new URL(origin).origin;
+              callback(null, allowedOrigins.has(incoming));
+            } catch {
+              callback(null, false);
+            }
+          }
+        : true,
+      credentials: true
+    })
+  );
+  // Preserve the raw body on Plivo webhook routes — we need the exact bytes
+  // for HMAC-SHA256 signature verification. Express's urlencoded parser
+  // re-encodes after parsing, which can subtly change ordering / escaping and
+  // break signature comparison.
+  const captureRawBody = (req: import("express").Request, _res: import("express").Response, buf: Buffer): void => {
+    if (buf && buf.length > 0) {
+      (req as unknown as { rawBody?: string }).rawBody = buf.toString("utf8");
+    }
+  };
+  app.use(express.json({ verify: captureRawBody }));
+  app.use(express.urlencoded({ extended: true, verify: captureRawBody }));
   app.use(requestLogger);
 
   app.get("/health", (_req, res) => {
@@ -66,6 +94,7 @@ export function createApp() {
   app.use("/api/ratings", authMiddleware, ratingRoutes);
   app.use("/api/numbers", authMiddleware, auditMiddleware, numberRoutes);
   app.use("/api/knowledge-base", authMiddleware, auditMiddleware, knowledgeBaseRoutes);
+  app.use("/api/rating-templates", authMiddleware, auditMiddleware, ratingTemplateRoutes);
   app.use("/api/wallet", authMiddleware, walletRoutes);
   app.use("/api/voices", authMiddleware, auditMiddleware, voiceRoutes);
   app.use("/api/ai-credentials", authMiddleware, requireRoles(["admin", "manager"]), auditMiddleware, aiCredentialRoutes);

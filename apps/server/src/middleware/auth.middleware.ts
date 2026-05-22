@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from "express";
 import { verifyAuthToken } from "../utils/auth.js";
 import { normalizeRole, type UserRole } from "../utils/roles.js";
 import { prisma } from "../db/prisma.js";
+import { isBlacklisted } from "../utils/tokenBlacklist.js";
 
 function readBearerToken(request: Request) {
   const authorization = request.headers.authorization;
@@ -29,6 +30,12 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
     return;
   }
 
+  // Reject revoked tokens (added to the blacklist on /auth/logout).
+  if (payload.jti && (await isBlacklisted(payload.jti))) {
+    res.status(401).json({ message: "Session has been revoked." });
+    return;
+  }
+
   // Source of truth for role + activation is the DB, not the JWT.
   // Re-reading per request lets role changes and deactivations take effect
   // on the next API call instead of waiting for token expiry.
@@ -47,7 +54,9 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
       userId: user.id,
       organizationId: user.organizationId,
       role: normalizeRole(user.role),
-      isPlatformAdmin: user.isPlatformAdmin
+      isPlatformAdmin: user.isPlatformAdmin,
+      tokenJti: payload.jti,
+      tokenExp: payload.exp
     };
     next();
   } catch {

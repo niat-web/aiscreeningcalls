@@ -1,23 +1,75 @@
-import { useState } from "react";
-import { Plus, Trash2, Phone, Wifi, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Plus, Trash2, Phone, Wifi, X, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
+import { ListSearch } from "@/components/ui/ListSearch";
 import { Select } from "@/components/ui/Select";
+import { Toggle } from "@/components/ui/Toggle";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { useNumbers, useCreateNumber, useDeleteNumber } from "@/hooks/useNumbers";
+import { useNumbers, useCreateNumber, useDeleteNumber, useUpdateNumber } from "@/hooks/useNumbers";
+import { useAgents } from "@/hooks/useAgents";
 import { toast } from "@/components/ui/Toast";
+import type { NumberRecord } from "@/types";
+
+function getErrorMessage(error: unknown, fallback: string): string {
+  if (
+    error &&
+    typeof error === "object" &&
+    "response" in error &&
+    error.response &&
+    typeof error.response === "object" &&
+    "data" in error.response &&
+    error.response.data &&
+    typeof error.response.data === "object" &&
+    "message" in error.response.data &&
+    typeof error.response.data.message === "string"
+  ) {
+    return error.response.data.message;
+  }
+  return fallback;
+}
 
 export default function NumbersPage() {
   const { data: numbers = [], isLoading } = useNumbers();
+  const { data: agents = [] } = useAgents();
   const createNumber = useCreateNumber();
+  const updateNumber = useUpdateNumber();
   const deleteNumber = useDeleteNumber();
 
   const [showForm, setShowForm] = useState(false);
   const [phoneNumber, setPhoneNumber] = useState("");
   const [provider, setProvider] = useState("plivo");
   const [label, setLabel] = useState("");
+
+  // Client-side search across phoneNumber + label + assignedAgentName.
+  const [searchQuery, setSearchQuery] = useState("");
+  const filteredNumbers = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return numbers;
+    return numbers.filter((n) => {
+      const haystack = `${n.phoneNumber} ${n.label ?? ""} ${n.assignedAgentName ?? ""}`.toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [numbers, searchQuery]);
+
+  // Edit-modal state
+  const [editing, setEditing] = useState<NumberRecord | null>(null);
+  const [eLabel, setELabel] = useState("");
+  const [ePhone, setEPhone] = useState("");
+  const [eAssignedAgentId, setEAssignedAgentId] = useState("");
+  const [eIsActive, setEIsActive] = useState(true);
+  const [eIsDefaultOutbound, setEIsDefaultOutbound] = useState(false);
+
+  useEffect(() => {
+    if (!editing) return;
+    setELabel(editing.label ?? "");
+    setEPhone(editing.phoneNumber);
+    setEAssignedAgentId(editing.assignedAgentId ?? "");
+    setEIsActive(editing.isActive);
+    setEIsDefaultOutbound(editing.isDefaultOutbound);
+  }, [editing]);
 
   const activeCount = numbers.filter((n) => n.isActive).length;
 
@@ -27,14 +79,43 @@ export default function NumbersPage() {
       { phoneNumber: phoneNumber.trim(), provider, label: label.trim() || undefined },
       {
         onSuccess: () => { setPhoneNumber(""); setProvider("plivo"); setLabel(""); setShowForm(false); },
-        onError: () => { toast.error("Failed to add phone number."); }
+        onError: (err) => { toast.error(getErrorMessage(err, "Failed to add phone number.")); }
       }
     );
   }
 
-  function handleDelete(numberId: string, number: string) {
-    if (!window.confirm(`Delete ${number}?`)) return;
-    deleteNumber.mutate(numberId);
+  function handleDelete(numberId: string, num: string) {
+    if (!window.confirm(`Delete ${num}?`)) return;
+    deleteNumber.mutate(numberId, {
+      onError: (err) => toast.error(getErrorMessage(err, "Failed to delete number."))
+    });
+  }
+
+  function handleSaveEdit() {
+    if (!editing) return;
+    if (!ePhone.trim()) {
+      toast.error("Phone number cannot be empty.");
+      return;
+    }
+    updateNumber.mutate(
+      {
+        numberId: editing.id,
+        payload: {
+          phoneNumber: ePhone.trim(),
+          label: eLabel.trim(),
+          assignedAgentId: eAssignedAgentId || undefined,
+          isActive: eIsActive,
+          isDefaultOutbound: eIsDefaultOutbound
+        }
+      },
+      {
+        onSuccess: () => {
+          toast.success("Number updated.");
+          setEditing(null);
+        },
+        onError: (err) => toast.error(getErrorMessage(err, "Failed to update number."))
+      }
+    );
   }
 
   return (
@@ -98,21 +179,43 @@ export default function NumbersPage() {
         </Card>
       ) : null}
 
+      {!isLoading && numbers.length > 0 ? (
+        <div style={{ display: "flex", gap: 12 }}>
+          <ListSearch
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder="Search by phone, label, or assigned agent..."
+          />
+        </div>
+      ) : null}
+
+      {!isLoading && numbers.length > 0 && filteredNumbers.length === 0 ? (
+        <Card className="form-card" style={{ textAlign: "center", padding: "32px 20px", color: "var(--text-muted)" }}>
+          No numbers match "{searchQuery}".
+        </Card>
+      ) : null}
+
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: 12 }}>
-        {numbers.map((number) => (
+        {filteredNumbers.map((number) => (
           <Card key={number.id} className="form-card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <span style={{ fontSize: 17, fontWeight: 700 }}>{number.phoneNumber}</span>
               <StatusBadge tone={number.isActive ? "success" : "neutral"}>{number.isActive ? "Active" : "Inactive"}</StatusBadge>
             </div>
-            <div style={{ display: "flex", gap: 16, fontSize: 13, color: "var(--text-muted)" }}>
+            <div style={{ display: "flex", gap: 16, fontSize: 13, color: "var(--text-muted)", flexWrap: "wrap" }}>
               <span>Label: {number.label || "—"}</span>
               <span>Provider: <strong style={{ color: "var(--text-secondary)", textTransform: "capitalize" }}>{number.provider}</strong></span>
+              {number.isDefaultOutbound ? (
+                <span style={{ color: "#6366f1", fontWeight: 600 }}>Default outbound</span>
+              ) : null}
             </div>
             <div style={{ fontSize: 13, color: "var(--text-muted)" }}>
               Agent: {number.assignedAgentName || "Not linked"}
             </div>
-            <div style={{ display: "flex", justifyContent: "flex-end" }}>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <Button onClick={() => setEditing(number)}>
+                <Pencil size={13} /> Edit
+              </Button>
               <Button onClick={() => handleDelete(number.id, number.phoneNumber)} disabled={deleteNumber.isPending}>
                 <Trash2 size={13} /> Delete
               </Button>
@@ -120,6 +223,123 @@ export default function NumbersPage() {
           </Card>
         ))}
       </div>
+
+      {/* Edit modal */}
+      {editing ? (
+        <div style={modalOverlayStyle} onClick={() => setEditing(null)}>
+          <div style={modalCardStyle} onClick={(e) => e.stopPropagation()}>
+            <div style={modalHeaderStyle}>
+              <h3 style={{ margin: 0, fontSize: 16 }}>Edit phone number</h3>
+              <button type="button" onClick={() => setEditing(null)} style={closeBtnStyle}>
+                <X size={16} />
+              </button>
+            </div>
+            <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
+              <label className="field">
+                <span>Phone Number</span>
+                <Input value={ePhone} onChange={(e) => setEPhone(e.target.value)} />
+                <small style={{ color: "var(--text-muted)" }}>
+                  This must already exist in your Plivo account. Changing it here is a metadata-only edit;
+                  it does not register the new number with Plivo.
+                </small>
+              </label>
+              <label className="field">
+                <span>Label</span>
+                <Input value={eLabel} placeholder="e.g. Main Line" onChange={(e) => setELabel(e.target.value)} />
+              </label>
+              <label className="field">
+                <span>Provider</span>
+                <Select value={editing.provider} disabled>
+                  <option value="plivo">Plivo</option>
+                </Select>
+              </label>
+              <label className="field">
+                <span>Assigned Agent (inbound)</span>
+                <Select value={eAssignedAgentId} onChange={(e) => setEAssignedAgentId(e.target.value)}>
+                  <option value="">Not linked</option>
+                  {agents.map((a) => (
+                    <option key={a.id} value={a.id}>{a.name}</option>
+                  ))}
+                </Select>
+              </label>
+              <div className="inline-control">
+                <span>Active</span>
+                <Toggle checked={eIsActive} onChange={setEIsActive} ariaLabel="Active" />
+              </div>
+              <div className="inline-control">
+                <span>Default outbound</span>
+                <Toggle
+                  checked={eIsDefaultOutbound}
+                  onChange={setEIsDefaultOutbound}
+                  ariaLabel="Default outbound"
+                />
+              </div>
+            </div>
+            <div style={modalFooterStyle}>
+              <Button onClick={() => setEditing(null)}>Cancel</Button>
+              <Button variant="primary" onClick={handleSaveEdit} disabled={updateNumber.isPending}>
+                {updateNumber.isPending ? "Saving..." : "Save changes"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
+
+const modalOverlayStyle: React.CSSProperties = {
+  position: "fixed",
+  top: 0,
+  left: 0,
+  right: 0,
+  bottom: 0,
+  background: "rgba(15, 23, 42, 0.45)",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  zIndex: 60,
+  padding: 16
+};
+
+const modalCardStyle: React.CSSProperties = {
+  width: 480,
+  maxWidth: "100%",
+  background: "#fff",
+  borderRadius: 10,
+  boxShadow: "0 12px 40px rgba(0,0,0,0.18)",
+  overflow: "hidden",
+  display: "flex",
+  flexDirection: "column"
+};
+
+const modalHeaderStyle: React.CSSProperties = {
+  display: "flex",
+  justifyContent: "space-between",
+  alignItems: "center",
+  padding: "14px 16px",
+  borderBottom: "1px solid #e5e7eb"
+};
+
+const modalFooterStyle: React.CSSProperties = {
+  display: "flex",
+  justifyContent: "flex-end",
+  gap: 8,
+  padding: "12px 16px",
+  borderTop: "1px solid #e5e7eb",
+  background: "#fafafa"
+};
+
+const closeBtnStyle: React.CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  width: 28,
+  height: 28,
+  padding: 0,
+  border: "1px solid #e5e7eb",
+  borderRadius: 6,
+  background: "#fff",
+  cursor: "pointer",
+  color: "#4b5563"
+};

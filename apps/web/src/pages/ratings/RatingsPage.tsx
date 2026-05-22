@@ -10,17 +10,11 @@ import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useAgents } from "@/hooks/useAgents";
 import { useRatingDetail, useRatings, useRatingsByPhone, useRegenerateRating, useReloadRatings } from "@/hooks/useRatings";
-import type { RatingRow, TemplateFieldValue } from "@/types";
+import { useRatingTemplates } from "@/hooks/useRatingTemplates";
+import { Pagination } from "@/components/ui/Pagination";
+import type { RatingCellValue, RatingRow } from "@/types";
 
 const AUTO_REFRESH_MS = 5 * 60 * 1000;
-
-const TEMPLATE_LABELS: Record<string, string> = {
-  screening: "Screening",
-  lead_qualification: "Lead Qualification",
-  sales: "Sales / Client Interest",
-  appointment: "Appointment Confirmation",
-  feedback: "Customer Feedback"
-};
 
 function formatCountdown(ms: number) {
   const total = Math.max(0, Math.floor(ms / 1000));
@@ -60,39 +54,35 @@ function RatingCell({ value, reason }: { value: number | null; reason?: string }
   );
 }
 
-// Renders one non-screening template field (Yes/No, label chip, or score).
-function TemplateFieldCell({ field }: { field?: TemplateFieldValue }) {
-  const v = field?.value ?? "";
-  if (!field || !v || v === "Unknown" || v === "N/A" || v === "Unclear") {
+// Stage 2 unified cell renderer. The LLM tags each cell with a kind; this
+// component styles it accordingly. Identical UI for "Self Intro", "ReactJS",
+// "Interested", "Sentiment", etc. — they're all just cells now.
+function DynamicCell({ cell }: { cell?: RatingCellValue }) {
+  const v = cell?.value ?? "";
+  if (!cell || !v || v === "Unknown" || v === "N/A" || v === "Unclear") {
     return <span style={mutedStyle}>{v || "—"}</span>;
   }
-  if (field.kind === "score") {
+  if (cell.kind === "rating") {
     const n = Number(v);
-    return <RatingCell value={Number.isFinite(n) ? n : null} reason={field.reason} />;
+    return <RatingCell value={Number.isFinite(n) ? n : null} reason={cell.reason} />;
   }
   let bg = "#f3f4f6";
   let color = "#374151";
-  if (field.kind === "boolean") {
+  if (cell.kind === "boolean") {
     if (v === "Yes") { bg = "#d1fae5"; color = "#065f46"; }
     else if (v === "No") { bg = "#fee2e2"; color = "#991b1b"; }
-  } else if (/hot|positive|confirmed|ready to close/i.test(v)) {
+  } else if (/hot|positive|confirmed|ready to close|likely|yes/i.test(v)) {
     bg = "#d1fae5"; color = "#065f46";
-  } else if (/cold|negative|cancelled|not interested|unlikely|no response/i.test(v)) {
+  } else if (/cold|negative|cancelled|not interested|unlikely|no response|no/i.test(v)) {
     bg = "#fee2e2"; color = "#991b1b";
   } else if (/warm|neutral|follow-up|reschedul|unsure|some|later|this month/i.test(v)) {
     bg = "#fef3c7"; color = "#92400e";
   }
   return (
-    <span title={field.reason || ""} style={{ ...chipStyle, background: bg, color }}>
+    <span title={cell.reason || ""} style={{ ...chipStyle, background: bg, color }}>
       {v}
     </span>
   );
-}
-
-function maskPhone(phone: string) {
-  if (!phone || phone === "--") return "—";
-  if (phone.length <= 6) return phone;
-  return `${phone.slice(0, 3)}••••${phone.slice(-3)}`;
 }
 
 export default function RatingsPage() {
@@ -107,6 +97,7 @@ export default function RatingsPage() {
   const [pageSize, setPageSize] = useState(50);
 
   const { data: agents = [] } = useAgents();
+  const { data: templates = [] } = useRatingTemplates();
   const { data, isLoading, dataUpdatedAt } = useRatings({
     source,
     agentId: agentId || undefined,
@@ -134,43 +125,30 @@ export default function RatingsPage() {
   }, [source, agentId, searchQuery, pageSize]);
 
   const rows = data?.rows ?? [];
-  const skillColumns = data?.skillColumns ?? [];
+  // Stage 2: the dynamic columns shown in the table are the union of
+  // columnHeaders across visible rows, sent by the backend. When the agent
+  // filter is set, this naturally collapses to that agent's template's
+  // headers. When no filter is set, it's the full union across agents.
+  const dynamicColumns = data?.columnHeaders ?? [];
   const pendingCount = data?.pendingCount ?? 0;
   const total = data?.total ?? 0;
   const hasTotal = total > 0;
-  // If the backend hasn't sent a total yet, fall back to row-count paging:
-  // a full page implies there is probably another page.
-  const totalPages = hasTotal
-    ? Math.max(1, Math.ceil(total / pageSize))
-    : rows.length === pageSize
-      ? page + 1
-      : page;
-  const rangeStart = rows.length === 0 ? 0 : (page - 1) * pageSize + 1;
-  const rangeEnd = (page - 1) * pageSize + rows.length;
-  const canPrev = page > 1;
-  const canNext = hasTotal ? page < totalPages : rows.length === pageSize;
+  // (Pagination math now lives inside the shared <Pagination> component.)
 
-  // Adaptive columns: if every visible row belongs to the same non-screening
-  // template, switch the table to that template's fields. Mixed/screening →
-  // the default skill columns.
-  const activeTemplate = useMemo(() => {
-    const templated = rows.filter((r) => r.ratingTemplate && r.ratingTemplate !== "screening");
-    if (templated.length === 0) return "screening";
-    const first = templated[0].ratingTemplate;
-    return rows.every((r) => (r.ratingTemplate || "screening") === first) ? first : "screening";
-  }, [rows]);
-  const templateMode = activeTemplate !== "screening";
-
-  const templateColumns = useMemo(() => {
-    if (!templateMode) return [] as { key: string; label: string }[];
-    const seen = new Map<string, string>();
+  // Stage 2: single dynamic-column model. The backend sends the union of
+  // columnHeaders across visible rows. Each row keeps its own cells keyed by
+  // header — rows that don't have a given header show "—".
+  // Falls back to scanning the rows directly if the backend hasn't supplied
+  // columnHeaders yet (older API response).
+  const columns = useMemo(() => {
+    if (dynamicColumns.length > 0) return dynamicColumns;
+    const seen = new Set<string>();
     for (const r of rows) {
-      for (const [k, f] of Object.entries(r.templateFields || {})) {
-        if (!seen.has(k)) seen.set(k, f.label || k);
-      }
+      for (const h of r.columnHeaders ?? []) seen.add(h);
+      for (const h of Object.keys(r.cells ?? {})) seen.add(h);
     }
-    return Array.from(seen, ([key, label]) => ({ key, label }));
-  }, [rows, templateMode]);
+    return Array.from(seen);
+  }, [dynamicColumns, rows]);
 
   const stats = useMemo(() => {
     const rated = rows.filter((r) => r.ratingStatus === "rated").length;
@@ -195,19 +173,20 @@ export default function RatingsPage() {
 
   function handleExport() {
     if (rows.length === 0) return;
-    const dynHeaders = templateMode
-      ? templateColumns.map((c) => c.label)
-      : ["selfIntro", "communication", ...skillColumns];
-    const headers = ["date", "candidate", "phone", "source", "agent", "duration", ...dynHeaders, "overall"];
+    const headers = [
+      "date",
+      "candidate",
+      "phone",
+      "source",
+      "agent",
+      "duration",
+      "end_reason",
+      ...columns,
+      "overall"
+    ];
     const csv = [headers.join(",")];
     for (const r of rows) {
-      const dynCells = templateMode
-        ? templateColumns.map((c) => r.templateFields?.[c.key]?.value ?? "")
-        : [
-            r.selfIntroRating ?? "",
-            r.communicationRating ?? "",
-            ...skillColumns.map((s) => r.skillRatings[s]?.rating ?? "")
-          ];
+      const dynCells = columns.map((h) => r.cells?.[h]?.value ?? "");
       const cells = [
         r.startedAtIso,
         r.candidateName,
@@ -215,6 +194,7 @@ export default function RatingsPage() {
         r.source,
         r.agentName,
         r.duration,
+        r.endReason ?? r.callStatus,
         ...dynCells,
         r.overallRating?.toFixed(2) ?? ""
       ];
@@ -320,7 +300,9 @@ export default function RatingsPage() {
           <div style={{ padding: "12px 16px" }}>
             <div className="skeleton-stack">
               {Array.from({ length: 8 }).map((_, rowIdx) => {
-                const colCount = 9 + (templateMode ? templateColumns.length : 2 + skillColumns.length);
+                // 9 fixed columns (Date, Candidate, Phone, Source, Agent,
+                // Duration, End Reason, Overall, Actions) + N dynamic.
+                const colCount = 9 + columns.length;
                 return (
                   <div key={rowIdx} className="skeleton-row" style={{ paddingBlock: 6 }}>
                     {Array.from({ length: colCount }).map((__, colIdx) => (
@@ -348,19 +330,9 @@ export default function RatingsPage() {
                 <th style={thStyle}>Agent</th>
                 <th style={thStyle}>Duration</th>
                 <th style={thStyle}>End Reason</th>
-                {templateMode ? (
-                  templateColumns.map((c) => (
-                    <th key={c.key} style={thStyle}>{c.label}</th>
-                  ))
-                ) : (
-                  <>
-                    <th style={thStyle}>Self Intro</th>
-                    <th style={thStyle}>Comm.</th>
-                    {skillColumns.map((s) => (
-                      <th key={s} style={thStyle}>{s}</th>
-                    ))}
-                  </>
-                )}
+                {columns.map((h) => (
+                  <th key={h} style={thStyle}>{h}</th>
+                ))}
                 <th style={thStyle}>Overall</th>
                 <th style={thStyle}>Actions</th>
               </tr>
@@ -405,35 +377,15 @@ export default function RatingsPage() {
                       </div>
                     ) : null}
                   </td>
-                  {templateMode ? (
-                    templateColumns.map((c) => (
-                      <td key={c.key} style={tdStyle}>
-                        {row.ratingStatus === "pending" || row.ratingStatus === "skipped" ? (
-                          <span style={mutedStyle}>{row.ratingStatus === "skipped" ? "skipped" : "pending"}</span>
-                        ) : (
-                          <TemplateFieldCell field={row.templateFields?.[c.key]} />
-                        )}
-                      </td>
-                    ))
-                  ) : (
-                    <>
-                      <td style={tdStyle}>
-                        {row.ratingStatus === "pending" || row.ratingStatus === "skipped" ? (
-                          <span style={mutedStyle}>{row.ratingStatus === "skipped" ? "skipped" : "pending"}</span>
-                        ) : (
-                          <RatingCell value={row.selfIntroRating} reason={row.selfIntroReason} />
-                        )}
-                      </td>
-                      <td style={tdStyle}>
-                        <RatingCell value={row.communicationRating} reason={row.communicationReason} />
-                      </td>
-                      {skillColumns.map((s) => (
-                        <td key={s} style={tdStyle}>
-                          <RatingCell value={row.skillRatings[s]?.rating ?? null} reason={row.skillRatings[s]?.reason} />
-                        </td>
-                      ))}
-                    </>
-                  )}
+                  {columns.map((h) => (
+                    <td key={h} style={tdStyle}>
+                      {row.ratingStatus === "pending" || row.ratingStatus === "skipped" ? (
+                        <span style={mutedStyle}>{row.ratingStatus === "skipped" ? "skipped" : "pending"}</span>
+                      ) : (
+                        <DynamicCell cell={row.cells?.[h]} />
+                      )}
+                    </td>
+                  ))}
                   <td style={tdStyle}>
                     {row.overallRating != null ? <StarRating value={row.overallRating} /> : <span style={mutedStyle}>—</span>}
                   </td>
@@ -471,32 +423,16 @@ export default function RatingsPage() {
         )}
         </div>
 
-        {/* Pagination footer — flush against the table bottom */}
+        {/* Shared pagination — flush against the table bottom */}
         {!isLoading && rows.length > 0 ? (
-          <div style={paginationBarStyle}>
-            <label style={paginationSizeStyle}>
-              <span>Rows</span>
-              <Select value={String(pageSize)} onChange={(e) => setPageSize(Number(e.target.value))}>
-                <option value="50">50</option>
-                <option value="100">100</option>
-                <option value="200">200</option>
-              </Select>
-            </label>
-            <div style={{ fontSize: 13, color: "#6b7280" }}>
-              Showing {rangeStart}–{rangeEnd}{hasTotal ? ` of ${total}` : ""}
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <Button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={!canPrev}>
-                Previous
-              </Button>
-              <span style={{ fontSize: 13, color: "#374151" }}>
-                Page {page}{hasTotal ? ` of ${totalPages}` : ""}
-              </span>
-              <Button onClick={() => setPage((p) => p + 1)} disabled={!canNext}>
-                Next
-              </Button>
-            </div>
-          </div>
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={hasTotal ? total : undefined}
+            visibleCount={rows.length}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+          />
         ) : null}
       </Card>
 
@@ -580,61 +516,38 @@ export default function RatingsPage() {
                 </div>
               ) : null}
 
-              {detail.ratingTemplate && detail.ratingTemplate !== "screening" ? (
-                <div style={{ marginBottom: 16 }}>
-                  <div style={drawerLabelStyle}>
-                    {TEMPLATE_LABELS[detail.ratingTemplate] ?? "Call assessment"}
-                  </div>
-                  {Object.values(detail.templateFields ?? {}).map((f) => (
-                    <div
-                      key={f.label}
-                      style={{ marginTop: 10, paddingBottom: 10, borderBottom: "1px solid #f3f4f6" }}
-                    >
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                        <strong style={{ fontSize: 13 }}>{f.label}</strong>
-                        <TemplateFieldCell field={f} />
-                      </div>
-                      {f.reason ? <div style={drawerReasonStyle}>{f.reason}</div> : null}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <>
+              {(() => {
+                // Drawer renders the row's own columnHeaders (each row knows
+                // which template it was rated against). Falls back to the
+                // ordered keys of cells if the row predates columnHeaders.
+                const headers =
+                  detail.columnHeaders && detail.columnHeaders.length > 0
+                    ? detail.columnHeaders
+                    : Object.keys(detail.cells ?? {});
+                if (headers.length === 0) return null;
+                const tplName =
+                  templates.find((t) => t.slug === detail.ratingTemplate)?.name ?? "Call assessment";
+                return (
                   <div style={{ marginBottom: 16 }}>
-                    <div style={drawerLabelStyle}>Self Introduction</div>
-                    <RatingCell value={detail.selfIntroRating} />
-                    {detail.selfIntroReason ? (
-                      <div style={drawerReasonStyle}>{detail.selfIntroReason}</div>
-                    ) : null}
-                  </div>
-
-                  <div style={{ marginBottom: 16 }}>
-                    <div style={drawerLabelStyle}>Communication</div>
-                    <RatingCell value={detail.communicationRating} />
-                    {detail.communicationReason ? (
-                      <div style={drawerReasonStyle}>{detail.communicationReason}</div>
-                    ) : null}
-                  </div>
-
-                  {Object.keys(detail.skillRatings).length > 0 ? (
-                    <div style={{ marginBottom: 16 }}>
-                      <div style={drawerLabelStyle}>Technical Skills</div>
-                      {Object.entries(detail.skillRatings).map(([skill, v]) => (
-                        <div key={skill} style={{ marginTop: 10, paddingBottom: 10, borderBottom: "1px solid #f3f4f6" }}>
+                    <div style={drawerLabelStyle}>{tplName}</div>
+                    {headers.map((header) => {
+                      const c = detail.cells?.[header];
+                      return (
+                        <div
+                          key={header}
+                          style={{ marginTop: 10, paddingBottom: 10, borderBottom: "1px solid #f3f4f6" }}
+                        >
                           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                            <strong style={{ fontSize: 13 }}>{skill}</strong>
-                            <RatingCell value={v.rating} />
+                            <strong style={{ fontSize: 13 }}>{header}</strong>
+                            <DynamicCell cell={c} />
                           </div>
-                          {v.reason ? <div style={drawerReasonStyle}>{v.reason}</div> : null}
-                          {v.evidence ? (
-                            <div style={{ ...drawerReasonStyle, fontStyle: "italic", marginTop: 4 }}>"{v.evidence}"</div>
-                          ) : null}
+                          {c?.reason ? <div style={drawerReasonStyle}>{c.reason}</div> : null}
                         </div>
-                      ))}
-                    </div>
-                  ) : null}
-                </>
-              )}
+                      );
+                    })}
+                  </div>
+                );
+              })()}
 
               {detail.summary ? (
                 <div style={{ marginBottom: 16 }}>
@@ -686,25 +599,6 @@ const tdStyle: React.CSSProperties = {
 };
 
 const mutedStyle: React.CSSProperties = { color: "#9ca3af", fontSize: 12 };
-
-const paginationBarStyle: React.CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "space-between",
-  flexWrap: "wrap",
-  gap: 12,
-  padding: "10px 14px",
-  background: "#fff",
-  borderTop: "1px solid #e5e7eb"
-};
-
-const paginationSizeStyle: React.CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  gap: 8,
-  fontSize: 13,
-  color: "#374151"
-};
 
 const chipStyle: React.CSSProperties = {
   display: "inline-block",

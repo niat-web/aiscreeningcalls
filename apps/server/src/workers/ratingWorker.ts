@@ -8,8 +8,16 @@ const BATCH_SIZE = 20;
 ratingQueue.process(3, async (job) => {
   const { callId } = job.data as RatingJobData;
 
-  // Skip the repeatable tick job — it just triggers enqueuePendingRatings
+  // Skip the repeatable tick job — it triggers the misclassified-status
+  // correction pass + then enqueuePendingRatings.
   if (callId === "__tick__") {
+    void correctMisclassifiedSilenceTimeouts()
+      .then((n) => {
+        if (n > 0) console.log(`[ratingWorker] Auto-tick corrected ${n} mis-stamped silence-timeout call(s)`);
+      })
+      .catch((err) =>
+        console.error("[ratingWorker] Auto-tick correction error:", (err as Error).message)
+      );
     void enqueuePendingRatings()
       .then((n) => {
         if (n > 0) console.log(`[ratingWorker] Auto-tick enqueued ${n} pending ratings`);
@@ -21,6 +29,31 @@ ratingQueue.process(3, async (job) => {
   const result = await ratingService.rateCall(callId);
   return { callId, ...result };
 });
+
+/**
+ * Heals calls whose status was incorrectly stamped as "no-answer" even though
+ * the candidate clearly picked up (transcript present, duration > 0). These
+ * are almost always silence-timeout calls — the candidate answered, talked,
+ * then went quiet, and the call's downstream remap turned them into
+ * "no-answer". Once corrected to "silence-timeout":
+ *   • Ratings page picks them up (its filter accepts silence-timeout).
+ *   • The next enqueuePendingRatings() tick queues them for grading.
+ *   • Call History renders "Candidate went silent" instead of "No answer".
+ *
+ * Safe to run repeatedly — only touches the narrowly-defined misclassified
+ * shape, never a real no-answer (those have no transcript and 0 duration).
+ */
+export async function correctMisclassifiedSilenceTimeouts(): Promise<number> {
+  const result = await prisma.call.updateMany({
+    where: {
+      status: "no-answer",
+      transcriptText: { not: null },
+      durationSeconds: { gt: 0 }
+    },
+    data: { status: "silence-timeout" }
+  });
+  return result.count;
+}
 
 ratingQueue.on("completed", (job, result) => {
   console.log(`[ratingQueue] Job ${job.id} completed:`, result);
@@ -90,8 +123,14 @@ void ratingQueue.add(
   }
 ).catch(() => undefined);
 
-// Startup tick after 30s
+// Startup tick after 30s — heals any historical mis-stamped rows first, then
+// enqueues anything newly eligible for rating.
 setTimeout(() => {
+  void correctMisclassifiedSilenceTimeouts()
+    .then((n) => {
+      if (n > 0) console.log(`[ratingWorker] Startup correction healed ${n} mis-stamped silence-timeout call(s)`);
+    })
+    .catch(() => undefined);
   void enqueuePendingRatings()
     .then((n) => {
       if (n > 0) console.log(`[ratingWorker] Startup tick enqueued ${n} pending ratings`);

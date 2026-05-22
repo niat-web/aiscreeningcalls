@@ -1,9 +1,11 @@
+import { useMemo } from "react";
 import { Toggle } from "@/components/ui/Toggle";
 import { Textarea } from "@/components/ui/Textarea";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
-import { Select } from "@/components/ui/Select";
+import { Combobox } from "@/components/ui/Combobox";
 import { SectionCard } from "@/components/agent-builder/SectionCard";
+import { useRatingTemplates } from "@/hooks/useRatingTemplates";
 import type { AgentRecord } from "@/types";
 
 interface AnalyticsTabViewProps {
@@ -11,26 +13,57 @@ interface AnalyticsTabViewProps {
   onAgentChange: (changes: Partial<AgentRecord>) => void;
 }
 
+// Truncate the secondary description so the dropdown row stays one line.
+// The full label is shown on hover via the Combobox's option title (rendered
+// by the browser's default tooltip behaviour on focus).
+const DESCRIPTION_CHAR_LIMIT = 55;
+
+function truncate(text: string, limit: number): string {
+  const clean = text.trim();
+  if (clean.length <= limit) return clean;
+  const sliced = clean.slice(0, limit);
+  const lastSpace = sliced.lastIndexOf(" ");
+  return `${(lastSpace > limit * 0.6 ? sliced.slice(0, lastSpace) : sliced).trimEnd()}...`;
+}
+
 export default function AnalyticsTabView({ agent, onAgentChange }: AnalyticsTabViewProps) {
+  const { data: templates = [] } = useRatingTemplates();
+
+  // Build Combobox options: name → main label, truncated description → hint.
+  // The Combobox already supports:
+  //   - search input inside the dropdown (searchable=true below)
+  //   - scrolling when the list exceeds the popover max-height (~6 rows)
+  //   - keyboard navigation + click-to-select
+  const templateOptions = useMemo(() => {
+    const list = templates.map((tpl) => ({
+      value: tpl.slug,
+      label: tpl.name,
+      hint: tpl.description ? truncate(tpl.description, DESCRIPTION_CHAR_LIMIT) : undefined
+    }));
+    // Safety fallback when templates haven't loaded yet so the field never
+    // renders empty.
+    if (list.length === 0) {
+      return [{ value: "screening", label: "Candidate Screening" }];
+    }
+    return list;
+  }, [templates]);
+
   return (
     <div className="tab-stack">
       <SectionCard title="Call Rating Template">
         <label className="field">
           <span>How calls from this agent are rated</span>
-          <Select
+          <Combobox
             value={agent.ratingTemplate || "screening"}
-            onChange={(event) => onAgentChange({ ratingTemplate: event.target.value })}
-          >
-            <option value="screening">Candidate Screening — skill scores</option>
-            <option value="lead_qualification">Lead Qualification — interested? lead quality</option>
-            <option value="sales">Sales / Client Interest — conversion likelihood</option>
-            <option value="appointment">Appointment Confirmation — confirmed / reschedule</option>
-            <option value="feedback">Customer Feedback (CSAT) — sentiment & satisfaction</option>
-          </Select>
+            options={templateOptions}
+            searchable
+            ariaLabel="Rating template"
+            onChange={(next) => onAgentChange({ ratingTemplate: next })}
+          />
         </label>
         <p className="helper-text">
           Decides what the post-call rating evaluates and which columns appear on the
-          Ratings page for this agent.
+          Ratings page for this agent. Manage templates in the sidebar under Templates.
         </p>
       </SectionCard>
 

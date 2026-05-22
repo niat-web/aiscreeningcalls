@@ -37,6 +37,7 @@ model Organization {
   voices         Voice[]
   aiCredentials  AiCredential[]
   knowledgeBases KnowledgeBase[]
+  ratingTemplates RatingTemplate[]
 }
 
 // Platform-wide configuration — a single row, controlled only by super-admins.
@@ -188,6 +189,28 @@ model Agent {
   calls                      Call[]
 }
 
+// A rating template = the rubric the post-call evaluator uses for one type of
+// call (Screening / Lead Qualification / Sales / Appointment / Feedback or any
+// custom rubric). Agents bind to a template by its `slug` field (stored on
+// Agent.ratingTemplate). Look-up order at rate time: org-owned template with
+// matching slug → system (platform-org) template with matching slug.
+model RatingTemplate {
+  id              String       @id @default(uuid()) @map("_id")
+  organizationId  String
+  organization    Organization @relation(fields: [organizationId], references: [id])
+  slug            String       // e.g. "screening" — agent binds by this string
+  name            String
+  description     String?
+  prompt          String       // free-text rubric instructions for the LLM
+  columnHeaders   String[]     // headers shown on the Ratings page table
+  isSystem        Boolean      @default(false) // true = owned by platform org, read-only for org admins
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@index([organizationId])
+  @@index([slug])
+}
+
 // A knowledge base = one document of reference text (FAQs, policies, course
 // info). Agents link one or more by id via Agent.knowledgeBaseIds; at call
 // time the linked content is injected into the agent's system prompt.
@@ -312,9 +335,14 @@ model CallRating {
   selfIntroReason String?
   communicationRating Int?
   communicationReason String?
-  skillRatings    Json     // { "ReactJS": { rating: 4, reason: "...", evidence: "..." }, ... }
-  template        String?  // rating template: screening (default/null) | lead_qualification | sales | appointment | feedback
-  templateFields  Json?    // non-screening templates: { key: { label, kind, value, reason } }
+  skillRatings    Json     // legacy screening rubric: { "ReactJS": { rating: 4, reason, evidence } }
+  template        String?  // rating template slug: e.g. "screening", "lead_qualification", or any org-custom slug
+  templateFields  Json?    // legacy non-screening templates: { key: { label, kind, value, reason } }
+  // New header-based rating shape (Stage 2 of dynamic templates).
+  // Shape: { "<column header>": { value: string, reason: string, kind: "rating"|"boolean"|"label"|"text" } }
+  // Values written here for all NEW ratings; legacy rows continue to read via skillRatings / templateFields.
+  cells           Json?
+  columnHeaders   String[] // the headers used for this rating (snapshot of template.columnHeaders at rate time)
   overallRating   Float?
   model           String
   status          String   @default("rated") // rated | failed

@@ -752,3 +752,346 @@ platformRoutes.delete(
     res.status(204).send();
   })
 );
+
+// ─── Stage 4: Super-admin cross-org Phone Numbers ────────────────────────
+// Mirror the org-scoped /api/numbers routes but scoped to any org by URL
+// param. All endpoints below are super-admin-only (the platform.routes
+// router is mounted behind requirePlatformAdmin).
+
+function platReadString(value: unknown, fallback = ""): string {
+  if (typeof value === "string") return value;
+  if (value == null) return fallback;
+  return String(value);
+}
+function platReadTrimmed(value: unknown, fallback = ""): string {
+  const s = platReadString(value, fallback).trim();
+  return s || fallback;
+}
+function platReadNullable(value: unknown): string | null {
+  const s = platReadString(value).trim();
+  return s ? s : null;
+}
+function platReadBool(value: unknown, fallback = false): boolean {
+  if (typeof value === "boolean") return value;
+  if (value === "true") return true;
+  if (value === "false") return false;
+  return fallback;
+}
+function platReadStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((v) => (typeof v === "string" ? v.trim() : ""))
+    .filter((s) => s.length > 0);
+}
+
+platformRoutes.get(
+  "/organizations/:orgId/numbers",
+  asyncHandler(async (req, res) => {
+    const orgId = String(req.params.orgId);
+    const org = await prisma.organization.findUnique({ where: { id: orgId } });
+    if (!org) {
+      res.status(404).json({ message: "Organization not found." });
+      return;
+    }
+    const [numbers, agents] = await Promise.all([
+      prisma.phoneNumber.findMany({ where: { organizationId: orgId }, orderBy: { createdAt: "desc" } }),
+      prisma.agent.findMany({ where: { organizationId: orgId }, select: { id: true, name: true } })
+    ]);
+    const agentNames = new Map(agents.map((a) => [a.id, a.name] as const));
+    res.json(
+      numbers.map((n) => ({
+        id: n.id,
+        provider: n.provider,
+        phoneNumber: n.phoneNumber,
+        label: n.label,
+        isActive: n.isActive,
+        isDefaultOutbound: n.isDefaultOutbound,
+        assignedAgentId: n.assignedAgentId ?? undefined,
+        assignedAgentName: n.assignedAgentId ? agentNames.get(n.assignedAgentId) : undefined
+      }))
+    );
+  })
+);
+
+platformRoutes.post(
+  "/organizations/:orgId/numbers",
+  asyncHandler(async (req, res) => {
+    const orgId = String(req.params.orgId);
+    const org = await prisma.organization.findUnique({ where: { id: orgId } });
+    if (!org) {
+      res.status(404).json({ message: "Organization not found." });
+      return;
+    }
+    const payload = (req.body ?? {}) as Record<string, unknown>;
+    const phoneNumber = platReadTrimmed(payload.phoneNumber, "");
+    if (!phoneNumber) {
+      res.status(400).json({ message: "Phone number is required." });
+      return;
+    }
+    const created = await prisma.phoneNumber.create({
+      data: {
+        organizationId: orgId,
+        provider: platReadTrimmed(payload.provider, "plivo").toLowerCase(),
+        phoneNumber,
+        label: platReadTrimmed(payload.label, phoneNumber),
+        isActive: platReadBool(payload.isActive, true),
+        isDefaultOutbound: platReadBool(payload.isDefaultOutbound, false),
+        assignedAgentId: platReadNullable(payload.assignedAgentId)
+      }
+    });
+    await syncOrgOutboundNumber(orgId);
+    res.status(201).json({
+      id: created.id,
+      provider: created.provider,
+      phoneNumber: created.phoneNumber,
+      label: created.label,
+      isActive: created.isActive,
+      isDefaultOutbound: created.isDefaultOutbound,
+      assignedAgentId: created.assignedAgentId ?? undefined
+    });
+  })
+);
+
+platformRoutes.patch(
+  "/organizations/:orgId/numbers/:numberId",
+  asyncHandler(async (req, res) => {
+    const orgId = String(req.params.orgId);
+    const numberId = String(req.params.numberId);
+    const existing = await prisma.phoneNumber.findUnique({ where: { id: numberId } });
+    if (!existing || existing.organizationId !== orgId) {
+      res.status(404).json({ message: "Number not found." });
+      return;
+    }
+    const payload = (req.body ?? {}) as Record<string, unknown>;
+    const assignedAgentId = platReadNullable(payload.assignedAgentId);
+    if (assignedAgentId) {
+      const agent = await prisma.agent.findUnique({ where: { id: assignedAgentId } });
+      if (!agent || agent.organizationId !== orgId) {
+        res.status(400).json({ message: "Assigned agent is not valid for this organization." });
+        return;
+      }
+    }
+    const updated = await prisma.phoneNumber.update({
+      where: { id: numberId },
+      data: {
+        provider: platReadTrimmed(payload.provider, existing.provider).toLowerCase(),
+        phoneNumber: platReadTrimmed(payload.phoneNumber, existing.phoneNumber),
+        label: platReadTrimmed(payload.label, existing.label),
+        isActive: platReadBool(payload.isActive, existing.isActive),
+        isDefaultOutbound: platReadBool(payload.isDefaultOutbound, existing.isDefaultOutbound),
+        assignedAgentId
+      }
+    });
+    await syncOrgOutboundNumber(orgId);
+    res.json({
+      id: updated.id,
+      provider: updated.provider,
+      phoneNumber: updated.phoneNumber,
+      label: updated.label,
+      isActive: updated.isActive,
+      isDefaultOutbound: updated.isDefaultOutbound,
+      assignedAgentId: updated.assignedAgentId ?? undefined
+    });
+  })
+);
+
+platformRoutes.delete(
+  "/organizations/:orgId/numbers/:numberId",
+  asyncHandler(async (req, res) => {
+    const orgId = String(req.params.orgId);
+    const numberId = String(req.params.numberId);
+    const existing = await prisma.phoneNumber.findUnique({ where: { id: numberId } });
+    if (!existing || existing.organizationId !== orgId) {
+      res.status(404).json({ message: "Number not found." });
+      return;
+    }
+    await prisma.phoneNumber.delete({ where: { id: numberId } });
+    await syncOrgOutboundNumber(orgId);
+    res.status(204).send();
+  })
+);
+
+// ─── Stage 4: Super-admin cross-org Rating Templates ────────────────────
+// Mirror /api/rating-templates but operate on the org from the URL. Crucial
+// difference: the super-admin CAN edit system templates here (org-scoped
+// route refused that).
+
+function slugifyPlat(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "") || "template";
+}
+
+platformRoutes.get(
+  "/organizations/:orgId/rating-templates",
+  asyncHandler(async (req, res) => {
+    const orgId = String(req.params.orgId);
+    const org = await prisma.organization.findUnique({ where: { id: orgId } });
+    if (!org) {
+      res.status(404).json({ message: "Organization not found." });
+      return;
+    }
+    const rows = await prisma.ratingTemplate.findMany({
+      where: { organizationId: orgId },
+      orderBy: [{ isSystem: "desc" }, { name: "asc" }]
+    });
+    res.json(
+      rows.map((r) => ({
+        id: r.id,
+        organizationId: r.organizationId,
+        slug: r.slug,
+        name: r.name,
+        description: r.description ?? "",
+        prompt: r.prompt,
+        columnHeaders: r.columnHeaders,
+        isSystem: r.isSystem,
+        createdAt: r.createdAt.toISOString(),
+        updatedAt: r.updatedAt.toISOString()
+      }))
+    );
+  })
+);
+
+platformRoutes.post(
+  "/organizations/:orgId/rating-templates",
+  asyncHandler(async (req, res) => {
+    const orgId = String(req.params.orgId);
+    const org = await prisma.organization.findUnique({ where: { id: orgId } });
+    if (!org) {
+      res.status(404).json({ message: "Organization not found." });
+      return;
+    }
+    const payload = (req.body ?? {}) as Record<string, unknown>;
+    const name = platReadString(payload.name).trim();
+    const prompt = platReadString(payload.prompt).trim();
+    const columnHeaders = platReadStringArray(payload.columnHeaders);
+    if (!name) {
+      res.status(400).json({ message: "Name is required." });
+      return;
+    }
+    if (!prompt) {
+      res.status(400).json({ message: "Prompt is required." });
+      return;
+    }
+    if (columnHeaders.length === 0) {
+      res.status(400).json({ message: "At least one column header is required." });
+      return;
+    }
+    const isSystem = typeof payload.isSystem === "boolean" ? payload.isSystem : false;
+    const requested = platReadString(payload.slug).trim();
+    const base = requested ? slugifyPlat(requested) : slugifyPlat(name);
+    let slug = base;
+    let counter = 2;
+    while (
+      await prisma.ratingTemplate.findFirst({ where: { organizationId: orgId, slug } })
+    ) {
+      slug = `${base}_${counter++}`;
+    }
+    const created = await prisma.ratingTemplate.create({
+      data: {
+        organizationId: orgId,
+        slug,
+        name,
+        description: platReadString(payload.description).trim() || null,
+        prompt,
+        columnHeaders,
+        isSystem
+      }
+    });
+    res.status(201).json({
+      id: created.id,
+      organizationId: created.organizationId,
+      slug: created.slug,
+      name: created.name,
+      description: created.description ?? "",
+      prompt: created.prompt,
+      columnHeaders: created.columnHeaders,
+      isSystem: created.isSystem,
+      createdAt: created.createdAt.toISOString(),
+      updatedAt: created.updatedAt.toISOString()
+    });
+  })
+);
+
+platformRoutes.patch(
+  "/organizations/:orgId/rating-templates/:id",
+  asyncHandler(async (req, res) => {
+    const orgId = String(req.params.orgId);
+    const id = String(req.params.id);
+    const existing = await prisma.ratingTemplate.findUnique({ where: { id } });
+    if (!existing || existing.organizationId !== orgId) {
+      res.status(404).json({ message: "Template not found." });
+      return;
+    }
+    const payload = (req.body ?? {}) as Record<string, unknown>;
+    const has = (key: string) => key in payload && payload[key] !== undefined;
+    const update: Record<string, unknown> = {};
+    if (has("name")) {
+      const name = platReadString(payload.name).trim();
+      if (!name) {
+        res.status(400).json({ message: "Name cannot be empty." });
+        return;
+      }
+      update.name = name;
+    }
+    if (has("description")) {
+      update.description = platReadString(payload.description).trim() || null;
+    }
+    if (has("prompt")) {
+      const prompt = platReadString(payload.prompt).trim();
+      if (!prompt) {
+        res.status(400).json({ message: "Prompt cannot be empty." });
+        return;
+      }
+      update.prompt = prompt;
+    }
+    if (has("columnHeaders")) {
+      const headers = platReadStringArray(payload.columnHeaders);
+      if (headers.length === 0) {
+        res.status(400).json({ message: "At least one column header is required." });
+        return;
+      }
+      update.columnHeaders = headers;
+    }
+    const updated = await prisma.ratingTemplate.update({ where: { id }, data: update });
+    res.json({
+      id: updated.id,
+      organizationId: updated.organizationId,
+      slug: updated.slug,
+      name: updated.name,
+      description: updated.description ?? "",
+      prompt: updated.prompt,
+      columnHeaders: updated.columnHeaders,
+      isSystem: updated.isSystem,
+      createdAt: updated.createdAt.toISOString(),
+      updatedAt: updated.updatedAt.toISOString()
+    });
+  })
+);
+
+platformRoutes.delete(
+  "/organizations/:orgId/rating-templates/:id",
+  asyncHandler(async (req, res) => {
+    const orgId = String(req.params.orgId);
+    const id = String(req.params.id);
+    const existing = await prisma.ratingTemplate.findUnique({ where: { id } });
+    if (!existing || existing.organizationId !== orgId) {
+      res.status(404).json({ message: "Template not found." });
+      return;
+    }
+    const agentsUsing = await prisma.agent.findMany({
+      where: { organizationId: orgId, ratingTemplate: existing.slug },
+      select: { id: true, name: true }
+    });
+    if (agentsUsing.length > 0) {
+      res.status(400).json({
+        message: `Cannot delete — used by ${agentsUsing.length} agent(s): ${agentsUsing.map((a) => a.name).join(", ")}`,
+        agentsUsing
+      });
+      return;
+    }
+    await prisma.ratingTemplate.delete({ where: { id } });
+    res.status(204).send();
+  })
+);

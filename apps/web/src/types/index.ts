@@ -86,6 +86,19 @@ export interface AgentRecord {
   inboundNumberId?: string;
 }
 
+export interface RatingTemplateRecord {
+  id: string;
+  organizationId: string;
+  slug: string;
+  name: string;
+  description: string;
+  prompt: string;
+  columnHeaders: string[];
+  isSystem: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface KnowledgeBaseSummary {
   id: string;
   name: string;
@@ -160,6 +173,14 @@ export interface TemplateFieldValue {
   reason: string;
 }
 
+// Stage 2: header-based dynamic ratings. One per column header in the row's
+// rating template. `kind` is decided by the LLM at rating time.
+export interface RatingCellValue {
+  value: string;
+  reason: string;
+  kind: string; // "rating" | "boolean" | "label" | "text"
+}
+
 export interface RatingRow {
   id: string;
   ratingStatus: "pending" | "rated" | "failed" | "skipped" | string;
@@ -186,6 +207,8 @@ export interface RatingRow {
   skillRatings: Record<string, SkillRating>;
   ratingTemplate: string;
   templateFields: Record<string, TemplateFieldValue>;
+  cells: Record<string, RatingCellValue>;
+  columnHeaders: string[];
   overallRating: number | null;
   ratingModel: string;
   ratingError: string | null;
@@ -197,6 +220,7 @@ export interface RatingRow {
 
 export interface RatingsResponse {
   rows: RatingRow[];
+  columnHeaders: string[];
   skillColumns: string[];
   pendingCount: number;
   total: number;

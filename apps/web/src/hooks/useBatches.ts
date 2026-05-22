@@ -1,13 +1,47 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import type { BatchRecord, CallRecord } from "@/types";
 
-export function useBatches() {
+export interface BatchListParams {
+  page?: number;
+  limit?: number;
+  search?: string;
+  status?: string;
+}
+
+export interface BatchListResponse {
+  rows: BatchRecord[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+/**
+ * Paginated batches list. Pass any of page/limit/search/status to opt in to
+ * the new envelope shape (rows + total). Call with no args for the legacy
+ * "all batches" plain array (kept for any existing consumer that hasn't
+ * migrated yet).
+ */
+export function useBatches(params: BatchListParams = {}) {
+  const { page, limit, search, status } = params;
+  const isPaginated = page !== undefined || limit !== undefined || !!search || !!status;
   return useQuery({
-    queryKey: ["batches"],
+    queryKey: ["batches", { page, limit, search, status }],
+    placeholderData: keepPreviousData,
     queryFn: async () => {
-      const response = await api.get<BatchRecord[]>("/batches");
-      return response.data;
+      const qs = new URLSearchParams();
+      if (page !== undefined) qs.set("page", String(page));
+      if (limit !== undefined) qs.set("limit", String(limit));
+      if (search) qs.set("search", search);
+      if (status) qs.set("status", status);
+      const url = qs.toString() ? `/batches?${qs.toString()}` : "/batches";
+      const response = await api.get<BatchListResponse | BatchRecord[]>(url);
+      if (isPaginated) {
+        return response.data as BatchListResponse;
+      }
+      // Legacy shape — wrap as envelope so callers can read .rows uniformly
+      const rows = response.data as BatchRecord[];
+      return { rows, total: rows.length, page: 1, limit: rows.length } satisfies BatchListResponse;
     }
   });
 }

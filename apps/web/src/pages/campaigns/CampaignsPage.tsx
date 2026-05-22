@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Plus,
   Users,
@@ -16,7 +16,10 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { ListSearch } from "@/components/ui/ListSearch";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { Pagination } from "@/components/ui/Pagination";
+import { Select } from "@/components/ui/Select";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { useCampaigns, useDeleteCampaign } from "@/hooks/useCampaigns";
 import { useAuthStore } from "@/stores/authStore";
@@ -47,13 +50,52 @@ function isAdmin(role: UserRole): boolean {
 
 export default function CampaignsPage() {
   const role = useAuthStore((s) => s.role);
-  const { data: campaigns = [], isLoading } = useCampaigns();
+
+  // URL-synced pagination + filter state (same pattern as Call History /
+  // Batches).
+  const [searchParams, setSearchParams] = useSearchParams();
+  const page = Math.max(1, parseInt(searchParams.get("page") ?? "1", 10));
+  const pageSize = Math.min(200, Math.max(1, parseInt(searchParams.get("limit") ?? "50", 10)));
+  const searchQuery = searchParams.get("search") ?? "";
+  const statusFilter = searchParams.get("status") ?? "";
+
+  function updateParams(next: Record<string, string | number | null>): void {
+    const sp = new URLSearchParams(searchParams);
+    for (const [k, v] of Object.entries(next)) {
+      if (v == null || v === "" || v === 0) sp.delete(k);
+      else sp.set(k, String(v));
+    }
+    setSearchParams(sp, { replace: true });
+  }
+
+  const [searchInput, setSearchInput] = useState(searchQuery);
+  useEffect(() => {
+    setSearchInput(searchQuery);
+  }, [searchQuery]);
+  useEffect(() => {
+    const id = setTimeout(() => {
+      if (searchInput !== searchQuery) updateParams({ search: searchInput, page: 1 });
+    }, 300);
+    return () => clearTimeout(id);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchInput]);
+
+  const { data, isLoading } = useCampaigns({
+    page,
+    limit: pageSize,
+    search: searchQuery || undefined,
+    status: statusFilter || undefined
+  });
+  const campaigns = data?.rows ?? [];
+  const total = data?.total ?? 0;
+
   const deleteCampaign = useDeleteCampaign();
 
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<CampaignRecord | null>(null);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
 
+  // Stat aggregates over the visible page.
   const totalStudents = campaigns.reduce((s, c) => s + c.totalStudents, 0);
   const completedStudents = campaigns.reduce((s, c) => s + c.completedStudents, 0);
   const failedStudents = campaigns.reduce((s, c) => s + c.failedStudents, 0);
@@ -111,25 +153,50 @@ export default function CampaignsPage() {
       <div className="ch-stats">
         <div className="ch-stat">
           <div className="ch-stat__icon ch-stat__icon--blue"><Users size={16} /></div>
-          <div><div className="ch-stat__value">{campaigns.length}</div><div className="ch-stat__label">Campaigns</div></div>
+          <div><div className="ch-stat__value">{total.toLocaleString()}</div><div className="ch-stat__label">Campaigns</div></div>
         </div>
         <div className="ch-stat">
           <div className="ch-stat__icon ch-stat__icon--green"><CheckCircle size={16} /></div>
-          <div><div className="ch-stat__value">{completedStudents}</div><div className="ch-stat__label">Completed Calls</div></div>
+          <div><div className="ch-stat__value">{completedStudents}</div><div className="ch-stat__label">Completed (page)</div></div>
         </div>
         <div className="ch-stat">
           <div className="ch-stat__icon ch-stat__icon--red"><XCircle size={16} /></div>
-          <div><div className="ch-stat__value">{failedStudents}</div><div className="ch-stat__label">Failed</div></div>
+          <div><div className="ch-stat__value">{failedStudents}</div><div className="ch-stat__label">Failed (page)</div></div>
         </div>
         <div className="ch-stat">
           <div className="ch-stat__icon ch-stat__icon--amber"><Clock size={16} /></div>
-          <div><div className="ch-stat__value">{totalStudents}</div><div className="ch-stat__label">Total Students</div></div>
+          <div><div className="ch-stat__value">{totalStudents}</div><div className="ch-stat__label">Students (page)</div></div>
         </div>
+      </div>
+
+      <div style={{ display: "flex", gap: 12 }}>
+        <ListSearch
+          value={searchInput}
+          onChange={setSearchInput}
+          placeholder="Search campaigns by name or from-number..."
+        />
+        <Select
+          value={statusFilter}
+          onChange={(e) => updateParams({ status: e.target.value, page: 1 })}
+        >
+          <option value="">All status</option>
+          <option value="draft">Draft</option>
+          <option value="running">Running</option>
+          <option value="paused">Paused</option>
+          <option value="completed">Completed</option>
+        </Select>
       </div>
 
       {isLoading ? <Card className="form-card">Loading campaigns...</Card> : null}
       {!isLoading && campaigns.length === 0 ? (
-        <EmptyState title="No campaigns yet" description="Create a campaign to launch outreach with agents." />
+        <EmptyState
+          title={searchQuery || statusFilter ? "No campaigns match" : "No campaigns yet"}
+          description={
+            searchQuery || statusFilter
+              ? "Try a different search or status filter."
+              : "Create a campaign to launch outreach with agents."
+          }
+        />
       ) : null}
 
       <div className="batch-list">
@@ -286,6 +353,19 @@ export default function CampaignsPage() {
           );
         })}
       </div>
+
+      {!isLoading && total > 0 ? (
+        <Card style={{ padding: 0 }}>
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            visibleCount={campaigns.length}
+            onPageChange={(next) => updateParams({ page: next })}
+            onPageSizeChange={(next) => updateParams({ limit: next, page: 1 })}
+          />
+        </Card>
+      ) : null}
 
       <ConfirmDialog
         open={Boolean(pendingDelete)}

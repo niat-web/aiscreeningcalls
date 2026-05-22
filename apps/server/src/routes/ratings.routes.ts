@@ -70,16 +70,22 @@ ratingRoutes.get(
       );
     }
 
-    // Compute the union of all skill columns across rated rows so the UI can
-    // render a stable column set even when filters span multiple agents.
+    // Stage 2: the Ratings table now renders one dynamic column per template
+    // header. We send back the UNION of columnHeaders across visible rows so
+    // mixed-agent views still get a stable, complete set of columns. We also
+    // keep `skillColumns` populated (= union of legacy skill keys) so anything
+    // still consuming the old field doesn't break.
+    const columnHeadersSet = new Set<string>();
     const skillColumnsSet = new Set<string>();
     for (const row of mapped) {
+      for (const h of row.columnHeaders) columnHeadersSet.add(h);
       for (const s of row.agentSkills) skillColumnsSet.add(s);
       for (const s of Object.keys(row.skillRatings)) skillColumnsSet.add(s);
     }
 
     res.json({
       rows: mapped,
+      columnHeaders: Array.from(columnHeadersSet),
       skillColumns: Array.from(skillColumnsSet).sort(),
       pendingCount: mapped.filter((r) => r.ratingStatus === "pending").length,
       total

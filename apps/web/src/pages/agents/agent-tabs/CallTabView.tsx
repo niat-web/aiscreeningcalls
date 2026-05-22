@@ -17,17 +17,23 @@ const ambientNoiseOptions = ["None", "Office", "Cafe", "Street"];
 
 export default function CallTabView({ agent, onAgentChange }: CallTabViewProps) {
   const provider = agent.telephonyProvider as TelephonyProviderId;
-  const { data: credentials = [] } = useTelephonyCredentials(provider);
+  const { data: credentials, isSuccess } = useTelephonyCredentials(provider);
+  const credentialList = credentials ?? [];
 
   // If the currently selected credential belongs to a different provider,
-  // clear it so the UI shows "Use default" until the user picks one.
+  // clear it so the UI shows "Use default" until the user picks one. Gate
+  // on isSuccess — otherwise this fires on first render while the query is
+  // still loading (credentials === undefined), wipes the just-hydrated
+  // telephonyCredentialId, and silently un-saves the user's selection on
+  // every page reload.
   useEffect(() => {
+    if (!isSuccess) return;
     if (!agent.telephonyCredentialId) return;
-    const match = credentials.find((c) => c.id === agent.telephonyCredentialId);
+    const match = credentialList.find((c) => c.id === agent.telephonyCredentialId);
     if (!match) {
       onAgentChange({ telephonyCredentialId: "" });
     }
-  }, [credentials, agent.telephonyCredentialId, onAgentChange]);
+  }, [isSuccess, credentialList, agent.telephonyCredentialId, onAgentChange]);
 
   return (
     <div className="tab-stack">
@@ -54,13 +60,13 @@ export default function CallTabView({ agent, onAgentChange }: CallTabViewProps) 
               onChange={(event) => onAgentChange({ telephonyCredentialId: event.target.value })}
             >
               <option value="">Use default {provider} account</option>
-              {credentials.map((cred) => (
+              {credentialList.map((cred) => (
                 <option key={cred.id} value={cred.id}>
                   {cred.name} ({cred.phoneNumber}){cred.isDefault ? " — default" : ""}
                 </option>
               ))}
             </Select>
-            {credentials.length === 0 && (
+            {isSuccess && credentialList.length === 0 && (
               <small style={{ color: "#94a3b8" }}>
                 No {provider} accounts added yet. Add them in Settings → Providers.
               </small>

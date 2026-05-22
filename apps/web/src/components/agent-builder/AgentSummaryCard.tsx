@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Copy, Check, Share2, Cpu, CircleCheck, Circle } from "lucide-react";
+import { useRef, useState } from "react";
+import { Copy, Check, Share2, Cpu, CircleCheck, Circle, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { useTelephonyCredentials } from "@/hooks/useTelephonyCredentials";
 import type { AgentRecord } from "@/types";
@@ -14,6 +14,7 @@ interface AgentSummaryCardProps {
 export function AgentSummaryCard({ agent, onAgentChange, onCopyId, onShare }: AgentSummaryCardProps) {
   const [idCopied, setIdCopied] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
+  const nameInputRef = useRef<HTMLInputElement>(null);
   const { data: telephonyCreds = [] } = useTelephonyCredentials(agent.telephonyProvider);
   const activeCred =
     telephonyCreds.find((c) => c.id === agent.telephonyCredentialId) ??
@@ -39,12 +40,25 @@ export function AgentSummaryCard({ agent, onAgentChange, onCopyId, onShare }: Ag
   return (
     <div className="ab-summary">
       <div className="ab-summary__top">
-        <input
-          className="ab-summary__name"
-          value={agent.name}
-          placeholder="My New Agent"
-          onChange={(event) => onAgentChange({ name: event.target.value })}
-        />
+        {/* The name is editable. Wrap the input in an explicit "name editor"
+            so the user can SEE it's a field (border on hover/focus, pencil
+            hint, click-anywhere-to-edit). Without this it looks like static
+            page title text. */}
+        <div
+          className="ab-summary__name-wrap"
+          onClick={() => nameInputRef.current?.focus()}
+          title="Click to rename this agent"
+        >
+          <input
+            ref={nameInputRef}
+            className="ab-summary__name"
+            value={agent.name}
+            placeholder="My New Agent"
+            aria-label="Agent name (editable)"
+            onChange={(event) => onAgentChange({ name: event.target.value })}
+          />
+          <Pencil size={14} className="ab-summary__name-pencil" aria-hidden="true" />
+        </div>
         <div className="ab-summary__actions">
           <Button onClick={handleCopyId}>
             {idCopied ? <><Check size={14} /><span>Copied</span></> : <><Copy size={14} /><span>ID</span></>}

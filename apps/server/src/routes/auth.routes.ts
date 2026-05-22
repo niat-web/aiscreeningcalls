@@ -193,9 +193,23 @@ authRoutes.post(
   })
 );
 
-authRoutes.post("/logout", (_req, res) => {
-  res.status(204).send();
-});
+// /logout sits behind authMiddleware so req.auth carries the jti/exp of the
+// token being revoked. We push the jti into Redis with TTL = remaining
+// lifetime so the same token can't be reused even though JWTs are stateless.
+authRoutes.post(
+  "/logout",
+  authMiddleware,
+  asyncHandler(async (req, res) => {
+    const jti = req.auth?.tokenJti;
+    const exp = req.auth?.tokenExp ?? 0;
+    if (jti) {
+      const ttlSeconds = Math.max(60, exp - Math.floor(Date.now() / 1000));
+      const { addToBlacklist } = await import("../utils/tokenBlacklist.js");
+      await addToBlacklist(jti, ttlSeconds);
+    }
+    res.status(204).send();
+  })
+);
 
 // Public — landing-page CTA forms submit interest/lead responses here.
 const leadSchema = z.object({
