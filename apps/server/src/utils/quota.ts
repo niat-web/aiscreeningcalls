@@ -11,18 +11,20 @@ export async function getOrgUsage(organizationId: string): Promise<OrgUsage> {
   const now = new Date();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
 
-  const [agents, seats, monthCalls] = await Promise.all([
+  // Aggregate the duration sum on the database side instead of loading every
+  // call row into Node memory. Previously: an org with 5000 calls this month
+  // shipped 5000 records over the wire JUST to .reduce() them. Now: one
+  // indexed aggregate.
+  const [agents, seats, durationAgg] = await Promise.all([
     prisma.agent.count({ where: { organizationId } }),
     prisma.user.count({ where: { organizationId } }),
-    prisma.call.findMany({
+    prisma.call.aggregate({
       where: { organizationId, startedAt: { gte: monthStart } },
-      select: { durationSeconds: true }
+      _sum: { durationSeconds: true }
     })
   ]);
 
-  const monthMinutes = Math.round(
-    monthCalls.reduce((s, c) => s + (c.durationSeconds ?? 0), 0) / 60
-  );
+  const monthMinutes = Math.round((durationAgg._sum.durationSeconds ?? 0) / 60);
 
   return { agents, seats, monthMinutes };
 }

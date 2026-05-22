@@ -154,13 +154,18 @@ callQueue.on("failed", (job, err) => {
   console.error(`[callQueue] Job ${job.id} ${label}:`, err.message);
 });
 
+// Rate-limit the Redis-down spam: when Redis is unreachable Bull fires this
+// every few hundred ms. Log only once every 30 seconds so the console
+// remains readable.
+let lastCallQueueErrorLogAt = 0;
 callQueue.on("error", (err) => {
-  // Bull's Redis connection errors surface here. When Redis is down this
-  // fires every few hundred ms — include code/address to make it obvious.
   const e = err as Error & { code?: string; address?: string; port?: number };
+  const now = Date.now();
+  if (now - lastCallQueueErrorLogAt < 30_000) return;
+  lastCallQueueErrorLogAt = now;
   console.error(
     `[callQueue] Queue error: ${e.message || "(no message)"}${
       e.code ? ` [code=${e.code}]` : ""
-    }${e.address ? ` [target=${e.address}:${e.port}]` : ""}`
+    }${e.address ? ` [target=${e.address}:${e.port}]` : ""} (further errors suppressed for 30s)`
   );
 });

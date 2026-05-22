@@ -3,7 +3,13 @@ import multer from "multer";
 import { requireRoles } from "../middleware/auth.middleware.js";
 import { prisma } from "../db/prisma.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
-import { mapCall, mapCampaign, mapStudent } from "../utils/viewModels.js";
+import {
+  mapCall,
+  mapCampaign,
+  mapCampaignSummary,
+  mapStudent,
+  type CampaignStudentCounts
+} from "../utils/viewModels.js";
 import { parseContactCsv, csvSafeCell } from "../utils/csv.js";
 import { computeCallWindowDelay } from "../utils/callWindow.js";
 import { callQueue } from "../queues/callQueue.js";
@@ -38,17 +44,53 @@ campaignRoutes.get(
     const paginated =
       req.query.page !== undefined || req.query.limit !== undefined || !!search || !!status;
 
+    // Step 1: fetch campaigns WITHOUT inlined students. Cheap.
     const [campaigns, total] = await Promise.all([
       prisma.campaign.findMany({
         where,
-        include: { agent: true, students: true },
+        include: { agent: true },
         orderBy: { createdAt: "desc" },
         ...(paginated ? { skip, take: limit } : {})
       }),
       prisma.campaign.count({ where })
     ]);
 
-    const rows = campaigns.map(mapCampaign);
+    // Step 2: aggregate student counts for the campaigns we're returning,
+    // in ONE groupBy query rather than N×M serialization. This used to
+    // include every student of every campaign in the payload — for an org
+    // with 50 campaigns × 1000 students that was 50,000 student records
+    // shipped per page request.
+    const campaignIds = campaigns.map((c) => c.id);
+    const grouped = campaignIds.length
+      ? await prisma.student.groupBy({
+          by: ["campaignId", "latestStatus"],
+          where: { campaignId: { in: campaignIds } },
+          _count: { _all: true }
+        })
+      : [];
+
+    const countsByCampaign = new Map<string, CampaignStudentCounts>();
+    for (const id of campaignIds) {
+      countsByCampaign.set(id, { total: 0, completed: 0, failed: 0, pending: 0 });
+    }
+    for (const row of grouped) {
+      const c = countsByCampaign.get(row.campaignId);
+      if (!c) continue;
+      const n = row._count._all;
+      c.total += n;
+      if (row.latestStatus === "completed") c.completed += n;
+      else if (["failed", "no-answer", "busy"].includes(row.latestStatus)) c.failed += n;
+    }
+    for (const c of countsByCampaign.values()) {
+      c.pending = Math.max(0, c.total - c.completed - c.failed);
+    }
+
+    const rows = campaigns.map((c) =>
+      mapCampaignSummary(
+        c,
+        countsByCampaign.get(c.id) ?? { total: 0, completed: 0, failed: 0, pending: 0 }
+      )
+    );
     if (!paginated) {
       res.json(rows);
       return;

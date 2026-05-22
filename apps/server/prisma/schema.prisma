@@ -321,6 +321,18 @@ model Call {
   @@index([providerCallId])
   @@index([status, ratingStatus])
   @@index([agentId])
+  // Covers the Call History + Ratings filter: org-scoped + status + (sub)
+  // status + recent-first sort. Without this, Mongo had to combine several
+  // single-field indexes and re-sort in memory once the dataset crossed a
+  // few thousand rows per org.
+  @@index([organizationId, status, startedAt])
+  // Covers the rating worker / Ratings list filter:
+  // (org, status IN […], ratingStatus, sort by startedAt).
+  @@index([organizationId, ratingStatus, startedAt])
+  // Covers parent-completion check after each terminal status (batch +
+  // campaign workflows) — "any pending call in this batch/campaign?".
+  @@index([batchId, status])
+  @@index([campaignId, status])
 }
 
 model CallRating {

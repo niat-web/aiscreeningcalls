@@ -63,8 +63,16 @@ ratingQueue.on("failed", (job, err) => {
   console.error(`[ratingQueue] Job ${job.id} failed:`, err.message);
 });
 
+// Rate-limited: Redis-down errors fire every few hundred ms — log once
+// every 30 seconds.
+let lastRatingQueueErrorLogAt = 0;
 ratingQueue.on("error", (err) => {
-  console.error("[ratingQueue] Queue error:", err.message);
+  const now = Date.now();
+  if (now - lastRatingQueueErrorLogAt < 30_000) return;
+  lastRatingQueueErrorLogAt = now;
+  console.error(
+    `[ratingQueue] Queue error: ${err.message || "(no message)"} (further errors suppressed for 30s)`
+  );
 });
 
 // Detect stalled jobs (worker crashed mid-processing)

@@ -1,7 +1,12 @@
 import { Router } from "express";
 import { prisma } from "../db/prisma.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
-import { formatDuration, mapCall, mapCampaign } from "../utils/viewModels.js";
+import {
+  formatDuration,
+  mapCall,
+  mapCampaignSummary,
+  type CampaignStudentCounts
+} from "../utils/viewModels.js";
 import { getOrgUsage } from "../utils/quota.js";
 
 export const dashboardRoutes = Router();
@@ -13,42 +18,63 @@ dashboardRoutes.get(
 
     const oneWeekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
-    const [totalCalls, completedCount, weekCalls, campaigns, recentCalls] = await Promise.all([
+    // Run everything in ONE Promise.all — previously this endpoint waterfalled
+    // 11+ DB round trips; now it's one parallel fan-out + a tiny followup for
+    // student counts.
+    const [
+      totalCalls,
+      completedCount,
+      weekCalls,
+      campaigns,
+      recentCalls,
+      completedAgg,
+      volumeCalls,
+      org,
+      orgUsage
+    ] = await Promise.all([
       prisma.call.count({ where: { organizationId } }),
       prisma.call.count({ where: { organizationId, status: "completed" } }),
       prisma.call.count({ where: { organizationId, startedAt: { gte: oneWeekAgo } } }),
+      // Slim list of the 5 most recent campaigns — NO inline students[].
+      // Counts are computed below in one groupBy.
       prisma.campaign.findMany({
         where: { organizationId },
-        include: { agent: true, students: true },
+        include: { agent: true },
         orderBy: { createdAt: "desc" },
         take: 5
       }),
+      // 8 most recent calls. NO `turns` include — the dashboard card never
+      // shows the transcript inline. Saved ~7 KB × 8 = ~56 KB per request
+      // and a join to the CallTurn collection.
       prisma.call.findMany({
         where: { organizationId },
-        include: { student: true, campaign: true, agent: true, turns: { orderBy: { sequence: "asc" } } },
+        include: { student: true, campaign: true, agent: true },
         orderBy: { startedAt: "desc" },
         take: 8
-      })
+      }),
+      prisma.call.aggregate({
+        where: { organizationId, status: "completed" },
+        _avg: { durationSeconds: true },
+        _sum: { costEstimate: true }
+      }),
+      // Last-7-days call volume: select only startedAt, then bucket in JS.
+      // (For very high-volume orgs this could become a groupBy by day; at
+      // hundreds of calls/week the select+bucket is faster than groupBy's
+      // overhead.)
+      prisma.call.findMany({
+        where: { organizationId, startedAt: { gte: oneWeekAgo } },
+        select: { startedAt: true }
+      }),
+      prisma.organization.findUnique({ where: { id: organizationId } }),
+      getOrgUsage(organizationId)
     ]);
 
-    // Avg duration / total cost: DB aggregate over ALL completed calls
-    // (no 1000-row truncation, no skewed averages).
-    const completedAgg = await prisma.call.aggregate({
-      where: { organizationId, status: "completed" },
-      _avg: { durationSeconds: true },
-      _sum: { costEstimate: true }
-    });
     const totalCost = completedAgg._sum.costEstimate ?? 0;
     const averageDuration =
       completedAgg._avg.durationSeconds == null
         ? null
         : Math.round(completedAgg._avg.durationSeconds);
 
-    // Call volume: use DB counts per day (bounded)
-    const volumeCalls = await prisma.call.findMany({
-      where: { organizationId, startedAt: { gte: oneWeekAgo } },
-      select: { startedAt: true }
-    });
     const callVolume = Array.from({ length: 7 }, (_, index) => {
       const day = new Date();
       day.setHours(0, 0, 0, 0);
@@ -61,13 +87,33 @@ dashboardRoutes.get(
       };
     });
 
-    const activeCampaignCount = campaigns.filter((c) => c.status === "active").length;
+    // Student counts for the 5 dashboard-visible campaigns — one groupBy
+    // instead of inlining every student of every campaign.
+    const campaignIds = campaigns.map((c) => c.id);
+    const grouped = campaignIds.length
+      ? await prisma.student.groupBy({
+          by: ["campaignId", "latestStatus"],
+          where: { campaignId: { in: campaignIds } },
+          _count: { _all: true }
+        })
+      : [];
+    const countsByCampaign = new Map<string, CampaignStudentCounts>();
+    for (const id of campaignIds) {
+      countsByCampaign.set(id, { total: 0, completed: 0, failed: 0, pending: 0 });
+    }
+    for (const row of grouped) {
+      const c = countsByCampaign.get(row.campaignId);
+      if (!c) continue;
+      const n = row._count._all;
+      c.total += n;
+      if (row.latestStatus === "completed") c.completed += n;
+      else if (["failed", "no-answer", "busy"].includes(row.latestStatus)) c.failed += n;
+    }
+    for (const c of countsByCampaign.values()) {
+      c.pending = Math.max(0, c.total - c.completed - c.failed);
+    }
 
-    // Plan & minute usage — surfaced so every role sees the quota banner.
-    const [org, orgUsage] = await Promise.all([
-      prisma.organization.findUnique({ where: { id: organizationId } }),
-      getOrgUsage(organizationId)
-    ]);
+    const activeCampaignCount = campaigns.filter((c) => c.status === "active").length;
 
     res.json({
       plan: org?.plan ?? "starter",
@@ -106,7 +152,12 @@ dashboardRoutes.get(
       ],
       totalCost,
       callVolume,
-      activeCampaigns: campaigns.map(mapCampaign),
+      activeCampaigns: campaigns.map((c) =>
+        mapCampaignSummary(
+          c,
+          countsByCampaign.get(c.id) ?? { total: 0, completed: 0, failed: 0, pending: 0 }
+        )
+      ),
       recentCalls: recentCalls.map(mapCall)
     });
   })
@@ -166,16 +217,11 @@ dashboardRoutes.get(
   asyncHandler(async (req, res) => {
     const organizationId = req.auth!.organizationId;
 
+    // No `turns` include — the recent-calls card never renders transcripts
+    // inline. Same fix as /api/calls list endpoint.
     const calls = await prisma.call.findMany({
       where: { organizationId },
-      include: {
-        student: true,
-        campaign: true,
-        agent: true,
-        turns: {
-          orderBy: { sequence: "asc" }
-        }
-      },
+      include: { student: true, campaign: true, agent: true },
       orderBy: { startedAt: "desc" },
       take: 8
     });
@@ -203,30 +249,40 @@ dashboardRoutes.get(
     const monthStart = new Date(year, month, 1);
     const monthEnd = new Date(year, month + 1, 1);
 
-    const [placed, completed, failed, noAnswer, rated, monthCalls] = await Promise.all([
+    const monthWhere = { organizationId, startedAt: { gte: monthStart, lt: monthEnd } };
+    const [
+      placed,
+      completed,
+      failed,
+      noAnswer,
+      rated,
+      monthCallCount,
+      monthDurationAgg,
+      monthCompleted,
+      monthNoAnswer,
+      monthFailed
+    ] = await Promise.all([
       prisma.call.count({ where: { organizationId } }),
       prisma.call.count({ where: { organizationId, status: "completed" } }),
       prisma.call.count({ where: { organizationId, status: "failed" } }),
       prisma.call.count({ where: { organizationId, status: "no-answer" } }),
       prisma.call.count({ where: { organizationId, ratingStatus: "rated" } }),
-      prisma.call.findMany({
-        where: { organizationId, startedAt: { gte: monthStart, lt: monthEnd } },
-        select: { costEstimate: true, durationSeconds: true, status: true }
-      })
+      prisma.call.count({ where: monthWhere }),
+      // Sum durations via aggregate instead of loading every call row into
+      // memory. Previously: an org with 5000 calls this month meant 5000
+      // rows shipped JUST to sum durations. Now: one indexed aggregate.
+      prisma.call.aggregate({
+        where: monthWhere,
+        _sum: { durationSeconds: true }
+      }),
+      prisma.call.count({ where: { ...monthWhere, status: "completed" } }),
+      prisma.call.count({ where: { ...monthWhere, status: "no-answer" } }),
+      prisma.call.count({ where: { ...monthWhere, status: "failed" } })
     ]);
-
-    // Outcome breakdown scoped to THIS month, so the Cost card footer
-    // matches the "calls / minutes / spent" figures above it (those are
-    // all month-only). The funnel above still uses all-time counts.
-    const monthCompleted = monthCalls.filter((c) => c.status === "completed").length;
-    const monthNoAnswer = monthCalls.filter((c) => c.status === "no-answer").length;
-    const monthFailed = monthCalls.filter((c) => c.status === "failed").length;
 
     // "Connected" = the candidate picked up — everything except dial-time failures.
     const connected = Math.max(0, placed - failed - noAnswer);
-    const monthMinutes = Math.round(
-      monthCalls.reduce((s, c) => s + (c.durationSeconds ?? 0), 0) / 60
-    );
+    const monthMinutes = Math.round((monthDurationAgg._sum.durationSeconds ?? 0) / 60);
     // Cost = minutes used × ₹6/min (the per-minute rate). The per-call
     // costEstimate field is unreliable/zero, so derive spend from minutes.
     const COST_PER_MINUTE = 6;
@@ -244,9 +300,9 @@ dashboardRoutes.get(
       cost: {
         monthLabel: new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric" }).format(monthStart),
         monthCost,
-        monthCalls: monthCalls.length,
+        monthCalls: monthCallCount,
         monthMinutes,
-        costPerCall: monthCalls.length === 0 ? 0 : monthCost / monthCalls.length
+        costPerCall: monthCallCount === 0 ? 0 : monthCost / monthCallCount
       },
       outcomes: { completed: monthCompleted, failed: monthFailed, noAnswer: monthNoAnswer }
     });

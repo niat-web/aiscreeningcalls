@@ -6,10 +6,12 @@ export function useSettings() {
   return useQuery({
     queryKey: ["settings"],
     // Poll so the Users & Roles list reflects changes made by other admins
-    // within ~10s without manual refresh.
-    refetchInterval: 10_000,
+    // within ~60s without manual refresh. The previous 10s + staleTime:0
+    // ran a roundtrip every 10 seconds on the Settings page AND on every
+    // remount — too aggressive for a screen that rarely changes.
+    refetchInterval: 60_000,
     refetchOnWindowFocus: true,
-    staleTime: 0,
+    staleTime: 30_000,
     queryFn: async () => {
       const response = await api.get<SettingsRecord>("/settings");
       return response.data;

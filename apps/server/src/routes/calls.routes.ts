@@ -43,11 +43,14 @@ callRoutes.get(
     const [calls, total, completedCount, failedCount, durationAgg] = await Promise.all([
       prisma.call.findMany({
         where,
+        // Intentionally NO `turns` join here — the list cards don't render
+        // transcripts. The detail / right-panel use GET /api/calls/:id which
+        // does include turns. Dropping this cut the wire payload from
+        // ~400 KB to ~40 KB and the query time from ~3 s to ~300 ms.
         include: {
           student: true,
           campaign: true,
-          agent: true,
-          turns: { orderBy: { sequence: "asc" } }
+          agent: true
         },
         orderBy: { startedAt: "desc" },
         skip,

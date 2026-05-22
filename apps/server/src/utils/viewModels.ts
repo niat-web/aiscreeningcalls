@@ -118,7 +118,11 @@ interface CallEntity {
   student: StudentEntity | null;
   campaign: CampaignEntity | null;
   agent: AgentEntity | null;
-  turns: Array<CallTurnEntity>;
+  // Optional: list endpoints SHOULD NOT eagerly load turns (per-row joins
+  // were sending ~7 KB of transcript per row × 50 rows = ~400 KB responses).
+  // Detail endpoints still pass turns; mapCall returns an empty transcript
+  // array when they are absent.
+  turns?: Array<CallTurnEntity>;
 }
 
 function sentenceCase(value: string) {
@@ -326,11 +330,18 @@ export function mapCall(call: CallEntity) {
     provider: call.telephonyProvider as "plivo",
     startedAt: formatRelativeTime(call.startedAt),
     summary: call.summaryText ?? "",
-    transcript: call.turns.map((turn) => ({
+    transcript: (call.turns ?? []).map((turn) => ({
       speaker: turn.speaker === "assistant" ? ("Bot" as const) : ("Candidate" as const),
       text: turn.text
     }))
   };
+}
+
+export interface CampaignStudentCounts {
+  total: number;
+  completed: number;
+  failed: number;
+  pending: number;
 }
 
 export function mapCampaign(
@@ -359,6 +370,34 @@ export function mapCampaign(
     completedStudents,
     failedStudents,
     pendingStudents,
+    createdAt: formatRelativeTime(campaign.createdAt)
+  };
+}
+
+/**
+ * Slim version for list endpoints. Identical wire shape to mapCampaign but
+ * takes pre-computed counts (from a single groupBy over the Student table)
+ * instead of an inlined students array. Eliminates the N×M serialization
+ * blowup on the campaigns list endpoint.
+ */
+export function mapCampaignSummary(
+  campaign: CampaignEntity & { agent: AgentEntity },
+  counts: CampaignStudentCounts
+) {
+  return {
+    id: campaign.id,
+    name: campaign.name,
+    agentName: campaign.agent.name,
+    telephonyProvider: campaign.telephonyProvider as "plivo",
+    fromNumber: campaign.fromNumber,
+    status: titleCase(campaign.status) as "Running" | "Paused" | "Completed" | "Draft",
+    callWindowStart: campaign.callWindowStart,
+    callWindowEnd: campaign.callWindowEnd,
+    timezone: campaign.timezone,
+    totalStudents: counts.total,
+    completedStudents: counts.completed,
+    failedStudents: counts.failed,
+    pendingStudents: counts.pending,
     createdAt: formatRelativeTime(campaign.createdAt)
   };
 }

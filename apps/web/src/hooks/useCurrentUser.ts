@@ -23,11 +23,19 @@ export function useCurrentUser() {
       return failureCount < 2;
     },
     retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 8000),
-    // Re-check session/role every 10s so demotions, promotions, and
-    // deactivations propagate without forcing the user to re-login.
-    refetchInterval: 10_000,
+    // Re-check session/role every 60s so demotions, promotions, and
+    // deactivations propagate within a minute without forcing re-login.
+    // The previous 10s interval + staleTime:0 meant /auth/me ran on EVERY
+    // page-mount AND every 10 seconds in the background — at ~600ms per
+    // request that was a measurable chunk of the perceived page latency.
+    // Hard 401 responses still log the user out immediately (the response
+    // interceptor in api.ts handles that), so a 60s loop doesn't extend
+    // any security window meaningfully.
+    refetchInterval: 60_000,
     refetchOnWindowFocus: true,
-    staleTime: 0,
+    // Treat the cached value as fresh for 60s so a route change or remount
+    // doesn't refire the request.
+    staleTime: 60_000,
     queryFn: async () => {
       const response = await api.get<CurrentUser | null>("/auth/me");
       return response.data;

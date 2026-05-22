@@ -14,6 +14,59 @@ function readBearerToken(request: Request) {
   return authorization.slice("Bearer ".length).trim();
 }
 
+// ─── User-record cache ───────────────────────────────────────────────────
+// Auth middleware used to fetch the user from MongoDB on EVERY API request
+// to keep role + isActive fresh. With ~200 ms Atlas round-trip and ~6
+// parallel requests per page load, that was the dominant source of
+// perceived slowness app-wide.
+//
+// Cache for a short TTL so role demotions / deactivations still propagate
+// within ~30 seconds. Logout fully invalidates via the JWT blacklist, so
+// the cache can't keep a revoked session alive.
+interface CachedUser {
+  id: string;
+  organizationId: string;
+  role: string;
+  isActive: boolean;
+  isPlatformAdmin: boolean;
+}
+const USER_CACHE_TTL_MS = 30_000;
+const userCache = new Map<string, { user: CachedUser; expiresAt: number }>();
+
+async function loadUser(userId: string): Promise<CachedUser | null> {
+  const cached = userCache.get(userId);
+  const now = Date.now();
+  if (cached && cached.expiresAt > now) {
+    return cached.user;
+  }
+  const fresh = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, organizationId: true, role: true, isActive: true, isPlatformAdmin: true }
+  });
+  if (!fresh) {
+    userCache.delete(userId);
+    return null;
+  }
+  userCache.set(userId, { user: fresh, expiresAt: now + USER_CACHE_TTL_MS });
+  // Lazy cleanup: every 200 accesses, sweep expired entries so the map
+  // doesn't grow unbounded on a long-running process.
+  if (userCache.size > 200 && Math.random() < 0.01) {
+    for (const [k, v] of userCache.entries()) {
+      if (v.expiresAt <= now) userCache.delete(k);
+    }
+  }
+  return fresh;
+}
+
+/**
+ * Drop a user from the cache. Call this from any route that materially
+ * changes a user's role / isActive / isPlatformAdmin so the change takes
+ * effect immediately instead of after the 30-second TTL.
+ */
+export function invalidateUserCache(userId: string): void {
+  userCache.delete(userId);
+}
+
 export async function authMiddleware(req: Request, res: Response, next: NextFunction) {
   const token = readBearerToken(req);
 
@@ -36,16 +89,15 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
     return;
   }
 
-  // Source of truth for role + activation is the DB, not the JWT.
-  // Re-reading per request lets role changes and deactivations take effect
-  // on the next API call instead of waiting for token expiry.
+  // Source of truth for role + activation is the DB, but we cache the
+  // record briefly to avoid the 6-trips-to-Atlas penalty on parallel
+  // page-load fan-outs. See loadUser() above for the TTL semantics.
   try {
-    const user = await prisma.user.findUnique({
-      where: { id: payload.userId },
-      select: { id: true, organizationId: true, role: true, isActive: true, isPlatformAdmin: true }
-    });
+    const user = await loadUser(payload.userId);
 
     if (!user || !user.isActive) {
+      // Deactivated: don't keep a stale entry around.
+      userCache.delete(payload.userId);
       res.status(401).json({ message: "Session no longer valid." });
       return;
     }
