@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { EmbeddedRatingsTable } from "@/components/ratings/EmbeddedRatingsTable";
 import { Input } from "@/components/ui/Input";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Select } from "@/components/ui/Select";
@@ -387,6 +388,12 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
             </div>
           ) : null}
         </Card>
+      ) : null}
+
+      {/* Ratings for this batch — same dynamic-column table as /ratings,
+          pre-filtered to this batch's calls. */}
+      {tab === "overview" && batchId ? (
+        <EmbeddedRatingsTable batchId={batchId} contextLabel={batch.name} />
       ) : null}
 
       {tab === "items" ? (

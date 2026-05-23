@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Plus,
   Package,
@@ -13,6 +13,8 @@ import {
   Pencil,
   Trash2
 } from "lucide-react";
+import { RowActionMenu } from "@/components/ui/RowActionMenu";
+import { formatAbsoluteDateTime } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -125,6 +127,7 @@ export default function BatchesPage() {
   const resumeBatch = useResumeBatch();
   const deleteBatch = useDeleteBatch();
   const [pendingDelete, setPendingDelete] = useState<BatchRecord | null>(null);
+  const navigate = useNavigate();
 
   // Stat aggregates are computed over the visible page only. The total card
   // shows the full filtered count from the server.
@@ -215,124 +218,141 @@ export default function BatchesPage() {
         />
       ) : null}
 
-      <div className="batch-list">
-        {batches.map((batch) => {
-          const key = statusKey(batch.status);
-          const pct = batch.totalItems > 0
-            ? Math.round((batch.processedItems / batch.totalItems) * 100)
-            : 0;
+      {!isLoading && batches.length > 0 ? (
+        <Card className="form-card table-card">
+          <div className="data-table data-table--batches">
+            <div className="data-table__head">
+              <span>Batch</span>
+              <span>Status</span>
+              <span>Progress</span>
+              <span>Success</span>
+              <span>Failed</span>
+              <span>Created</span>
+              <span style={{ textAlign: "right" }}>Actions</span>
+            </div>
+            {batches.map((batch) => {
+              const key = statusKey(batch.status);
+              const pct = batch.totalItems > 0
+                ? Math.round((batch.processedItems / batch.totalItems) * 100)
+                : 0;
 
-          return (
-            <Card key={batch.id} className={`batch-card batch-card--${key}`}>
-              <div className="batch-card__head">
-                <div className={`batch-card__icon batch-card__icon--${key}`}>
-                  <Package size={18} />
-                </div>
-                <div className="batch-card__title">
-                  <div className="batch-card__name">{batch.name}</div>
-                  <div className="batch-card__meta">
-                    <span>{batch.agentName}</span>
-                    <span className="batch-card__meta-dot">·</span>
-                    <span>{batch.telephonyProvider}</span>
+              const menuItems = [
+                {
+                  label: "View",
+                  icon: <Eye size={13} />,
+                  onSelect: () => navigate(`/batches/${batch.id}/overview`)
+                },
+                ...(canLaunch(role, batch.status) && key === "draft"
+                  ? [
+                      {
+                        label: "Launch",
+                        icon: <Rocket size={13} />,
+                        onSelect: () => navigate(`/batches/${batch.id}/overview`)
+                      }
+                    ]
+                  : []),
+                ...(canPause(role, batch.status)
+                  ? [
+                      {
+                        label: "Pause",
+                        icon: <Pause size={13} />,
+                        onSelect: () => handlePause(batch.id),
+                        disabled: pauseBatch.isPending
+                      }
+                    ]
+                  : []),
+                ...(canResume(role, batch.status)
+                  ? [
+                      {
+                        label: "Resume",
+                        icon: <Play size={13} />,
+                        onSelect: () => handleResume(batch.id),
+                        disabled: resumeBatch.isPending
+                      }
+                    ]
+                  : []),
+                ...(canEdit(role, batch.status)
+                  ? [
+                      {
+                        label: "Edit",
+                        icon: <Pencil size={13} />,
+                        onSelect: () =>
+                          navigate(`/batches/${batch.id}/overview?edit=1`)
+                      }
+                    ]
+                  : []),
+                ...(canDelete(role, batch.status)
+                  ? [
+                      {
+                        label: "Delete",
+                        icon: <Trash2 size={13} />,
+                        danger: true,
+                        onSelect: () => setPendingDelete(batch)
+                      }
+                    ]
+                  : [])
+              ];
+
+              return (
+                <div
+                  key={batch.id}
+                  className="data-table__row data-table__row--clickable"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => navigate(`/batches/${batch.id}/overview`)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      navigate(`/batches/${batch.id}/overview`);
+                    }
+                  }}
+                >
+                  <div className="batch-row__name">
+                    <strong>{batch.name}</strong>
+                    <span>{batch.agentName} · {batch.telephonyProvider}</span>
+                  </div>
+
+                  <span>
+                    <StatusBadge tone={statusTone(batch.status)}>{batch.status}</StatusBadge>
+                  </span>
+
+                  <div className="batch-row__progress-cell">
+                    <div className="batch-row__progress-track">
+                      <div
+                        className={`batch-row__progress-fill batch-row__progress-fill--${key}`}
+                        style={{ width: `${pct}%` }}
+                        aria-hidden="true"
+                      />
+                    </div>
+                    <span className="batch-row__progress-label">
+                      {batch.processedItems} / {batch.totalItems} · {pct}%
+                    </span>
+                  </div>
+
+                  <span className="batch-row__metric batch-row__metric--success">
+                    {batch.successCount}
+                  </span>
+
+                  <span className="batch-row__metric batch-row__metric--failed">
+                    {batch.failedCount}
+                  </span>
+
+                  <span className="batch-row__date" title={batch.createdAt}>
+                    {formatAbsoluteDateTime(batch.createdAt)}
+                  </span>
+
+                  <div
+                    className="batch-row__actions"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <RowActionMenu items={menuItems} />
                   </div>
                 </div>
-                <StatusBadge tone={statusTone(batch.status)}>{batch.status}</StatusBadge>
-              </div>
-
-              <div className="batch-card__body">
-                <div className="batch-card__progress">
-                  <div className="batch-card__progress-track">
-                    <div
-                      className={`batch-card__progress-fill batch-card__progress-fill--${key}`}
-                      style={{ width: `${pct}%` }}
-                      aria-hidden="true"
-                    />
-                  </div>
-                  <div className="batch-card__progress-label">
-                    <strong>{batch.processedItems}</strong>
-                    <span>of</span>
-                    <strong>{batch.totalItems}</strong>
-                    <span>processed · {pct}%</span>
-                  </div>
-                </div>
-
-                <div className="batch-card__stats">
-                  <div className="batch-card__stat">
-                    <span className="batch-card__stat-num">{batch.successCount}</span>
-                    <span className="batch-card__stat-dot batch-card__stat-dot--success" />
-                    <span className="batch-card__stat-label">Success</span>
-                  </div>
-                  <div className="batch-card__stat">
-                    <span className="batch-card__stat-num">{batch.failedCount}</span>
-                    <span className="batch-card__stat-dot batch-card__stat-dot--failed" />
-                    <span className="batch-card__stat-label">Failed</span>
-                  </div>
-                </div>
-
-                <div className="batch-card__actions">
-                  <Link to={`/batches/${batch.id}/overview`}>
-                    <Button title="View details">
-                      <Eye size={13} />
-                      <span>View</span>
-                    </Button>
-                  </Link>
-
-                  {canLaunch(role, batch.status) && key === "draft" ? (
-                    <Link to={`/batches/${batch.id}/overview`}>
-                      <Button variant="primary" title="Upload CSV and launch">
-                        <Rocket size={13} />
-                        <span>Launch</span>
-                      </Button>
-                    </Link>
-                  ) : null}
-
-                  {canPause(role, batch.status) ? (
-                    <Button
-                      title="Pause batch"
-                      onClick={() => handlePause(batch.id)}
-                      disabled={pauseBatch.isPending}
-                    >
-                      <Pause size={13} />
-                      <span>Pause</span>
-                    </Button>
-                  ) : null}
-
-                  {canResume(role, batch.status) ? (
-                    <Button
-                      variant="primary"
-                      title="Resume batch"
-                      onClick={() => handleResume(batch.id)}
-                      disabled={resumeBatch.isPending}
-                    >
-                      <Play size={13} />
-                      <span>Resume</span>
-                    </Button>
-                  ) : null}
-
-                  {canEdit(role, batch.status) ? (
-                    <Link to={`/batches/${batch.id}/overview?edit=1`}>
-                      <Button title="Edit batch" className="batch-card__icon-btn" aria-label="Edit">
-                        <Pencil size={13} />
-                      </Button>
-                    </Link>
-                  ) : null}
-
-                  {canDelete(role, batch.status) ? (
-                    <Button
-                      title="Delete batch"
-                      className="batch-card__icon-btn batch-card__icon-btn--danger"
-                      aria-label="Delete"
-                      onClick={() => setPendingDelete(batch)}
-                    >
-                      <Trash2 size={13} />
-                    </Button>
-                  ) : null}
-                </div>
-              </div>
-            </Card>
-          );
-        })}
-      </div>
+              );
+            })}
+          </div>
+        </Card>
+      ) : null}
 
       {/* Only render the pagination strip when there's actually more than
           one page worth of batches — keeps the page clean for small lists. */}

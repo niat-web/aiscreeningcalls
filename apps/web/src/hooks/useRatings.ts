@@ -6,6 +6,7 @@ export interface RatingsFilters {
   source?: "all" | "test" | "campaign";
   agentId?: string;
   campaignId?: string;
+  batchId?: string;
   search?: string;
   page?: number;
   limit?: number;
@@ -19,6 +20,7 @@ export function useRatings(filters: RatingsFilters = {}) {
       if (filters.source && filters.source !== "all") params.set("source", filters.source);
       if (filters.agentId) params.set("agentId", filters.agentId);
       if (filters.campaignId) params.set("campaignId", filters.campaignId);
+      if (filters.batchId) params.set("batchId", filters.batchId);
       if (filters.search) params.set("search", filters.search);
       if (filters.page) params.set("page", String(filters.page));
       if (filters.limit) params.set("limit", String(filters.limit));

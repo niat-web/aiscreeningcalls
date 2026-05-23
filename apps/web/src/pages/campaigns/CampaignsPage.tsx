@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Plus,
   Users,
@@ -7,11 +7,11 @@ import {
   XCircle,
   Clock,
   Eye,
-  MoreVertical,
   Pencil,
-  Trash2,
-  Megaphone
+  Trash2
 } from "lucide-react";
+import { RowActionMenu } from "@/components/ui/RowActionMenu";
+import { formatAbsoluteDateTime } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -91,32 +91,18 @@ export default function CampaignsPage() {
 
   const deleteCampaign = useDeleteCampaign();
 
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<CampaignRecord | null>(null);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const navigate = useNavigate();
 
   // Stat aggregates over the visible page.
   const totalStudents = campaigns.reduce((s, c) => s + c.totalStudents, 0);
   const completedStudents = campaigns.reduce((s, c) => s + c.completedStudents, 0);
   const failedStudents = campaigns.reduce((s, c) => s + c.failedStudents, 0);
 
-  // Close 3-dot menu when clicking elsewhere
-  const menuRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    if (!openMenuId) return;
-    function handleClickOutside(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setOpenMenuId(null);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [openMenuId]);
-
   function openDeleteFor(campaign: CampaignRecord) {
     setPendingDelete(campaign);
     setDeleteConfirmText("");
-    setOpenMenuId(null);
   }
 
   function handleConfirmDelete() {
@@ -199,160 +185,122 @@ export default function CampaignsPage() {
         />
       ) : null}
 
-      <div className="batch-list">
-        {campaigns.map((campaign) => {
-          const key = statusKey(campaign.status);
-          const processed = campaign.completedStudents + campaign.failedStudents;
-          const pct = campaign.totalStudents > 0
-            ? Math.round((processed / campaign.totalStudents) * 100)
-            : 0;
-          const canEditCampaign = isAdmin(role) && key !== "active";
-          const canDeleteCampaign = isAdmin(role) && key !== "active";
+      {!isLoading && campaigns.length > 0 ? (
+        <Card className="form-card table-card">
+          <div className="data-table data-table--campaigns">
+            <div className="data-table__head">
+              <span>Campaign</span>
+              <span>Status</span>
+              <span>Progress</span>
+              <span>Total</span>
+              <span>Completed</span>
+              <span>Failed</span>
+              <span>Pending</span>
+              <span>Created</span>
+              <span style={{ textAlign: "right" }}>Actions</span>
+            </div>
+            {campaigns.map((campaign) => {
+              const key = statusKey(campaign.status);
+              const processed = campaign.completedStudents + campaign.failedStudents;
+              const pct = campaign.totalStudents > 0
+                ? Math.round((processed / campaign.totalStudents) * 100)
+                : 0;
+              const canEditCampaign = isAdmin(role) && key !== "active";
+              const canDeleteCampaign = isAdmin(role) && key !== "active";
 
-          return (
-            <Card key={campaign.id} className={`batch-card batch-card--${key}`}>
-              <div className="batch-card__head">
-                <div className={`batch-card__icon batch-card__icon--${key}`}>
-                  <Megaphone size={18} />
-                </div>
-                <div className="batch-card__title">
-                  <div className="batch-card__name">{campaign.name}</div>
-                  <div className="batch-card__meta">
-                    <span>{campaign.agentName}</span>
-                    <span className="batch-card__meta-dot">·</span>
-                    <span>{campaign.telephonyProvider}</span>
-                    <span className="batch-card__meta-dot">·</span>
-                    <span>{campaign.fromNumber}</span>
+              const menuItems = [
+                {
+                  label: "View",
+                  icon: <Eye size={13} />,
+                  onSelect: () => navigate(`/campaigns/${campaign.id}/overview`)
+                },
+                ...(canEditCampaign
+                  ? [
+                      {
+                        label: "Edit",
+                        icon: <Pencil size={13} />,
+                        onSelect: () =>
+                          navigate(`/campaigns/${campaign.id}/overview?edit=1`)
+                      }
+                    ]
+                  : []),
+                ...(canDeleteCampaign
+                  ? [
+                      {
+                        label: "Delete",
+                        icon: <Trash2 size={13} />,
+                        danger: true,
+                        onSelect: () => openDeleteFor(campaign)
+                      }
+                    ]
+                  : [])
+              ];
+
+              return (
+                <div
+                  key={campaign.id}
+                  className="data-table__row data-table__row--clickable"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => navigate(`/campaigns/${campaign.id}/overview`)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      navigate(`/campaigns/${campaign.id}/overview`);
+                    }
+                  }}
+                >
+                  <div className="batch-row__name">
+                    <strong>{campaign.name}</strong>
+                    <span>
+                      {campaign.agentName} · {campaign.telephonyProvider} · {campaign.fromNumber}
+                    </span>
                   </div>
-                </div>
-                <StatusBadge tone={statusTone(campaign.status)}>{campaign.status}</StatusBadge>
 
-                {(canEditCampaign || canDeleteCampaign) ? (
-                  <div
-                    style={{ position: "relative", marginLeft: 8 }}
-                    ref={openMenuId === campaign.id ? menuRef : null}
-                  >
-                    <Button
-                      title="More actions"
-                      aria-label="More actions"
-                      className="batch-card__icon-btn"
-                      onClick={() => setOpenMenuId(openMenuId === campaign.id ? null : campaign.id)}
-                    >
-                      <MoreVertical size={14} />
-                    </Button>
-                    {openMenuId === campaign.id ? (
+                  <span>
+                    <StatusBadge tone={statusTone(campaign.status)}>{campaign.status}</StatusBadge>
+                  </span>
+
+                  <div className="batch-row__progress-cell">
+                    <div className="batch-row__progress-track">
                       <div
-                        role="menu"
-                        style={{
-                          position: "absolute",
-                          top: "calc(100% + 4px)",
-                          right: 0,
-                          minWidth: 160,
-                          background: "var(--surface, #fff)",
-                          border: "1px solid var(--border, rgba(0,0,0,0.08))",
-                          borderRadius: 10,
-                          boxShadow: "0 8px 20px rgba(0,0,0,0.08)",
-                          padding: 4,
-                          zIndex: 20
-                        }}
-                      >
-                        {canEditCampaign ? (
-                          <Link
-                            to={`/campaigns/${campaign.id}/overview?edit=1`}
-                            onClick={() => setOpenMenuId(null)}
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              gap: 8,
-                              padding: "8px 10px",
-                              borderRadius: 6,
-                              fontSize: 13,
-                              color: "var(--text)",
-                              textDecoration: "none"
-                            }}
-                            role="menuitem"
-                          >
-                            <Pencil size={13} /> Edit
-                          </Link>
-                        ) : null}
-                        {canDeleteCampaign ? (
-                          <button
-                            type="button"
-                            onClick={() => openDeleteFor(campaign)}
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              gap: 8,
-                              padding: "8px 10px",
-                              borderRadius: 6,
-                              fontSize: 13,
-                              color: "var(--red, #dc2626)",
-                              background: "transparent",
-                              border: "none",
-                              width: "100%",
-                              textAlign: "left",
-                              cursor: "pointer"
-                            }}
-                            role="menuitem"
-                          >
-                            <Trash2 size={13} /> Delete
-                          </button>
-                        ) : null}
-                      </div>
-                    ) : null}
+                        className={`batch-row__progress-fill batch-row__progress-fill--${key}`}
+                        style={{ width: `${pct}%` }}
+                        aria-hidden="true"
+                      />
+                    </div>
+                    <span className="batch-row__progress-label">
+                      {processed} / {campaign.totalStudents} · {pct}%
+                    </span>
                   </div>
-                ) : null}
-              </div>
 
-              <div className="batch-card__body">
-                <div className="batch-card__progress">
-                  <div className="batch-card__progress-track">
-                    <div
-                      className={`batch-card__progress-fill batch-card__progress-fill--${key}`}
-                      style={{ width: `${pct}%` }}
-                      aria-hidden="true"
-                    />
-                  </div>
-                  <div className="batch-card__progress-label">
-                    <strong>{processed}</strong>
-                    <span>of</span>
-                    <strong>{campaign.totalStudents}</strong>
-                    <span>processed · {pct}%</span>
+                  <span className="batch-row__metric">{campaign.totalStudents}</span>
+                  <span className="batch-row__metric batch-row__metric--success">
+                    {campaign.completedStudents}
+                  </span>
+                  <span className="batch-row__metric batch-row__metric--failed">
+                    {campaign.failedStudents}
+                  </span>
+                  <span className="batch-row__metric batch-row__metric--pending">
+                    {campaign.pendingStudents}
+                  </span>
+
+                  <span className="batch-row__date" title={campaign.createdAt}>
+                    {formatAbsoluteDateTime(campaign.createdAt)}
+                  </span>
+
+                  <div
+                    className="batch-row__actions"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <RowActionMenu items={menuItems} />
                   </div>
                 </div>
-
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
-                  <div style={{ textAlign: "center", padding: "8px 0", borderRadius: 10, background: "var(--slate-soft)" }}>
-                    <div style={{ fontSize: 18, fontWeight: 700 }}>{campaign.totalStudents}</div>
-                    <div style={{ fontSize: 11, color: "var(--text-muted)" }}>Total</div>
-                  </div>
-                  <div style={{ textAlign: "center", padding: "8px 0", borderRadius: 10, background: "var(--green-soft)" }}>
-                    <div style={{ fontSize: 18, fontWeight: 700, color: "var(--green)" }}>{campaign.completedStudents}</div>
-                    <div style={{ fontSize: 11, color: "var(--text-muted)" }}>Completed</div>
-                  </div>
-                  <div style={{ textAlign: "center", padding: "8px 0", borderRadius: 10, background: "var(--red-soft)" }}>
-                    <div style={{ fontSize: 18, fontWeight: 700, color: "var(--red)" }}>{campaign.failedStudents}</div>
-                    <div style={{ fontSize: 11, color: "var(--text-muted)" }}>Failed</div>
-                  </div>
-                  <div style={{ textAlign: "center", padding: "8px 0", borderRadius: 10, background: "var(--amber-soft)" }}>
-                    <div style={{ fontSize: 18, fontWeight: 700, color: "var(--amber)" }}>{campaign.pendingStudents}</div>
-                    <div style={{ fontSize: 11, color: "var(--text-muted)" }}>Pending</div>
-                  </div>
-                </div>
-
-                <div className="batch-card__actions">
-                  <Link to={`/campaigns/${campaign.id}/overview`}>
-                    <Button variant="primary" title="View details">
-                      <Eye size={13} />
-                      <span>View Details</span>
-                    </Button>
-                  </Link>
-                </div>
-              </div>
-            </Card>
-          );
-        })}
-      </div>
+              );
+            })}
+          </div>
+        </Card>
+      ) : null}
 
       {/* Only render the pagination strip when there's more than one page
           worth of campaigns — keeps the page clean for small lists. */}

@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { NavLink, useNavigate, useParams } from "react-router-dom";
-import { Download, FileText, Pause, Pencil, Play, Rocket, Trash2, Upload, X } from "lucide-react";
+import { ArrowLeft, Download, FileText, Pause, Pencil, Play, Rocket, Trash2, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { EmbeddedRatingsTable } from "@/components/ratings/EmbeddedRatingsTable";
+import { formatTime12h } from "@/lib/utils";
 import { Input } from "@/components/ui/Input";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Select } from "@/components/ui/Select";
@@ -197,6 +199,14 @@ export default function CampaignDetailPage({ tab }: CampaignDetailPageProps) {
 
   return (
     <div className="page-stack">
+      <button
+        type="button"
+        className="batch-detail__back"
+        onClick={() => navigate("/campaigns")}
+      >
+        <ArrowLeft size={14} />
+        <span>Back to campaigns</span>
+      </button>
       <div className="page-header-row page-header-row--toolbar-safe">
         <PageHeader title={campaign.name} subtitle={subtitle} />
         <div className="batch-detail__actions">
@@ -276,7 +286,7 @@ export default function CampaignDetailPage({ tab }: CampaignDetailPageProps) {
           </div>
           <p style={{ marginTop: 12, fontSize: 13, color: "var(--text-muted)" }}>
             <strong style={{ color: "var(--text-secondary)" }}>Calling window:</strong>{" "}
-            {campaign.callWindowStart}&ndash;{campaign.callWindowEnd} ({campaign.timezone}).
+            {formatTime12h(campaign.callWindowStart)}&nbsp;&ndash;&nbsp;{formatTime12h(campaign.callWindowEnd)} ({campaign.timezone}).
             Calls started outside this window are held until it next opens.
           </p>
           {k === "draft" && campaign.totalStudents === 0 ? (
@@ -285,6 +295,12 @@ export default function CampaignDetailPage({ tab }: CampaignDetailPageProps) {
             </p>
           ) : null}
         </Card>
+      ) : null}
+
+      {/* Ratings for this campaign — same dynamic-column table as /ratings,
+          pre-filtered to this campaign's calls. */}
+      {tab === "overview" && campaignId ? (
+        <EmbeddedRatingsTable campaignId={campaignId} contextLabel={campaign.name} />
       ) : null}
 
       {tab === "calls" ? (

@@ -20,6 +20,7 @@ ratingRoutes.get(
     const source = String(req.query.source ?? "all");
     const agentId = req.query.agentId ? String(req.query.agentId) : undefined;
     const campaignId = req.query.campaignId ? String(req.query.campaignId) : undefined;
+    const batchId = req.query.batchId ? String(req.query.batchId) : undefined;
     const from = req.query.from ? new Date(String(req.query.from)) : undefined;
     const to = req.query.to ? new Date(String(req.query.to)) : undefined;
     const search = req.query.search ? String(req.query.search).toLowerCase() : "";
@@ -32,6 +33,8 @@ ratingRoutes.get(
     if (source === "campaign") where.campaignId = { not: null };
     if (source === "test") where.campaignId = null;
     if (campaignId) where.campaignId = campaignId;
+    // Per-batch filter — powers the embedded ratings table on batch overview.
+    if (batchId) where.batchId = batchId;
     if (from || to) {
       where.startedAt = {
         ...(from ? { gte: from } : {}),

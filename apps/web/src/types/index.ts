@@ -156,6 +156,7 @@ export interface BatchRecord {
   successCount: number;
   failedCount: number;
   status: "Running" | "Paused" | "Completed" | "Draft";
+  createdAt: string;
 }
 
 export interface SkillRating {

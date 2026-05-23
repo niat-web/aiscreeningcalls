@@ -98,6 +98,7 @@ interface BatchEntity {
   successCount: number;
   failedCount: number;
   status: string;
+  createdAt: Date;
 }
 
 interface CallTurnEntity {
@@ -374,7 +375,7 @@ export function mapCampaign(
     completedStudents,
     failedStudents,
     pendingStudents,
-    createdAt: formatRelativeTime(campaign.createdAt)
+    createdAt: campaign.createdAt.toISOString()
   };
 }
 
@@ -402,7 +403,9 @@ export function mapCampaignSummary(
     completedStudents: counts.completed,
     failedStudents: counts.failed,
     pendingStudents: counts.pending,
-    createdAt: formatRelativeTime(campaign.createdAt)
+    // ISO string — frontend renders absolute date+time in the browser's
+    // locale + timezone.
+    createdAt: campaign.createdAt.toISOString()
   };
 }
 
@@ -616,6 +619,9 @@ export function mapBatch(batch: BatchEntity, agentName?: string, liveCounts?: Ba
     processedItems: liveCounts ? liveCounts.processedItems : batch.processedItems,
     successCount: liveCounts ? liveCounts.successCount : batch.successCount,
     failedCount: liveCounts ? liveCounts.failedCount : batch.failedCount,
-    status: titleCase(batch.status) as "Running" | "Paused" | "Completed" | "Draft"
+    status: titleCase(batch.status) as "Running" | "Paused" | "Completed" | "Draft",
+    // ISO string — frontend formats it using the browser's locale + timezone
+    // for an absolute date+time display ("23 May 2026, 10:53 PM").
+    createdAt: batch.createdAt.toISOString()
   };
 }
