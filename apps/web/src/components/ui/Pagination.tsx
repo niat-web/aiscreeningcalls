@@ -1,4 +1,3 @@
-import { Button } from "./Button";
 import { Select } from "./Select";
 
 interface PaginationProps {
@@ -49,31 +48,50 @@ export function Pagination({
 
   return (
     <div style={barStyle}>
-      <label style={sizeLabelStyle}>
-        <span>Rows</span>
-        <Select value={String(pageSize)} onChange={(e) => onPageSizeChange(Number(e.target.value))}>
-          {pageSizeOptions.map((opt) => (
-            <option key={opt} value={String(opt)}>
-              {opt}
-            </option>
-          ))}
-        </Select>
-      </label>
-      <div style={{ fontSize: 13, color: "#6b7280" }}>
+      {/* Row 1: range summary, centered */}
+      <div style={summaryRowStyle}>
         Showing {rangeStart}–{rangeEnd}
         {hasTotal ? ` of ${total!.toLocaleString()}` : ""}
       </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <Button onClick={() => onPageChange(Math.max(1, page - 1))} disabled={!canPrev}>
-          Previous
-        </Button>
-        <span style={{ fontSize: 13, color: "#374151" }}>
-          Page {page}
-          {hasTotal ? ` of ${totalPages}` : ""}
-        </span>
-        <Button onClick={() => onPageChange(page + 1)} disabled={!canNext}>
-          Next
-        </Button>
+
+      {/* Row 2: rows selector on left, page nav on right */}
+      <div style={controlsRowStyle}>
+        <label style={sizeLabelStyle}>
+          <span>Rows</span>
+          <Select
+            value={String(pageSize)}
+            onChange={(e) => onPageSizeChange(Number(e.target.value))}
+            style={selectStyle}
+          >
+            {pageSizeOptions.map((opt) => (
+              <option key={opt} value={String(opt)}>
+                {opt}
+              </option>
+            ))}
+          </Select>
+        </label>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <button
+            type="button"
+            style={{ ...smallBtnStyle, ...(canPrev ? {} : disabledBtnStyle) }}
+            onClick={() => onPageChange(Math.max(1, page - 1))}
+            disabled={!canPrev}
+          >
+            Previous
+          </button>
+          <span style={{ fontSize: 13, color: "#374151" }}>
+            Page {page}
+            {hasTotal ? ` of ${totalPages}` : ""}
+          </span>
+          <button
+            type="button"
+            style={{ ...smallBtnStyle, ...(canNext ? {} : disabledBtnStyle) }}
+            onClick={() => onPageChange(page + 1)}
+            disabled={!canNext}
+          >
+            Next
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -81,13 +99,25 @@ export function Pagination({
 
 const barStyle: React.CSSProperties = {
   display: "flex",
-  alignItems: "center",
-  justifyContent: "space-between",
-  flexWrap: "wrap",
-  gap: 12,
+  flexDirection: "column",
+  gap: 8,
   padding: "10px 14px",
   background: "#fff",
   borderTop: "1px solid #e5e7eb"
+};
+
+const summaryRowStyle: React.CSSProperties = {
+  fontSize: 13,
+  color: "#6b7280",
+  textAlign: "center"
+};
+
+const controlsRowStyle: React.CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  flexWrap: "wrap",
+  gap: 12
 };
 
 const sizeLabelStyle: React.CSSProperties = {
@@ -96,4 +126,31 @@ const sizeLabelStyle: React.CSSProperties = {
   gap: 8,
   fontSize: 13,
   color: "#374151"
+};
+
+const selectStyle: React.CSSProperties = {
+  height: 30,
+  padding: "0 8px",
+  fontSize: 12,
+  width: 70
+};
+
+const smallBtnStyle: React.CSSProperties = {
+  height: 30,
+  padding: "0 12px",
+  fontSize: 12,
+  fontWeight: 600,
+  border: "1px solid var(--card-border, #e5e7eb)",
+  borderRadius: 8,
+  background: "#fff",
+  color: "#374151",
+  cursor: "pointer",
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center"
+};
+
+const disabledBtnStyle: React.CSSProperties = {
+  opacity: 0.5,
+  cursor: "not-allowed"
 };

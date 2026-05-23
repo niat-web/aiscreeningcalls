@@ -122,9 +122,19 @@ export default function NumbersPage() {
     <div className="page-stack">
       <div className="page-header-row page-header-row--toolbar-safe">
         <PageHeader title="Phone Numbers" subtitle="Manage your outbound caller IDs" />
-        <Button variant="primary" onClick={() => setShowForm(!showForm)}>
-          {showForm ? <><X size={14} /> Cancel</> : <><Plus size={14} /> Add Number</>}
-        </Button>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          {numbers.length > 0 ? (
+            <ListSearch
+              value={searchQuery}
+              onChange={setSearchQuery}
+              placeholder="Search by phone, label, or agent..."
+              width={280}
+            />
+          ) : null}
+          <Button variant="primary" onClick={() => setShowForm(!showForm)}>
+            {showForm ? <><X size={14} /> Cancel</> : <><Plus size={14} /> Add Number</>}
+          </Button>
+        </div>
       </div>
 
       {/* Stats */}
@@ -179,50 +189,69 @@ export default function NumbersPage() {
         </Card>
       ) : null}
 
-      {!isLoading && numbers.length > 0 ? (
-        <div style={{ display: "flex", gap: 12 }}>
-          <ListSearch
-            value={searchQuery}
-            onChange={setSearchQuery}
-            placeholder="Search by phone, label, or assigned agent..."
-          />
-        </div>
-      ) : null}
-
       {!isLoading && numbers.length > 0 && filteredNumbers.length === 0 ? (
         <Card className="form-card" style={{ textAlign: "center", padding: "32px 20px", color: "var(--text-muted)" }}>
           No numbers match "{searchQuery}".
         </Card>
       ) : null}
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: 12 }}>
-        {filteredNumbers.map((number) => (
-          <Card key={number.id} className="form-card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ fontSize: 17, fontWeight: 700 }}>{number.phoneNumber}</span>
-              <StatusBadge tone={number.isActive ? "success" : "neutral"}>{number.isActive ? "Active" : "Inactive"}</StatusBadge>
+      {!isLoading && filteredNumbers.length > 0 ? (
+        <Card className="form-card table-card">
+          <div className="data-table data-table--numbers">
+            <div className="data-table__head">
+              <span>Phone Number</span>
+              <span>Label</span>
+              <span>Provider</span>
+              <span>Assigned Agent</span>
+              <span>Status</span>
+              <span className="plat-cell-actions plat-cell-actions--head">Actions</span>
             </div>
-            <div style={{ display: "flex", gap: 16, fontSize: 13, color: "var(--text-muted)", flexWrap: "wrap" }}>
-              <span>Label: {number.label || "—"}</span>
-              <span>Provider: <strong style={{ color: "var(--text-secondary)", textTransform: "capitalize" }}>{number.provider}</strong></span>
-              {number.isDefaultOutbound ? (
-                <span style={{ color: "#6366f1", fontWeight: 600 }}>Default outbound</span>
-              ) : null}
-            </div>
-            <div style={{ fontSize: 13, color: "var(--text-muted)" }}>
-              Agent: {number.assignedAgentName || "Not linked"}
-            </div>
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-              <Button onClick={() => setEditing(number)}>
-                <Pencil size={13} /> Edit
-              </Button>
-              <Button onClick={() => handleDelete(number.id, number.phoneNumber)} disabled={deleteNumber.isPending}>
-                <Trash2 size={13} /> Delete
-              </Button>
-            </div>
-          </Card>
-        ))}
-      </div>
+            {filteredNumbers.map((number) => (
+              <div key={number.id} className="data-table__row">
+                <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                  <strong>{number.phoneNumber}</strong>
+                  {number.isDefaultOutbound ? (
+                    <span style={{ color: "#6366f1", fontWeight: 600, fontSize: 12 }}>Default outbound</span>
+                  ) : null}
+                </div>
+                <span style={{ color: number.label ? "var(--text-primary)" : "var(--text-muted)" }}>
+                  {number.label || "—"}
+                </span>
+                <span style={{ textTransform: "capitalize" }}>{number.provider}</span>
+                <span style={{ color: number.assignedAgentName ? "var(--text-primary)" : "var(--text-muted)" }}>
+                  {number.assignedAgentName || "Not linked"}
+                </span>
+                <span>
+                  <StatusBadge tone={number.isActive ? "success" : "neutral"}>
+                    {number.isActive ? "Active" : "Inactive"}
+                  </StatusBadge>
+                </span>
+                <div className="plat-cell-actions">
+                  <button
+                    type="button"
+                    className="plat-row-btn"
+                    onClick={() => setEditing(number)}
+                    title="Edit number"
+                  >
+                    <Pencil size={13} />
+                    <span>Edit</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="plat-row-btn plat-row-btn--red"
+                    onClick={() => handleDelete(number.id, number.phoneNumber)}
+                    disabled={deleteNumber.isPending}
+                    title="Delete number"
+                  >
+                    <Trash2 size={13} />
+                    <span>Delete</span>
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      ) : null}
 
       {/* Edit modal */}
       {editing ? (
