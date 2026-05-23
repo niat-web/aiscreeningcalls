@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { NavLink, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Download, FileText, Pause, Pencil, Play, Rocket, Trash2, X } from "lucide-react";
+import { ArrowLeft, Download, FileText, Pause, Pencil, Play, RefreshCw, Rocket, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -18,6 +18,7 @@ import {
   useDeleteBatch,
   usePauseBatch,
   useResumeBatch,
+  useRetryBatch,
   useStartBatch,
   useUpdateBatch,
   useUploadBatchItems
@@ -103,6 +104,7 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
   const deleteBatch = useDeleteBatch();
   const pauseBatch = usePauseBatch();
   const resumeBatch = useResumeBatch();
+  const retryBatch = useRetryBatch();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [csvFile, setCsvFile] = useState<File | null>(null);
   const [isEditOpen, setIsEditOpen] = useState(false);
@@ -113,6 +115,15 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
   // — controls the Launch Batch button enablement.
   const pendingItemsCount = useMemo(
     () => items.filter((i) => i.status === "Pending").length,
+    [items]
+  );
+
+  // How many calls didn't reach the candidate (failed / no answer / etc).
+  // Used to enable + label the Retry button. The CallRecord status comes
+  // through as the presented title-cased string ("No Answer"/"Failed"/etc).
+  const retryableCount = useMemo(
+    () =>
+      items.filter((i) => ["Failed", "No Answer", "Busy", "Timeout"].includes(i.status)).length,
     [items]
   );
 
@@ -200,6 +211,14 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
     });
   }
 
+  function handleRetry() {
+    if (!batchId) return;
+    retryBatch.mutate(batchId, {
+      onSuccess: (result) => toast.success(result.message),
+      onError: (err) => toast.error(batchApiMessage(err, "Failed to retry batch."))
+    });
+  }
+
   function handleConfirmDelete() {
     if (!batchId) return;
     deleteBatch.mutate(batchId, {
@@ -260,6 +279,18 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
             <Button variant="primary" onClick={handleResume} disabled={resumeBatch.isPending}>
               <Play size={13} />
               <span>Resume</span>
+            </Button>
+          ) : null}
+
+          {/* Retry — re-dials failed / no-answer / busy / timeout calls.
+              Hidden when there's nothing to retry. Repeatable — clicking
+              twice fires two retry passes. Any non-viewer role can use it. */}
+          {role !== "viewer" && retryableCount > 0 ? (
+            <Button onClick={handleRetry} disabled={retryBatch.isPending} title="Retry unreachable candidates">
+              <RefreshCw size={13} className={retryBatch.isPending ? "spin" : ""} />
+              <span>
+                {retryBatch.isPending ? "Retrying…" : `Retry (${retryableCount})`}
+              </span>
             </Button>
           ) : null}
 

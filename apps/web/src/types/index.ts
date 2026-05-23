@@ -121,7 +121,7 @@ export interface CallRecord {
   campaignName: string;
   agentName: string;
   duration: string;
-  status: "Completed" | "No Answer" | "Failed" | "Running" | "Pending" | "Queued";
+  status: "Completed" | "No Answer" | "Failed" | "Running" | "Pending" | "Queued" | "Busy" | "Timeout";
   provider: TelephonyProvider;
   startedAt: string;
   summary: string;

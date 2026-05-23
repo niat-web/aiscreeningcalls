@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { NavLink, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Download, FileText, Pause, Pencil, Play, Rocket, Trash2, Upload, X } from "lucide-react";
+import { ArrowLeft, Download, FileText, Pause, Pencil, Play, RefreshCw, Rocket, Trash2, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -20,6 +20,7 @@ import {
   useExportCampaign,
   usePauseCampaign,
   useResumeCampaign,
+  useRetryCampaign,
   useStartCampaign,
   useUpdateCampaign,
   useUploadStudents
@@ -83,9 +84,16 @@ export default function CampaignDetailPage({ tab }: CampaignDetailPageProps) {
   const startCampaign = useStartCampaign();
   const pauseCampaign = usePauseCampaign();
   const resumeCampaign = useResumeCampaign();
+  const retryCampaign = useRetryCampaign();
   const exportCampaign = useExportCampaign();
   const updateCampaign = useUpdateCampaign();
   const deleteCampaign = useDeleteCampaign();
+
+  // Calls that didn't reach the candidate — eligible for manual retry.
+  const retryableCount = useMemo(
+    () => calls.filter((c) => ["Failed", "No Answer", "Busy", "Timeout"].includes(c.status)).length,
+    [calls]
+  );
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [csvFile, setCsvFile] = useState<File | null>(null);
@@ -151,6 +159,14 @@ export default function CampaignDetailPage({ tab }: CampaignDetailPageProps) {
     if (!campaignId) return;
     resumeCampaign.mutate(campaignId, {
       onError: (err) => toast.error(apiMessage(err, "Failed to resume campaign."))
+    });
+  }
+
+  function handleRetry() {
+    if (!campaignId) return;
+    retryCampaign.mutate(campaignId, {
+      onSuccess: (result) => toast.success(result.message),
+      onError: (err) => toast.error(apiMessage(err, "Failed to retry campaign."))
     });
   }
 
@@ -227,6 +243,18 @@ export default function CampaignDetailPage({ tab }: CampaignDetailPageProps) {
             <Button onClick={handlePause} disabled={pauseCampaign.isPending}>
               <Pause size={13} />
               <span>Pause</span>
+            </Button>
+          ) : null}
+
+          {/* Retry — re-dials failed / no-answer / busy / timeout calls.
+              Hidden when there's nothing to retry. Repeatable. Respects the
+              campaign's calling window (delays past 9 PM IST etc). */}
+          {role !== "viewer" && retryableCount > 0 ? (
+            <Button onClick={handleRetry} disabled={retryCampaign.isPending} title="Retry unreachable students">
+              <RefreshCw size={13} className={retryCampaign.isPending ? "spin" : ""} />
+              <span>
+                {retryCampaign.isPending ? "Retrying…" : `Retry (${retryableCount})`}
+              </span>
             </Button>
           ) : null}
 

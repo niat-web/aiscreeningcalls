@@ -551,6 +551,107 @@ batchRoutes.post(
   })
 );
 
+// ─── Manually retry failed / no-answer / busy / timeout calls ────────────────
+// User-triggered "try the unreachable candidates again" pass. Different from
+// the AUTO final-retry pass that runs once after a batch first completes —
+// this is on-demand and REPEATABLE (the user can click Retry as many times
+// as they want). Skips already-completed calls. Re-enqueued jobs flow through
+// the same sequential worker, so they still respect the 15-second gap.
+batchRoutes.post(
+  "/:batchId/retry",
+  requireRoles(["admin", "manager", "recruiter"]),
+  asyncHandler(async (req, res) => {
+    const batchId = String(req.params.batchId);
+    const batch = await prisma.batch.findUnique({ where: { id: batchId } });
+
+    if (!batch || batch.organizationId !== req.auth!.organizationId) {
+      res.status(404).json({ message: "Batch not found." });
+      return;
+    }
+
+    // Hard stop: monthly minute quota check (same as start/resume).
+    const minuteQuota = await checkQuota(req.auth!.organizationId, "minutes");
+    if (!minuteQuota.ok) {
+      res.status(403).json({ message: minuteQuota.message });
+      return;
+    }
+
+    // Find all calls in this batch that didn't reach the candidate.
+    // "completed" calls are intentionally left alone — don't re-dial happy
+    // candidates. "canceled" is also skipped (intentionally stopped).
+    const retryable = await prisma.call.findMany({
+      where: {
+        batchId,
+        status: { in: ["failed", "no-answer", "busy", "timeout"] }
+      },
+      select: {
+        id: true,
+        organizationId: true,
+        agentId: true,
+        targetPhone: true,
+        studentId: true
+      }
+    });
+
+    if (retryable.length === 0) {
+      res
+        .status(400)
+        .json({ message: "Nothing to retry — no failed / no-answer / busy / timeout calls." });
+      return;
+    }
+
+    // Flip the batch back to "active" so the worker doesn't skip these calls
+    // when they fire. (After they all settle, the auto-completion check will
+    // mark it Completed again.)
+    if (batch.status !== "active") {
+      await prisma.batch.update({ where: { id: batchId }, data: { status: "active" } });
+    }
+
+    let requeued = 0;
+    for (const call of retryable) {
+      const targetPhone = call.targetPhone;
+      const agentId = call.agentId ?? batch.agentId;
+      if (!targetPhone || !agentId) continue;
+
+      // Reset to "queued" + clear the final-retry marker so this becomes a
+      // fresh manual attempt (and the auto pass guard doesn't refuse to run
+      // again later if needed). Also clear any prior error message.
+      await prisma.call.update({
+        where: { id: call.id },
+        data: {
+          status: "queued",
+          subStatus: null,
+          startedAt: new Date(),
+          endedAt: null,
+          errorMessage: null
+        }
+      });
+
+      const jobData: CallJobData = {
+        callId: call.id,
+        organizationId: call.organizationId,
+        studentId: call.studentId ?? undefined,
+        agentId,
+        to: targetPhone,
+        from: batch.fromNumber,
+        provider: batch.telephonyProvider
+      };
+
+      // attempts: 3 with 5-min backoff — matches the original /start flow so
+      // a retried call gets Bull-level retries too if a transient dial fails.
+      await callQueue.add(jobData, {
+        attempts: 3,
+        backoff: { type: "fixed", delay: 5 * 60 * 1000 },
+        removeOnComplete: 100,
+        removeOnFail: 200
+      });
+      requeued++;
+    }
+
+    res.json({ message: `Retrying ${requeued} call(s).`, requeued });
+  })
+);
+
 // ─── Get batch calls ──────────────────────────────────────────────────────────
 batchRoutes.get(
   "/:batchId/items",

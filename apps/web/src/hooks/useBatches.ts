@@ -120,6 +120,29 @@ export function usePauseBatch() {
   });
 }
 
+/**
+ * Manual on-demand retry: re-dials every call in this batch that ended in
+ * failed / no-answer / busy / timeout. Repeatable — clicking it twice fires
+ * two retry passes. Completed calls are never touched.
+ */
+export function useRetryBatch() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (batchId: string) => {
+      const response = await api.post<{ message: string; requeued: number }>(
+        `/batches/${batchId}/retry`
+      );
+      return response.data;
+    },
+    onSuccess: (_data, batchId) => {
+      queryClient.invalidateQueries({ queryKey: ["batches"] });
+      queryClient.invalidateQueries({ queryKey: ["batches", batchId] });
+      queryClient.invalidateQueries({ queryKey: ["batches", batchId, "items"] });
+    }
+  });
+}
+
 export function useResumeBatch() {
   const queryClient = useQueryClient();
 

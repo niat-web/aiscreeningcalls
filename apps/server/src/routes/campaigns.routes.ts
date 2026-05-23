@@ -419,6 +419,109 @@ campaignRoutes.post(
   })
 );
 
+// ─── Manually retry failed / no-answer / busy / timeout calls ────────────────
+// User-triggered "try the unreachable students again" pass. Repeatable. Skips
+// already-completed calls. Honors the campaign's calling window — if "now" is
+// outside the window, the retried jobs are scheduled with a delay until the
+// window next opens. The 15-second inter-call gap still applies via the
+// worker for any call with a campaignId.
+campaignRoutes.post(
+  "/:campaignId/retry",
+  requireRoles(["admin", "manager", "recruiter"]),
+  asyncHandler(async (req, res) => {
+    const campaignId = String(req.params.campaignId);
+    const campaign = await prisma.campaign.findUnique({ where: { id: campaignId } });
+
+    if (!campaign || campaign.organizationId !== req.auth!.organizationId) {
+      res.status(404).json({ message: "Campaign not found." });
+      return;
+    }
+
+    const minuteQuota = await checkQuota(req.auth!.organizationId, "minutes");
+    if (!minuteQuota.ok) {
+      res.status(403).json({ message: minuteQuota.message });
+      return;
+    }
+
+    const retryable = await prisma.call.findMany({
+      where: {
+        campaignId,
+        status: { in: ["failed", "no-answer", "busy", "timeout"] }
+      },
+      select: {
+        id: true,
+        organizationId: true,
+        campaignId: true,
+        agentId: true,
+        targetPhone: true,
+        studentId: true
+      }
+    });
+
+    if (retryable.length === 0) {
+      res
+        .status(400)
+        .json({ message: "Nothing to retry — no failed / no-answer / busy / timeout calls." });
+      return;
+    }
+
+    if (campaign.status !== "active") {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { status: "active" } });
+    }
+
+    // Respect the calling window the same way /start does.
+    const windowResult = computeCallWindowDelay(
+      campaign.callWindowStart,
+      campaign.callWindowEnd,
+      campaign.timezone
+    );
+
+    let requeued = 0;
+    for (const call of retryable) {
+      const targetPhone = call.targetPhone;
+      const agentId = call.agentId ?? campaign.agentId;
+      if (!targetPhone || !agentId) continue;
+
+      await prisma.call.update({
+        where: { id: call.id },
+        data: {
+          status: "queued",
+          subStatus: null,
+          startedAt: new Date(),
+          endedAt: null,
+          errorMessage: null
+        }
+      });
+
+      const jobData: CallJobData = {
+        callId: call.id,
+        organizationId: call.organizationId,
+        campaignId: call.campaignId ?? undefined,
+        studentId: call.studentId ?? undefined,
+        agentId,
+        to: targetPhone,
+        from: campaign.fromNumber,
+        provider: campaign.telephonyProvider
+      };
+
+      await callQueue.add(jobData, {
+        attempts: campaign.maxRetries,
+        backoff: { type: "fixed", delay: campaign.retryDelayMinutes * 60 * 1000 },
+        ...(windowResult.delayMs > 0 ? { delay: windowResult.delayMs } : {}),
+        removeOnComplete: 100,
+        removeOnFail: 200
+      });
+      requeued++;
+    }
+
+    const message = windowResult.insideWindow
+      ? `Retrying ${requeued} call(s).`
+      : `Retrying ${requeued} call(s) — dialing resumes at ${windowResult.opensAt} ${campaign.timezone}.`;
+
+    res.json({ message, requeued });
+  })
+);
+
 // ─── Upload students (CSV or JSON) ────────────────────────────────────────────
 campaignRoutes.post(
   "/:campaignId/students/upload",

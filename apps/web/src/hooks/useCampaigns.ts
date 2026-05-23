@@ -170,6 +170,25 @@ export function useResumeCampaign() {
   });
 }
 
+/**
+ * Manual on-demand retry: re-dials every call in this campaign that ended
+ * in failed / no-answer / busy / timeout. Repeatable. Honors the campaign's
+ * calling window — if "now" is outside, retried jobs are scheduled to fire
+ * when the window next opens.
+ */
+export function useRetryCampaign() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (campaignId: string) => {
+      const res = await api.post<{ message: string; requeued: number }>(
+        `/campaigns/${campaignId}/retry`
+      );
+      return res.data;
+    },
+    onSuccess: (_data, campaignId) => invalidateCampaign(qc, campaignId)
+  });
+}
+
 // Fetches the export CSV with the auth header, then triggers a browser download.
 export function useExportCampaign() {
   return useMutation({
