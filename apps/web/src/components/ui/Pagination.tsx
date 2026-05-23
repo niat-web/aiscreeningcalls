@@ -15,6 +15,8 @@ interface PaginationProps {
   pageSizeOptions?: number[];
   onPageChange: (next: number) => void;
   onPageSizeChange: (next: number) => void;
+  /** When true, render all controls on a single row (no stacking). */
+  compact?: boolean;
 }
 
 /**
@@ -30,7 +32,8 @@ export function Pagination({
   visibleCount,
   pageSizeOptions = [50, 100, 200],
   onPageChange,
-  onPageSizeChange
+  onPageSizeChange,
+  compact = false
 }: PaginationProps) {
   const hasTotal = typeof total === "number" && total > 0;
   // Without a total, infer "is there a next page" from whether the current
@@ -46,52 +49,74 @@ export function Pagination({
   const canPrev = page > 1;
   const canNext = hasTotal ? page < totalPages : visibleCount === pageSize;
 
+  const rowsSelector = (
+    <label style={sizeLabelStyle}>
+      <span>Rows</span>
+      <Select
+        value={String(pageSize)}
+        onChange={(e) => onPageSizeChange(Number(e.target.value))}
+        style={selectStyle}
+      >
+        {pageSizeOptions.map((opt) => (
+          <option key={opt} value={String(opt)}>
+            {opt}
+          </option>
+        ))}
+      </Select>
+    </label>
+  );
+
+  const summary = (
+    <span style={{ fontSize: 13, color: "#6b7280" }}>
+      Showing {rangeStart}–{rangeEnd}
+      {hasTotal ? ` of ${total!.toLocaleString()}` : ""}
+    </span>
+  );
+
+  const pageNav = (
+    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+      <button
+        type="button"
+        style={{ ...smallBtnStyle, ...(canPrev ? {} : disabledBtnStyle) }}
+        onClick={() => onPageChange(Math.max(1, page - 1))}
+        disabled={!canPrev}
+      >
+        Previous
+      </button>
+      <span style={{ fontSize: 13, color: "#374151" }}>
+        Page {page}
+        {hasTotal ? ` of ${totalPages}` : ""}
+      </span>
+      <button
+        type="button"
+        style={{ ...smallBtnStyle, ...(canNext ? {} : disabledBtnStyle) }}
+        onClick={() => onPageChange(page + 1)}
+        disabled={!canNext}
+      >
+        Next
+      </button>
+    </div>
+  );
+
+  if (compact) {
+    return (
+      <div style={compactBarStyle}>
+        {rowsSelector}
+        {summary}
+        {pageNav}
+      </div>
+    );
+  }
+
   return (
     <div style={barStyle}>
       {/* Row 1: range summary, centered */}
-      <div style={summaryRowStyle}>
-        Showing {rangeStart}–{rangeEnd}
-        {hasTotal ? ` of ${total!.toLocaleString()}` : ""}
-      </div>
+      <div style={{ ...summaryRowStyle }}>{summary}</div>
 
       {/* Row 2: rows selector on left, page nav on right */}
       <div style={controlsRowStyle}>
-        <label style={sizeLabelStyle}>
-          <span>Rows</span>
-          <Select
-            value={String(pageSize)}
-            onChange={(e) => onPageSizeChange(Number(e.target.value))}
-            style={selectStyle}
-          >
-            {pageSizeOptions.map((opt) => (
-              <option key={opt} value={String(opt)}>
-                {opt}
-              </option>
-            ))}
-          </Select>
-        </label>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <button
-            type="button"
-            style={{ ...smallBtnStyle, ...(canPrev ? {} : disabledBtnStyle) }}
-            onClick={() => onPageChange(Math.max(1, page - 1))}
-            disabled={!canPrev}
-          >
-            Previous
-          </button>
-          <span style={{ fontSize: 13, color: "#374151" }}>
-            Page {page}
-            {hasTotal ? ` of ${totalPages}` : ""}
-          </span>
-          <button
-            type="button"
-            style={{ ...smallBtnStyle, ...(canNext ? {} : disabledBtnStyle) }}
-            onClick={() => onPageChange(page + 1)}
-            disabled={!canNext}
-          >
-            Next
-          </button>
-        </div>
+        {rowsSelector}
+        {pageNav}
       </div>
     </div>
   );
@@ -106,9 +131,18 @@ const barStyle: React.CSSProperties = {
   borderTop: "1px solid #e5e7eb"
 };
 
+const compactBarStyle: React.CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  flexWrap: "wrap",
+  gap: 12,
+  padding: "8px 14px",
+  background: "#fff",
+  borderTop: "1px solid #e5e7eb"
+};
+
 const summaryRowStyle: React.CSSProperties = {
-  fontSize: 13,
-  color: "#6b7280",
   textAlign: "center"
 };
 

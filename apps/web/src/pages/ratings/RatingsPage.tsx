@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Download, RefreshCw, Search, Star, X, Play, FileText, AlertCircle, History } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Select } from "@/components/ui/Select";
+import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useAgents } from "@/hooks/useAgents";
 import { useRatingDetail, useRatings, useRatingsByPhone, useRegenerateRating, useReloadRatings } from "@/hooks/useRatings";
@@ -88,8 +89,11 @@ function DynamicCell({ cell }: { cell?: RatingCellValue }) {
 export default function RatingsPage() {
   const { callId } = useParams();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [source, setSource] = useState<"all" | "test" | "campaign">("all");
-  const [agentId, setAgentId] = useState<string>("");
+  // Initial agentId comes from ?agentId= so deep-links from the agent-builder
+  // "View all ratings" link land with the filter already applied.
+  const [agentId, setAgentId] = useState<string>(() => searchParams.get("agentId") ?? "");
   const [searchQuery, setSearchQuery] = useState("");
   const [countdown, setCountdown] = useState(AUTO_REFRESH_MS);
   const [historyPhone, setHistoryPhone] = useState<string | null>(null);
@@ -123,6 +127,21 @@ export default function RatingsPage() {
   useEffect(() => {
     setPage(1);
   }, [source, agentId, searchQuery, pageSize]);
+
+  // Keep the agentId filter mirrored in the URL so the filtered view is
+  // shareable / refresh-safe. Empty → drop the param entirely.
+  useEffect(() => {
+    const next = new URLSearchParams(searchParams);
+    if (agentId) {
+      next.set("agentId", agentId);
+    } else {
+      next.delete("agentId");
+    }
+    // Only push if it actually changed — avoids a render loop.
+    if (next.toString() !== searchParams.toString()) {
+      setSearchParams(next, { replace: true });
+    }
+  }, [agentId, searchParams, setSearchParams]);
 
   const rows = data?.rows ?? [];
   // Stage 2: the dynamic columns shown in the table are the union of
@@ -268,8 +287,21 @@ export default function RatingsPage() {
         </div>
       </div>
 
-      {/* Filters */}
-      <div className="ch-filters">
+      {/* Filters — Agents (left), Sources (middle), Search (right) */}
+      <div className="ch-filters" style={{ gridTemplateColumns: "220px 180px 1fr" }}>
+        <SearchableSelect
+          value={agentId}
+          onChange={setAgentId}
+          allLabel="All Agents"
+          placeholder="Search agents..."
+          visibleRows={5}
+          options={agents.map((a) => ({ value: a.id, label: a.name }))}
+        />
+        <Select value={source} onChange={(e) => setSource(e.target.value as "all" | "test" | "campaign")}>
+          <option value="all">All Sources</option>
+          <option value="test">Test Calls</option>
+          <option value="campaign">Campaigns</option>
+        </Select>
         <div className="ch-search">
           <Search size={15} className="ch-search__icon" />
           <Input
@@ -278,17 +310,6 @@ export default function RatingsPage() {
             onChange={(e) => setSearchQuery(e.target.value)}
           />
         </div>
-        <Select value={source} onChange={(e) => setSource(e.target.value as "all" | "test" | "campaign")}>
-          <option value="all">All Sources</option>
-          <option value="test">Test Calls</option>
-          <option value="campaign">Campaigns</option>
-        </Select>
-        <Select value={agentId} onChange={(e) => setAgentId(e.target.value)}>
-          <option value="">All Agents</option>
-          {agents.map((a) => (
-            <option key={a.id} value={a.id}>{a.name}</option>
-          ))}
-        </Select>
       </div>
 
       {/* Table + pagination — one card that fills the remaining page height.
@@ -432,6 +453,7 @@ export default function RatingsPage() {
             visibleCount={rows.length}
             onPageChange={setPage}
             onPageSizeChange={setPageSize}
+            compact
           />
         ) : null}
       </Card>

@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Trash2, Phone, PhoneIncoming, Hash, List, Save, MessageSquare, Clock, ChevronRight } from "lucide-react";
+import { Trash2, Phone, PhoneIncoming, Hash, List, Save, MessageSquare, Clock, ChevronRight, Star } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { useRatings } from "@/hooks/useRatings";
 import type { AgentRecord } from "@/types";
 
 function formatUpdatedAt(updatedAt?: string) {
@@ -46,6 +47,13 @@ export function AgentActionsRail({
   const savedLabel = formatUpdatedAt(agent?.updatedAt);
   const pillState = isDirty ? "dirty" : agent?.updatedAt ? "saved" : "never";
   const pillText = isDirty ? "Unsaved changes" : savedLabel ?? "Not saved yet";
+
+  // Recent ratings (5 most recent) for this agent. Hook is enabled only once
+  // we know the agent id so we don't fire a no-op request.
+  const { data: ratingsData, isLoading: ratingsLoading } = useRatings(
+    agent?.id ? { agentId: agent.id, page: 1, limit: 5 } : {}
+  );
+  const recentRatings = agent?.id ? (ratingsData?.rows ?? []) : [];
 
   return (
     <div className="ab-rail">
@@ -129,6 +137,47 @@ export function AgentActionsRail({
           <ChevronRight size={12} className="ab-rail__action-link-chevron" />
         </Link>
       </div>
+
+      {/* Recent ratings for this agent — top 5 most recent. "View all" jumps to
+          the ratings page with this agent's filter pre-applied via ?agentId=. */}
+      {agent?.id ? (
+        <div className="ab-rail__section ab-rail__ratings">
+          <div className="ab-rail__section-title">
+            <Star size={11} /> Recent ratings
+          </div>
+          {ratingsLoading ? (
+            <div className="ab-rail__ratings-empty">Loading…</div>
+          ) : recentRatings.length === 0 ? (
+            <div className="ab-rail__ratings-empty">No rated calls yet for this agent.</div>
+          ) : (
+            <div className="ab-rail__ratings-table">
+              <div className="ab-rail__ratings-head">
+                <span>Candidate</span>
+                <span>Phone</span>
+                <span style={{ textAlign: "right" }}>Duration</span>
+              </div>
+              {recentRatings.map((row) => (
+                <div key={row.id} className="ab-rail__ratings-row" title={row.candidateName || "—"}>
+                  <span className="ab-rail__ratings-cell ab-rail__ratings-cell--name">
+                    {row.candidateName || "—"}
+                  </span>
+                  <span className="ab-rail__ratings-cell">{row.phone || "—"}</span>
+                  <span className="ab-rail__ratings-cell" style={{ textAlign: "right" }}>
+                    {row.duration || "—"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+          <Link
+            to={`/ratings?agentId=${encodeURIComponent(agent.id)}`}
+            className="ab-rail__ratings-viewall"
+          >
+            View all ratings
+            <ChevronRight size={12} />
+          </Link>
+        </div>
+      ) : null}
     </div>
   );
 }
