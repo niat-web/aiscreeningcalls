@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { NavLink, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { Download, FileText, Pause, Pencil, Play, Rocket, Trash2, X } from "lucide-react";
+import { ArrowLeft, Download, FileText, Pause, Pencil, Play, Rocket, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -235,6 +235,14 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
 
   return (
     <div className="page-stack">
+      <button
+        type="button"
+        className="batch-detail__back"
+        onClick={() => navigate("/batches")}
+      >
+        <ArrowLeft size={14} />
+        <span>Back to batches</span>
+      </button>
       <div className="page-header-row page-header-row--toolbar-safe">
         <PageHeader title={batch.name} subtitle={subtitle} />
         <div className="batch-detail__actions">

@@ -2826,6 +2826,52 @@
   justify-content: flex-end;
 }
 
+.batch-detail__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 4px 8px;
+  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.batch-detail__back:hover {
+  background: #f1f5f9;
+  color: var(--text-primary);
+}
+
+/* "Back to batches" link sitting above the batch detail header. Subtle text
+   button — no border, no background, picks up indigo only on hover. */
+.batch-detail__back {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  margin-left: -6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: color 120ms ease, background 120ms ease;
+}
+
+.batch-detail__back:hover {
+  color: #6366f1;
+  background: #eef2ff;
+}
+
 .batch-detail__delete-btn {
   color: #dc2626;
 }
