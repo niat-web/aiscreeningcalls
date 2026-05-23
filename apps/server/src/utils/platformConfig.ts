@@ -5,6 +5,8 @@ export interface PlatformConfigShape {
   showInfraToOrgs: boolean;
   showDeveloperApiToOrgs: boolean;
   maintenanceMode: boolean;
+  ratingsAutoRefreshEnabled: boolean;
+  ratingsAutoRefreshIntervalMinutes: number;
 }
 
 // The platform config is a single row. Find it, or create it with defaults

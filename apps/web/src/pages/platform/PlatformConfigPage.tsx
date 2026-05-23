@@ -1,14 +1,21 @@
+import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
-import { ShieldCheck, UserPlus, Server, Code2, Wrench } from "lucide-react";
+import { ShieldCheck, UserPlus, Server, Code2, Wrench, Star } from "lucide-react";
+import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { Input } from "@/components/ui/Input";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Toggle } from "@/components/ui/Toggle";
 import { toast } from "@/components/ui/Toast";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { usePlatformConfig, useUpdatePlatformConfig, type PlatformConfig } from "@/hooks/usePlatform";
 
+type BooleanConfigKey = {
+  [K in keyof PlatformConfig]: PlatformConfig[K] extends boolean ? K : never;
+}[keyof PlatformConfig];
+
 interface ConfigItem {
-  key: keyof PlatformConfig;
+  key: BooleanConfigKey;
   icon: typeof UserPlus;
   title: string;
   description: string;
@@ -42,28 +49,72 @@ const CONFIG_ITEMS: ConfigItem[] = [
     title: "Maintenance mode",
     description:
       "When on, a maintenance banner is shown across the platform to every user."
+  },
+  {
+    key: "ratingsAutoRefreshEnabled",
+    icon: Star,
+    title: "Auto-rate completed calls",
+    description:
+      "When on, the post-call rating worker polls every N minutes for finished calls with no rating yet and grades them via the LLM. Turning this off pauses ALL automatic rating across every organization (manual regenerate from the Ratings page still works)."
   }
 ];
+
+const INTERVAL_MIN = 1;
+const INTERVAL_MAX = 60;
 
 export default function PlatformConfigPage() {
   const { data: currentUser, isLoading: userLoading } = useCurrentUser();
   const { data: config, isLoading } = usePlatformConfig();
   const updateConfig = useUpdatePlatformConfig();
 
+  // Local input for the rating interval — kept separate from the config so
+  // the user can type freely without firing a save per keystroke.
+  const [intervalInput, setIntervalInput] = useState<string>("");
+  useEffect(() => {
+    if (config?.ratingsAutoRefreshIntervalMinutes != null) {
+      setIntervalInput(String(config.ratingsAutoRefreshIntervalMinutes));
+    }
+  }, [config?.ratingsAutoRefreshIntervalMinutes]);
+
   // Guard: super-admins only.
   if (!userLoading && currentUser && !currentUser.isPlatformAdmin) {
     return <Navigate to="/dashboard" replace />;
   }
 
-  function handleToggle(key: keyof PlatformConfig, value: boolean) {
+  function handleToggle(key: BooleanConfigKey, value: boolean) {
     updateConfig.mutate(
-      { [key]: value },
+      { [key]: value } as Partial<PlatformConfig>,
       {
         onSuccess: () => toast.success("Platform config updated."),
         onError: () => toast.error("Failed to update platform config.")
       }
     );
   }
+
+  function handleIntervalSave() {
+    const parsed = Number(intervalInput);
+    if (!Number.isFinite(parsed) || parsed < INTERVAL_MIN || parsed > INTERVAL_MAX) {
+      toast.error(`Interval must be between ${INTERVAL_MIN} and ${INTERVAL_MAX} minutes.`);
+      return;
+    }
+    const next = Math.round(parsed);
+    if (next === config?.ratingsAutoRefreshIntervalMinutes) {
+      toast(`Interval is already ${next} min.`);
+      return;
+    }
+    updateConfig.mutate(
+      { ratingsAutoRefreshIntervalMinutes: next },
+      {
+        onSuccess: () => toast.success(`Rating auto-refresh interval set to ${next} min.`),
+        onError: () => toast.error("Failed to update interval.")
+      }
+    );
+  }
+
+  const ratingsEnabled = Boolean(config?.ratingsAutoRefreshEnabled);
+  const intervalDirty =
+    config?.ratingsAutoRefreshIntervalMinutes != null &&
+    intervalInput !== String(config.ratingsAutoRefreshIntervalMinutes);
 
   return (
     <div className="page-stack">
@@ -99,6 +150,40 @@ export default function PlatformConfigPage() {
               </Card>
             );
           })}
+
+          {/* Interval picker — only meaningful when ratingsAutoRefreshEnabled
+              is on. We still render it (disabled) when off so super-admins
+              know the field exists and what it'd do. */}
+          <Card className="form-card plat-config-row">
+            <div className="plat-config-row__icon">
+              <Star size={18} />
+            </div>
+            <div className="plat-config-row__text">
+              <h3>Rating auto-refresh interval</h3>
+              <p>
+                How often (in minutes) the rating worker polls for ungraded calls. Lower values rate calls faster but burn more LLM calls; higher values save quota. Range: {INTERVAL_MIN}–{INTERVAL_MAX} min. Currently: <strong>{config.ratingsAutoRefreshIntervalMinutes} min</strong>.
+                {!ratingsEnabled ? (
+                  <> <em>(Auto-rate is currently OFF — turning it on uses this interval.)</em></>
+                ) : null}
+              </p>
+            </div>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexShrink: 0 }}>
+              <Input
+                value={intervalInput}
+                onChange={(e) => setIntervalInput(e.target.value)}
+                style={{ width: 80, textAlign: "right" }}
+                aria-label="Rating auto-refresh interval in minutes"
+              />
+              <span style={{ color: "var(--text-muted)", fontSize: 13 }}>min</span>
+              <Button
+                variant="primary"
+                onClick={handleIntervalSave}
+                disabled={!intervalDirty || updateConfig.isPending}
+              >
+                {updateConfig.isPending ? "Saving…" : "Save"}
+              </Button>
+            </div>
+          </Card>
         </div>
       )}
     </div>

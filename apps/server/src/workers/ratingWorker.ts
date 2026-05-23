@@ -121,15 +121,86 @@ export async function enqueuePendingRatings(organizationId?: string): Promise<nu
 
 // Use Bull's built-in repeatable job instead of setInterval.
 // This survives process restarts cleanly (no duplicate intervals).
-void ratingQueue.add(
-  { callId: "__tick__" },
-  {
-    repeat: { every: 5 * 60 * 1000 },
-    jobId: "rating-auto-tick",
-    removeOnComplete: true,
-    removeOnFail: true
+// Interval + on/off are now read from PlatformConfig at boot so the
+// super-admin can change them from the /platform/config page without
+// redeploying. `reconfigureRatingAutoTick` is also exported for the
+// platform route to call after a PATCH /config so the change takes
+// effect immediately.
+
+const RATING_TICK_JOB_ID = "rating-auto-tick";
+
+/**
+ * Remove any existing rating-auto-tick repeatable job. Safe to call even
+ * when no such job exists.
+ */
+async function removeExistingAutoTick(): Promise<void> {
+  try {
+    const repeatable = await ratingQueue.getRepeatableJobs();
+    for (const job of repeatable) {
+      if (job.id === RATING_TICK_JOB_ID || job.name === "__default__") {
+        // Bull identifies repeatable jobs by their repeat key — pass the
+        // full descriptor back to removeRepeatableByKey().
+        try {
+          await ratingQueue.removeRepeatableByKey(job.key);
+        } catch {
+          // ignore
+        }
+      }
+    }
+  } catch (err) {
+    console.warn(`[ratingWorker] removeExistingAutoTick failed: ${(err as Error).message}`);
   }
-).catch(() => undefined);
+}
+
+/**
+ * Apply the current PlatformConfig to the rating auto-tick:
+ *   - enabled=false → remove the repeatable job entirely (no more ticks)
+ *   - enabled=true  → add the repeatable job with the chosen interval
+ * Idempotent — always removes the previous job before adding the new one
+ * so changing the interval doesn't leave two ticks running.
+ */
+export async function reconfigureRatingAutoTick(
+  enabled: boolean,
+  intervalMinutes: number
+): Promise<void> {
+  await removeExistingAutoTick();
+  if (!enabled) {
+    console.log(`[ratingWorker] Auto-tick DISABLED by platform config`);
+    return;
+  }
+  const clamped = Math.max(1, Math.min(60, Math.round(intervalMinutes)));
+  await ratingQueue
+    .add(
+      { callId: "__tick__" },
+      {
+        repeat: { every: clamped * 60 * 1000 },
+        jobId: RATING_TICK_JOB_ID,
+        removeOnComplete: true,
+        removeOnFail: true
+      }
+    )
+    .catch((err) =>
+      console.warn(`[ratingWorker] add tick failed: ${(err as Error).message}`)
+    );
+  console.log(`[ratingWorker] Auto-tick armed every ${clamped} min`);
+}
+
+// Initial arming at boot — read from PlatformConfig, default to enabled
+// every 5 min so behaviour matches the old hardcoded path if config is
+// unreachable.
+void (async () => {
+  try {
+    const cfg = await prisma.platformConfig.findFirst();
+    const enabled = cfg?.ratingsAutoRefreshEnabled ?? true;
+    const interval = cfg?.ratingsAutoRefreshIntervalMinutes ?? 5;
+    await reconfigureRatingAutoTick(enabled, interval);
+  } catch (err) {
+    console.warn(
+      `[ratingWorker] Could not read PlatformConfig at boot, defaulting to 5-min tick: ${(err as Error).message}`
+    );
+    await reconfigureRatingAutoTick(true, 5);
+  }
+})();
 
 // Startup tick after 30s — heals any historical mis-stamped rows first, then
 // enqueues anything newly eligible for rating.

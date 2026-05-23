@@ -403,18 +403,42 @@ platformRoutes.delete(
 );
 
 // ─── Platform configuration (super-admin governance toggles) ─────────────────
-const CONFIG_KEYS = ["registrationEnabled", "showInfraToOrgs", "showDeveloperApiToOrgs", "maintenanceMode"] as const;
+const BOOLEAN_CONFIG_KEYS = [
+  "registrationEnabled",
+  "showInfraToOrgs",
+  "showDeveloperApiToOrgs",
+  "maintenanceMode",
+  "ratingsAutoRefreshEnabled"
+] as const;
+
+// Clamp the auto-refresh interval to a sane band — too short flogs Groq,
+// too long defeats the purpose of automated rating.
+const RATINGS_INTERVAL_MIN = 1;
+const RATINGS_INTERVAL_MAX = 60;
+
+function shapeConfig(config: {
+  registrationEnabled: boolean;
+  showInfraToOrgs: boolean;
+  showDeveloperApiToOrgs: boolean;
+  maintenanceMode: boolean;
+  ratingsAutoRefreshEnabled: boolean;
+  ratingsAutoRefreshIntervalMinutes: number;
+}) {
+  return {
+    registrationEnabled: config.registrationEnabled,
+    showInfraToOrgs: config.showInfraToOrgs,
+    showDeveloperApiToOrgs: config.showDeveloperApiToOrgs,
+    maintenanceMode: config.maintenanceMode,
+    ratingsAutoRefreshEnabled: config.ratingsAutoRefreshEnabled,
+    ratingsAutoRefreshIntervalMinutes: config.ratingsAutoRefreshIntervalMinutes
+  };
+}
 
 platformRoutes.get(
   "/config",
   asyncHandler(async (_req, res) => {
     const config = await getPlatformConfig();
-    res.json({
-      registrationEnabled: config.registrationEnabled,
-      showInfraToOrgs: config.showInfraToOrgs,
-      showDeveloperApiToOrgs: config.showDeveloperApiToOrgs,
-      maintenanceMode: config.maintenanceMode
-    });
+    res.json(shapeConfig(config));
   })
 );
 
@@ -423,21 +447,42 @@ platformRoutes.patch(
   asyncHandler(async (req, res) => {
     const config = await getPlatformConfig();
     const body = req.body as Record<string, unknown>;
-    const data: Record<string, boolean> = {};
-    for (const key of CONFIG_KEYS) {
+    const data: Record<string, boolean | number> = {};
+
+    for (const key of BOOLEAN_CONFIG_KEYS) {
       if (typeof body[key] === "boolean") data[key] = body[key] as boolean;
     }
+
+    // Numeric: ratingsAutoRefreshIntervalMinutes — clamp to [1, 60].
+    if (body.ratingsAutoRefreshIntervalMinutes !== undefined) {
+      const raw = Number(body.ratingsAutoRefreshIntervalMinutes);
+      if (Number.isFinite(raw)) {
+        data.ratingsAutoRefreshIntervalMinutes = Math.max(
+          RATINGS_INTERVAL_MIN,
+          Math.min(RATINGS_INTERVAL_MAX, Math.round(raw))
+        );
+      }
+    }
+
     if (Object.keys(data).length === 0) {
       res.status(400).json({ message: "No valid config fields to update." });
       return;
     }
     const updated = await prisma.platformConfig.update({ where: { id: config.id }, data });
-    res.json({
-      registrationEnabled: updated.registrationEnabled,
-      showInfraToOrgs: updated.showInfraToOrgs,
-      showDeveloperApiToOrgs: updated.showDeveloperApiToOrgs,
-      maintenanceMode: updated.maintenanceMode
-    });
+
+    // If the rating-worker tick settings changed, re-arm the BullMQ
+    // repeatable job to honor the new state without a server restart.
+    if (
+      "ratingsAutoRefreshEnabled" in data ||
+      "ratingsAutoRefreshIntervalMinutes" in data
+    ) {
+      const { reconfigureRatingAutoTick } = await import("../workers/ratingWorker.js");
+      await reconfigureRatingAutoTick(updated.ratingsAutoRefreshEnabled, updated.ratingsAutoRefreshIntervalMinutes).catch(
+        (err) => console.error("[platform/config] failed to re-arm rating tick:", (err as Error).message)
+      );
+    }
+
+    res.json(shapeConfig(updated));
   })
 );
 
