@@ -63,17 +63,37 @@ export interface CsvParseResult {
 /**
  * Parse a CSV buffer into contact rows. Requires `name` and `phone` columns;
  * `email` is optional. Returns an `error` string instead of throwing.
+ *
+ * Tolerates a common user mistake: wrapping every entire row in outer
+ * double quotes (e.g. `"name,phone,email"` instead of `name,phone,email`).
+ * Detected by a single-column header that happens to contain commas — in
+ * that case we strip the outer quotes from every line and re-parse.
  */
 export function parseContactCsv(buffer: Buffer): CsvParseResult {
   // Strip a UTF-8 BOM that Excel prepends, then split into lines.
   const text = buffer.toString("utf-8").replace(/^﻿/, "");
-  const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  let lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
 
   if (lines.length < 2) {
     return { rows: [], error: "CSV must have a header row and at least one data row." };
   }
 
-  const headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase().replace(/"/g, ""));
+  let headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase().replace(/"/g, ""));
+
+  // Recovery path: if the header parsed to a single column that contains a
+  // comma, the user almost certainly wrapped every row in outer quotes
+  // ("name,phone,email"). Strip those outer quotes and re-parse.
+  if (headers.length === 1 && headers[0].includes(",")) {
+    lines = lines.map((line) => {
+      const trimmed = line.trim();
+      if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
+        return trimmed.slice(1, -1);
+      }
+      return trimmed;
+    });
+    headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase().replace(/"/g, ""));
+  }
+
   const nameIdx = headers.indexOf("name");
   const phoneIdx = headers.indexOf("phone");
   const emailIdx = headers.indexOf("email");

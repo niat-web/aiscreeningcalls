@@ -354,7 +354,9 @@ export default function CampaignsPage() {
         })}
       </div>
 
-      {!isLoading && total > 0 ? (
+      {/* Only render the pagination strip when there's more than one page
+          worth of campaigns — keeps the page clean for small lists. */}
+      {!isLoading && total > pageSize ? (
         <Card style={{ padding: 0 }}>
           <Pagination
             page={page}
@@ -363,6 +365,7 @@ export default function CampaignsPage() {
             visibleCount={campaigns.length}
             onPageChange={(next) => updateParams({ page: next })}
             onPageSizeChange={(next) => updateParams({ limit: next, page: 1 })}
+            compact
           />
         </Card>
       ) : null}

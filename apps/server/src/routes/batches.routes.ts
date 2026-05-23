@@ -231,8 +231,89 @@ batchRoutes.delete(
   })
 );
 
+// ─── Upload items (CSV) without dialing ────────────────────────────────────
+// Creates pending Call rows for each CSV/JSON row but does NOT queue them
+// for dialing — that's the Launch step. Lets the user upload a CSV, see the
+// rows in /items, and then explicitly launch when ready.
+//
+// Re-uploading on a draft batch REPLACES the existing pending rows so the
+// user can fix a bad CSV without piling on duplicates.
+batchRoutes.post(
+  "/:batchId/items",
+  requireRoles(["admin", "manager", "recruiter"]),
+  upload.single("file"),
+  asyncHandler(async (req, res) => {
+    const batchId = String(req.params.batchId);
+    const batch = await prisma.batch.findUnique({ where: { id: batchId } });
+
+    if (!batch || batch.organizationId !== req.auth!.organizationId) {
+      res.status(404).json({ message: "Batch not found." });
+      return;
+    }
+
+    if (!["draft", "paused"].includes(batch.status)) {
+      res.status(400).json({
+        message: `Items can only be uploaded while the batch is draft or paused. Current status: '${batch.status}'.`
+      });
+      return;
+    }
+
+    type ItemInput = { name: string; phone: string };
+    let items: ItemInput[] = [];
+
+    const file = (req as unknown as { file?: Express.Multer.File }).file;
+    if (file) {
+      const parsed = parseContactCsv(file.buffer);
+      if (parsed.error) {
+        res.status(400).json({ message: parsed.error });
+        return;
+      }
+      items = parsed.rows.map((r) => ({ name: r.name, phone: r.phone }));
+    } else {
+      const body = req.body as { items?: ItemInput[] };
+      if (!Array.isArray(body.items) || body.items.length === 0) {
+        res.status(400).json({ message: "Provide a CSV file or JSON 'items' array." });
+        return;
+      }
+      items = body.items;
+    }
+
+    if (items.length === 0) {
+      res.status(400).json({ message: "No valid items found." });
+      return;
+    }
+
+    // Replace any prior pending rows (only — never touch already-dialed rows).
+    await prisma.call.deleteMany({
+      where: { batchId, status: "pending" }
+    });
+
+    for (const item of items) {
+      await prisma.call.create({
+        data: {
+          organizationId: req.auth!.organizationId,
+          agentId: batch.agentId,
+          batchId: batch.id,
+          targetName: item.name,
+          targetPhone: item.phone,
+          telephonyProvider: batch.telephonyProvider,
+          status: "pending"
+        }
+      });
+    }
+
+    await prisma.batch.update({
+      where: { id: batchId },
+      data: { totalItems: items.length }
+    });
+
+    res.json({ message: `${items.length} item(s) uploaded.`, count: items.length });
+  })
+);
+
 // ─── Start batch ──────────────────────────────────────────────────────────────
 // Accepts: { items: [{ name, phone, email? }] } in body OR uploaded CSV file
+// OR no body at all → enqueue existing pending rows from /items upload.
 batchRoutes.post(
   "/:batchId/start",
   requireRoles(["admin", "manager", "recruiter"]),
@@ -252,30 +333,10 @@ batchRoutes.post(
     }
 
     type ItemInput = { name: string; phone: string };
-    let items: ItemInput[] = [];
 
     const file = (req as unknown as { file?: Express.Multer.File }).file;
-
-    if (file) {
-      const parsed = parseContactCsv(file.buffer);
-      if (parsed.error) {
-        res.status(400).json({ message: parsed.error });
-        return;
-      }
-      items = parsed.rows.map((r) => ({ name: r.name, phone: r.phone }));
-    } else {
-      const body = req.body as { items?: ItemInput[] };
-      if (!Array.isArray(body.items) || body.items.length === 0) {
-        res.status(400).json({ message: "Provide a CSV file or JSON body with 'items' array [{name, phone}]." });
-        return;
-      }
-      items = body.items;
-    }
-
-    if (items.length === 0) {
-      res.status(400).json({ message: "No valid items found." });
-      return;
-    }
+    const body = req.body as { items?: ItemInput[] };
+    const hasBodyItems = Array.isArray(body?.items) && body.items.length > 0;
 
     // Hard stop: no batch calls once the monthly minute allowance is used up.
     const minuteQuota = await checkQuota(req.auth!.organizationId, "minutes");
@@ -284,33 +345,107 @@ batchRoutes.post(
       return;
     }
 
-    // Set (not increment) so re-launching a paused batch reflects this run's
-    // size rather than accumulating across runs.
+    // Path A: File or JSON items provided — legacy single-step flow.
+    // Creates Call rows AND enqueues them in one shot.
+    if (file || hasBodyItems) {
+      let items: ItemInput[] = [];
+      if (file) {
+        const parsed = parseContactCsv(file.buffer);
+        if (parsed.error) {
+          res.status(400).json({ message: parsed.error });
+          return;
+        }
+        items = parsed.rows.map((r) => ({ name: r.name, phone: r.phone }));
+      } else {
+        items = body.items!;
+      }
+
+      if (items.length === 0) {
+        res.status(400).json({ message: "No valid items found." });
+        return;
+      }
+
+      // Replace any leftover pending rows from a prior /items upload so we
+      // don't double-dial the same phones.
+      await prisma.call.deleteMany({ where: { batchId, status: "pending" } });
+
+      await prisma.batch.update({
+        where: { id: batchId },
+        data: { status: "active", totalItems: items.length }
+      });
+
+      let queued = 0;
+      for (const item of items) {
+        const call = await prisma.call.create({
+          data: {
+            organizationId: req.auth!.organizationId,
+            agentId: batch.agentId,
+            batchId: batch.id,
+            targetName: item.name,
+            targetPhone: item.phone,
+            telephonyProvider: batch.telephonyProvider,
+            status: "queued",
+            startedAt: new Date()
+          }
+        });
+
+        const jobData: CallJobData = {
+          callId: call.id,
+          organizationId: req.auth!.organizationId,
+          agentId: batch.agentId,
+          to: item.phone,
+          from: batch.fromNumber,
+          provider: batch.telephonyProvider
+        };
+
+        await callQueue.add(jobData, {
+          attempts: 3,
+          backoff: { type: "fixed", delay: 5 * 60 * 1000 },
+          removeOnComplete: 100,
+          removeOnFail: 200
+        });
+        queued++;
+      }
+
+      res.json({ message: `Batch started. ${queued} call(s) queued.`, queued });
+      return;
+    }
+
+    // Path B: No file/items in this request — enqueue rows that were already
+    // uploaded via POST /items (status="pending"). This is the new two-step
+    // flow: upload first, launch later.
+    const pending = await prisma.call.findMany({
+      where: { batchId, status: "pending" }
+    });
+
+    if (pending.length === 0) {
+      res.status(400).json({
+        message: "No items to launch. Upload a CSV first, or include items in this request."
+      });
+      return;
+    }
+
     await prisma.batch.update({
       where: { id: batchId },
-      data: { status: "active", totalItems: items.length }
+      data: { status: "active", totalItems: pending.length }
     });
 
     let queued = 0;
-    for (const item of items) {
-      const call = await prisma.call.create({
-        data: {
-          organizationId: req.auth!.organizationId,
-          agentId: batch.agentId,
-          batchId: batch.id,
-          targetName: item.name,
-          targetPhone: item.phone,
-          telephonyProvider: batch.telephonyProvider,
-          status: "queued",
-          startedAt: new Date()
-        }
+    for (const call of pending) {
+      const targetPhone = call.targetPhone;
+      const agentId = call.agentId ?? batch.agentId;
+      if (!targetPhone || !agentId) continue;
+
+      await prisma.call.update({
+        where: { id: call.id },
+        data: { status: "queued", startedAt: new Date() }
       });
 
       const jobData: CallJobData = {
         callId: call.id,
-        organizationId: req.auth!.organizationId,
-        agentId: batch.agentId,
-        to: item.phone,
+        organizationId: call.organizationId,
+        agentId,
+        to: targetPhone,
         from: batch.fromNumber,
         provider: batch.telephonyProvider
       };
@@ -321,7 +456,6 @@ batchRoutes.post(
         removeOnComplete: 100,
         removeOnFail: 200
       });
-
       queued++;
     }
 

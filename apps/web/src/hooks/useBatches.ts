@@ -139,13 +139,48 @@ export function useStartBatch() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    mutationFn: async ({ batchId, file }: { batchId: string; file?: File }) => {
+      // With file → legacy combined "upload + launch" flow.
+      // Without file → launch already-uploaded pending items.
+      let response;
+      if (file) {
+        const formData = new FormData();
+        formData.append("file", file);
+        response = await api.post(`/batches/${batchId}/start`, formData, {
+          headers: { "Content-Type": "multipart/form-data" }
+        });
+      } else {
+        response = await api.post(`/batches/${batchId}/start`);
+      }
+      return response.data as { message: string; queued: number };
+    },
+    onSuccess: (_data, { batchId }) => {
+      queryClient.invalidateQueries({ queryKey: ["batches"] });
+      queryClient.invalidateQueries({ queryKey: ["batches", batchId] });
+      queryClient.invalidateQueries({ queryKey: ["batches", batchId, "items"] });
+    }
+  });
+}
+
+/**
+ * Upload CSV items to a draft batch WITHOUT starting any dials. Items are
+ * persisted with status="pending" and become visible in the Items tab. The
+ * user then clicks Launch Batch (which calls /start without a file) to
+ * actually start dialing.
+ *
+ * Re-uploading replaces existing pending rows so the user can fix a bad CSV.
+ */
+export function useUploadBatchItems() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
     mutationFn: async ({ batchId, file }: { batchId: string; file: File }) => {
       const formData = new FormData();
       formData.append("file", file);
-      const response = await api.post(`/batches/${batchId}/start`, formData, {
+      const response = await api.post(`/batches/${batchId}/items`, formData, {
         headers: { "Content-Type": "multipart/form-data" }
       });
-      return response.data as { message: string; queued: number };
+      return response.data as { message: string; count: number };
     },
     onSuccess: (_data, { batchId }) => {
       queryClient.invalidateQueries({ queryKey: ["batches"] });
@@ -161,7 +196,10 @@ export function useBatchItems(batchId?: string, isActive = false) {
     enabled: Boolean(batchId),
     // Poll every 5s while the batch is actively dialing so the items table
     // updates without manual refresh; stop polling once it's terminal.
+    // (Pending uploads don't need polling — they don't change until launched.)
     refetchInterval: isActive ? 5_000 : false,
+    // Don't keep stale data when the active flag flips — refetch immediately.
+    refetchOnMount: "always",
     queryFn: async () => {
       const response = await api.get<CallRecord[]>(`/batches/${batchId}/items`);
       return response.data;

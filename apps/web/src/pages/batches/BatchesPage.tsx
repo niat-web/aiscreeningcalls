@@ -334,7 +334,9 @@ export default function BatchesPage() {
         })}
       </div>
 
-      {!isLoading && total > 0 ? (
+      {/* Only render the pagination strip when there's actually more than
+          one page worth of batches — keeps the page clean for small lists. */}
+      {!isLoading && total > pageSize ? (
         <Card style={{ padding: 0 }}>
           <Pagination
             page={page}
@@ -343,6 +345,7 @@ export default function BatchesPage() {
             visibleCount={batches.length}
             onPageChange={(next) => updateParams({ page: next })}
             onPageSizeChange={(next) => updateParams({ limit: next, page: 1 })}
+            compact
           />
         </Card>
       ) : null}

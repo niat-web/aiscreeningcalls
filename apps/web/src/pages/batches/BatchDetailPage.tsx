@@ -18,7 +18,8 @@ import {
   usePauseBatch,
   useResumeBatch,
   useStartBatch,
-  useUpdateBatch
+  useUpdateBatch,
+  useUploadBatchItems
 } from "@/hooks/useBatches";
 import { useAuthStore } from "@/stores/authStore";
 import { toast } from "@/components/ui/Toast";
@@ -70,6 +71,8 @@ function statusBadgeTone(status: CallRecord["status"]): "success" | "danger" | "
     case "Failed": return "danger";
     case "Running": return "info";
     case "No Answer": return "warning";
+    case "Pending": return "neutral";
+    case "Queued": return "info";
     default: return "neutral";
   }
 }
@@ -94,6 +97,7 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
     statusKey(batch?.status) === "active"
   );
   const startBatch = useStartBatch();
+  const uploadBatchItems = useUploadBatchItems();
   const updateBatch = useUpdateBatch();
   const deleteBatch = useDeleteBatch();
   const pauseBatch = usePauseBatch();
@@ -102,6 +106,14 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
   const [csvFile, setCsvFile] = useState<File | null>(null);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+
+  // Items already saved in the DB for this batch (regardless of status).
+  // We use this count to know whether the user has uploaded anything yet
+  // — controls the Launch Batch button enablement.
+  const pendingItemsCount = useMemo(
+    () => items.filter((i) => i.status === "Pending").length,
+    [items]
+  );
 
   // Allow ?edit=1 from the list page to auto-open the edit dialog.
   useEffect(() => {
@@ -119,7 +131,26 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
   }, [batch]);
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    setCsvFile(e.target.files?.[0] ?? null);
+    const file = e.target.files?.[0] ?? null;
+    setCsvFile(file);
+    // Auto-save the uploaded CSV to the DB as pending items, so the user can
+    // see them in the Items tab BEFORE launching. This matches the user's
+    // mental model: "uploading the file = saving it."
+    if (file && batchId) {
+      uploadBatchItems.mutate(
+        { batchId, file },
+        {
+          onSuccess: (result) => {
+            toast.success(result.message);
+          },
+          onError: (err) => {
+            toast.error(batchApiMessage(err, "Failed to upload items."));
+            setCsvFile(null);
+            if (fileInputRef.current) fileInputRef.current.value = "";
+          }
+        }
+      );
+    }
   }
 
   function handleClearFile(e: React.MouseEvent) {
@@ -129,16 +160,25 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
   }
 
   function handleLaunch() {
-    if (!batchId || !csvFile) {
-      toast.error("Please upload a CSV file first.");
+    if (!batchId) return;
+    // Items have already been saved to the DB via the auto-upload in
+    // handleFileChange, so we never resend the file here. /start with no
+    // body enqueues all rows currently marked "pending".
+    if (pendingItemsCount === 0) {
+      toast.error(
+        uploadBatchItems.isPending
+          ? "Items are still uploading, please wait."
+          : "Please upload a CSV file first."
+      );
       return;
     }
     startBatch.mutate(
-      { batchId, file: csvFile },
+      { batchId },
       {
         onSuccess: (result) => {
           toast.success(result.message);
           setCsvFile(null);
+          if (fileInputRef.current) fileInputRef.current.value = "";
         },
         onError: (err) => toast.error(batchApiMessage(err, "Failed to launch batch."))
       }
@@ -265,7 +305,9 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
                   {k === "paused" ? "Resume with a new CSV?" : "Ready to launch this batch?"}
                 </h3>
                 <p className="batch-launch__sub">
-                  Upload a CSV with <code>name</code> and <code>phone</code> columns. Calls queue immediately on launch.
+                  Upload a CSV with <code>name</code> and <code>phone</code> columns.
+                  {" "}Rows are saved as <strong>Pending</strong> in the Items tab.
+                  Click Launch Batch when you're ready to start dialing.
                 </p>
               </div>
 
@@ -316,10 +358,22 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
                 <Button
                   variant="primary"
                   onClick={handleLaunch}
-                  disabled={!csvFile || startBatch.isPending}
+                  disabled={
+                    pendingItemsCount === 0 ||
+                    startBatch.isPending ||
+                    uploadBatchItems.isPending
+                  }
                 >
                   <Rocket size={14} />
-                  <span>{startBatch.isPending ? "Launching..." : "Launch Batch"}</span>
+                  <span>
+                    {startBatch.isPending
+                      ? "Launching..."
+                      : uploadBatchItems.isPending
+                        ? "Uploading..."
+                        : pendingItemsCount > 0
+                          ? `Launch Batch (${pendingItemsCount} pending)`
+                          : "Launch Batch"}
+                  </span>
                 </Button>
               </div>
             </div>
@@ -350,7 +404,7 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
                 title={k === "draft" ? "No items yet" : "No batch items"}
                 description={
                   k === "draft"
-                    ? "Upload a CSV and launch the batch from the Overview tab. Each row becomes one call."
+                    ? "Upload a CSV from the Overview tab — rows appear here as 'Pending' immediately. Click Launch Batch when ready to start dialing."
                     : "Items will appear here once the batch is launched."
                 }
               />

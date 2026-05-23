@@ -17,6 +17,107 @@ export interface CallJobData {
   provider: string;
 }
 
+// Gap held between back-to-back batch / campaign calls. Gives the candidate
+// time to hang up cleanly, the audio bridge time to flush, and the provider
+// time to release the channel before the next dial. Doesn't apply to one-off
+// test calls (no batchId / campaignId), which can fire immediately.
+const BATCH_CALL_GAP_MS = 15_000;
+
+// Statuses that mean "the candidate never had a real conversation" — these
+// are the ones eligible for the final retry pass after the initial run.
+// "completed" + "canceled" are intentionally excluded.
+const RETRYABLE_STATUSES = ["failed", "no-answer", "busy", "timeout"];
+
+// Once-per-batch retry pass: after every call in the batch has reached a
+// terminal status, re-dial any candidate whose call ended in failed /
+// no-answer / busy / timeout. This is the user-visible "give every
+// unreachable candidate one more shot" behavior. The retry pass itself uses
+// subStatus="final-retry" so we never loop — second-pass calls don't trigger
+// a third pass even if they also fail.
+async function triggerFinalRetryIfBatchDone(batchId: string): Promise<void> {
+  // 1. Are any calls in this batch still in flight? If so, do nothing.
+  const inFlight = await prisma.call.count({
+    where: { batchId, status: { in: ["pending", "queued", "ringing"] } }
+  });
+  if (inFlight > 0) return;
+
+  // 2. Have we already done the retry pass for this batch? Detected by the
+  //    subStatus marker we set when enqueuing retries.
+  const alreadyRetried = await prisma.call.count({
+    where: { batchId, subStatus: "final-retry" }
+  });
+  if (alreadyRetried > 0) {
+    // Pass already ran — finalize the batch as completed.
+    await prisma.batch.update({ where: { id: batchId }, data: { status: "completed" } });
+    console.log(`[callWorker] Batch ${batchId} marked completed (retry pass already done)`);
+    return;
+  }
+
+  // 3. Find the eligible calls.
+  const toRetry = await prisma.call.findMany({
+    where: { batchId, status: { in: RETRYABLE_STATUSES } },
+    select: {
+      id: true,
+      organizationId: true,
+      agentId: true,
+      targetPhone: true,
+      studentId: true
+    }
+  });
+
+  if (toRetry.length === 0) {
+    // Nothing to retry — finalize batch.
+    await prisma.batch.update({ where: { id: batchId }, data: { status: "completed" } });
+    console.log(`[callWorker] Batch ${batchId} marked completed (no retries needed)`);
+    return;
+  }
+
+  // 4. Look up the batch's dial config (provider + fromNumber).
+  const batchRow = await prisma.batch.findUnique({
+    where: { id: batchId },
+    select: { telephonyProvider: true, fromNumber: true }
+  });
+  if (!batchRow) return;
+
+  // 5. Re-enqueue each one. attempts=1 → no Bull-level retries on the retry
+  //    pass; subStatus marks them so we don't loop.
+  let requeued = 0;
+  for (const c of toRetry) {
+    if (!c.targetPhone || !c.agentId) continue;
+    await prisma.call.update({
+      where: { id: c.id },
+      data: {
+        status: "queued",
+        subStatus: "final-retry",
+        startedAt: new Date(),
+        endedAt: null,
+        errorMessage: null
+      }
+    });
+    await callQueue.add(
+      {
+        callId: c.id,
+        organizationId: c.organizationId,
+        studentId: c.studentId ?? undefined,
+        agentId: c.agentId,
+        to: c.targetPhone,
+        from: batchRow.fromNumber,
+        provider: batchRow.telephonyProvider
+      } satisfies CallJobData,
+      {
+        attempts: 1,
+        removeOnComplete: 100,
+        removeOnFail: 200
+      }
+    );
+    requeued++;
+  }
+
+  console.log(
+    `[callWorker] Final retry pass for batch ${batchId}: re-enqueued ${requeued} call(s)`
+  );
+}
+
 // Process calls strictly sequentially: one call must fully complete (success
 // or failure) before the next job starts. Avoids provider rate-limits and
 // keeps the media-bridge load predictable.
@@ -114,6 +215,29 @@ callQueue.process(1, async (job) => {
     });
     console.log(`[callWorker] Call ${callId} settled with status=${finalStatus} — ready for next job`);
 
+    // For batch / campaign calls, hold the worker for BATCH_CALL_GAP_MS
+    // before returning so the NEXT dial is paced — Bull only picks up the
+    // next job once this one's processor resolves. Test calls (no batchId /
+    // campaignId) skip the gap so single dials remain snappy.
+    if (callRow?.batchId || callRow?.campaignId) {
+      console.log(`[callWorker] Holding ${BATCH_CALL_GAP_MS}ms gap before next call`);
+      await new Promise((resolve) => setTimeout(resolve, BATCH_CALL_GAP_MS));
+    }
+
+    // After every batch call settles, see whether this was the last one and,
+    // if so, kick off a single retry pass for failed/no-answer/busy/timeout
+    // calls. Safe to call repeatedly — internal guard skips if not done /
+    // already retried.
+    if (callRow?.batchId) {
+      try {
+        await triggerFinalRetryIfBatchDone(callRow.batchId);
+      } catch (e) {
+        console.warn(
+          `[callWorker] triggerFinalRetryIfBatchDone failed for batch ${callRow.batchId}: ${(e as Error).message}`
+        );
+      }
+    }
+
     return { success: true, callId, providerCallId: result.providerCallId, finalStatus };
   } catch (err) {
     const error = err as Error;
@@ -135,6 +259,21 @@ callQueue.process(1, async (job) => {
         where: { id: studentId },
         data: { latestStatus: "failed", lastCalledAt: new Date() }
       });
+    }
+
+    // Still need to check whether this failure was the last call in the
+    // batch — if so, fire the retry pass. Look up batchId fresh because the
+    // earlier `callRow` may be undefined if the lookup itself failed.
+    try {
+      const row = await prisma.call.findUnique({
+        where: { id: callId },
+        select: { batchId: true }
+      });
+      if (row?.batchId) {
+        await triggerFinalRetryIfBatchDone(row.batchId);
+      }
+    } catch {
+      // Best-effort — don't mask the original error.
     }
 
     throw err; // Let Bull handle retries

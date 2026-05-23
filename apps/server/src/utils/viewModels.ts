@@ -152,6 +152,10 @@ function presentCallStatus(status: string) {
     case "in-progress":
     case "ringing":
       return "Running";
+    case "pending":
+      return "Pending";
+    case "queued":
+      return "Queued";
     default:
       return titleCase(status);
   }

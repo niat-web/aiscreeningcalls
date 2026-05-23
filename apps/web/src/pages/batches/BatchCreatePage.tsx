@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { Select } from "@/components/ui/Select";
 import { useAgents } from "@/hooks/useAgents";
 import { useNumbers } from "@/hooks/useNumbers";
-import { useCreateBatch, useStartBatch } from "@/hooks/useBatches";
+import { useCreateBatch, useStartBatch, useUploadBatchItems } from "@/hooks/useBatches";
 import { toast } from "@/components/ui/Toast";
 
 export default function BatchCreatePage() {
@@ -17,6 +17,7 @@ export default function BatchCreatePage() {
   const { data: numbers = [] } = useNumbers();
   const createBatch = useCreateBatch();
   const startBatch = useStartBatch();
+  const uploadBatchItems = useUploadBatchItems();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [name, setName] = useState("");
@@ -24,12 +25,16 @@ export default function BatchCreatePage() {
   const [telephonyProvider, setTelephonyProvider] = useState("plivo");
   const [fromNumberPhone, setFromNumberPhone] = useState(numbers[0]?.phoneNumber ?? "");
   const [csvFile, setCsvFile] = useState<File | null>(null);
+  // Tracks which button the user clicked so only that button shows its
+  // loading text — clicking "Create Draft" should not make "Launch Batch"
+  // say "Launching..." (and vice versa).
+  const [action, setAction] = useState<"draft" | "launch" | null>(null);
 
   if (!agentId && agents.length) setAgentId(agents[0].id);
   if (!fromNumberPhone && numbers.length) setFromNumberPhone(numbers[0].phoneNumber);
 
   const canSubmit = name.trim() && agentId && telephonyProvider && fromNumberPhone;
-  const isWorking = createBatch.isPending || startBatch.isPending;
+  const isWorking = createBatch.isPending || startBatch.isPending || uploadBatchItems.isPending;
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0] ?? null;
@@ -51,13 +56,45 @@ export default function BatchCreatePage() {
       return;
     }
 
+    setAction("draft");
     createBatch.mutate(
       { name: name.trim(), agentId, telephonyProvider, fromNumber: fromNumberPhone },
       {
         onSuccess: (batch) => {
-          navigate(`/batches/${batch.id}/overview`);
+          // If the user uploaded a CSV on this page, persist its rows as
+          // pending items so the Items tab is populated when they land on
+          // the detail page. Without this the CSV gets dropped on the
+          // floor when "Create Draft" is clicked.
+          if (csvFile) {
+            uploadBatchItems.mutate(
+              { batchId: batch.id, file: csvFile },
+              {
+                onSuccess: (result) => {
+                  setAction(null);
+                  toast.success(`Draft created — ${result.count} item(s) uploaded.`);
+                  navigate(`/batches/${batch.id}/items`);
+                },
+                onError: (err) => {
+                  setAction(null);
+                  // Surface the actual API error (e.g. "CSV must contain
+                  // 'name' and 'phone' columns.") so the user can fix the
+                  // CSV instead of seeing a generic failure.
+                  const apiMessage =
+                    (err as { response?: { data?: { message?: string } } })?.response?.data
+                      ?.message ?? "Unknown error.";
+                  toast.error(`CSV upload failed: ${apiMessage}`);
+                  navigate(`/batches/${batch.id}/overview`);
+                }
+              }
+            );
+          } else {
+            setAction(null);
+            toast.success("Draft created.");
+            navigate(`/batches/${batch.id}/overview`);
+          }
         },
         onError: () => {
+          setAction(null);
           toast.error("Failed to create batch.");
         }
       }
@@ -74,6 +111,7 @@ export default function BatchCreatePage() {
       return;
     }
 
+    setAction("launch");
     createBatch.mutate(
       { name: name.trim(), agentId, telephonyProvider, fromNumber: fromNumberPhone },
       {
@@ -82,10 +120,12 @@ export default function BatchCreatePage() {
             { batchId: batch.id, file: csvFile },
             {
               onSuccess: (result) => {
+                setAction(null);
                 toast.success(result.message);
                 navigate(`/batches/${batch.id}/overview`);
               },
               onError: () => {
+                setAction(null);
                 toast.error("Batch created but failed to start. Go to the batch detail page to try again.");
                 navigate(`/batches/${batch.id}/overview`);
               }
@@ -93,6 +133,7 @@ export default function BatchCreatePage() {
           );
         },
         onError: () => {
+          setAction(null);
           toast.error("Failed to create batch.");
         }
       }
@@ -188,10 +229,10 @@ export default function BatchCreatePage() {
           </Button>
           <div className="actions-inline">
             <Button onClick={handleCreateDraft} disabled={isWorking || !canSubmit}>
-              Create Draft
+              {action === "draft" ? "Creating draft…" : "Create Draft"}
             </Button>
             <Button variant="primary" onClick={handleLaunch} disabled={isWorking || !canSubmit}>
-              {isWorking ? "Launching..." : "Launch Batch"}
+              {action === "launch" ? "Launching…" : "Launch Batch"}
             </Button>
           </div>
         </div>
