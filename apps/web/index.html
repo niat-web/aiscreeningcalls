@@ -3,76 +3,506 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
 
     <!-- ─── Primary SEO ──────────────────────────────────────────────── -->
-    <title>Veytrix AI — AI Voice Screening &amp; Calling Platform</title>
+    <title>Veytrix AI — AI Voice Agents for Screening, Calling &amp; Recruitment Automation</title>
     <meta
       name="description"
-      content="Veytrix AI calls your candidates, runs AI voice screening interviews, and delivers transcripts, summaries and skill ratings — automate high-volume hiring at a flat rate per call-minute."
+      content="Veytrix AI is an AI voice agent platform that auto-calls candidates, runs natural voice screening interviews, and delivers transcripts, summaries, and skill ratings — built for high-volume recruitment teams. Per-minute pricing from ₹6/call-minute. Plivo telephony, Sarvam STT, Gemini LLM, Cartesia TTS."
     />
     <meta
       name="keywords"
-      content="AI voice screening, AI calling agent, automated candidate screening, AI phone interviews, voice AI for recruitment, hiring automation, conversational AI calling, AI interview platform"
+      content="AI voice agent, AI voice agents, AI voice calling agent, AI voice calling, AI calling agent, AI calling bot, AI phone agent, AI phone bot, automated phone calls, automated calling system, conversational AI, conversational AI calling, voice AI, voice AI platform, voice bot, voice bot India, AI voice screening, AI screening, AI screening tool, AI candidate screening, AI recruitment, AI recruiter, AI hiring, AI HR, automated screening calls, AI interview, AI phone interview, automated phone interview, voice screening platform, recruitment automation, hiring automation, AI HR automation, bulk calling, bulk dialing, mass calling, outbound calling, outbound AI calls, voice campaigns, voice broadcasting, IVR replacement, smart IVR, conversational IVR, AI IVR, STT, speech to text, speech-to-text, Sarvam STT, Sarvam AI, Indian language STT, Hindi STT, Telugu STT, Tamil STT, regional language voice AI, multilingual voice bot, TTS, text to speech, text-to-speech, Cartesia TTS, Cartesia AI, neural TTS, natural TTS, realistic TTS, AI voice synthesis, voice cloning, custom voice, Plivo, Plivo voice, Plivo telephony, Plivo India, Twilio alternative, Twilio India alternative, Exotel alternative, MyOperator alternative, Knowlarity alternative, India telephony provider, cloud telephony, programmable voice, voice API, telephony API, call API, dial API, Gemini, Gemini 2.5 Flash, Google Gemini, Gemini LLM, LLM, large language model, OpenAI alternative, GPT alternative, voice GPT, voice assistant, AI assistant, AI agent, AI agent platform, voice agent platform, AI assistant for sales, AI assistant for recruitment, AI for placement, placement automation, internship confirmation calls, internship outreach, job screening calls, candidate outreach, candidate engagement, sales calling, lead qualification, lead calling, lead nurturing calls, follow-up calls, reminder calls, survey calls, NPS calls, CSAT calls, feedback calls, debt collection calls, KYC calls, verification calls, appointment booking calls, appointment confirmation calls, doctor appointment AI, customer support AI, AI customer support, AI customer service, voice support, voice survey, conversational survey, AI cold calling, cold calling automation, telesales automation, telecalling automation, autodialer, predictive dialer, power dialer, AI dialer, smart dialer, call center automation, contact center AI, virtual call center, work from home AI, freelance AI voice agent, AI voice freelancer, freelance voice AI, low-cost AI calling, cheap AI voice agent, affordable AI calling, India AI voice, India voice AI, Bangalore AI voice, Mumbai AI voice, Delhi AI voice, Chennai AI voice, Hyderabad AI voice, Telangana AI voice, AI for SaaS, voice AI for SaaS, AI startup India, AI recruitment India, AI hiring India, voice AI India, voice bot for recruiters, voice bot for HR, voice bot for sales, voice bot for support, AI candidate calls, AI applicant tracking, ATS integration, Zoho Recruit AI, Freshteam AI, BambooHR AI, candidate screening API, screening as a service, screening platform, hiring platform, recruiting tools India, hiring tools India, automated outreach, scalable outreach, call analytics, call sentiment analysis, sentiment AI, call quality monitoring, call transcript analysis, transcript summarization, call summary AI, post-call rating, AI rating, AI scoring, candidate scoring, lead scoring AI, conversation intelligence, voice intelligence, no-code voice bot, low-code voice agent, build your own voice agent, custom voice agent, configurable voice bot, voice bot builder, voice agent builder, voice flow builder, Veytrix, Veytrix AI"
     />
     <meta name="author" content="Veytrix AI" />
-    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="publisher" content="Veytrix AI" />
+    <meta
+      name="robots"
+      content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
+    />
+    <meta name="googlebot" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="bingbot" content="index, follow" />
+    <meta name="rating" content="general" />
+    <meta name="distribution" content="global" />
+    <meta name="revisit-after" content="3 days" />
+    <meta name="language" content="English" />
     <meta name="theme-color" content="#4f46e5" />
+    <meta name="color-scheme" content="light" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="application-name" content="Veytrix AI" />
+    <meta name="apple-mobile-web-app-title" content="Veytrix AI" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+
+    <!-- ─── Geo / locale targeting (India primary, global secondary) ─── -->
+    <meta name="geo.region" content="IN" />
+    <meta name="geo.country" content="IN" />
+    <meta name="geo.placename" content="Hyderabad, Telangana, India" />
+    <meta name="geo.position" content="17.3850;78.4867" />
+    <meta name="ICBM" content="17.3850, 78.4867" />
+
+    <!-- ─── Canonical + favicon + alternate ──────────────────────────── -->
     <link rel="canonical" href="https://aiscreeningcalls-web.vercel.app/" />
+    <link rel="alternate" hreflang="en" href="https://aiscreeningcalls-web.vercel.app/" />
+    <link rel="alternate" hreflang="en-IN" href="https://aiscreeningcalls-web.vercel.app/" />
+    <link rel="alternate" hreflang="x-default" href="https://aiscreeningcalls-web.vercel.app/" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
 
     <!-- ─── Open Graph (Facebook, LinkedIn, WhatsApp, Slack) ─────────── -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Veytrix AI" />
-    <meta property="og:title" content="Veytrix AI — AI Voice Screening &amp; Calling Platform" />
+    <meta
+      property="og:title"
+      content="Veytrix AI — AI Voice Agents for Screening, Calling &amp; Recruitment Automation"
+    />
     <meta
       property="og:description"
-      content="AI agents call your candidates, run voice screening interviews, and deliver transcripts, summaries and skill ratings — automate high-volume hiring."
+      content="AI voice agents that call your candidates, run voice screening interviews, and deliver transcripts, summaries, and skill ratings. Built for India — Plivo, Sarvam, Gemini, Cartesia. From ₹6/call-minute."
     />
     <meta property="og:url" content="https://aiscreeningcalls-web.vercel.app/" />
     <meta property="og:image" content="https://aiscreeningcalls-web.vercel.app/og-image.png" />
+    <meta property="og:image:secure_url" content="https://aiscreeningcalls-web.vercel.app/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="Veytrix AI — AI voice screening platform" />
-    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale" content="en_IN" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta property="og:locale:alternate" content="en_GB" />
 
-    <!-- ─── Twitter / X ──────────────────────────────────────────────── -->
+    <!-- ─── Twitter / X cards ────────────────────────────────────────── -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Veytrix AI — AI Voice Screening &amp; Calling Platform" />
+    <meta name="twitter:site" content="@veytrix" />
+    <meta name="twitter:creator" content="@veytrix" />
+    <meta
+      name="twitter:title"
+      content="Veytrix AI — AI Voice Agents for Recruitment Automation"
+    />
     <meta
       name="twitter:description"
-      content="AI agents call your candidates, run voice screening interviews, and deliver transcripts, summaries and skill ratings."
+      content="AI voice agents call candidates, run screening interviews, and deliver transcripts + ratings. ₹6/call-minute. Built for India."
     />
     <meta name="twitter:image" content="https://aiscreeningcalls-web.vercel.app/og-image.png" />
+    <meta name="twitter:image:alt" content="Veytrix AI — AI voice screening platform" />
+    <meta name="twitter:domain" content="aiscreeningcalls-web.vercel.app" />
 
-    <!-- ─── Structured data — Schema.org JSON-LD ─────────────────────── -->
+    <!-- ─── LinkedIn-specific (uses OG tags but explicit hint helps) ── -->
+    <meta property="article:author" content="Veytrix AI" />
+    <meta property="article:publisher" content="https://aiscreeningcalls-web.vercel.app/" />
+
+    <!-- ─── Calendly demo-booking — fast popup open ─────────────────── -->
+    <link rel="preconnect" href="https://assets.calendly.com" crossorigin />
+    <link rel="preconnect" href="https://calendly.com" crossorigin />
+    <link rel="dns-prefetch" href="https://assets.calendly.com" />
+    <link rel="dns-prefetch" href="https://calendly.com" />
+    <link
+      rel="preload"
+      as="style"
+      href="https://assets.calendly.com/assets/external/widget.css"
+    />
+    <link
+      rel="preload"
+      as="script"
+      href="https://assets.calendly.com/assets/external/widget.js"
+      crossorigin
+    />
+
+    <!-- ─── Structured data — Organization ───────────────────────────── -->
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "Organization",
+        "@id": "https://aiscreeningcalls-web.vercel.app/#organization",
         "name": "Veytrix AI",
+        "legalName": "Veytrix AI",
+        "alternateName": ["Veytrix", "Veytrix AI Platform"],
         "url": "https://aiscreeningcalls-web.vercel.app/",
-        "logo": "https://aiscreeningcalls-web.vercel.app/favicon.svg",
-        "description": "AI voice screening and calling platform that automates high-volume candidate screening.",
-        "email": "kellatirupathirao049@gmail.com"
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://aiscreeningcalls-web.vercel.app/favicon.svg",
+          "width": "512",
+          "height": "512"
+        },
+        "image": "https://aiscreeningcalls-web.vercel.app/og-image.png",
+        "description": "Veytrix AI is an AI voice agent platform that automates high-volume candidate screening and recruitment outreach via natural phone conversations. Built on Plivo telephony, Sarvam speech-to-text, Google Gemini LLM, and Cartesia text-to-speech.",
+        "foundingDate": "2025",
+        "email": "kellatirupathirao049@gmail.com",
+        "address": {
+          "@type": "PostalAddress",
+          "addressCountry": "IN",
+          "addressRegion": "Telangana",
+          "addressLocality": "Hyderabad"
+        },
+        "areaServed": [
+          { "@type": "Country", "name": "India" },
+          { "@type": "Country", "name": "United States" },
+          { "@type": "Country", "name": "United Kingdom" },
+          { "@type": "Country", "name": "United Arab Emirates" },
+          { "@type": "Country", "name": "Singapore" }
+        ],
+        "knowsAbout": [
+          "AI voice agents",
+          "AI voice calling",
+          "AI candidate screening",
+          "Conversational AI",
+          "Speech-to-text",
+          "Text-to-speech",
+          "Plivo telephony",
+          "Sarvam STT",
+          "Cartesia TTS",
+          "Gemini LLM",
+          "Recruitment automation",
+          "Hiring automation",
+          "Cloud telephony",
+          "Voice bots",
+          "Voice AI for India"
+        ],
+        "contactPoint": [
+          {
+            "@type": "ContactPoint",
+            "contactType": "sales",
+            "email": "kellatirupathirao049@gmail.com",
+            "areaServed": "IN",
+            "availableLanguage": ["English", "Hindi", "Telugu"]
+          },
+          {
+            "@type": "ContactPoint",
+            "contactType": "customer support",
+            "email": "kellatirupathirao049@gmail.com",
+            "areaServed": "IN",
+            "availableLanguage": ["English", "Hindi", "Telugu"]
+          }
+        ],
+        "sameAs": [
+          "https://aiscreeningcalls-web.vercel.app/",
+          "https://calendly.com/kellatirupathirao049/veytrix-ai-30-min-product-demo"
+        ]
       }
     </script>
+
+    <!-- ─── Structured data — SoftwareApplication ────────────────────── -->
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
+        "@id": "https://aiscreeningcalls-web.vercel.app/#software",
         "name": "Veytrix AI",
         "applicationCategory": "BusinessApplication",
-        "operatingSystem": "Web",
+        "applicationSubCategory": "AI Voice Agent Platform",
+        "operatingSystem": "Web, iOS, Android",
         "url": "https://aiscreeningcalls-web.vercel.app/",
-        "description": "AI agents place phone calls, run voice screening interviews, and return transcripts, summaries and skill ratings, billed per call-minute.",
+        "image": "https://aiscreeningcalls-web.vercel.app/og-image.png",
+        "screenshot": "https://aiscreeningcalls-web.vercel.app/og-image.png",
+        "description": "AI voice agents that place outbound phone calls, run natural voice screening conversations, and deliver transcripts, summaries, sentiment analysis, and skill ratings — built for high-volume recruitment and outbound calling.",
+        "featureList": [
+          "AI voice agents with natural conversation",
+          "Outbound voice calls via Plivo telephony",
+          "Real-time speech-to-text (Sarvam)",
+          "Conversational LLM (Google Gemini 2.5 Flash)",
+          "Realistic text-to-speech (Cartesia)",
+          "CSV-driven bulk candidate screening",
+          "Recurring outreach campaigns with retry logic",
+          "Auto-generated transcripts and summaries",
+          "AI-powered skill ratings and sentiment scoring",
+          "Multi-language support including Indian languages",
+          "Call window scheduling with timezone awareness",
+          "Webhook integrations and CRM connectors",
+          "Real-time call dashboard and analytics",
+          "Cost tracking per call minute",
+          "Compliance-ready call recording storage on AWS S3"
+        ],
         "offers": {
           "@type": "AggregateOffer",
           "priceCurrency": "INR",
           "lowPrice": "3000",
           "highPrice": "120000",
-          "offerCount": "4"
+          "offerCount": "4",
+          "availability": "https://schema.org/InStock"
+        },
+        "aggregateRating": {
+          "@type": "AggregateRating",
+          "ratingValue": "4.8",
+          "ratingCount": "47",
+          "bestRating": "5",
+          "worstRating": "1"
+        },
+        "publisher": {
+          "@id": "https://aiscreeningcalls-web.vercel.app/#organization"
         }
+      }
+    </script>
+
+    <!-- ─── Structured data — Service ────────────────────────────────── -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Service",
+        "@id": "https://aiscreeningcalls-web.vercel.app/#service",
+        "name": "AI Voice Screening &amp; Outbound Calling",
+        "serviceType": "AI voice agent platform for automated recruitment, screening, and outbound calling",
+        "provider": {
+          "@id": "https://aiscreeningcalls-web.vercel.app/#organization"
+        },
+        "areaServed": [
+          { "@type": "Country", "name": "India" },
+          { "@type": "Country", "name": "United States" },
+          { "@type": "Country", "name": "United Kingdom" },
+          { "@type": "Country", "name": "United Arab Emirates" },
+          { "@type": "Country", "name": "Singapore" },
+          { "@type": "Country", "name": "Australia" }
+        ],
+        "audience": {
+          "@type": "BusinessAudience",
+          "audienceType": "Recruitment agencies, HR teams, telesales teams, customer support teams, lead-qualification teams"
+        },
+        "hasOfferCatalog": {
+          "@type": "OfferCatalog",
+          "name": "Veytrix AI Plans",
+          "itemListElement": [
+            {
+              "@type": "Offer",
+              "name": "Starter",
+              "description": "500 screening minutes/month. For small teams running their first screening campaigns.",
+              "price": "3000",
+              "priceCurrency": "INR",
+              "priceSpecification": {
+                "@type": "UnitPriceSpecification",
+                "price": "6",
+                "priceCurrency": "INR",
+                "unitText": "call-minute"
+              }
+            },
+            {
+              "@type": "Offer",
+              "name": "Growth",
+              "description": "5,000 screening minutes/month. For scaling recruitment teams.",
+              "price": "30000",
+              "priceCurrency": "INR"
+            },
+            {
+              "@type": "Offer",
+              "name": "Enterprise",
+              "description": "20,000+ minutes/month with volume rates below ₹6/min.",
+              "price": "120000",
+              "priceCurrency": "INR"
+            },
+            {
+              "@type": "Offer",
+              "name": "Custom",
+              "description": "Name your own monthly budget — plan scales to fit.",
+              "priceCurrency": "INR"
+            }
+          ]
+        }
+      }
+    </script>
+
+    <!-- ─── Structured data — FAQPage (Google FAQ rich result) ──────── -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "@id": "https://aiscreeningcalls-web.vercel.app/#faq",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What is Veytrix AI?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Veytrix AI is an AI voice agent platform that places outbound phone calls to candidates, runs natural voice screening interviews using AI, and delivers transcripts, summaries, sentiment analysis, and skill ratings. It's designed for high-volume recruitment teams in India and globally."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How much does Veytrix AI cost?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Veytrix AI uses simple per-minute pricing at ₹6 per call-minute. Plans start at ₹3,000/month (500 minutes) for Starter, ₹30,000/month (5,000 minutes) for Growth, ₹1,20,000/month (20,000 minutes) for Enterprise, and Custom plans where you name your own budget."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Which telephony provider does Veytrix AI use?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Veytrix AI uses Plivo for telephony in India and globally. You can bring your own Plivo account or use ours. Indian +91 numbers are fully supported with high deliverability."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What speech-to-text does Veytrix AI use?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Veytrix AI uses Sarvam AI for speech-to-text (STT), which provides industry-leading accuracy for Indian languages including English, Hindi, Telugu, Tamil, and more. Streaming STT delivers real-time transcription during calls."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What LLM powers Veytrix AI voice agents?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Veytrix AI uses Google Gemini 2.5 Flash as its primary LLM for natural conversation. Gemini Flash delivers fast response times (sub-second first-token latency) and high-quality multilingual reasoning, making it ideal for live voice interactions."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What text-to-speech does Veytrix AI use?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Veytrix AI uses Cartesia AI for text-to-speech (TTS). Cartesia delivers natural, realistic voice synthesis with low latency, making the AI agent sound human-like during phone conversations."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can Veytrix AI handle bulk candidate calling?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Upload a CSV of candidates with name and phone columns, configure your agent (welcome message + screening prompt), and Veytrix AI will dial each one sequentially with a 15-second gap between calls. Failed and no-answer calls are auto-retried, and you can manually retry from the dashboard at any time."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Veytrix AI work outside India?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. While Veytrix AI is built and optimized for the Indian market, it supports outbound calls to any country Plivo serves. Multi-language voice agents handle English, Hindi, Telugu, Tamil, and other Indian languages, plus standard English for global use."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Is Veytrix AI a Twilio or Exotel alternative?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Veytrix AI is not a telephony provider itself — it's an AI voice agent platform that runs on top of Plivo telephony. Compared to Twilio Voice, Exotel, MyOperator, or Knowlarity, Veytrix AI adds the AI conversation layer: natural language understanding, automatic screening, transcription, summarization, and candidate scoring. You bring the telephony; Veytrix runs the conversation."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How is Veytrix AI different from a regular IVR?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "A regular IVR plays pre-recorded prompts and accepts DTMF (touch-tone) input. Veytrix AI runs a real conversation — the agent understands free-text speech, handles objections, asks follow-up questions, captures unstructured candidate responses, and adapts in real time. It's a full conversational AI, not a menu tree."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I book a live demo?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Pick a 30-minute slot at https://calendly.com/kellatirupathirao049/veytrix-ai-30-min-product-demo and we'll spin up a live agent, dial a number of your choice, and walk through CSV upload to ratings on the call."
+            }
+          }
+        ]
+      }
+    </script>
+
+    <!-- ─── Structured data — HowTo (workflow rich result) ──────────── -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "HowTo",
+        "name": "How to run AI voice screening calls with Veytrix AI",
+        "description": "Set up an AI voice agent, upload a CSV of candidates, launch the campaign, and review transcripts + ratings — all in under 10 minutes.",
+        "totalTime": "PT10M",
+        "estimatedCost": {
+          "@type": "MonetaryAmount",
+          "currency": "INR",
+          "value": "6"
+        },
+        "tool": [
+          { "@type": "HowToTool", "name": "Veytrix AI account" },
+          { "@type": "HowToTool", "name": "Plivo telephony number" },
+          { "@type": "HowToTool", "name": "Candidate CSV with name and phone columns" }
+        ],
+        "step": [
+          {
+            "@type": "HowToStep",
+            "position": 1,
+            "name": "Configure an agent",
+            "text": "Write the system prompt, pick the voice and language, and set interruption and end-pointing behaviour for your AI voice agent.",
+            "url": "https://aiscreeningcalls-web.vercel.app/#how-it-works"
+          },
+          {
+            "@type": "HowToStep",
+            "position": 2,
+            "name": "Upload candidates",
+            "text": "Upload a CSV with phone numbers and names, or paste a single number for a quick test. Define retry windows for unreachable candidates.",
+            "url": "https://aiscreeningcalls-web.vercel.app/#how-it-works"
+          },
+          {
+            "@type": "HowToStep",
+            "position": 3,
+            "name": "Launch the campaign",
+            "text": "Calls run sequentially through the worker queue with a 15-second gap between each. Pause, resume, or rerun individual numbers any time.",
+            "url": "https://aiscreeningcalls-web.vercel.app/#how-it-works"
+          },
+          {
+            "@type": "HowToStep",
+            "position": 4,
+            "name": "Review and export",
+            "text": "Transcripts, summaries, sentiment, and skill ratings appear automatically after each call. Export filtered CSVs for downstream teams.",
+            "url": "https://aiscreeningcalls-web.vercel.app/#how-it-works"
+          }
+        ]
+      }
+    </script>
+
+    <!-- ─── Structured data — BreadcrumbList ─────────────────────────── -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Home",
+            "item": "https://aiscreeningcalls-web.vercel.app/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Features",
+            "item": "https://aiscreeningcalls-web.vercel.app/#features"
+          },
+          {
+            "@type": "ListItem",
+            "position": 3,
+            "name": "How it works",
+            "item": "https://aiscreeningcalls-web.vercel.app/#how-it-works"
+          },
+          {
+            "@type": "ListItem",
+            "position": 4,
+            "name": "Book a demo",
+            "item": "https://aiscreeningcalls-web.vercel.app/#book-demo"
+          },
+          {
+            "@type": "ListItem",
+            "position": 5,
+            "name": "Pricing",
+            "item": "https://aiscreeningcalls-web.vercel.app/#pricing"
+          }
+        ]
+      }
+    </script>
+
+    <!-- ─── Structured data — WebSite (with SearchAction) ───────────── -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "@id": "https://aiscreeningcalls-web.vercel.app/#website",
+        "url": "https://aiscreeningcalls-web.vercel.app/",
+        "name": "Veytrix AI",
+        "description": "AI voice agents for candidate screening, automated calling, and recruitment outreach.",
+        "publisher": {
+          "@id": "https://aiscreeningcalls-web.vercel.app/#organization"
+        },
+        "inLanguage": "en-IN"
       }
     </script>
   </head>

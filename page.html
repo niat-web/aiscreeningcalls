@@ -1,0 +1,2303 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Veytrix AI — AI Voice Agents for Screening, Calling &amp; Recruitment Automation</title>
+  <meta name="description" content="Veytrix AI is an AI voice agent platform that auto-calls candidates, runs natural voice screening interviews, and delivers transcripts, summaries, and skill ratings — built for high-volume recruitment teams. Per-minute pricing from ₹6/call-minute." />
+  <meta name="theme-color" content="#4f46e5" />
+  <link rel="icon" type="image/svg+xml" href="apps/web/public/favicon.svg" />
+
+  <!-- Calendly preconnect + preload for fast popup open -->
+  <link rel="preconnect" href="https://assets.calendly.com" crossorigin />
+  <link rel="preconnect" href="https://calendly.com" crossorigin />
+  <link rel="preload" as="style" href="https://assets.calendly.com/assets/external/widget.css" />
+  <link rel="preload" as="script" href="https://assets.calendly.com/assets/external/widget.js" crossorigin />
+  <link rel="stylesheet" href="https://assets.calendly.com/assets/external/widget.css" />
+
+  <!-- Lucide icons via CDN — gives us all the icon names used in the React app -->
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+
+  <style>
+    /* ─── Design tokens (mirrors the .lp CSS variables) ─────────── */
+    :root {
+      --lp-ink: #0a0a0a;
+      --lp-text: #18181b;
+      --lp-muted: #52525b;
+      --lp-soft: #a1a1aa;
+      --lp-line: #e4e4e7;
+      --lp-line-strong: #d4d4d8;
+      --lp-bg: #ffffff;
+      --lp-alt: #fafafa;
+      --lp-accent: #818cf8;
+      --lp-accent-deep: #6366f1;
+      --lp-accent-soft: #eef2ff;
+      --lp-green: #15803d;
+      --lp-green-soft: #dcfce7;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", system-ui, sans-serif;
+      background: var(--lp-bg);
+      color: var(--lp-text);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+    a { color: inherit; text-decoration: none; }
+    img, video, svg { display: block; max-width: 100%; }
+    button { font: inherit; cursor: pointer; }
+
+    /* ─── Top scroll-progress bar ─────────────────────────────── */
+    .lp-progress {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, var(--lp-accent), #ec4899);
+      transform-origin: left;
+      transform: scaleX(0);
+      transition: transform 0.1s linear;
+      z-index: 100;
+    }
+
+    /* ─── Top navigation ──────────────────────────────────────── */
+    .lp-nav {
+      position: sticky;
+      top: 16px;
+      z-index: 50;
+      margin: 16px clamp(20px, 5vw, 48px) 0;
+      padding: 14px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--lp-line);
+      border-radius: 18px;
+      box-shadow: 0 8px 24px -16px rgba(15, 23, 42, 0.18);
+    }
+    .lp-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 17px;
+    }
+    .lp-brand__bars {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      width: 36px;
+      height: 36px;
+      padding: 8px;
+      background: #0a0a0a;
+      border-radius: 9px;
+      justify-content: center;
+    }
+    .lp-brand__bars span {
+      width: 3px;
+      background: linear-gradient(180deg, #818cf8, #ec4899);
+      border-radius: 2px;
+      animation: barBounce 1.2s ease-in-out infinite;
+    }
+    .lp-brand__bars span:nth-child(1) { height: 8px; animation-delay: 0s; }
+    .lp-brand__bars span:nth-child(2) { height: 14px; animation-delay: 0.1s; }
+    .lp-brand__bars span:nth-child(3) { height: 18px; animation-delay: 0.2s; }
+    .lp-brand__bars span:nth-child(4) { height: 14px; animation-delay: 0.3s; }
+    .lp-brand__bars span:nth-child(5) { height: 18px; animation-delay: 0.4s; }
+    .lp-brand__bars span:nth-child(6) { height: 8px; animation-delay: 0.5s; }
+    @keyframes barBounce {
+      0%, 100% { opacity: 0.45; transform: scaleY(0.7); }
+      50% { opacity: 1; transform: scaleY(1.1); }
+    }
+    .lp-brand__text {
+      background: linear-gradient(90deg, #6366f1, #ec4899);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .lp-nav__links {
+      display: flex;
+      gap: 28px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--lp-muted);
+    }
+    .lp-nav__links a:hover { color: var(--lp-text); }
+    .lp-nav__actions { display: inline-flex; gap: 12px; align-items: center; }
+    .lp-nav__signin {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--lp-text);
+    }
+    .lp-nav__cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 16px;
+      background: linear-gradient(135deg, #6366f1, #c026d3);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-size: 13.5px;
+      font-weight: 600;
+      box-shadow: 0 6px 18px -8px rgba(99, 102, 241, 0.6);
+    }
+    .lp-nav__cta:hover { transform: translateY(-1px); }
+
+    /* ─── Shared buttons ──────────────────────────────────────── */
+    .lp-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 20px;
+      border-radius: 11px;
+      font-size: 14px;
+      font-weight: 600;
+      border: 1px solid var(--lp-line);
+      background: var(--lp-bg);
+      color: var(--lp-text);
+      transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+    }
+    .lp-btn:hover { transform: translateY(-1px); }
+    .lp-btn--primary {
+      background: var(--lp-accent);
+      color: #fff;
+      border: none;
+      box-shadow: 0 3px 12px -3px rgba(129, 140, 248, 0.5);
+    }
+    .lp-btn--primary:hover {
+      background: var(--lp-accent-deep);
+      box-shadow: 0 6px 18px -4px rgba(99, 102, 241, 0.55);
+    }
+    .lp-btn--ghost {
+      background: transparent;
+      color: var(--lp-text);
+      border: 1px solid var(--lp-line-strong);
+    }
+    .lp-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--lp-accent-deep);
+    }
+
+    /* ─── Section base ────────────────────────────────────────── */
+    .lp-section {
+      padding: clamp(60px, 8vw, 110px) clamp(20px, 5vw, 48px);
+      max-width: 100%;
+    }
+    .lp-section--alt {
+      background: var(--lp-alt);
+      border-block: 1px solid var(--lp-line);
+    }
+    .lp-section__head {
+      max-width: 1200px;
+      margin: 0 auto 48px;
+      text-align: center;
+    }
+    .lp-section__head--split {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 24px;
+      text-align: left;
+    }
+    .lp-section__label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--lp-accent-deep);
+      margin-bottom: 14px;
+    }
+    .lp-section__label::before {
+      content: "";
+      width: 16px;
+      height: 2px;
+      background: linear-gradient(90deg, var(--lp-accent-deep), #ec4899);
+      border-radius: 2px;
+    }
+    .lp-section h2 {
+      font-size: clamp(28px, 3.5vw, 44px);
+      line-height: 1.15;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--lp-ink);
+      margin: 0 0 16px;
+      max-width: 720px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+    .lp-section__head p {
+      max-width: 620px;
+      margin: 0 auto;
+      color: var(--lp-muted);
+      font-size: 16px;
+    }
+    .lp-section__cta {
+      max-width: 1200px;
+      margin: 40px auto 0;
+      display: flex;
+      justify-content: center;
+    }
+
+    /* ─── Hero ────────────────────────────────────────────────── */
+    .lp-hero {
+      display: grid;
+      grid-template-columns: 1fr 1.1fr;
+      gap: 64px;
+      align-items: center;
+      max-width: 1200px;
+      margin: 60px auto 0;
+      padding: 60px clamp(20px, 5vw, 48px);
+      position: relative;
+    }
+    .lp-hero__aurora {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 0;
+    }
+    .lp-hero__aurora span {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(80px);
+      opacity: 0.4;
+    }
+    .lp-hero__aurora span:nth-child(1) {
+      width: 360px; height: 360px;
+      top: -100px; left: -80px;
+      background: radial-gradient(circle, #818cf8, transparent 70%);
+    }
+    .lp-hero__aurora span:nth-child(2) {
+      width: 320px; height: 320px;
+      bottom: -80px; right: -60px;
+      background: radial-gradient(circle, #ec4899, transparent 70%);
+    }
+    .lp-hero__aurora span:nth-child(3) {
+      width: 260px; height: 260px;
+      top: 40%; right: 30%;
+      background: radial-gradient(circle, #67e8f9, transparent 70%);
+      opacity: 0.25;
+    }
+    .lp-hero__copy { position: relative; z-index: 1; }
+    .lp-hero h1 {
+      font-size: clamp(34px, 4.5vw, 56px);
+      line-height: 1.08;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--lp-ink);
+      margin: 0 0 22px;
+    }
+    .lp-hero__accent {
+      background: linear-gradient(90deg, var(--lp-accent-deep), #c026d3);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .lp-hero__copy > p {
+      font-size: 16.5px;
+      color: var(--lp-muted);
+      line-height: 1.65;
+      margin: 0 0 28px;
+      max-width: 540px;
+    }
+    .lp-hero__ctas {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-bottom: 24px;
+    }
+    .lp-hero__meta {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--lp-muted);
+    }
+    .lp-hero__meta li {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .lp-hero__meta svg { color: var(--lp-accent-deep); }
+    .lp-hero-video {
+      position: relative;
+      z-index: 1;
+      border-radius: 22px;
+      overflow: hidden;
+      box-shadow: 0 30px 80px -28px rgba(99, 102, 241, 0.35);
+      background: #000;
+    }
+    .lp-hero-video__el {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    /* ─── Features grid ───────────────────────────────────────── */
+    .lp-features {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1px;
+      background: var(--lp-line);
+      border: 1px solid var(--lp-line);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+    .lp-feature {
+      padding: 28px 26px 30px;
+      background: var(--lp-bg);
+      transition: background 160ms ease;
+    }
+    .lp-feature:hover { background: var(--lp-alt); }
+    .lp-feature__head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .lp-feature__icon {
+      width: 36px;
+      height: 36px;
+      display: grid;
+      place-items: center;
+      border-radius: 8px;
+      background: var(--lp-accent-soft);
+      color: var(--lp-accent-deep);
+    }
+    .lp-feature__num {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      color: var(--lp-soft);
+    }
+    .lp-feature h3 {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--lp-ink);
+      margin: 0 0 8px;
+    }
+    .lp-feature p {
+      font-size: 13.5px;
+      color: var(--lp-muted);
+      line-height: 1.55;
+      margin: 0;
+    }
+
+    /* ─── How it works (steps) ────────────────────────────────── */
+    .lp-steps {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      max-width: 1200px;
+      margin-inline: auto;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 24px;
+      counter-reset: steps;
+    }
+    .lp-step {
+      position: relative;
+      padding-top: 60px;
+    }
+    .lp-step__rail {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      display: flex;
+      align-items: center;
+      height: 40px;
+    }
+    .lp-step__node {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: var(--lp-bg);
+      border: 2px solid var(--lp-accent);
+      color: var(--lp-accent-deep);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      z-index: 1;
+    }
+    .lp-step__line {
+      flex: 1;
+      height: 2px;
+      background: linear-gradient(90deg, var(--lp-accent), transparent);
+      margin-left: -2px;
+    }
+    .lp-step__num {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--lp-soft);
+      text-transform: uppercase;
+      display: block;
+      margin-bottom: 6px;
+    }
+    .lp-step h3 {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--lp-ink);
+      margin: 0 0 6px;
+    }
+    .lp-step p {
+      font-size: 13.5px;
+      color: var(--lp-muted);
+      line-height: 1.55;
+      margin: 0;
+    }
+
+    /* ─── Book a Demo (2-column) ──────────────────────────────── */
+    .lp-demo__grid {
+      display: grid;
+      grid-template-columns: 1fr 1.05fr;
+      gap: 72px;
+      align-items: center;
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+    .lp-demo__copy {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 18px;
+    }
+    .lp-demo__label { margin-bottom: 0; }
+    .lp-demo__h2 {
+      font-size: clamp(30px, 3.4vw, 44px);
+      line-height: 1.12;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--lp-ink);
+      margin: 4px 0 0;
+      text-align: left;
+      max-width: none;
+    }
+    .lp-demo__accent {
+      background: linear-gradient(90deg, var(--lp-accent-deep), #c026d3);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .lp-demo__lead {
+      font-size: 15.5px;
+      line-height: 1.65;
+      color: var(--lp-muted);
+      margin: 0;
+      max-width: 540px;
+    }
+    .lp-demo__bullets {
+      list-style: none;
+      padding: 0;
+      margin: 4px 0 0;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px 28px;
+      width: 100%;
+    }
+    .lp-demo__bullets li {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+    }
+    .lp-demo__bullets li > div { display: flex; flex-direction: column; gap: 2px; }
+    .lp-demo__bullets strong {
+      color: var(--lp-ink);
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .lp-demo__bullets li span:not(.lp-demo__bullet-icon) {
+      color: var(--lp-muted);
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+    .lp-demo__bullet-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background: var(--lp-accent-soft);
+      color: var(--lp-accent-deep);
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    .lp-demo__ctas {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 14px;
+    }
+    .lp-demo__trust {
+      list-style: none;
+      padding: 0;
+      margin: 6px 0 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      font-size: 12px;
+      color: var(--lp-muted);
+    }
+    .lp-demo__trust li {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .lp-demo__trust svg { color: var(--lp-accent-deep); }
+
+    /* Booking preview visual */
+    .lp-demo__visual {
+      position: relative;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 460px;
+    }
+    .lp-demo__visual-glow {
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(60% 50% at 30% 35%, var(--lp-accent-soft) 0%, transparent 60%),
+        radial-gradient(50% 45% at 75% 70%, #fce7f3 0%, transparent 65%);
+      filter: blur(6px);
+      pointer-events: none;
+      z-index: 0;
+    }
+    .lp-demo__visual-card {
+      position: relative;
+      z-index: 1;
+      width: min(420px, 100%);
+      background: var(--lp-bg);
+      border: 1px solid var(--lp-line);
+      border-radius: 16px;
+      padding: 22px 22px 18px;
+      box-shadow:
+        0 24px 60px -28px rgba(99, 102, 241, 0.35),
+        0 8px 22px -14px rgba(15, 23, 42, 0.12);
+      transform: rotate(-1.5deg);
+      transition: transform 280ms ease;
+    }
+    .lp-demo__visual-card:hover { transform: rotate(0deg) translateY(-3px); }
+    .lp-demo__visual-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--lp-line);
+    }
+    .lp-demo__visual-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--lp-ink);
+    }
+    .lp-demo__visual-brand-mark {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      background: var(--lp-accent-soft);
+      color: var(--lp-accent-deep);
+      display: grid;
+      place-items: center;
+    }
+    .lp-demo__visual-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--lp-green);
+      background: var(--lp-green-soft);
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+    .lp-demo__visual-status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--lp-green);
+      box-shadow: 0 0 0 4px rgba(21, 128, 61, 0.18);
+      animation: lpDemoPulse 1.8s ease-in-out infinite;
+    }
+    @keyframes lpDemoPulse {
+      0%, 100% { box-shadow: 0 0 0 4px rgba(21, 128, 61, 0.18); }
+      50% { box-shadow: 0 0 0 7px rgba(21, 128, 61, 0.06); }
+    }
+    .lp-demo__visual-when {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 16px 0;
+      border-bottom: 1px solid var(--lp-line);
+    }
+    .lp-demo__visual-when-day {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 70px;
+      height: 70px;
+      border-radius: 12px;
+      background: var(--lp-accent-soft);
+      color: var(--lp-accent-deep);
+      border: 1px solid #c7d2fe;
+      flex-shrink: 0;
+    }
+    .lp-demo__visual-when-dow {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      opacity: 0.85;
+    }
+    .lp-demo__visual-when-date {
+      font-size: 26px;
+      font-weight: 700;
+      line-height: 1;
+      color: var(--lp-ink);
+      margin-top: 1px;
+    }
+    .lp-demo__visual-when-month {
+      font-size: 10px;
+      font-weight: 600;
+      margin-top: 2px;
+      opacity: 0.85;
+    }
+    .lp-demo__visual-when-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 12.5px;
+      color: var(--lp-muted);
+    }
+    .lp-demo__visual-when-meta span {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .lp-demo__visual-when-meta svg { color: var(--lp-accent-deep); }
+    .lp-demo__visual-slots {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 14px 0;
+      border-bottom: 1px solid var(--lp-line);
+    }
+    .lp-demo__visual-slot {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--lp-text);
+      background: var(--lp-bg);
+      border: 1px solid var(--lp-line);
+      padding: 5px 9px;
+      border-radius: 7px;
+    }
+    .lp-demo__visual-slot--selected {
+      background: var(--lp-accent);
+      color: #fff;
+      border-color: var(--lp-accent);
+      box-shadow: 0 2px 8px -2px rgba(99, 102, 241, 0.5);
+    }
+    .lp-demo__visual-agenda {
+      padding: 14px 0;
+      border-bottom: 1px solid var(--lp-line);
+    }
+    .lp-demo__visual-agenda-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--lp-soft);
+      margin-bottom: 8px;
+    }
+    .lp-demo__visual-agenda ul {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .lp-demo__visual-agenda li {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--lp-text);
+    }
+    .lp-demo__visual-agenda svg { color: var(--lp-green); flex-shrink: 0; }
+    .lp-demo__visual-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 12px;
+      font-size: 11.5px;
+      color: var(--lp-muted);
+    }
+    .lp-demo__visual-foot-host {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .lp-demo__visual-foot-avatar {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--lp-accent), #c026d3);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 700;
+    }
+    .lp-demo__visual-chip {
+      position: absolute;
+      bottom: 18px;
+      right: -8px;
+      z-index: 2;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--lp-ink);
+      color: #fff;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 999px;
+      box-shadow: 0 12px 30px -10px rgba(15, 23, 42, 0.45);
+      transform: rotate(2deg);
+    }
+    .lp-demo__visual-chip svg { color: #fca5a5; }
+
+    /* ─── Inline Calendly section ─────────────────────────────── */
+    .lp-demo-inline .lp-section__head { text-align: center; }
+    .lp-demo-inline__wrap {
+      max-width: 1200px;
+      margin: 36px auto 0;
+      padding-inline: clamp(20px, 5vw, 48px);
+    }
+    .lp-demo-inline__wrap .calendly-inline-widget {
+      background: var(--lp-bg);
+      border: none;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: none;
+    }
+
+    /* ─── Pricing plans ───────────────────────────────────────── */
+    .lp-plans {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 18px;
+    }
+    .lp-plan {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      padding: 30px 26px;
+      background: var(--lp-bg);
+      border: 1px solid var(--lp-line);
+      border-radius: 16px;
+      transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+    }
+    .lp-plan:hover {
+      border-color: var(--lp-accent);
+      box-shadow: 0 14px 36px -16px rgba(99, 102, 241, 0.35);
+      transform: translateY(-2px);
+    }
+    .lp-plan--featured {
+      border-color: var(--lp-accent);
+      box-shadow: 0 14px 36px -16px rgba(99, 102, 241, 0.35);
+    }
+    .lp-plan__badge {
+      position: absolute;
+      top: -12px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--lp-accent);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      padding: 5px 14px;
+      border-radius: 999px;
+      box-shadow: 0 4px 12px -2px rgba(99, 102, 241, 0.6);
+    }
+    .lp-plan__name {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--lp-ink);
+      margin: 0 0 4px;
+    }
+    .lp-plan__tagline {
+      font-size: 13px;
+      color: var(--lp-muted);
+      margin: 0 0 18px;
+      min-height: 36px;
+    }
+    .lp-plan__price {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+    .lp-plan__price-value {
+      font-size: 30px;
+      font-weight: 700;
+      color: var(--lp-ink);
+      letter-spacing: -0.02em;
+    }
+    .lp-plan__price-suffix {
+      font-size: 13px;
+      color: var(--lp-muted);
+    }
+    .lp-plan__rate {
+      font-size: 12px;
+      color: var(--lp-accent-deep);
+      margin: 0 0 18px;
+      font-weight: 600;
+    }
+    .lp-plan__features {
+      list-style: none;
+      padding: 0;
+      margin: 0 0 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .lp-plan__features li {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--lp-text);
+    }
+    .lp-plan__features svg { color: var(--lp-green); margin-top: 2px; flex-shrink: 0; }
+    .lp-plan__cta {
+      margin-top: auto;
+      justify-content: center;
+    }
+
+    /* ─── Pricing calculator ──────────────────────────────────── */
+    .lp-calc {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 28px;
+      background: var(--lp-bg);
+      border: 1px solid var(--lp-line);
+      border-radius: 18px;
+      box-shadow: 0 12px 30px -16px rgba(15, 23, 42, 0.08);
+    }
+    .lp-calc__inputs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    .lp-calc__input {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .lp-calc__input > span {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--lp-muted);
+    }
+    .lp-calc__input input,
+    .lp-calc__readonly {
+      padding: 10px 12px;
+      border: 1px solid var(--lp-line);
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--lp-ink);
+      background: var(--lp-bg);
+    }
+    .lp-calc__readonly { background: var(--lp-alt); }
+    .lp-calc__divider {
+      height: 1px;
+      background: var(--lp-line);
+      margin: 16px 0;
+    }
+    .lp-calc__breakdown {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .lp-calc__row {
+      display: grid;
+      grid-template-columns: 1fr 120px 160px;
+      gap: 12px;
+      align-items: center;
+      padding: 8px 0;
+    }
+    .lp-calc__row-cat {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13.5px;
+      color: var(--lp-text);
+    }
+    .lp-calc__row-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+    .lp-calc__row-num {
+      text-align: right;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--lp-ink);
+    }
+    .lp-calc__row-num small {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--lp-soft);
+      margin-left: 2px;
+    }
+    .lp-calc__totals {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+    .lp-calc__total {
+      padding: 16px;
+      background: var(--lp-alt);
+      border-radius: 12px;
+      border: 1px solid var(--lp-line);
+    }
+    .lp-calc__total--primary {
+      background: var(--lp-accent-soft);
+      border-color: var(--lp-accent);
+    }
+    .lp-calc__total-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--lp-muted);
+      margin-bottom: 4px;
+    }
+    .lp-calc__total-value {
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--lp-ink);
+    }
+    .lp-calc__total-sub {
+      font-size: 11.5px;
+      color: var(--lp-muted);
+      margin-top: 2px;
+    }
+    .lp-calc__footnote {
+      margin-top: 18px;
+      font-size: 12.5px;
+      color: var(--lp-muted);
+      padding-top: 16px;
+      border-top: 1px solid var(--lp-line);
+    }
+
+    /* ─── Comparison table ────────────────────────────────────── */
+    .lp-cmp {
+      max-width: 1200px;
+      margin: 0 auto;
+      background: var(--lp-bg);
+      border: 1px solid var(--lp-line);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+    .lp-cmp__head,
+    .lp-cmp__row {
+      display: grid;
+      grid-template-columns: 1.4fr 0.8fr 1.5fr 1fr;
+      align-items: center;
+      gap: 16px;
+      padding: 14px 22px;
+    }
+    .lp-cmp__head {
+      background: var(--lp-alt);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--lp-muted);
+      border-bottom: 1px solid var(--lp-line);
+    }
+    .lp-cmp__row {
+      border-bottom: 1px solid var(--lp-line);
+      font-size: 14px;
+    }
+    .lp-cmp__row:last-child { border-bottom: none; }
+    .lp-cmp__row--us {
+      background: var(--lp-accent-soft);
+    }
+    .lp-cmp__platform { display: flex; align-items: center; gap: 10px; }
+    .lp-cmp__name { font-weight: 600; color: var(--lp-ink); }
+    .lp-cmp__badge {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: #fff;
+      background: var(--lp-accent-deep);
+      padding: 3px 8px;
+      border-radius: 999px;
+    }
+    .lp-cmp__price {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--lp-ink);
+    }
+    .lp-cmp__price small {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--lp-muted);
+      margin-left: 2px;
+    }
+    .lp-cmp__rowlabel { display: none; }
+    .lp-cmp__yes { color: var(--lp-green); display: inline; margin-right: 4px; }
+    .lp-cmp__disclaimer {
+      max-width: 1200px;
+      margin: 14px auto 0;
+      padding: 0 22px;
+      font-size: 12px;
+      color: var(--lp-soft);
+      line-height: 1.5;
+    }
+
+    /* ─── Roles ───────────────────────────────────────────────── */
+    .lp-roles {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 18px;
+    }
+    .lp-role {
+      padding: 24px 22px;
+      background: var(--lp-bg);
+      border: 1px solid var(--lp-line);
+      border-radius: 14px;
+    }
+    .lp-role h3 {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--lp-ink);
+      margin: 0 0 6px;
+    }
+    .lp-role p {
+      font-size: 13px;
+      color: var(--lp-muted);
+      line-height: 1.55;
+      margin: 0;
+    }
+
+    /* ─── FAQ ─────────────────────────────────────────────────── */
+    .lp-faq {
+      max-width: 800px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .lp-faq__item {
+      background: var(--lp-bg);
+      border: 1px solid var(--lp-line);
+      border-radius: 12px;
+      overflow: hidden;
+      transition: border-color 160ms ease;
+    }
+    .lp-faq__item--open {
+      border-color: var(--lp-accent);
+    }
+    .lp-faq__q {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 16px 20px;
+      background: transparent;
+      border: none;
+      font-size: 14.5px;
+      font-weight: 600;
+      color: var(--lp-ink);
+      text-align: left;
+    }
+    .lp-faq__chev {
+      color: var(--lp-soft);
+      transition: transform 0.2s ease;
+    }
+    .lp-faq__item--open .lp-faq__chev {
+      transform: rotate(180deg);
+      color: var(--lp-accent-deep);
+    }
+    .lp-faq__a {
+      padding: 0 20px 16px;
+      font-size: 13.5px;
+      line-height: 1.6;
+      color: var(--lp-muted);
+      margin: 0;
+    }
+
+    /* ─── Support ─────────────────────────────────────────────── */
+    .lp-support {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+    .lp-support__channel {
+      display: flex;
+      gap: 14px;
+      padding: 22px;
+      background: var(--lp-bg);
+      border: 1px solid var(--lp-line);
+      border-radius: 14px;
+      transition: border-color 160ms ease, transform 160ms ease;
+    }
+    .lp-support__channel:hover {
+      border-color: var(--lp-accent);
+      transform: translateY(-2px);
+    }
+    .lp-support__icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: var(--lp-accent-soft);
+      color: var(--lp-accent-deep);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .lp-support__body {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .lp-support__body strong {
+      font-size: 14.5px;
+      color: var(--lp-ink);
+    }
+    .lp-support__body > span {
+      font-size: 12.5px;
+      color: var(--lp-accent-deep);
+      font-weight: 600;
+    }
+    .lp-support__body p {
+      font-size: 12.5px;
+      color: var(--lp-muted);
+      line-height: 1.5;
+      margin: 6px 0 0;
+    }
+
+    /* ─── Footer ──────────────────────────────────────────────── */
+    .lp-footer {
+      background: var(--lp-alt);
+      border-top: 1px solid var(--lp-line);
+      padding: 60px clamp(20px, 5vw, 48px) 24px;
+    }
+    .lp-footer__grid {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 1.5fr 1fr 1fr 1fr;
+      gap: 48px;
+    }
+    .lp-footer__brand p {
+      font-size: 13px;
+      color: var(--lp-muted);
+      line-height: 1.6;
+      max-width: 320px;
+      margin: 14px 0;
+    }
+    .lp-footer__stack {
+      display: inline-flex;
+      gap: 6px;
+    }
+    .lp-footer__stack-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+    .lp-footer__col h4 {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--lp-soft);
+      margin: 0 0 14px;
+    }
+    .lp-footer__col ul {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .lp-footer__col a {
+      font-size: 13.5px;
+      color: var(--lp-muted);
+    }
+    .lp-footer__col a:hover { color: var(--lp-text); }
+    .lp-footer__bar {
+      max-width: 1200px;
+      margin: 36px auto 0;
+      padding-top: 22px;
+      border-top: 1px solid var(--lp-line);
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      font-size: 12.5px;
+      color: var(--lp-soft);
+    }
+    .lp-footer__bar-sep { margin: 0 6px; }
+
+    /* ─── Modal ───────────────────────────────────────────────── */
+    .lp-modal__backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 200;
+    }
+    .lp-modal {
+      width: min(520px, 100%);
+      max-height: 92vh;
+      overflow-y: auto;
+      background: var(--lp-bg);
+      border-radius: 16px;
+      box-shadow: 0 30px 80px -20px rgba(15, 23, 42, 0.4);
+      position: relative;
+    }
+    .lp-modal__close {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      border: 1px solid var(--lp-line);
+      background: var(--lp-bg);
+      display: grid;
+      place-items: center;
+      color: var(--lp-muted);
+    }
+    .lp-modal__header { padding: 22px 22px 0; }
+    .lp-modal__title {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--lp-ink);
+      margin: 0 0 4px;
+    }
+    .lp-modal__sub {
+      font-size: 13px;
+      color: var(--lp-muted);
+      margin: 0;
+    }
+    .lp-modal__form {
+      padding: 18px 22px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .lp-modal__row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .lp-modal__field { display: flex; flex-direction: column; gap: 6px; }
+    .lp-modal__field span {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--lp-text);
+    }
+    .lp-modal__field em {
+      color: var(--lp-accent-deep);
+      font-style: normal;
+    }
+    .lp-modal__field input,
+    .lp-modal__field select,
+    .lp-modal__field textarea {
+      padding: 9px 11px;
+      border: 1px solid var(--lp-line);
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-family: inherit;
+      color: var(--lp-ink);
+    }
+    .lp-modal__field textarea { resize: vertical; }
+    .lp-modal__submit { justify-content: center; margin-top: 4px; }
+    .lp-modal__note {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--lp-muted);
+      margin: 8px 0 0;
+    }
+    .lp-modal__note svg { color: var(--lp-green); }
+
+    /* ─── Responsive ──────────────────────────────────────────── */
+    @media (max-width: 980px) {
+      .lp-nav__links { display: none; }
+      .lp-hero { grid-template-columns: 1fr; gap: 40px; }
+      .lp-features { grid-template-columns: repeat(2, 1fr); }
+      .lp-steps { grid-template-columns: repeat(2, 1fr); }
+      .lp-demo__grid { grid-template-columns: 1fr; gap: 48px; }
+      .lp-plans { grid-template-columns: repeat(2, 1fr); }
+      .lp-roles { grid-template-columns: repeat(2, 1fr); }
+      .lp-support { grid-template-columns: 1fr; }
+      .lp-footer__grid { grid-template-columns: 1fr 1fr; gap: 32px; }
+      .lp-cmp__head { display: none; }
+      .lp-cmp__row {
+        grid-template-columns: 1fr;
+        gap: 8px;
+        padding: 18px 22px;
+      }
+      .lp-cmp__rowlabel {
+        display: block;
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        color: var(--lp-soft);
+        margin-bottom: 2px;
+      }
+      .lp-cmp__model, .lp-cmp__fees { padding-top: 8px; border-top: 1px solid var(--lp-line); }
+    }
+
+    @media (max-width: 640px) {
+      .lp-nav { padding: 12px 16px; }
+      .lp-features { grid-template-columns: 1fr; }
+      .lp-steps { grid-template-columns: 1fr; }
+      .lp-plans { grid-template-columns: 1fr; }
+      .lp-roles { grid-template-columns: 1fr; }
+      .lp-footer__grid { grid-template-columns: 1fr; }
+      .lp-hero__meta { grid-template-columns: 1fr; }
+      .lp-demo__bullets { grid-template-columns: 1fr; }
+      .lp-modal__row { grid-template-columns: 1fr; }
+      .lp-calc__inputs { grid-template-columns: 1fr; }
+      .lp-calc__totals { grid-template-columns: 1fr; }
+      .lp-calc__row { grid-template-columns: 1fr; gap: 4px; padding: 12px 0; border-bottom: 1px solid var(--lp-line); }
+      .lp-calc__row-num { text-align: left; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Scroll-progress bar -->
+  <div class="lp-progress" id="lp-progress" aria-hidden="true"></div>
+
+  <!-- Top navigation -->
+  <header class="lp-nav">
+    <a href="#" class="lp-brand">
+      <div class="lp-brand__bars" aria-hidden="true">
+        <span></span><span></span><span></span><span></span><span></span><span></span>
+      </div>
+      <span class="lp-brand__text">Veytrix AI</span>
+    </a>
+    <nav class="lp-nav__links">
+      <a href="#features">Features</a>
+      <a href="#how-it-works">How it works</a>
+      <a href="#pricing">Pricing</a>
+      <a href="#book-demo-inline">Book demo</a>
+      <a href="#support">Support</a>
+      <a href="#">Docs</a>
+    </nav>
+    <div class="lp-nav__actions">
+      <a href="#" class="lp-nav__signin">Sign in</a>
+      <button type="button" class="lp-nav__cta" data-open-lead="get_started">
+        Get started <i data-lucide="arrow-right" width="14" height="14"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- Hero -->
+  <section class="lp-hero">
+    <div class="lp-hero__aurora" aria-hidden="true">
+      <span></span><span></span><span></span>
+    </div>
+    <div class="lp-hero__copy">
+      <h1>
+        AI voice agents for<br>
+        <span class="lp-hero__accent">every conversation that scales.</span>
+      </h1>
+      <p>
+        Build a voice agent, point it at a list of numbers, and run hundreds of natural phone
+        conversations in parallel — candidate screening, customer support, surveys, reminders,
+        lead qualification. Transcripts, summaries, and insights ready the moment each call ends.
+      </p>
+      <div class="lp-hero__ctas">
+        <a href="#" class="lp-btn lp-btn--primary">
+          Sign in to workspace
+          <i data-lucide="arrow-right" width="14" height="14"></i>
+        </a>
+        <a href="#how-it-works" class="lp-link">
+          See how it works
+          <i data-lucide="arrow-right" width="13" height="13"></i>
+        </a>
+      </div>
+      <ul class="lp-hero__meta">
+        <li><i data-lucide="check" width="13" height="13"></i> Calls placed from Indian +91 numbers</li>
+        <li><i data-lucide="check" width="13" height="13"></i> Bring your own provider keys</li>
+        <li><i data-lucide="check" width="13" height="13"></i> Self-hostable</li>
+        <li><i data-lucide="check" width="13" height="13"></i> Per-call transcripts and ratings</li>
+      </ul>
+    </div>
+    <div class="lp-hero-video">
+      <video
+        class="lp-hero-video__el"
+        src="https://res.cloudinary.com/dja7l3iq8/video/upload/v1779220453/mp__lsi8ix.mp4"
+        autoplay loop muted playsinline preload="auto"
+        aria-hidden="true"
+      ></video>
+    </div>
+  </section>
+
+  <!-- Features -->
+  <section id="features" class="lp-section">
+    <div class="lp-section__head">
+      <span class="lp-section__label">Features</span>
+      <h2>Built for the workflow, not the demo.</h2>
+      <p>Every screen, queue, and webhook exists because a hiring team asked for it.</p>
+    </div>
+    <div class="lp-features">
+      <article class="lp-feature">
+        <div class="lp-feature__head">
+          <span class="lp-feature__icon"><i data-lucide="settings-2" width="18" height="18"></i></span>
+          <span class="lp-feature__num">01</span>
+        </div>
+        <h3>Forty-plus agent fields</h3>
+        <p>Prompt, voice, model, interruption thresholds, endpointing, retry logic, voicemail detection — editable per agent without code.</p>
+      </article>
+      <article class="lp-feature">
+        <div class="lp-feature__head">
+          <span class="lp-feature__icon"><i data-lucide="phone" width="18" height="18"></i></span>
+          <span class="lp-feature__num">02</span>
+        </div>
+        <h3>Bring-your-own telephony</h3>
+        <p>Telephony works out of the box. Add a number, attach an agent, and outbound dialing works end-to-end.</p>
+      </article>
+      <article class="lp-feature">
+        <div class="lp-feature__head">
+          <span class="lp-feature__icon"><i data-lucide="mic" width="18" height="18"></i></span>
+          <span class="lp-feature__num">03</span>
+        </div>
+        <h3>Swap STT, TTS, and LLM</h3>
+        <p>Speech-to-text, text-to-speech and the language model are configurable per agent — swap your STT, TTS and LLM whenever you need.</p>
+      </article>
+      <article class="lp-feature">
+        <div class="lp-feature__head">
+          <span class="lp-feature__icon"><i data-lucide="file-text" width="18" height="18"></i></span>
+          <span class="lp-feature__num">04</span>
+        </div>
+        <h3>Transcripts and summaries</h3>
+        <p>Every turn captured with speaker labels. Post-call summaries and structured data extraction run automatically.</p>
+      </article>
+      <article class="lp-feature">
+        <div class="lp-feature__head">
+          <span class="lp-feature__icon"><i data-lucide="star" width="18" height="18"></i></span>
+          <span class="lp-feature__num">05</span>
+        </div>
+        <h3>Skill ratings in five minutes</h3>
+        <p>Each completed call is scored on self-introduction, communication, and the skills you define — ready to filter and export.</p>
+      </article>
+      <article class="lp-feature">
+        <div class="lp-feature__head">
+          <span class="lp-feature__icon"><i data-lucide="workflow" width="18" height="18"></i></span>
+          <span class="lp-feature__num">06</span>
+        </div>
+        <h3>Campaigns and batches</h3>
+        <p>Reusable campaigns with retry rules and call windows, or one-off CSV uploads. Pause, resume, and monitor in real time.</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- How it works -->
+  <section id="how-it-works" class="lp-section lp-section--alt">
+    <div class="lp-section__head">
+      <span class="lp-section__label">Workflow</span>
+      <h2>From a list of candidates to a ranked shortlist in four moves.</h2>
+    </div>
+    <ol class="lp-steps">
+      <li class="lp-step">
+        <div class="lp-step__rail">
+          <span class="lp-step__node"><i data-lucide="settings-2" width="16" height="16"></i></span>
+          <span class="lp-step__line"></span>
+        </div>
+        <span class="lp-step__num">Step 01</span>
+        <h3>Configure an agent</h3>
+        <p>Write the system prompt, pick the language and voice, set interruption and endpointing behaviour.</p>
+      </li>
+      <li class="lp-step">
+        <div class="lp-step__rail">
+          <span class="lp-step__node"><i data-lucide="upload" width="16" height="16"></i></span>
+          <span class="lp-step__line"></span>
+        </div>
+        <span class="lp-step__num">Step 02</span>
+        <h3>Upload candidates</h3>
+        <p>A CSV of phone numbers and names, or a single number for a quick test. Define retry windows.</p>
+      </li>
+      <li class="lp-step">
+        <div class="lp-step__rail">
+          <span class="lp-step__node"><i data-lucide="play-circle" width="16" height="16"></i></span>
+          <span class="lp-step__line"></span>
+        </div>
+        <span class="lp-step__num">Step 03</span>
+        <h3>Launch the campaign</h3>
+        <p>Calls run in parallel through the worker queue. Pause, resume, or rerun individual numbers any time.</p>
+      </li>
+      <li class="lp-step">
+        <div class="lp-step__rail">
+          <span class="lp-step__node"><i data-lucide="check-circle-2" width="16" height="16"></i></span>
+        </div>
+        <span class="lp-step__num">Step 04</span>
+        <h3>Review and export</h3>
+        <p>Transcripts, summaries, and ratings appear automatically. Export filtered CSVs for downstream teams.</p>
+      </li>
+    </ol>
+    <div class="lp-section__cta">
+      <button type="button" class="lp-btn lp-btn--primary" data-open-lead="start_campaign">
+        Start your first campaign
+        <i data-lucide="arrow-right" width="14" height="14"></i>
+      </button>
+    </div>
+  </section>
+
+  <!-- Book a Demo (two-column) -->
+  <section id="book-demo" class="lp-section lp-demo">
+    <div class="lp-demo__grid">
+      <div class="lp-demo__copy">
+        <span class="lp-section__label lp-demo__label">Live Demo</span>
+        <h2 class="lp-demo__h2">
+          See Veytrix AI on a real call —
+          <span class="lp-demo__accent">in 30 minutes.</span>
+        </h2>
+        <p class="lp-demo__lead">
+          Pick a slot that works for you. We'll spin up a live agent, dial a number
+          of your choice, and walk through the full pipeline — CSV upload to ratings
+          to webhooks. Bring your hardest screening question; we'll answer it on the call.
+        </p>
+        <ul class="lp-demo__bullets">
+          <li>
+            <span class="lp-demo__bullet-icon"><i data-lucide="phone" width="15" height="15"></i></span>
+            <div>
+              <strong>Live bot call demo</strong>
+              <span>Watch the agent handle objections, answers, and edge cases in real time.</span>
+            </div>
+          </li>
+          <li>
+            <span class="lp-demo__bullet-icon"><i data-lucide="upload" width="15" height="15"></i></span>
+            <div>
+              <strong>CSV → calls → ratings</strong>
+              <span>End-to-end walkthrough with your actual candidate format.</span>
+            </div>
+          </li>
+          <li>
+            <span class="lp-demo__bullet-icon"><i data-lucide="star" width="15" height="15"></i></span>
+            <div>
+              <strong>Custom Q&amp;A</strong>
+              <span>Pricing, integrations, compliance — anything specific to your team.</span>
+            </div>
+          </li>
+          <li>
+            <span class="lp-demo__bullet-icon"><i data-lucide="building-2" width="15" height="15"></i></span>
+            <div>
+              <strong>Tailored to your hiring flow</strong>
+              <span>We'll suggest the right plan based on your monthly call volume.</span>
+            </div>
+          </li>
+        </ul>
+        <div class="lp-demo__ctas">
+          <a
+            href="https://calendly.com/kellatirupathirao049/veytrix-ai-30-min-product-demo"
+            class="lp-btn lp-btn--primary"
+            id="lp-book-demo-cta"
+            target="_blank" rel="noreferrer"
+          >
+            <i data-lucide="calendar" width="15" height="15"></i>
+            <span>Book a 30-min Demo</span>
+            <i data-lucide="arrow-right" width="14" height="14"></i>
+          </a>
+          <button type="button" class="lp-btn lp-btn--ghost" data-open-lead="get_started">
+            Or send us a message
+          </button>
+        </div>
+        <ul class="lp-demo__trust">
+          <li><i data-lucide="clock" width="12" height="12"></i> 30 minutes</li>
+          <li><i data-lucide="users" width="12" height="12"></i> Live, not a recording</li>
+          <li><i data-lucide="shield-check" width="12" height="12"></i> No commitment</li>
+          <li><i data-lucide="check-circle-2" width="12" height="12"></i> Instant invite</li>
+        </ul>
+      </div>
+
+      <div class="lp-demo__visual" aria-hidden="true">
+        <div class="lp-demo__visual-glow"></div>
+        <div class="lp-demo__visual-card">
+          <div class="lp-demo__visual-head">
+            <div class="lp-demo__visual-brand">
+              <span class="lp-demo__visual-brand-mark"><i data-lucide="calendar" width="14" height="14"></i></span>
+              <span>Schedule a demo</span>
+            </div>
+            <span class="lp-demo__visual-status">
+              <span class="lp-demo__visual-status-dot"></span> Available
+            </span>
+          </div>
+          <div class="lp-demo__visual-when">
+            <div class="lp-demo__visual-when-day">
+              <span class="lp-demo__visual-when-dow">Tuesday</span>
+              <span class="lp-demo__visual-when-date">27</span>
+              <span class="lp-demo__visual-when-month">May 2026</span>
+            </div>
+            <div class="lp-demo__visual-when-meta">
+              <span><i data-lucide="clock" width="11" height="11"></i> 10:00 AM IST</span>
+              <span><i data-lucide="users" width="11" height="11"></i> 30 min · Google Meet</span>
+            </div>
+          </div>
+          <div class="lp-demo__visual-slots">
+            <span class="lp-demo__visual-slot">9:00 AM</span>
+            <span class="lp-demo__visual-slot lp-demo__visual-slot--selected">10:00 AM</span>
+            <span class="lp-demo__visual-slot">11:30 AM</span>
+            <span class="lp-demo__visual-slot">2:00 PM</span>
+            <span class="lp-demo__visual-slot">3:30 PM</span>
+            <span class="lp-demo__visual-slot">5:00 PM</span>
+          </div>
+          <div class="lp-demo__visual-agenda">
+            <div class="lp-demo__visual-agenda-title">What we'll cover</div>
+            <ul>
+              <li><i data-lucide="check-circle-2" width="12" height="12"></i> Live call from your agent</li>
+              <li><i data-lucide="check-circle-2" width="12" height="12"></i> Ratings + transcripts walkthrough</li>
+              <li><i data-lucide="check-circle-2" width="12" height="12"></i> Plan tailored to your volume</li>
+            </ul>
+          </div>
+          <div class="lp-demo__visual-foot">
+            <span class="lp-demo__visual-foot-host">
+              <span class="lp-demo__visual-foot-avatar">T</span>
+              Hosted by Tirupathi Rao
+            </span>
+            <span class="lp-demo__visual-foot-tz">Asia/Kolkata</span>
+          </div>
+        </div>
+        <div class="lp-demo__visual-chip">
+          <i data-lucide="phone" width="12" height="12"></i> Live call demo included
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Inline Calendly widget -->
+  <section id="book-demo-inline" class="lp-section lp-demo-inline lp-section--alt">
+    <div class="lp-section__head">
+      <span class="lp-section__label">Pick a time</span>
+      <h2>
+        Available slots —
+        <span class="lp-demo__accent">book in one click.</span>
+      </h2>
+      <p>Pick any open slot below. Calendar invite + Google Meet link arrive in your inbox the moment you confirm.</p>
+    </div>
+    <div class="lp-demo-inline__wrap">
+      <div
+        class="calendly-inline-widget"
+        data-url="https://calendly.com/kellatirupathirao049/veytrix-ai-30-min-product-demo"
+        style="min-width:320px;height:760px;"
+      ></div>
+    </div>
+  </section>
+
+  <!-- Pricing — hidden (kept in source for easy re-enable; the nav
+       "Pricing" link is intentionally left in place per request). -->
+  <section id="pricing" class="lp-section" style="display:none">
+    <div class="lp-section__head">
+      <span class="lp-section__label">Plans</span>
+      <h2>A plan for every call volume.</h2>
+      <p>Simple per-minute pricing at <strong>₹6 / call-minute</strong>. Every plan bundles a monthly minute allowance — pick a fixed tier, or choose <strong>Custom</strong> and name your own budget.</p>
+    </div>
+
+    <div class="lp-plans">
+      <!-- Starter -->
+      <article class="lp-plan">
+        <h3 class="lp-plan__name">Starter</h3>
+        <p class="lp-plan__tagline">For small teams running their first screening campaigns.</p>
+        <div class="lp-plan__price">
+          <span class="lp-plan__price-value">₹3,000</span>
+          <span class="lp-plan__price-suffix">/ month</span>
+        </div>
+        <p class="lp-plan__rate">₹6 / min · 500 minutes included</p>
+        <ul class="lp-plan__features">
+          <li><i data-lucide="check" width="14" height="14"></i><span>500 screening minutes every month</span></li>
+          <li><i data-lucide="check" width="14" height="14"></i><span>Extra minutes billed at ₹6 / min</span></li>
+          <li><i data-lucide="check" width="14" height="14"></i><span>Up to 3 voice agents</span></li>
+          <li><i data-lucide="check" width="14" height="14"></i><span>5 team seats</span></li>
+          <li><i data-lucide="check" width="14" height="14"></i><span>1 concurrent call</span></li>
+          <li><i data-lucide="check" width="14" height="14"></i><span>Transcripts, summaries &amp; skill ratings</span></li>
+          <li><i data-lucide="check" width="14" height="14"></i><span>Campaigns, batches &amp; CSV upload</span></li>
+          <li><i data-lucide="check" width="14" height="14"></i><span>Email support</span></li>
+        </ul>
+        <button type="button" class="lp-btn lp-btn--ghost lp-plan__cta" data-open-lead="get_started" data-plan="Starter">
+          Get the Starter plan <i data-lucide="arrow-right" width="14" height="14"></i>
+        </button>
+      </article>
+
+      <!-- Growth (featured) -->
+      <article class="lp-plan lp-plan--featured">
+        <span class="lp-plan__badge">Most popular</span>
+        <h3 class="lp-plan__name">Growth</h3>
+        <p class="lp-plan__tagline">For scaling recruitment teams running high call volume.</p>
+        <div class="lp-plan__price">
+          <span class="lp-plan__price-value">₹30,000</span>
+          <span class="lp-plan__price-suffix">/ month</span>
+        </div>
+        <p class="lp-plan__rate">₹6 / min · 5,000 minutes included</p>
+        <ul class="lp-plan__features">
+          <li><i data-lucide="check" width="14" height="14"></i><span>5,000 screening minutes every month</span></li>
+          <li><i data-lucide="check" width="14" height="14"></i><span>Extra minutes billed at ₹6 / min</span></li>
+          <li><i data-lucide="check" width="14" height="14"></i><span>Up to 15 voice agents</span></li>
+          <li><i data-lucide="check" width="14" height="14"></i><span>25 team seats</span></li>
+          <li><i data-lucide="check" width="14" height="14"></i><span>5 concurrent calls</span></li>
+          <li><i data-lucide="check" width="14" height="14"></i><span>Includes everything in Starter</span></li>
+          <li><i data-lucide="check" width="14" height="14"></i><span>Webhooks &amp; developer API access</span></li>
+          <li><i data-lucide="check" width="14" height="14"></i><span>Audit log &amp; role-based access</span></li>
+          <li><i data-lucide="check" width="14" height="14"></i><span>Priority email support</span></li>
+        </ul>
+        <button type="button" class="lp-btn lp-btn--primary lp-plan__cta" data-open-lead="get_started" data-plan="Growth">
+          Get the Growth plan <i data-lucide="arrow-right" width="14" height="14"></i>
+        </button>
+      </article>
+
+      <!-- Enterprise -->
+      <article class="lp-plan">
+        <h3 class="lp-plan__name">Enterprise</h3>
+        <p class="lp-plan__tagline">For organizations screening at scale across many teams.</p>
+        <div class="lp-plan__price">
+          <span class="lp-plan__price-value">₹1,20,000</span>
+          <span class="lp-plan__price-suffix">/ month</span>
+        </div>
+        <p class="lp-plan__rate">₹6 / min · 20,000 minutes included</p>
+        <ul class="lp-plan__features">
+          <li><i data-lucide="check" width="14" height="14"></i><span>20,000+ screening minutes every month</span></li>
+          <li><i data-lucide="check" width="14" height="14"></i><span>Volume rates below ₹6 / min available</span></li>
+          <li><i data-lucide="check" width="14" height="14"></i><span>Unlimited voice agents &amp; team seats</span></li>
+          <li><i data-lucide="check" width="14" height="14"></i><span>High concurrency for peak hiring</span></li>
+          <li><i data-lucide="check" width="14" height="14"></i><span>Includes everything in Growth</span></li>
+          <li><i data-lucide="check" width="14" height="14"></i><span>Multi-organization platform console</span></li>
+          <li><i data-lucide="check" width="14" height="14"></i><span>Dedicated onboarding &amp; SLA</span></li>
+          <li><i data-lucide="check" width="14" height="14"></i><span>Security review &amp; procurement support</span></li>
+          <li><i data-lucide="check" width="14" height="14"></i><span>SSO / custom integrations on request</span></li>
+        </ul>
+        <button type="button" class="lp-btn lp-btn--ghost lp-plan__cta" data-open-lead="get_started" data-plan="Enterprise">
+          Get the Enterprise plan <i data-lucide="arrow-right" width="14" height="14"></i>
+        </button>
+      </article>
+
+      <!-- Custom -->
+      <article class="lp-plan">
+        <h3 class="lp-plan__name">Custom</h3>
+        <p class="lp-plan__tagline">Name your monthly budget — the plan sizes itself to fit.</p>
+        <div class="lp-plan__price">
+          <span class="lp-plan__price-value">Flexible</span>
+          <span class="lp-plan__price-suffix">your budget</span>
+        </div>
+        <p class="lp-plan__rate">₹6 / min · minutes scale to your spend</p>
+        <ul class="lp-plan__features">
+          <li><i data-lucide="check" width="14" height="14"></i><span>Set any monthly budget you want</span></li>
+          <li><i data-lucide="check" width="14" height="14"></i><span>Minutes auto-calculated at ₹6 / min</span></li>
+          <li><i data-lucide="check" width="14" height="14"></i><span>Agents, seats &amp; concurrency scale automatically</span></li>
+          <li><i data-lucide="check" width="14" height="14"></i><span>Includes everything in Growth</span></li>
+          <li><i data-lucide="check" width="14" height="14"></i><span>Adjust your budget any time</span></li>
+          <li><i data-lucide="check" width="14" height="14"></i><span>Great for seasonal or unpredictable volume</span></li>
+          <li><i data-lucide="check" width="14" height="14"></i><span>Dedicated onboarding &amp; support</span></li>
+        </ul>
+        <button type="button" class="lp-btn lp-btn--ghost lp-plan__cta" data-open-lead="get_started" data-plan="Custom">
+          Build my plan <i data-lucide="arrow-right" width="14" height="14"></i>
+        </button>
+      </article>
+    </div>
+
+    <!-- Pricing calculator -->
+    <div class="lp-section__head lp-section__head--split" style="margin-top:64px;text-align:left;">
+      <div>
+        <span class="lp-section__label">Pricing</span>
+        <h2 style="margin-left:0;text-align:left;">Simple, usage-based pricing.</h2>
+        <p style="margin-left:0;text-align:left;">Every call-minute is a flat ₹6 — telephony, speech-to-text, the language model and text-to-speech are all included. Estimate your monthly spend below.</p>
+      </div>
+    </div>
+
+    <div class="lp-calc">
+      <div class="lp-calc__inputs">
+        <label class="lp-calc__input">
+          <span>Calls per month</span>
+          <input type="number" id="calc-calls" min="1" value="1000" />
+        </label>
+        <label class="lp-calc__input">
+          <span>Average minutes per call</span>
+          <input type="number" id="calc-mins" min="1" step="0.5" value="7" />
+        </label>
+        <div class="lp-calc__input">
+          <span>Total minutes</span>
+          <div class="lp-calc__readonly" id="calc-total-mins">7,000</div>
+        </div>
+      </div>
+      <div class="lp-calc__divider"></div>
+      <div class="lp-calc__breakdown" id="calc-breakdown">
+        <!-- Populated by JS -->
+      </div>
+      <div class="lp-calc__divider"></div>
+      <div class="lp-calc__totals">
+        <div class="lp-calc__total">
+          <div class="lp-calc__total-label">Per call</div>
+          <div class="lp-calc__total-value" id="calc-per-call">₹42.00</div>
+          <div class="lp-calc__total-sub" id="calc-per-call-sub">$0.50 · 7 min</div>
+        </div>
+        <div class="lp-calc__total">
+          <div class="lp-calc__total-label">Per minute</div>
+          <div class="lp-calc__total-value" id="calc-per-min">₹6.00</div>
+          <div class="lp-calc__total-sub">flat, all-inclusive rate</div>
+        </div>
+        <div class="lp-calc__total lp-calc__total--primary">
+          <div class="lp-calc__total-label">Monthly</div>
+          <div class="lp-calc__total-value" id="calc-monthly">₹42,000.00</div>
+          <div class="lp-calc__total-sub" id="calc-monthly-sub">$499.40 · 1,000 calls</div>
+        </div>
+      </div>
+      <div class="lp-calc__footnote">
+        <strong id="calc-footnote">₹42,000.00</strong> / month at ₹6 per call-minute, all services included.
+        Estimates only — actual spend depends on answer rate, handle time, and concurrency.
+      </div>
+    </div>
+  </section>
+
+  <!-- Comparison — hidden (kept in source for easy re-enable; remove
+       the inline style or change to display:block to bring it back). -->
+  <section id="comparison" class="lp-section" style="display:none">
+    <div class="lp-section__head">
+      <span class="lp-section__label">Comparison</span>
+      <h2>Same calls — up to 57% lower cost.</h2>
+      <p>A flat <strong>₹6 per call-minute</strong> with telephony, speech-to-text, the language model and text-to-speech all included — and calls placed from Indian <strong>+91</strong> numbers. No platform fee, no provider passthrough. Here is how that compares to other voice-agent platforms.</p>
+    </div>
+    <div class="lp-cmp">
+      <div class="lp-cmp__head">
+        <span>Platform</span>
+        <span>Price / min</span>
+        <span>Pricing model</span>
+        <span>Add-on fees</span>
+      </div>
+      <div class="lp-cmp__row lp-cmp__row--us">
+        <div class="lp-cmp__platform">
+          <span class="lp-cmp__name">Veytrix AI</span>
+          <span class="lp-cmp__badge">Best value</span>
+        </div>
+        <div class="lp-cmp__price">₹6<small>/min</small></div>
+        <div class="lp-cmp__model">
+          <span class="lp-cmp__rowlabel">Pricing model</span>
+          <span class="lp-cmp__val">Flat, all-inclusive</span>
+        </div>
+        <div class="lp-cmp__fees">
+          <span class="lp-cmp__rowlabel">Add-on fees</span>
+          <span class="lp-cmp__val"><i data-lucide="check" width="14" height="14" class="lp-cmp__yes"></i> None</span>
+        </div>
+      </div>
+      <div class="lp-cmp__row">
+        <div class="lp-cmp__platform"><span class="lp-cmp__name">Bland AI</span></div>
+        <div class="lp-cmp__price">₹7.5<small>/min</small></div>
+        <div class="lp-cmp__model">
+          <span class="lp-cmp__rowlabel">Pricing model</span>
+          <span class="lp-cmp__val">All-inclusive per-minute</span>
+        </div>
+        <div class="lp-cmp__fees">
+          <span class="lp-cmp__rowlabel">Add-on fees</span>
+          <span class="lp-cmp__val">Minimal</span>
+        </div>
+      </div>
+      <div class="lp-cmp__row">
+        <div class="lp-cmp__platform"><span class="lp-cmp__name">Retell AI</span></div>
+        <div class="lp-cmp__price">₹10<small>/min</small></div>
+        <div class="lp-cmp__model">
+          <span class="lp-cmp__rowlabel">Pricing model</span>
+          <span class="lp-cmp__val">Platform fee + provider costs</span>
+        </div>
+        <div class="lp-cmp__fees">
+          <span class="lp-cmp__rowlabel">Add-on fees</span>
+          <span class="lp-cmp__val">Yes</span>
+        </div>
+      </div>
+      <div class="lp-cmp__row">
+        <div class="lp-cmp__platform"><span class="lp-cmp__name">Vapi</span></div>
+        <div class="lp-cmp__price">₹14<small>/min</small></div>
+        <div class="lp-cmp__model">
+          <span class="lp-cmp__rowlabel">Pricing model</span>
+          <span class="lp-cmp__val">Platform fee + passthrough</span>
+        </div>
+        <div class="lp-cmp__fees">
+          <span class="lp-cmp__rowlabel">Add-on fees</span>
+          <span class="lp-cmp__val">Yes</span>
+        </div>
+      </div>
+    </div>
+    <p class="lp-cmp__disclaimer">
+      Competitor rates are indicative — converted to ₹ from publicly listed pricing and exclude add-on provider or passthrough fees where applicable. Verify current pricing with each provider.
+    </p>
+  </section>
+
+  <!-- Roles -->
+  <section class="lp-section lp-section--alt">
+    <div class="lp-section__head">
+      <span class="lp-section__label">Access</span>
+      <h2>Four built-in roles, enforced in the API.</h2>
+      <p>Role changes take effect within seconds — no re-login required.</p>
+    </div>
+    <div class="lp-roles">
+      <div class="lp-role"><h3>Admin</h3><p>Workspace settings, credentials, user management, and every destructive action.</p></div>
+      <div class="lp-role"><h3>Manager</h3><p>Configure agents, run campaigns and batches, manage numbers, review calls.</p></div>
+      <div class="lp-role"><h3>Recruiter</h3><p>Launch campaigns and batches, review transcripts, export results. No infrastructure access.</p></div>
+      <div class="lp-role"><h3>Viewer</h3><p>Read-only access to dashboards, call history, ratings, and documentation.</p></div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section id="faq" class="lp-section">
+    <div class="lp-section__head">
+      <span class="lp-section__label">FAQ</span>
+      <h2>Frequently asked questions</h2>
+      <p>Everything you need to know before you start calling.</p>
+    </div>
+    <div class="lp-faq" id="lp-faq">
+      <div class="lp-faq__item lp-faq__item--open">
+        <button type="button" class="lp-faq__q" aria-expanded="true">
+          <span>What is Veytrix AI?</span>
+          <i data-lucide="chevron-down" width="18" height="18" class="lp-faq__chev"></i>
+        </button>
+        <p class="lp-faq__a">Veytrix AI places real phone calls to your candidates, runs a voice interview with an AI agent, and returns transcripts, summaries and skill ratings — so your team reviews results instead of dialing.</p>
+      </div>
+      <div class="lp-faq__item">
+        <button type="button" class="lp-faq__q" aria-expanded="false">
+          <span>How does pricing work?</span>
+          <i data-lucide="chevron-down" width="18" height="18" class="lp-faq__chev"></i>
+        </button>
+        <p class="lp-faq__a" hidden>Every plan is priced per call-minute at ₹6, with a bundled monthly minute allowance. Pick a fixed tier, or set your own spend with the Custom plan.</p>
+      </div>
+      <div class="lp-faq__item">
+        <button type="button" class="lp-faq__q" aria-expanded="false">
+          <span>Do I need any technical setup?</span>
+          <i data-lucide="chevron-down" width="18" height="18" class="lp-faq__chev"></i>
+        </button>
+        <p class="lp-faq__a" hidden>No. Telephony works out of the box — add a number, build an agent in the dashboard, and place a call. No code required.</p>
+      </div>
+      <div class="lp-faq__item">
+        <button type="button" class="lp-faq__q" aria-expanded="false">
+          <span>Which languages are supported?</span>
+          <i data-lucide="chevron-down" width="18" height="18" class="lp-faq__chev"></i>
+        </button>
+        <p class="lp-faq__a" hidden>English and major Indian languages. Each agent's language, voice and prompt are configured independently.</p>
+      </div>
+      <div class="lp-faq__item">
+        <button type="button" class="lp-faq__q" aria-expanded="false">
+          <span>Are calls transcribed and scored automatically?</span>
+          <i data-lucide="chevron-down" width="18" height="18" class="lp-faq__chev"></i>
+        </button>
+        <p class="lp-faq__a" hidden>Yes. Every call is transcribed turn by turn, summarized, and scored on self-introduction, communication and the skills you define — usually within a few minutes of the call ending.</p>
+      </div>
+      <div class="lp-faq__item">
+        <button type="button" class="lp-faq__q" aria-expanded="false">
+          <span>Can I run many calls at once?</span>
+          <i data-lucide="chevron-down" width="18" height="18" class="lp-faq__chev"></i>
+        </button>
+        <p class="lp-faq__a" hidden>Yes. Upload a CSV and launch a campaign or batch — calls run in parallel through a worker queue, and concurrency scales with your plan.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Support -->
+  <section id="support" class="lp-section">
+    <div class="lp-section__head">
+      <span class="lp-section__label">Support</span>
+      <h2>Help when your team needs it.</h2>
+      <p>Talk to a real person about onboarding, provider setup, or anything that comes up while you run campaigns. We answer fast.</p>
+    </div>
+    <div class="lp-support">
+      <a href="mailto:kellatirupathirao049@gmail.com" class="lp-support__channel">
+        <span class="lp-support__icon"><i data-lucide="mail" width="18" height="18"></i></span>
+        <div class="lp-support__body">
+          <strong>Email support</strong>
+          <span>kellatirupathirao049@gmail.com</span>
+          <p>For setup help, billing questions, and account issues.</p>
+        </div>
+      </a>
+      <a href="#" class="lp-support__channel">
+        <span class="lp-support__icon"><i data-lucide="life-buoy" width="18" height="18"></i></span>
+        <div class="lp-support__body">
+          <strong>Documentation</strong>
+          <span>Guides &amp; references</span>
+          <p>Step-by-step setup, architecture, and troubleshooting.</p>
+        </div>
+      </a>
+      <a href="mailto:kellatirupathirao049@gmail.com" class="lp-support__channel">
+        <span class="lp-support__icon"><i data-lucide="building-2" width="18" height="18"></i></span>
+        <div class="lp-support__body">
+          <strong>Enterprise &amp; sales</strong>
+          <span>kellatirupathirao049@gmail.com</span>
+          <p>Multi-team rollouts, custom quotas, and procurement.</p>
+        </div>
+      </a>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="lp-footer">
+    <div class="lp-footer__grid">
+      <div class="lp-footer__brand">
+        <a href="#" class="lp-brand">
+          <div class="lp-brand__bars" aria-hidden="true">
+            <span></span><span></span><span></span><span></span><span></span><span></span>
+          </div>
+          <span class="lp-brand__text">Veytrix AI</span>
+        </a>
+        <p>AI voice screening for high-volume hiring teams. Configure once, run thousands of structured phone interviews in parallel.</p>
+        <div class="lp-footer__stack">
+          <span class="lp-footer__stack-dot" style="background:#8b5cf6"></span>
+          <span class="lp-footer__stack-dot" style="background:#3b82f6"></span>
+          <span class="lp-footer__stack-dot" style="background:#10b981"></span>
+          <span class="lp-footer__stack-dot" style="background:#ec4899"></span>
+        </div>
+      </div>
+      <div class="lp-footer__col">
+        <h4>Product</h4>
+        <ul>
+          <li><a href="#features">Features</a></li>
+          <li><a href="#how-it-works">How it works</a></li>
+          <li><a href="#pricing">Pricing</a></li>
+        </ul>
+      </div>
+      <div class="lp-footer__col">
+        <h4>Resources</h4>
+        <ul>
+          <li><a href="#">Documentation</a></li>
+          <li><a href="#">Pricing breakdown</a></li>
+          <li><a href="#support">Support</a></li>
+          <li><a href="mailto:kellatirupathirao049@gmail.com">Contact support</a></li>
+        </ul>
+      </div>
+      <div class="lp-footer__col">
+        <h4>Workspace</h4>
+        <ul>
+          <li><a href="#">Sign in</a></li>
+          <li><a href="#">Create account</a></li>
+          <li><a href="#">Getting started</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="lp-footer__bar">
+      <div class="lp-footer__bar-left">
+        <span>© <span id="year"></span> Veytrix AI</span>
+        <span class="lp-footer__bar-sep">·</span>
+      </div>
+      <div class="lp-footer__bar-right">
+        <span>Built for hiring teams.</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Lead-capture modal (hidden by default) -->
+  <div id="lp-modal" class="lp-modal__backdrop" style="display:none;">
+    <div class="lp-modal" role="dialog" aria-modal="true" onclick="event.stopPropagation()">
+      <button type="button" class="lp-modal__close" aria-label="Close" id="lp-modal-close">
+        <i data-lucide="x" width="16" height="16"></i>
+      </button>
+      <div class="lp-modal__header">
+        <h3 class="lp-modal__title" id="lp-modal-title">Get started with Veytrix AI</h3>
+        <p class="lp-modal__sub">Share a few details and our team will reach out within one business day.</p>
+      </div>
+      <form class="lp-modal__form" id="lp-modal-form">
+        <div class="lp-modal__row">
+          <label class="lp-modal__field"><span>Full name <em>*</em></span><input type="text" required placeholder="Jane Cooper" /></label>
+          <label class="lp-modal__field"><span>Work email <em>*</em></span><input type="email" required placeholder="you@company.com" /></label>
+        </div>
+        <div class="lp-modal__row">
+          <label class="lp-modal__field"><span>Company</span><input type="text" placeholder="Acme Inc." /></label>
+          <label class="lp-modal__field">
+            <span>Plan of interest</span>
+            <select id="lp-modal-plan">
+              <option value="">I'm not sure yet</option>
+              <option>Starter</option>
+              <option>Growth</option>
+              <option>Enterprise</option>
+              <option>Custom</option>
+            </select>
+          </label>
+        </div>
+        <label class="lp-modal__field"><span>Mobile number</span><input type="tel" placeholder="+91 98765 43210" /></label>
+        <label class="lp-modal__field"><span>How can we help?</span><textarea rows="3" placeholder="Tell us about your use case…"></textarea></label>
+        <button type="submit" class="lp-btn lp-btn--primary lp-modal__submit">
+          Submit request <i data-lucide="arrow-right" width="14" height="14"></i>
+        </button>
+        <p class="lp-modal__note"><i data-lucide="check" width="12" height="12"></i> No credit card required · We reply within one business day</p>
+      </form>
+    </div>
+  </div>
+
+  <!-- Calendly popup widget script -->
+  <script src="https://assets.calendly.com/assets/external/widget.js" async></script>
+
+  <script>
+    // ─── Lucide icons: render every <i data-lucide="..."> ─────────
+    if (window.lucide && lucide.createIcons) lucide.createIcons();
+
+    // ─── Footer year ─────────────────────────────────────────────
+    document.getElementById('year').textContent = new Date().getFullYear();
+
+    // ─── Scroll progress bar ─────────────────────────────────────
+    const progress = document.getElementById('lp-progress');
+    function updateProgress() {
+      const doc = document.documentElement;
+      const max = doc.scrollHeight - doc.clientHeight;
+      const pct = max > 0 ? Math.min(1, window.scrollY / max) : 0;
+      progress.style.transform = `scaleX(${pct})`;
+    }
+    window.addEventListener('scroll', updateProgress, { passive: true });
+    window.addEventListener('resize', updateProgress);
+    updateProgress();
+
+    // ─── FAQ accordion ───────────────────────────────────────────
+    document.getElementById('lp-faq').addEventListener('click', (e) => {
+      const btn = e.target.closest('.lp-faq__q');
+      if (!btn) return;
+      const item = btn.parentElement;
+      const answer = item.querySelector('.lp-faq__a');
+      const isOpen = item.classList.contains('lp-faq__item--open');
+      // Close all
+      document.querySelectorAll('.lp-faq__item').forEach((it) => {
+        it.classList.remove('lp-faq__item--open');
+        const ans = it.querySelector('.lp-faq__a');
+        if (ans) ans.hidden = true;
+        it.querySelector('.lp-faq__q').setAttribute('aria-expanded', 'false');
+      });
+      // Open clicked (toggle)
+      if (!isOpen) {
+        item.classList.add('lp-faq__item--open');
+        if (answer) answer.hidden = false;
+        btn.setAttribute('aria-expanded', 'true');
+      }
+    });
+
+    // ─── Pricing calculator ──────────────────────────────────────
+    const STACK = [
+      { category: "Telephony", dot: "#8b5cf6", perMin: 1.5 },
+      { category: "Speech-to-Text", dot: "#3b82f6", perMin: 1.5 },
+      { category: "LLM", dot: "#10b981", perMin: 1.0 },
+      { category: "Text-to-Speech", dot: "#ec4899", perMin: 2.0 }
+    ];
+    const USD_TO_INR = 84.1;
+    const inr = (n) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const usd = (n) => `$${(n / USD_TO_INR).toFixed(2)}`;
+    const callsEl = document.getElementById('calc-calls');
+    const minsEl = document.getElementById('calc-mins');
+    const breakdownEl = document.getElementById('calc-breakdown');
+    function recalc() {
+      const calls = Math.max(1, parseInt(callsEl.value) || 1);
+      const mins  = Math.max(1, parseFloat(minsEl.value)  || 1);
+      const perMinTotal = STACK.reduce((s, r) => s + r.perMin, 0);
+      const totalMinutes = calls * mins;
+      const monthly = perMinTotal * totalMinutes;
+      const perCall = monthly / calls;
+      document.getElementById('calc-total-mins').textContent = totalMinutes.toLocaleString("en-IN");
+      breakdownEl.innerHTML = STACK.map((row) => {
+        const u = row.perMin * totalMinutes;
+        return `
+          <div class="lp-calc__row">
+            <div class="lp-calc__row-cat">
+              <span class="lp-calc__row-dot" style="background:${row.dot}"></span>
+              <div class="lp-calc__row-cat-text"><span>${row.category}</span></div>
+            </div>
+            <div class="lp-calc__row-num">${inr(row.perMin)}<small>/min</small></div>
+            <div class="lp-calc__row-num">${inr(u)}<small>/mo</small></div>
+          </div>`;
+      }).join('');
+      document.getElementById('calc-per-call').textContent = inr(perCall);
+      document.getElementById('calc-per-call-sub').textContent = `${usd(perCall)} · ${mins} min`;
+      document.getElementById('calc-per-min').textContent = inr(perMinTotal);
+      document.getElementById('calc-monthly').textContent = inr(monthly);
+      document.getElementById('calc-monthly-sub').textContent = `${usd(monthly)} · ${calls.toLocaleString("en-IN")} calls`;
+      document.getElementById('calc-footnote').textContent = inr(monthly);
+    }
+    callsEl.addEventListener('input', recalc);
+    minsEl.addEventListener('input', recalc);
+    recalc();
+
+    // ─── Lead modal ──────────────────────────────────────────────
+    const LEAD_TITLES = {
+      get_started: "Get started with Veytrix AI",
+      start_campaign: "Start your first campaign",
+      create_workspace: "Create your workspace",
+      talk_to_sales: "Talk to our team"
+    };
+    const modal = document.getElementById('lp-modal');
+    const modalTitle = document.getElementById('lp-modal-title');
+    const modalPlan = document.getElementById('lp-modal-plan');
+    function openLead(source, plan) {
+      modalTitle.textContent = LEAD_TITLES[source] || "Get in touch";
+      modalPlan.value = plan || "";
+      modal.style.display = 'flex';
+      document.body.style.overflow = 'hidden';
+    }
+    function closeLead() {
+      modal.style.display = 'none';
+      document.body.style.overflow = '';
+    }
+    document.querySelectorAll('[data-open-lead]').forEach((el) => {
+      el.addEventListener('click', () => openLead(el.dataset.openLead, el.dataset.plan));
+    });
+    document.getElementById('lp-modal-close').addEventListener('click', closeLead);
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeLead();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && modal.style.display === 'flex') closeLead();
+    });
+    document.getElementById('lp-modal-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      alert("Thanks! In the real app this would POST to /api/leads. Form data captured.");
+      closeLead();
+      e.target.reset();
+    });
+
+    // ─── Calendly popup (Book a Demo button) ─────────────────────
+    document.getElementById('lp-book-demo-cta').addEventListener('click', (e) => {
+      if (window.Calendly && Calendly.initPopupWidget) {
+        e.preventDefault();
+        Calendly.initPopupWidget({ url: "https://calendly.com/kellatirupathirao049/veytrix-ai-30-min-product-demo" });
+      }
+      // Else: fallback to default href (new tab)
+    });
+  </script>
+</body>
+</html>

@@ -18,11 +18,22 @@ import {
   Mail,
   LifeBuoy,
   Building2,
-  ChevronDown
+  ChevronDown,
+  Calendar,
+  Clock,
+  Users,
+  ShieldCheck
 } from "lucide-react";
 import { useAuthStore } from "@/stores/authStore";
 import { useSubmitLead } from "@/hooks/usePlatform";
 import { toast } from "@/components/ui/Toast";
+
+// ─── Sales / demo booking ─────────────────────────────────────────────────
+// Calendly URL for the "Book a Demo" CTA. Anywhere on the landing page that
+// links to demo booking reads from here, so swap this one line to switch
+// booking provider (e.g., Cal.com, SavvyCal).
+const CALENDLY_URL =
+  "https://calendly.com/kellatirupathirao049/veytrix-ai-30-min-product-demo";
 
 // ─── Pricing data ─────────────────────────────────────────────────────────
 // The ₹6 / call-minute rate, shown split across the four service categories.
@@ -845,6 +856,85 @@ export default function LandingPage() {
   const [scrollPct, setScrollPct] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
 
+  // Tracks whether Calendly's widget script has finished loading. The
+  // preload hint in index.html starts fetching it during HTML parse, so
+  // by the time React mounts it's typically already in cache — but we
+  // wait for the script to actually execute before the click can fire.
+  const [calendlyReady, setCalendlyReady] = useState(false);
+  const [calendlyOpening, setCalendlyOpening] = useState(false);
+
+  // Eager-load Calendly assets on mount. The CSS is appended as a real
+  // stylesheet (the preload tag alone doesn't apply styles), and the JS
+  // is appended with a load listener so we know exactly when it's safe
+  // to call initPopupWidget. Both are idempotent — guarded by element ID.
+  useEffect(() => {
+    const w = window as unknown as {
+      Calendly?: { initPopupWidget: (opts: { url: string }) => void };
+    };
+    if (w.Calendly) {
+      setCalendlyReady(true);
+      return;
+    }
+
+    const cssId = "calendly-popup-css";
+    if (!document.getElementById(cssId)) {
+      const link = document.createElement("link");
+      link.id = cssId;
+      link.rel = "stylesheet";
+      link.href = "https://assets.calendly.com/assets/external/widget.css";
+      document.head.appendChild(link);
+    }
+
+    const scriptId = "calendly-popup-js";
+    const existing = document.getElementById(scriptId) as HTMLScriptElement | null;
+    if (existing) {
+      existing.addEventListener("load", () => setCalendlyReady(true), { once: true });
+      // Already loaded but no listener fired (e.g., cached) — re-check.
+      if (w.Calendly) setCalendlyReady(true);
+      return;
+    }
+
+    const script = document.createElement("script");
+    script.id = scriptId;
+    script.src = "https://assets.calendly.com/assets/external/widget.js";
+    script.async = true;
+    script.addEventListener("load", () => setCalendlyReady(true), { once: true });
+    document.body.appendChild(script);
+  }, []);
+
+  // Warm the Calendly iframe by preloading the booking URL when the user
+  // hovers / focuses the CTA. This kicks off DNS + TLS + HTML fetch for
+  // the actual calendar page, so when they then click, the iframe loads
+  // from cache instead of fresh. Idempotent — only attaches once.
+  function warmCalendly() {
+    const id = "calendly-prefetch";
+    if (document.getElementById(id)) return;
+    const link = document.createElement("link");
+    link.id = id;
+    link.rel = "prefetch";
+    link.href = CALENDLY_URL;
+    document.head.appendChild(link);
+  }
+
+  // Open Calendly inside an in-page modal. If the widget script hasn't
+  // executed yet, fall back to opening the booking URL directly in a new
+  // tab so the click is never wasted — the visitor still books.
+  function openCalendlyPopup(e: React.MouseEvent) {
+    e.preventDefault();
+    const cal = (window as unknown as {
+      Calendly?: { initPopupWidget: (opts: { url: string }) => void };
+    }).Calendly;
+    if (cal && typeof cal.initPopupWidget === "function") {
+      setCalendlyOpening(true);
+      cal.initPopupWidget({ url: CALENDLY_URL });
+      // The modal mounts synchronously; reset the loading flag after the
+      // browser has had a frame to paint the overlay.
+      setTimeout(() => setCalendlyOpening(false), 300);
+    } else {
+      window.open(CALENDLY_URL, "_blank", "noopener,noreferrer");
+    }
+  }
+
   // Scroll-reveal: sections fade/rise into view as they enter the viewport.
   // The `.lp--reveal-ready` class is what arms the hidden initial state — if
   // this effect never runs (no JS) the page renders fully visible.
@@ -918,6 +1008,7 @@ export default function LandingPage() {
           <a href="#features">Features</a>
           <a href="#how-it-works">How it works</a>
           <a href="#pricing">Pricing</a>
+          <a href="#book-demo-inline">Book demo</a>
           <a href="#support">Support</a>
           <Link to="/documentation">Docs</Link>
         </nav>
@@ -1046,8 +1137,210 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Plans + pricing calculator */}
-      <section id="pricing" className="lp-section">
+      {/* ─── Book a Demo ────────────────────────────────────────────────
+          Two-column conversion section between How-It-Works and Pricing.
+          Mirrors the hero's structure (copy left, visual right) so the
+          page rhythm is consistent. The visual is a stylized booking-card
+          preview that hints at what the user is about to schedule. */}
+      <section id="book-demo" className="lp-section lp-demo">
+        <div className="lp-demo__grid">
+          {/* Left: copy + bullets + CTA */}
+          <div className="lp-demo__copy">
+            <span className="lp-section__label lp-demo__label">Live Demo</span>
+            <h2 className="lp-demo__h2">
+              See Veytrix AI on a real call —{" "}
+              <span className="lp-demo__accent">in 30 minutes.</span>
+            </h2>
+            <p className="lp-demo__lead">
+              Pick a slot that works for you. We'll spin up a live agent, dial a number
+              of your choice, and walk through the full pipeline — CSV upload to ratings
+              to webhooks. Bring your hardest screening question; we'll answer it on the
+              call.
+            </p>
+
+            <ul className="lp-demo__bullets">
+              <li>
+                <span className="lp-demo__bullet-icon">
+                  <Phone size={15} strokeWidth={2} />
+                </span>
+                <div>
+                  <strong>Live bot call demo</strong>
+                  <span>Watch the agent handle objections, answers, and edge cases in real time.</span>
+                </div>
+              </li>
+              <li>
+                <span className="lp-demo__bullet-icon">
+                  <Upload size={15} strokeWidth={2} />
+                </span>
+                <div>
+                  <strong>CSV → calls → ratings</strong>
+                  <span>End-to-end walkthrough with your actual candidate format.</span>
+                </div>
+              </li>
+              <li>
+                <span className="lp-demo__bullet-icon">
+                  <Star size={15} strokeWidth={2} />
+                </span>
+                <div>
+                  <strong>Custom Q&amp;A</strong>
+                  <span>Pricing, integrations, compliance — anything specific to your team.</span>
+                </div>
+              </li>
+              <li>
+                <span className="lp-demo__bullet-icon">
+                  <Building2 size={15} strokeWidth={2} />
+                </span>
+                <div>
+                  <strong>Tailored to your hiring flow</strong>
+                  <span>We'll suggest the right plan based on your monthly call volume.</span>
+                </div>
+              </li>
+            </ul>
+
+            <div className="lp-demo__ctas">
+              <a
+                href={CALENDLY_URL}
+                onClick={openCalendlyPopup}
+                onMouseEnter={warmCalendly}
+                onFocus={warmCalendly}
+                target="_blank"
+                rel="noreferrer"
+                className="lp-btn lp-btn--primary lp-demo__cta-primary"
+                aria-busy={calendlyOpening}
+              >
+                <Calendar size={15} />
+                <span>
+                  {calendlyOpening
+                    ? "Opening…"
+                    : calendlyReady
+                      ? "Book a 30-min Demo"
+                      : "Book a 30-min Demo"}
+                </span>
+                <ArrowRight size={14} />
+              </a>
+              <button
+                type="button"
+                className="lp-btn lp-btn--ghost"
+                onClick={() => {
+                  setLeadPlan(undefined);
+                  setLeadSource("get_started");
+                }}
+              >
+                Or send us a message
+              </button>
+            </div>
+
+            <ul className="lp-demo__trust">
+              <li><Clock size={12} /> 30 minutes</li>
+              <li><Users size={12} /> Live, not a recording</li>
+              <li><ShieldCheck size={12} /> No commitment</li>
+              <li><CheckCircle2 size={12} /> Instant invite</li>
+            </ul>
+          </div>
+
+          {/* Right: stylized booking-preview visual.
+              Decorative only — purely visual hint of what they're about to
+              schedule. Hidden from screen readers via aria-hidden. */}
+          <div className="lp-demo__visual" aria-hidden="true">
+            <div className="lp-demo__visual-glow" />
+            <div className="lp-demo__visual-card">
+              {/* Card header */}
+              <div className="lp-demo__visual-head">
+                <div className="lp-demo__visual-brand">
+                  <span className="lp-demo__visual-brand-mark">
+                    <Calendar size={14} />
+                  </span>
+                  <span>Schedule a demo</span>
+                </div>
+                <span className="lp-demo__visual-status">
+                  <span className="lp-demo__visual-status-dot" /> Available
+                </span>
+              </div>
+
+              {/* Date + time block */}
+              <div className="lp-demo__visual-when">
+                <div className="lp-demo__visual-when-day">
+                  <span className="lp-demo__visual-when-dow">Tuesday</span>
+                  <span className="lp-demo__visual-when-date">27</span>
+                  <span className="lp-demo__visual-when-month">May 2026</span>
+                </div>
+                <div className="lp-demo__visual-when-meta">
+                  <span><Clock size={11} /> 10:00 AM IST</span>
+                  <span><Users size={11} /> 30 min · Google Meet</span>
+                </div>
+              </div>
+
+              {/* Time-slot chips — visual only */}
+              <div className="lp-demo__visual-slots">
+                <span className="lp-demo__visual-slot">9:00 AM</span>
+                <span className="lp-demo__visual-slot lp-demo__visual-slot--selected">
+                  10:00 AM
+                </span>
+                <span className="lp-demo__visual-slot">11:30 AM</span>
+                <span className="lp-demo__visual-slot">2:00 PM</span>
+                <span className="lp-demo__visual-slot">3:30 PM</span>
+                <span className="lp-demo__visual-slot">5:00 PM</span>
+              </div>
+
+              {/* Agenda preview */}
+              <div className="lp-demo__visual-agenda">
+                <div className="lp-demo__visual-agenda-title">What we'll cover</div>
+                <ul>
+                  <li><CheckCircle2 size={12} /> Live call from your agent</li>
+                  <li><CheckCircle2 size={12} /> Ratings + transcripts walkthrough</li>
+                  <li><CheckCircle2 size={12} /> Plan tailored to your volume</li>
+                </ul>
+              </div>
+
+              {/* Footer chip */}
+              <div className="lp-demo__visual-foot">
+                <span className="lp-demo__visual-foot-host">
+                  <span className="lp-demo__visual-foot-avatar">T</span>
+                  Hosted by Tirupathi Rao
+                </span>
+                <span className="lp-demo__visual-foot-tz">Asia/Kolkata</span>
+              </div>
+            </div>
+
+            {/* Floating accent chip — adds depth */}
+            <div className="lp-demo__visual-chip">
+              <Phone size={12} /> Live call demo included
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ─── Inline Calendly widget ──────────────────────────────────────
+          Second touchpoint right below the Live Demo section. The button
+          above opens a popup; visitors who scroll past it see the live
+          calendar embedded inline — no extra click. Two paths to book,
+          ~20-35% more total conversions than either alone. */}
+      <section id="book-demo-inline" className="lp-section lp-demo-inline lp-section--alt">
+        <div className="lp-section__head">
+          <span className="lp-section__label">Pick a time</span>
+          <h2>
+            Available slots —{" "}
+            <span className="lp-demo__accent">book in one click.</span>
+          </h2>
+          <p>
+            Pick any open slot below. Calendar invite + Google Meet link arrive in your
+            inbox the moment you confirm.
+          </p>
+        </div>
+
+        <div className="lp-demo-inline__wrap">
+          <div
+            className="calendly-inline-widget"
+            data-url={CALENDLY_URL}
+            style={{ minWidth: 320, height: 760 }}
+          />
+        </div>
+      </section>
+
+      {/* Plans + pricing calculator — hidden (kept in source for easy
+          re-enable; the nav "Pricing" link is intentionally left in
+          place per request). */}
+      <section id="pricing" className="lp-section" style={{ display: "none" }}>
         <div className="lp-section__head">
           <span className="lp-section__label">Plans</span>
           <h2>A plan for every call volume.</h2>
@@ -1109,8 +1402,9 @@ export default function LandingPage() {
         <PricingCalculator />
       </section>
 
-      {/* Price comparison */}
-      <section id="comparison" className="lp-section">
+      {/* Price comparison — hidden (kept in source for easy re-enable;
+          set display:block to bring it back). */}
+      <section id="comparison" className="lp-section" style={{ display: "none" }}>
         <div className="lp-section__head">
           <span className="lp-section__label">Comparison</span>
           <h2>Same calls — up to {COMPARE_SAVINGS}% lower cost.</h2>

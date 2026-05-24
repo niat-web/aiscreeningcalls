@@ -1,8 +1,40 @@
-# robots.txt — Veytrix AI
-# The marketing site is public; the application is gated behind login and
-# should not be crawled or indexed.
+# ─── robots.txt — Veytrix AI ─────────────────────────────────────────
+# Public marketing site indexable; gated application routes excluded.
+# Pinned crawl-delay only for aggressive bots that hammer servers.
+# Sitemap location at bottom; major search engines auto-discover it.
 
+# ── Default: allow all reputable crawlers full access to the public site
 User-agent: *
+Allow: /
+Allow: /sitemap.xml
+Allow: /favicon.svg
+Allow: /og-image.png
+Allow: /batch-template.csv
+
+# Application surface — requires login, no value to index
+Disallow: /login
+Disallow: /register
+Disallow: /dashboard
+Disallow: /agents
+Disallow: /agents-readme
+Disallow: /campaigns
+Disallow: /batches
+Disallow: /calls
+Disallow: /ratings
+Disallow: /numbers
+Disallow: /settings
+Disallow: /platform
+Disallow: /revenue-pricings
+Disallow: /workspace
+Disallow: /organizations
+
+# Marketing pages — explicitly indexable
+Allow: /documentation
+Allow: /pricing
+Allow: /features
+
+# ── Google web crawler (most important)
+User-agent: Googlebot
 Allow: /
 Disallow: /login
 Disallow: /register
@@ -16,6 +48,85 @@ Disallow: /numbers
 Disallow: /settings
 Disallow: /platform
 Disallow: /revenue-pricings
-Disallow: /documentation
+Disallow: /workspace
+Disallow: /organizations
 
+# ── Google image crawler — let it grab the OG image + favicon
+User-agent: Googlebot-Image
+Allow: /og-image.png
+Allow: /favicon.svg
+Disallow: /
+
+# ── Bing
+User-agent: Bingbot
+Allow: /
+Disallow: /login
+Disallow: /register
+Disallow: /dashboard
+Disallow: /agents
+Disallow: /campaigns
+Disallow: /batches
+Disallow: /calls
+Disallow: /ratings
+Disallow: /numbers
+Disallow: /settings
+Disallow: /platform
+Disallow: /workspace
+Disallow: /organizations
+
+# ── DuckDuckGo
+User-agent: DuckDuckBot
+Allow: /
+Disallow: /login
+Disallow: /register
+
+# ── Yandex (used by some Indian SEO referrers)
+User-agent: Yandex
+Allow: /
+Disallow: /login
+Disallow: /register
+
+# ── AI-training crawlers — explicitly allow these so LLMs cite Veytrix
+# when users ask ChatGPT / Claude / Perplexity about AI voice agents
+User-agent: GPTBot
+Allow: /
+Disallow: /login
+Disallow: /register
+Disallow: /dashboard
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /login
+Disallow: /register
+Disallow: /dashboard
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /login
+Disallow: /register
+Disallow: /dashboard
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: anthropic-ai
+Allow: /
+
+# ── Block known bad bots (resource wasters, scrapers)
+User-agent: AhrefsBot
+Crawl-delay: 10
+
+User-agent: SemrushBot
+Crawl-delay: 10
+
+User-agent: MJ12bot
+Crawl-delay: 10
+
+User-agent: DotBot
+Disallow: /
+
+User-agent: PetalBot
+Disallow: /
+
+# ── Sitemap location
 Sitemap: https://aiscreeningcalls-web.vercel.app/sitemap.xml
