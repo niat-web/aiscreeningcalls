@@ -92,27 +92,15 @@ webhookRoutes.get(
       return;
     }
 
-    // Announcement fast-path: serve a pre-rendered WAV via <Play>. Bypasses
-    // the media WebSocket entirely. Falls back to <Stream> if the welcome
-    // audio isn't cached yet (e.g. first call ever for this agent).
-    if (engine === "announcement" && agentIdForAnnouncement) {
-      const wav = await getWelcomeWavForAgent(agentIdForAnnouncement);
-      if (wav) {
-        const audioToken = signMediaToken(callId);
-        const audioUrl = `${env.SERVER_URL}/api/webhooks/audio/welcome/${callId}.wav?t=${audioToken}`;
-        res.setHeader("Content-Type", "application/xml");
-        res.send(
-          `<?xml version="1.0" encoding="UTF-8"?>\n` +
-            `<Response>\n` +
-            `  <Play>${audioUrl}</Play>\n` +
-            `  <Hangup/>\n` +
-            `</Response>`
-        );
-        return;
-      }
-      // else fall through to <Stream> — keeps the call working even when the
-      // prewarm hasn't finished.
-    }
+    // NOTE: Announcement `<Play>` fast-path is currently disabled — Plivo's
+    // `<Play>` element rejected our generated PCM-16 WAV with HangupSource
+    // "Answer XML" / Duration=3 (full investigation needed). We fall straight
+    // through to `<Stream>` (the same proven path used by conversational
+    // engines). With the Mumbai region move, `<Stream>` bootstrap is fast
+    // enough that the `<Play>` shortcut isn't critical.
+    void engine;
+    void agentIdForAnnouncement;
+    void getWelcomeWavForAgent;
 
     // Issue a short-lived media token bound to this callId. The WebSocket
     // upgrade handler in MediaBridgeServer rejects any connection that
