@@ -78,6 +78,7 @@ export const router = createBrowserRouter([
       { path: "/add-more-funds", element: <AddMoreFundsPage /> },
       { path: "/settings", element: <Navigate to="/settings/providers" replace /> },
       { path: "/settings/workspace", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="workspace" /></RoleGuard> },
+      { path: "/settings/usage", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="usage" /></RoleGuard> },
       { path: "/settings/balances", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="balances" /></RoleGuard> },
       { path: "/settings/providers", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="providers" /></RoleGuard> },
       { path: "/settings/ai-services", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="ai-services" /></RoleGuard> },

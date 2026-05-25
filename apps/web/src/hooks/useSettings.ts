@@ -19,6 +19,38 @@ export function useSettings() {
   });
 }
 
+export interface AgentUsageRow {
+  agentId: string;
+  agentName: string;
+  calls: number;
+  totalSeconds: number;
+  totalMinutes: number;
+}
+
+export interface AgentUsageResponse {
+  rows: AgentUsageRow[];
+  totalCalls: number;
+  totalMinutes: number;
+  monthStart: string;
+}
+
+/**
+ * Per-agent usage breakdown for the current calendar month. Powers the
+ * Settings → Usage page's "Usage by agent" table. Includes zero-call
+ * agents so users can see which agents are idle.
+ */
+export function useAgentUsage() {
+  return useQuery({
+    queryKey: ["settings", "agent-usage"],
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+    queryFn: async () => {
+      const res = await api.get<AgentUsageResponse>("/settings/agent-usage");
+      return res.data;
+    }
+  });
+}
+
 export function useSaveProviders() {
   const qc = useQueryClient();
   return useMutation({

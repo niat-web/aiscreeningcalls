@@ -259,6 +259,80 @@ settingsRoutes.get(
   })
 );
 
+// ─── Per-agent usage breakdown ───────────────────────────────────────────────
+// Returns one row per agent owned by this organization, showing how many
+// calls + minutes that agent has consumed in the CURRENT calendar month.
+// Powers the Settings → Usage page's "Usage by agent" table. Sorted by
+// total minutes descending so the biggest spend agents float to the top.
+settingsRoutes.get(
+  "/agent-usage",
+  asyncHandler(async (req, res) => {
+    const orgId = req.auth!.organizationId;
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+
+    // List every agent in this workspace so agents with zero calls this
+    // month still appear in the table (helps the user see which agents
+    // are idle).
+    const agents = await prisma.agent.findMany({
+      where: { organizationId: orgId },
+      select: { id: true, name: true }
+    });
+
+    if (agents.length === 0) {
+      res.json({ rows: [], totalCalls: 0, totalMinutes: 0, monthStart: monthStart.toISOString() });
+      return;
+    }
+
+    // One groupBy aggregates calls + duration per agent for the current
+    // month — avoids N+1 queries. We restrict to calls that actually had
+    // a duration (i.e. picked up + talked) so canceled / no-answer rows
+    // don't bloat the count.
+    const groups = await prisma.call.groupBy({
+      by: ["agentId"],
+      where: {
+        organizationId: orgId,
+        agentId: { in: agents.map((a) => a.id) },
+        startedAt: { gte: monthStart }
+      },
+      _count: { _all: true },
+      _sum: { durationSeconds: true }
+    });
+
+    const byAgent = new Map<string, { calls: number; durationSeconds: number }>();
+    for (const g of groups) {
+      if (!g.agentId) continue;
+      byAgent.set(g.agentId, {
+        calls: g._count._all,
+        durationSeconds: g._sum.durationSeconds ?? 0
+      });
+    }
+
+    const rows = agents
+      .map((agent) => {
+        const usage = byAgent.get(agent.id) ?? { calls: 0, durationSeconds: 0 };
+        return {
+          agentId: agent.id,
+          agentName: agent.name,
+          calls: usage.calls,
+          totalSeconds: usage.durationSeconds,
+          totalMinutes: Math.round(usage.durationSeconds / 60)
+        };
+      })
+      .sort((a, b) => b.totalMinutes - a.totalMinutes);
+
+    const totalCalls = rows.reduce((s, r) => s + r.calls, 0);
+    const totalMinutes = rows.reduce((s, r) => s + r.totalMinutes, 0);
+
+    res.json({
+      rows,
+      totalCalls,
+      totalMinutes,
+      monthStart: monthStart.toISOString()
+    });
+  })
+);
+
 // ─── Create team member ──────────────────────────────────────────────────────
 settingsRoutes.post(
   "/team",

@@ -12,7 +12,7 @@ import { useCurrentUser } from "@/hooks/useCurrentUser";
 import {
   useSettings, useSaveOpenAI, useSaveGemini, useSaveCartesia,
   useSaveDeepgram, useSaveElevenLabs, useSaveStorage,
-  useTestAI, useTestStorage
+  useTestAI, useTestStorage, useAgentUsage
 } from "@/hooks/useSettings";
 import { useVoices, useCreateVoice, useUpdateVoice, useDeleteVoice, type VoiceRecord } from "@/hooks/useVoices";
 import { useCreateTeamMember, useUpdateTeamMember, useDeleteTeamMember } from "@/hooks/useTeam";
@@ -26,7 +26,7 @@ import { OrganizationPlanCard } from "@/components/settings/OrganizationPlanCard
 import { toast } from "@/components/ui/Toast";
 
 interface SettingsPageProps {
-  tab: "workspace" | "balances" | "providers" | "ai-services" | "storage" | "team" | "audit" | "developer";
+  tab: "workspace" | "usage" | "balances" | "providers" | "ai-services" | "storage" | "team" | "audit" | "developer";
 }
 
 // Voice language code → display label, for the Voice Library filter chips.
@@ -237,6 +237,7 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
 
       <div className="subnav-tabs">
         <NavLink to="/settings/workspace" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Workspace</NavLink>
+        <NavLink to="/settings/usage" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Usage</NavLink>
         {canSeeInfra ? (
           <NavLink to="/settings/balances" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Balances</NavLink>
         ) : null}
@@ -259,9 +260,10 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
       </div>
 
       {/* ─── Workspace ─────────────────────────────────────────────── */}
+      {/* Plan & Usage card was moved to the dedicated Usage tab so this
+          page focuses on workspace identity + access, not consumption. */}
       {tab === "workspace" ? (
         <div className="tab-stack">
-          <OrganizationPlanCard />
           <Card className="form-card">
             <div className="section-title">Workspace Account</div>
             <div className="form-grid form-grid--2">
@@ -283,6 +285,9 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
           </Card>
         </div>
       ) : null}
+
+      {/* ─── Usage ─────────────────────────────────────────────────── */}
+      {tab === "usage" ? <UsageTab /> : null}
 
       {/* Gated section the current role/plan cannot access. */}
       {tabBlocked ? (
@@ -676,6 +681,85 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
           </Card>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+// ─── Usage tab ───────────────────────────────────────────────────────────
+// Lives in its own component so the per-agent fetch only fires when the
+// user actually opens the Usage tab. Shows Plan & Usage (moved from the
+// Workspace tab) plus a per-agent breakdown of this month's call-minutes.
+function UsageTab() {
+  const { data, isLoading } = useAgentUsage();
+  const rows = data?.rows ?? [];
+  const totalCalls = data?.totalCalls ?? 0;
+  const totalMinutes = data?.totalMinutes ?? 0;
+
+  return (
+    <div className="tab-stack">
+      <OrganizationPlanCard />
+
+      <Card className="form-card">
+        <div className="plan-head" style={{ marginBottom: 18 }}>
+          <div>
+            <div className="section-title" style={{ marginBottom: 2 }}>
+              Usage by agent
+            </div>
+            <p className="plan-head__sub">
+              Call-minutes consumed by each agent this calendar month. Agents with no
+              calls yet still appear so you can see which ones are idle.
+            </p>
+          </div>
+          <div className="plan-head__badges">
+            <span style={{ fontSize: 13, color: "var(--text-muted)" }}>
+              <strong style={{ color: "var(--text-primary)" }}>{totalCalls.toLocaleString("en-IN")}</strong> calls
+              {" · "}
+              <strong style={{ color: "var(--text-primary)" }}>{totalMinutes.toLocaleString("en-IN")}</strong> min
+            </span>
+          </div>
+        </div>
+
+        {isLoading ? (
+          <p style={{ fontSize: 13, color: "var(--text-muted)" }}>Loading agent usage…</p>
+        ) : rows.length === 0 ? (
+          <EmptyState
+            compact
+            title="No agents yet"
+            description="Create an agent from the Agent Setup page to start tracking per-agent usage here."
+          />
+        ) : (
+          <div className="data-table data-table--agent-usage">
+            <div className="data-table__head data-table__head--agent-usage">
+              <span>Agent</span>
+              <span style={{ textAlign: "right" }}>Calls</span>
+              <span style={{ textAlign: "right" }}>Total minutes</span>
+              <span style={{ textAlign: "right" }}>Share</span>
+            </div>
+            {rows.map((row) => {
+              const pct =
+                totalMinutes > 0
+                  ? Math.round((row.totalMinutes / totalMinutes) * 100)
+                  : 0;
+              return (
+                <div key={row.agentId} className="data-table__row data-table__row--agent-usage">
+                  <span style={{ fontWeight: 600, color: "var(--text-primary)" }}>
+                    {row.agentName}
+                  </span>
+                  <span style={{ textAlign: "right" }}>
+                    {row.calls.toLocaleString("en-IN")}
+                  </span>
+                  <span style={{ textAlign: "right", fontWeight: 600 }}>
+                    {row.totalMinutes.toLocaleString("en-IN")} min
+                  </span>
+                  <span style={{ textAlign: "right", color: "var(--text-muted)" }}>
+                    {pct}%
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Card>
     </div>
   );
 }

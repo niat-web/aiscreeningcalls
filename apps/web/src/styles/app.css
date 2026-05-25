@@ -3340,6 +3340,16 @@
   grid-template-columns: 0.7fr 0.8fr 2fr;
 }
 
+/* Usage-by-agent table — Settings → Usage tab. Agent name takes the bulk
+   of the width; numeric columns are right-aligned via inline style. */
+.data-table--agent-usage .data-table__head,
+.data-table--agent-usage .data-table__row {
+  grid-template-columns: 2fr 0.6fr 0.9fr 0.6fr;
+  padding-left: 16px;
+  padding-right: 16px;
+  gap: 12px;
+}
+
 /* ── Platform organizations table ──────────────────────────────── */
 .plat-table-card {
   padding: 4px 0 6px;
