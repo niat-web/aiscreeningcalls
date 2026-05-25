@@ -220,20 +220,21 @@ export async function prewarmWelcomeAudio(agentId: string): Promise<void> {
   }
 }
 
-// μ-law → 16-bit PCM lookup table (ITU-T G.711). Built once at module load
-// since it's only 512 bytes and called millions of times if cached audio is
-// large. Plivo's `<Play>` element rejects G.711 μ-law WAV (format code 7),
-// so we decode to standard PCM 16-bit before wrapping.
+// μ-law → 16-bit PCM lookup table (ITU-T G.711, RFC 1890). Built once at
+// module load — only 512 bytes, hit millions of times for cached audio.
+// Plivo's `<Play>` rejects G.711 μ-law WAV (format code 7), so we decode
+// to standard PCM 16-bit before wrapping.
 const MULAW_DECODE_TABLE: Int16Array = (() => {
+  const expLut = [0, 132, 396, 924, 1980, 4092, 8316, 16764];
   const table = new Int16Array(256);
   for (let i = 0; i < 256; i++) {
     const u = ~i & 0xff;
     const sign = u & 0x80;
     const exponent = (u >> 4) & 0x07;
     const mantissa = u & 0x0f;
-    let sample = ((mantissa << 4) + 0x84) << exponent;
-    sample -= 0x84;
-    table[i] = sign ? -sample : sample;
+    let sample = expLut[exponent] + (mantissa << (exponent + 3));
+    if (sign !== 0) sample = -sample;
+    table[i] = sample;
   }
   return table;
 })();
