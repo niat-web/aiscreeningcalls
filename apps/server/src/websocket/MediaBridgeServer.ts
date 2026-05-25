@@ -220,25 +220,50 @@ export async function prewarmWelcomeAudio(agentId: string): Promise<void> {
   }
 }
 
-// Wrap a raw μ-law-8kHz mono buffer in a WAV (RIFF) container so Plivo's
-// `<Play>` element can fetch and decode it. Plivo accepts G.711 μ-law WAV
-// natively — no transcoding or MP3 encoder needed.
-function wrapMulawAsWav(mulaw: Buffer): Buffer {
+// μ-law → 16-bit PCM lookup table (ITU-T G.711). Built once at module load
+// since it's only 512 bytes and called millions of times if cached audio is
+// large. Plivo's `<Play>` element rejects G.711 μ-law WAV (format code 7),
+// so we decode to standard PCM 16-bit before wrapping.
+const MULAW_DECODE_TABLE: Int16Array = (() => {
+  const table = new Int16Array(256);
+  for (let i = 0; i < 256; i++) {
+    const u = ~i & 0xff;
+    const sign = u & 0x80;
+    const exponent = (u >> 4) & 0x07;
+    const mantissa = u & 0x0f;
+    let sample = ((mantissa << 4) + 0x84) << exponent;
+    sample -= 0x84;
+    table[i] = sign ? -sample : sample;
+  }
+  return table;
+})();
+
+function mulawToPcm16(mulaw: Buffer): Buffer {
+  const out = Buffer.alloc(mulaw.length * 2);
+  for (let i = 0; i < mulaw.length; i++) {
+    out.writeInt16LE(MULAW_DECODE_TABLE[mulaw[i]], i * 2);
+  }
+  return out;
+}
+
+// Wrap a raw 16-bit PCM mono buffer in a standard WAV (RIFF) container.
+// Standard PCM (format code 1) — universally decodable by Plivo's `<Play>`.
+function wrapPcm16AsWav(pcm: Buffer): Buffer {
   const sampleRate = 8000;
   const channels = 1;
-  const bitsPerSample = 8;
-  const formatCode = 7; // WAVE_FORMAT_MULAW (G.711 μ-law)
+  const bitsPerSample = 16;
+  const formatCode = 1; // WAVE_FORMAT_PCM
   const byteRate = sampleRate * channels * (bitsPerSample / 8);
   const blockAlign = channels * (bitsPerSample / 8);
-  const dataSize = mulaw.length;
+  const dataSize = pcm.length;
 
   const header = Buffer.alloc(44);
   header.write("RIFF", 0);
   header.writeUInt32LE(36 + dataSize, 4);
   header.write("WAVE", 8);
   header.write("fmt ", 12);
-  header.writeUInt32LE(16, 16);         // fmt chunk size
-  header.writeUInt16LE(formatCode, 20);  // audio format = 7 (μ-law)
+  header.writeUInt32LE(16, 16);          // fmt chunk size for PCM = 16
+  header.writeUInt16LE(formatCode, 20);  // audio format = 1 (PCM)
   header.writeUInt16LE(channels, 22);
   header.writeUInt32LE(sampleRate, 24);
   header.writeUInt32LE(byteRate, 28);
@@ -247,7 +272,7 @@ function wrapMulawAsWav(mulaw: Buffer): Buffer {
   header.write("data", 36);
   header.writeUInt32LE(dataSize, 40);
 
-  return Buffer.concat([header, mulaw]);
+  return Buffer.concat([header, pcm]);
 }
 
 // Resolve the cached welcome audio for an agent and return it as a Plivo-
@@ -282,7 +307,8 @@ export async function getWelcomeWavForAgent(agentId: string): Promise<Buffer | n
     );
     const mulaw = welcomeAudioCache.get(cacheKey);
     if (!mulaw) return null;
-    return wrapMulawAsWav(mulaw);
+    const pcm = mulawToPcm16(mulaw);
+    return wrapPcm16AsWav(pcm);
   } catch (err) {
     console.warn(`[getWelcomeWavForAgent] Lookup failed: ${(err as Error).message}`);
     return null;
