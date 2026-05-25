@@ -22,6 +22,7 @@ function toViewModel(c: {
   status: string;
   credentialsEncrypted: string;
   defaultFromNumber: string | null;
+  defaultWhatsappFrom: string | null;
   createdAt: Date;
   updatedAt: Date;
 }) {
@@ -33,6 +34,7 @@ function toViewModel(c: {
     isDefault: c.isDefault,
     status: c.status,
     phoneNumber: c.defaultFromNumber ?? "",
+    whatsappFromNumber: c.defaultWhatsappFrom ?? "",
     authId: config.authId ?? "",
     authToken: config.authToken ?? "",
     createdAt: c.createdAt.toISOString(),
@@ -81,6 +83,7 @@ telephonyCredentialRoutes.post(
     const provider = readStr(body.provider).toLowerCase();
     const name = readStr(body.name).trim();
     const phoneNumber = readStr(body.phoneNumber).trim();
+    const whatsappFromNumber = readStr(body.whatsappFromNumber).trim();
 
     if (!VALID_PROVIDERS.has(provider)) {
       res.status(400).json({ message: `Invalid provider. Must be one of: ${Array.from(VALID_PROVIDERS).join(", ")}` });
@@ -124,6 +127,7 @@ telephonyCredentialRoutes.post(
         displayName: name,
         credentialsEncrypted: encryptJson(config),
         defaultFromNumber: phoneNumber,
+        defaultWhatsappFrom: whatsappFromNumber || null,
         isDefault,
         status: "configured"
       }
@@ -160,6 +164,9 @@ telephonyCredentialRoutes.patch(
     const newPhoneNumber = "phoneNumber" in body
       ? readStr(body.phoneNumber).trim() || existing.defaultFromNumber
       : existing.defaultFromNumber;
+    const newWhatsappFromNumber = "whatsappFromNumber" in body
+      ? (readStr(body.whatsappFromNumber).trim() || null)
+      : existing.defaultWhatsappFrom;
     const newIsDefault = typeof body.isDefault === "boolean" ? body.isDefault : existing.isDefault;
 
     if (newIsDefault && !existing.isDefault) {
@@ -175,6 +182,7 @@ telephonyCredentialRoutes.patch(
         displayName: newName,
         credentialsEncrypted: encryptJson(newConfig),
         defaultFromNumber: newPhoneNumber,
+        defaultWhatsappFrom: newWhatsappFromNumber,
         isDefault: newIsDefault
       }
     });

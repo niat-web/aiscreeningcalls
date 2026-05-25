@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   Library,
   LogOut,
+  MessageCircle,
   PhoneCall,
   PhoneForwarded,
   ShieldCheck,
@@ -32,7 +33,8 @@ const navItems = [
   { label: "Ratings", to: "/ratings", icon: Star, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] },
   { label: "My Numbers", to: "/numbers", icon: Hash, roles: ["admin", "manager"] as UserRole[] },
   { label: "Batches", to: "/batches", icon: Boxes, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] },
-  { label: "Campaigns", to: "/campaigns", icon: PhoneForwarded, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] }
+  { label: "Campaigns", to: "/campaigns", icon: PhoneForwarded, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] },
+  { label: "WhatsApp", to: "/whatsapp", icon: MessageCircle, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] }
 ];
 
 const accountItems = [

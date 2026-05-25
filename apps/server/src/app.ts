@@ -23,6 +23,7 @@ import { knowledgeBaseRoutes } from "./routes/knowledgeBase.routes.js";
 import { ratingTemplateRoutes } from "./routes/ratingTemplates.routes.js";
 import { walletRoutes } from "./routes/wallet.routes.js";
 import { platformRoutes } from "./routes/platform.routes.js";
+import { whatsappRoutes } from "./routes/whatsapp.routes.js";
 import { env } from "./config/env.js";
 
 export function createApp() {
@@ -91,6 +92,7 @@ export function createApp() {
   app.use("/api/campaigns", authMiddleware, auditMiddleware, campaignRoutes);
   app.use("/api/batches", authMiddleware, auditMiddleware, batchRoutes);
   app.use("/api/calls", authMiddleware, auditMiddleware, callRoutes);
+  app.use("/api/whatsapp", authMiddleware, auditMiddleware, whatsappRoutes);
   app.use("/api/ratings", authMiddleware, ratingRoutes);
   app.use("/api/numbers", authMiddleware, auditMiddleware, numberRoutes);
   app.use("/api/knowledge-base", authMiddleware, auditMiddleware, knowledgeBaseRoutes);

@@ -220,6 +220,75 @@ export async function prewarmWelcomeAudio(agentId: string): Promise<void> {
   }
 }
 
+// Wrap a raw μ-law-8kHz mono buffer in a WAV (RIFF) container so Plivo's
+// `<Play>` element can fetch and decode it. Plivo accepts G.711 μ-law WAV
+// natively — no transcoding or MP3 encoder needed.
+function wrapMulawAsWav(mulaw: Buffer): Buffer {
+  const sampleRate = 8000;
+  const channels = 1;
+  const bitsPerSample = 8;
+  const formatCode = 7; // WAVE_FORMAT_MULAW (G.711 μ-law)
+  const byteRate = sampleRate * channels * (bitsPerSample / 8);
+  const blockAlign = channels * (bitsPerSample / 8);
+  const dataSize = mulaw.length;
+
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0);
+  header.writeUInt32LE(36 + dataSize, 4);
+  header.write("WAVE", 8);
+  header.write("fmt ", 12);
+  header.writeUInt32LE(16, 16);         // fmt chunk size
+  header.writeUInt16LE(formatCode, 20);  // audio format = 7 (μ-law)
+  header.writeUInt16LE(channels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(blockAlign, 32);
+  header.writeUInt16LE(bitsPerSample, 34);
+  header.write("data", 36);
+  header.writeUInt32LE(dataSize, 40);
+
+  return Buffer.concat([header, mulaw]);
+}
+
+// Resolve the cached welcome audio for an agent and return it as a Plivo-
+// playable WAV. Returns null if the cache doesn't have it (e.g. prewarm
+// hasn't completed yet or TTS provider isn't cartesia). The answer-webhook
+// path checks this and falls back to <Stream> if null.
+export async function getWelcomeWavForAgent(agentId: string): Promise<Buffer | null> {
+  try {
+    const agentRow = await prisma.agent.findUnique({ where: { id: agentId } });
+    if (!agentRow) return null;
+    const agent = agentRow as unknown as AgentConfig;
+
+    const text = (agent.welcomeMessage ?? "").trim();
+    if (!text || agent.ttsProvider !== "cartesia") return null;
+
+    // Voice ID is normally resolved from the org's TTS credential. We do that
+    // lookup lazily and ONLY if the cache lookup needs it — we try the most
+    // likely keys first to keep this off the critical path.
+    let voiceId = agent.ttsVoiceId ?? "";
+    if (!voiceId) {
+      const creds = await resolveCredentialsForAgent(agent);
+      voiceId = creds.tts.defaultVoiceId ?? "";
+    }
+    if (!voiceId) return null;
+
+    const cacheKey = welcomeCacheKey(
+      text,
+      agent.ttsProvider,
+      agent.ttsModel,
+      voiceId,
+      agent.ttsSpeedRate ?? 1
+    );
+    const mulaw = welcomeAudioCache.get(cacheKey);
+    if (!mulaw) return null;
+    return wrapMulawAsWav(mulaw);
+  } catch (err) {
+    console.warn(`[getWelcomeWavForAgent] Lookup failed: ${(err as Error).message}`);
+    return null;
+  }
+}
+
 export function createMediaBridgeServer(server: Server) {
   const wss = new WebSocketServer({ noServer: true });
 

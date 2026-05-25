@@ -5,6 +5,7 @@ import { env } from "../config/env.js";
 import { resolveTelephonyCredential } from "../services/credentials/CredentialResolver.js";
 import { prewarmWelcomeAudio } from "../websocket/MediaBridgeServer.js";
 import { waitForCallCompletion } from "./callCompletion.js";
+import { setCallContext } from "../services/telephony/callContextCache.js";
 
 export interface CallJobData {
   callId: string;
@@ -188,6 +189,19 @@ callQueue.process(1, async (job) => {
     // it within ~500 ms of pickup instead of waiting 3–4 s for a cold TTS
     // handshake. See prewarmWelcomeAudio for why.
     const telephonyProvider = createTelephonyProviderFromCredential(telephonyCred);
+
+    // Stash everything the /answer webhook needs in memory so it doesn't have
+    // to hit the DB on the critical path. Shaves ~350ms off the audio-arrival
+    // latency on every call.
+    if (agent && telephonyCred.authToken) {
+      setCallContext(callId, {
+        authToken: telephonyCred.authToken,
+        engine: agent.conversationEngine,
+        agentId: agent.id,
+        organizationId: data.organizationId
+      });
+    }
+
     const result = await telephonyProvider.makeOutboundCall({ to, from: fromNumber, callId, mediaStreamUrl });
 
     // Fire-and-forget — must NOT block this worker's success path. Errors are

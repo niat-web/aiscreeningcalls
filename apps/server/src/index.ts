@@ -15,6 +15,7 @@ import { decryptJson } from "./utils/crypto.js";
 import type { CredentialConfig } from "./routes/aiCredentials.routes.js";
 import "./workers/callWorker.js";
 import "./workers/ratingWorker.js";
+import "./workers/whatsappWorker.js";
 
 // Force IPv4. Indian ISPs sometimes return broken IPv6 routes for AWS-fronted
 // APIs (Groq/Cartesia), and Node tries v6 first by default — stalling cold

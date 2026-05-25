@@ -6,8 +6,10 @@ import { S3StorageService } from "../services/storage/S3StorageService.js";
 import { notifyCallCompleted } from "../workers/callCompletion.js";
 import { verifyPlivoSignatureLenient } from "../utils/plivoSignature.js";
 import { resolveTelephonyCredential } from "../services/credentials/CredentialResolver.js";
-import { signMediaToken } from "../utils/mediaToken.js";
+import { signMediaToken, verifyMediaToken } from "../utils/mediaToken.js";
 import { publishNotification } from "../websocket/NotificationHub.js";
+import { getCallContext } from "../services/telephony/callContextCache.js";
+import { getWelcomeWavForAgent } from "../websocket/MediaBridgeServer.js";
 
 export const webhookRoutes = Router();
 const s3 = new S3StorageService();
@@ -39,20 +41,48 @@ async function resolveAuthTokenForWebhook(providerCallId: string | undefined): P
 // ─────────────────────────────────────────────────────────────────────────────
 // PLIVO — Answer URL
 // Plivo GETs this when a candidate answers the call.
-// We return Plivo XML that starts the bidirectional media stream.
+//
+// Hot path: read auth-token + engine from the in-memory call-context cache
+// (populated at dial-time in callWorker). Skips two DB queries that were
+// adding ~350ms to every call's audio-arrival latency.
+//
+// For announcement-only agents, return <Play> XML pointing to a pre-rendered
+// WAV — Plivo plays it directly without opening a media WebSocket, dropping
+// the pickup-to-audio gap from ~3s to ~700ms. Conversational engines keep
+// using <Stream> as before.
 // ─────────────────────────────────────────────────────────────────────────────
 webhookRoutes.get(
   "/plivo/answer/:callId",
   asyncHandler(async (req, res) => {
     const callId = String(req.params.callId);
 
-    // Verify Plivo signed this request. Look up auth-token by the call's org.
-    const call = await prisma.call.findUnique({
-      where: { id: callId },
-      select: { organizationId: true }
-    });
-    const cred = call ? await resolveTelephonyCredential(call.organizationId, "plivo") : null;
-    const authToken = cred?.authToken ?? env.PLIVO_AUTH_TOKEN;
+    // Resolve the auth-token to verify Plivo's signature against. Hit the
+    // in-memory cache first; only fall back to the DB if the cache is empty
+    // (server restart between dial and answer, etc.).
+    const ctx = getCallContext(callId);
+    let authToken: string | undefined;
+    let engine: string | null = ctx?.engine ?? null;
+    let agentIdForAnnouncement: string | null = ctx?.agentId ?? null;
+
+    if (ctx) {
+      authToken = ctx.authToken;
+    } else {
+      const call = await prisma.call.findUnique({
+        where: { id: callId },
+        select: { organizationId: true, agentId: true }
+      });
+      const cred = call ? await resolveTelephonyCredential(call.organizationId, "plivo") : null;
+      authToken = cred?.authToken ?? env.PLIVO_AUTH_TOKEN;
+      if (call?.agentId) {
+        const a = await prisma.agent.findUnique({
+          where: { id: call.agentId },
+          select: { conversationEngine: true, id: true }
+        });
+        engine = a?.conversationEngine ?? null;
+        agentIdForAnnouncement = a?.id ?? null;
+      }
+    }
+
     const sig = verifyPlivoSignatureLenient(req, authToken);
     if (!sig.ok) {
       console.warn(`[webhook/plivo/answer/${callId}] Rejected — ${sig.reason}`);
@@ -60,6 +90,28 @@ webhookRoutes.get(
         `<?xml version="1.0" encoding="UTF-8"?>\n<Response><Hangup/></Response>`
       );
       return;
+    }
+
+    // Announcement fast-path: serve a pre-rendered WAV via <Play>. Bypasses
+    // the media WebSocket entirely. Falls back to <Stream> if the welcome
+    // audio isn't cached yet (e.g. first call ever for this agent).
+    if (engine === "announcement" && agentIdForAnnouncement) {
+      const wav = await getWelcomeWavForAgent(agentIdForAnnouncement);
+      if (wav) {
+        const audioToken = signMediaToken(callId);
+        const audioUrl = `${env.SERVER_URL}/api/webhooks/audio/welcome/${callId}.wav?t=${audioToken}`;
+        res.setHeader("Content-Type", "application/xml");
+        res.send(
+          `<?xml version="1.0" encoding="UTF-8"?>\n` +
+            `<Response>\n` +
+            `  <Play>${audioUrl}</Play>\n` +
+            `  <Hangup/>\n` +
+            `</Response>`
+        );
+        return;
+      }
+      // else fall through to <Stream> — keeps the call working even when the
+      // prewarm hasn't finished.
     }
 
     // Issue a short-lived media token bound to this callId. The WebSocket
@@ -79,6 +131,48 @@ webhookRoutes.get(
         `  </Stream>\n` +
         `</Response>`
     );
+  })
+);
+
+// Plivo fetches this WAV when playing an announcement-engine welcome. Token
+// is the same media-token signed for this callId, so the URL is unguessable
+// and expires within 5 minutes — preventing the audio from being downloaded
+// by anyone else.
+webhookRoutes.get(
+  "/audio/welcome/:callId.wav",
+  asyncHandler(async (req, res) => {
+    const callId = String(req.params.callId);
+    const token = typeof req.query.t === "string" ? req.query.t : "";
+    const v = verifyMediaToken(token, callId);
+    if (!v.ok) {
+      console.warn(`[audio/welcome/${callId}] Rejected — ${v.reason}`);
+      res.status(401).end();
+      return;
+    }
+
+    const ctx = getCallContext(callId);
+    let agentId = ctx?.agentId ?? null;
+    if (!agentId) {
+      const call = await prisma.call.findUnique({
+        where: { id: callId },
+        select: { agentId: true }
+      });
+      agentId = call?.agentId ?? null;
+    }
+    if (!agentId) {
+      res.status(404).end();
+      return;
+    }
+
+    const wav = await getWelcomeWavForAgent(agentId);
+    if (!wav) {
+      res.status(404).end();
+      return;
+    }
+    res.setHeader("Content-Type", "audio/wav");
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Content-Length", String(wav.length));
+    res.end(wav);
   })
 );
 
@@ -357,6 +451,94 @@ webhookRoutes.post(
       where: { id: call.id },
       data: { recordingUrl: finalUrl }
     });
+
+    res.json({ accepted: true });
+  })
+);
+
+// ─── WhatsApp delivery status webhook ──────────────────────────────────────
+// Plivo POSTs here when a WhatsApp message moves through queued → sent →
+// delivered → read → (or failed). Body shape:
+//   { MessageUUID: "...", Status: "delivered", ErrorCode: "...", To: "..." }
+// We update the matching WhatsappRecipient row and bump the campaign's
+// per-status counters so the dashboard stays accurate without polling Plivo.
+webhookRoutes.post(
+  "/plivo/whatsapp",
+  asyncHandler(async (req, res) => {
+    const b = req.body as Record<string, string | undefined>;
+    const messageUuid = b.MessageUUID || b.message_uuid;
+    const status = (b.Status || b.status || "").toLowerCase();
+    const errorCode = b.ErrorCode || b.error_code;
+    const errorMessage = b.ErrorMessage || b.error_message;
+
+    if (!messageUuid) {
+      res.status(200).json({ accepted: false, reason: "no message uuid" });
+      return;
+    }
+
+    const recipient = await prisma.whatsappRecipient.findFirst({
+      where: { plivoMessageUuid: messageUuid }
+    });
+    if (!recipient) {
+      console.warn(`[webhook/plivo/whatsapp] No recipient for uuid=${messageUuid}`);
+      res.status(200).json({ accepted: false, reason: "recipient not found" });
+      return;
+    }
+
+    // Only forward-progress through the status lifecycle. Don't downgrade
+    // (e.g., a stale "sent" callback shouldn't overwrite a later "delivered").
+    const order: Record<string, number> = {
+      queued: 0,
+      sent: 1,
+      delivered: 2,
+      read: 3,
+      failed: 4,
+      undelivered: 4
+    };
+    const currentRank = order[recipient.status] ?? -1;
+    const newRank = order[status] ?? -1;
+    if (newRank < currentRank) {
+      res.status(200).json({ accepted: true, skipped: "non-monotonic" });
+      return;
+    }
+
+    const now = new Date();
+    const update: Record<string, unknown> = { status };
+    if (status === "sent") update.sentAt = now;
+    if (status === "delivered") update.deliveredAt = now;
+    if (status === "read") update.readAt = now;
+    if (status === "failed" || status === "undelivered") {
+      update.failedAt = now;
+      if (errorCode) update.errorCode = errorCode;
+      if (errorMessage) update.errorMessage = errorMessage;
+    }
+
+    await prisma.whatsappRecipient.update({
+      where: { id: recipient.id },
+      data: update
+    });
+
+    // Update aggregated campaign counters. We only increment on transitions
+    // INTO terminal-ish buckets (delivered / read / failed) to avoid
+    // double-counting on duplicate webhooks.
+    if (status === "delivered" && recipient.status !== "delivered" && recipient.status !== "read") {
+      await prisma.whatsappCampaign.update({
+        where: { id: recipient.campaignId },
+        data: { deliveredCount: { increment: 1 } }
+      });
+    }
+    if (status === "read" && recipient.status !== "read") {
+      await prisma.whatsappCampaign.update({
+        where: { id: recipient.campaignId },
+        data: { readCount: { increment: 1 } }
+      });
+    }
+    if ((status === "failed" || status === "undelivered") && recipient.status !== "failed") {
+      await prisma.whatsappCampaign.update({
+        where: { id: recipient.campaignId },
+        data: { failedCount: { increment: 1 } }
+      });
+    }
 
     res.json({ accepted: true });
   })

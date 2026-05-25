@@ -22,6 +22,7 @@ interface FormData {
   provider: TelephonyProviderId;
   name: string;
   phoneNumber: string;
+  whatsappFromNumber: string;
   authId: string;
   authToken: string;
   isDefault: boolean;
@@ -31,6 +32,7 @@ const EMPTY_FORM: FormData = {
   provider: "plivo",
   name: "",
   phoneNumber: "",
+  whatsappFromNumber: "",
   authId: "",
   authToken: "",
   isDefault: false
@@ -57,6 +59,7 @@ export function TelephonyCredentialsManager() {
       provider: credential.provider,
       name: credential.name,
       phoneNumber: credential.phoneNumber,
+      whatsappFromNumber: credential.whatsappFromNumber ?? "",
       authId: credential.authId,
       authToken: credential.authToken,
       isDefault: credential.isDefault
@@ -90,6 +93,7 @@ export function TelephonyCredentialsManager() {
         const payload: Record<string, unknown> = {
           name: editingForm.name,
           phoneNumber: editingForm.phoneNumber,
+          whatsappFromNumber: editingForm.whatsappFromNumber,
           isDefault: editingForm.isDefault
         };
         if (editingForm.authId.trim()) payload.authId = editingForm.authId;
@@ -100,6 +104,7 @@ export function TelephonyCredentialsManager() {
           provider: editingForm.provider,
           name: editingForm.name,
           phoneNumber: editingForm.phoneNumber,
+          whatsappFromNumber: editingForm.whatsappFromNumber || undefined,
           authId: editingForm.authId || undefined,
           authToken: editingForm.authToken || undefined,
           isDefault: editingForm.isDefault
@@ -179,6 +184,7 @@ export function TelephonyCredentialsManager() {
                       </div>
                       <div style={{ fontSize: 12, color: "#64748b", marginTop: 4 }}>
                         Number: {cred.phoneNumber || "(not set)"}
+                        {cred.whatsappFromNumber && ` · WhatsApp: ${cred.whatsappFromNumber}`}
                         {cred.authId && ` · Auth ID: ${cred.authId.slice(0, 8)}...`}
                       </div>
                     </div>
@@ -263,6 +269,15 @@ export function TelephonyCredentialsManager() {
                   value={editingForm.authToken}
                   onChange={(e) => setEditingForm({ ...editingForm, authToken: e.target.value })}
                   placeholder={editingId ? "Leave blank to keep existing" : ""}
+                />
+              </label>
+
+              <label className="field" style={{ gridColumn: "span 2" }}>
+                <span>WhatsApp From Number (optional)</span>
+                <Input
+                  value={editingForm.whatsappFromNumber}
+                  onChange={(e) => setEditingForm({ ...editingForm, whatsappFromNumber: e.target.value })}
+                  placeholder="+919542763698 — used for WhatsApp template campaigns"
                 />
               </label>
 

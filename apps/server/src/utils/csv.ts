@@ -116,6 +116,75 @@ export function parseContactCsv(buffer: Buffer): CsvParseResult {
   return { rows };
 }
 
+/**
+ * WhatsApp variant: same as parseContactCsv but ALSO keeps every other
+ * column as `metadata` so the campaign worker can map any CSV column to
+ * any template variable. The existing voice CSV parser stays untouched.
+ */
+export interface WhatsappContactRow {
+  name: string;
+  phone: string;
+  email?: string;
+  metadata: Record<string, string>;
+}
+
+export interface WhatsappCsvParseResult {
+  rows: WhatsappContactRow[];
+  columns: string[]; // all detected columns (lowercased), for the variable-mapper UI
+  error?: string;
+}
+
+export function parseWhatsappCsv(buffer: Buffer): WhatsappCsvParseResult {
+  const text = buffer.toString("utf-8").replace(/^﻿/, "");
+  let lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+
+  if (lines.length < 2) {
+    return { rows: [], columns: [], error: "CSV must have a header row and at least one data row." };
+  }
+
+  let headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase().replace(/"/g, ""));
+
+  // Same outer-quote-recovery as the voice CSV parser.
+  if (headers.length === 1 && headers[0].includes(",")) {
+    lines = lines.map((line) => {
+      const trimmed = line.trim();
+      if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
+        return trimmed.slice(1, -1);
+      }
+      return trimmed;
+    });
+    headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase().replace(/"/g, ""));
+  }
+
+  const nameIdx = headers.indexOf("name");
+  const phoneIdx = headers.indexOf("phone");
+  const emailIdx = headers.indexOf("email");
+  if (nameIdx === -1 || phoneIdx === -1) {
+    return { rows: [], columns: headers, error: "CSV must contain 'name' and 'phone' columns." };
+  }
+
+  const rows: WhatsappContactRow[] = [];
+  for (const line of lines.slice(1)) {
+    const cols = parseCsvLine(line);
+    const name = (cols[nameIdx] ?? "").trim();
+    const phone = normalizePhone(cols[phoneIdx] ?? "");
+    const email = emailIdx >= 0 ? (cols[emailIdx] ?? "").trim() || undefined : undefined;
+    if (!name || !phone) continue;
+
+    // Capture every other column verbatim — these become template variable
+    // sources the campaign worker can pull from.
+    const metadata: Record<string, string> = {};
+    headers.forEach((h, i) => {
+      if (i === nameIdx || i === phoneIdx || i === emailIdx) return;
+      metadata[h] = (cols[i] ?? "").trim();
+    });
+
+    rows.push({ name, phone, email, metadata });
+  }
+
+  return { rows, columns: headers };
+}
+
 // Neutralize CSV-injection: a cell starting with = + - @ becomes a live
 // formula in Excel/Sheets. Prefix with a single quote to defuse it.
 export function csvSafeCell(value: string): string {

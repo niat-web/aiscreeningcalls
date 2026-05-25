@@ -10,6 +10,7 @@ export interface TelephonyCredential {
   isDefault: boolean;
   status: string;
   phoneNumber: string;
+  whatsappFromNumber: string;
   authId: string;
   authToken: string;
   createdAt: string;
@@ -20,6 +21,7 @@ export interface CreateTelephonyCredentialPayload {
   provider: TelephonyProviderId;
   name: string;
   phoneNumber: string;
+  whatsappFromNumber?: string;
   authId?: string;
   authToken?: string;
   isDefault?: boolean;
@@ -28,6 +30,7 @@ export interface CreateTelephonyCredentialPayload {
 export interface UpdateTelephonyCredentialPayload {
   name?: string;
   phoneNumber?: string;
+  whatsappFromNumber?: string;
   authId?: string;
   authToken?: string;
   isDefault?: boolean;

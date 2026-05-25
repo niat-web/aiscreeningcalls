@@ -38,6 +38,8 @@ model Organization {
   aiCredentials  AiCredential[]
   knowledgeBases KnowledgeBase[]
   ratingTemplates RatingTemplate[]
+  whatsappCampaigns WhatsappCampaign[]
+  whatsappRecipients WhatsappRecipient[]
 }
 
 // Platform-wide configuration — a single row, controlled only by super-admins.
@@ -110,6 +112,10 @@ model TelephonyConfig {
   status               String       @default("configured")
   credentialsEncrypted String
   defaultFromNumber    String?
+  // Per-org WhatsApp source number (Plivo-registered). Read by WhatsApp
+  // campaigns when creating sends. Stored here so each org can have its own
+  // WhatsApp BSP number without polluting the voice number field.
+  defaultWhatsappFrom  String?
   createdAt            DateTime     @default(now())
   updatedAt            DateTime     @updatedAt
 }
@@ -441,4 +447,67 @@ model WebhookSubscription {
   createdAt      DateTime @default(now())
 
   @@index([organizationId])
+}
+
+// ─── WhatsApp (template-message campaigns) ────────────────────────────────
+// Completely separate from the voice Campaign model so voice features stay
+// unaffected. One row per send-out (e.g., "Java FullStack reminders").
+model WhatsappCampaign {
+  id                String   @id @default(uuid()) @map("_id")
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id])
+  name              String
+  // Plivo template name (e.g., "appointment_reminder") + language code.
+  // Must already be approved by Meta in the Plivo dashboard.
+  templateName      String
+  templateLanguage  String   @default("en")
+  // Map of "1" → "name", "2" → "role", etc. — tells the worker which CSV
+  // column to use for each {{n}} template variable.
+  variableMap       Json     @default("{}")
+  // Source WhatsApp number this campaign sends from. Resolved from the org's
+  // Plivo TelephonyConfig.defaultWhatsappFrom at create-time and snapshotted
+  // here so old campaigns keep sending from the same number even if the
+  // credential is later edited.
+  fromNumber        String
+  status            String   @default("draft") // draft | active | paused | completed
+  totalRecipients   Int      @default(0)
+  sentCount         Int      @default(0)
+  deliveredCount    Int      @default(0)
+  readCount         Int      @default(0)
+  failedCount       Int      @default(0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  recipients        WhatsappRecipient[]
+
+  @@index([organizationId, createdAt])
+}
+
+// One row per intended message — flows queued → sent → delivered → read
+// (or queued → failed). Plivo's delivery webhooks update the status fields
+// after the campaign is launched.
+model WhatsappRecipient {
+  id               String   @id @default(uuid()) @map("_id")
+  organizationId   String
+  organization     Organization @relation(fields: [organizationId], references: [id])
+  campaignId       String
+  campaign         WhatsappCampaign @relation(fields: [campaignId], references: [id])
+  name             String
+  phone            String
+  email            String?
+  // All other CSV columns the user uploaded — keeps template-variable
+  // substitution flexible even if more vars are added later.
+  metadataJson     Json?
+  status           String   @default("queued") // queued | sent | delivered | read | failed | undelivered
+  plivoMessageUuid String?
+  errorCode        String?
+  errorMessage     String?
+  sentAt           DateTime?
+  deliveredAt      DateTime?
+  readAt           DateTime?
+  failedAt         DateTime?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([campaignId, status])
+  @@index([plivoMessageUuid])
 }
