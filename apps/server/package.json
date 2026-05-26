@@ -13,6 +13,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1023.0",
     "@aws-sdk/lib-storage": "^3.1023.0",
+    "@aws-sdk/s3-request-presigner": "^3.1023.0",
     "@prisma/client": "^6.9.0",
     "@screening/shared": "0.1.0",
     "bcryptjs": "^3.0.2",
