@@ -198,7 +198,9 @@ callQueue.process(1, async (job) => {
         authToken: telephonyCred.authToken,
         engine: agent.conversationEngine,
         agentId: agent.id,
-        organizationId: data.organizationId
+        organizationId: data.organizationId,
+        // Filled in below after the recording decision runs.
+        shouldRecord: false
       });
     }
 
@@ -222,6 +224,18 @@ callQueue.process(1, async (job) => {
       `[callWorker] Recording decision for call ${callId}: ` +
       `platform=${platformRecOn} agent=${agentRecOn} → record=${shouldRecord}`
     );
+
+    // Re-set the cache with the final shouldRecord flag. MediaBridge reads
+    // this when the WS opens to decide whether to spin up the audio recorder.
+    if (agent && telephonyCred.authToken) {
+      setCallContext(callId, {
+        authToken: telephonyCred.authToken,
+        engine: agent.conversationEngine,
+        agentId: agent.id,
+        organizationId: data.organizationId,
+        shouldRecord
+      });
+    }
 
     const result = await telephonyProvider.makeOutboundCall({
       to,
