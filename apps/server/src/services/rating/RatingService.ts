@@ -508,6 +508,14 @@ ${transcript}`;
     if (!call) return { status: "failed", reason: "call not found" };
     if (!call.agent) return { status: "failed", reason: "call has no agent" };
 
+    // Announcement agents play a one-way message and hang up — there's no
+    // candidate response to grade, so rating doesn't apply. Mark as skipped
+    // so the call doesn't get re-picked-up on every auto-tick.
+    if (call.agent.conversationEngine === "announcement") {
+      await prisma.call.update({ where: { id: callId }, data: { ratingStatus: "skipped" } });
+      return { status: "skipped", reason: "announcement engine — no rating applicable" };
+    }
+
     const candidatePhone = call.student?.phone ?? call.targetPhone ?? null;
     const candidateName = call.student?.name ?? call.targetName ?? null;
 

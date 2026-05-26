@@ -48,24 +48,39 @@ export default function AnalyticsTabView({ agent, onAgentChange }: AnalyticsTabV
     return list;
   }, [templates]);
 
+  // Announcement agents play a one-way message and hang up — there's no
+  // candidate response to rate. Hide the rating template field entirely
+  // so the recruiter isn't asked to pick something that won't ever run.
+  const isAnnouncement = agent.conversationEngine === "announcement";
+
   return (
     <div className="tab-stack">
-      <SectionCard title="Call Rating Template">
-        <label className="field">
-          <span>How calls from this agent are rated</span>
-          <Combobox
-            value={agent.ratingTemplate || "screening"}
-            options={templateOptions}
-            searchable
-            ariaLabel="Rating template"
-            onChange={(next) => onAgentChange({ ratingTemplate: next })}
-          />
-        </label>
-        <p className="helper-text">
-          Decides what the post-call rating evaluates and which columns appear on the
-          Ratings page for this agent. Manage templates in the sidebar under Templates.
-        </p>
-      </SectionCard>
+      {!isAnnouncement ? (
+        <SectionCard title="Call Rating Template">
+          <label className="field">
+            <span>How calls from this agent are rated</span>
+            <Combobox
+              value={agent.ratingTemplate || "screening"}
+              options={templateOptions}
+              searchable
+              ariaLabel="Rating template"
+              onChange={(next) => onAgentChange({ ratingTemplate: next })}
+            />
+          </label>
+          <p className="helper-text">
+            Decides what the post-call rating evaluates and which columns appear on the
+            Ratings page for this agent. Manage templates in the sidebar under Templates.
+          </p>
+        </SectionCard>
+      ) : (
+        <SectionCard title="Call Rating Template">
+          <p className="helper-text" style={{ margin: 0 }}>
+            Ratings aren't applicable for announcement agents — these calls play a
+            one-way message and hang up, so there's nothing to grade. Switch the
+            engine to a conversational mode if you want post-call ratings.
+          </p>
+        </SectionCard>
+      )}
 
       <SectionCard title="Post Call Tasks">
         <label className="field">

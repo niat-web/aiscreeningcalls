@@ -79,6 +79,51 @@ function statusBadgeTone(status: CallRecord["status"]): "success" | "danger" | "
   }
 }
 
+// Parse the "Nm Ms" duration string the API returns (formatDuration in
+// viewModels.ts produces strings like "0m 44s" / "12m 5s"). Returns 0 for
+// anything unparseable so dashes and nulls don't poison the sum.
+function parseDurationSeconds(s: string | null | undefined): number {
+  if (!s) return 0;
+  const m = /(\d+)\s*m\s*(\d+)\s*s/.exec(s);
+  if (!m) return 0;
+  return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+}
+
+// Format a total seconds count as "Hh Mm Ss" — collapses leading zero units
+// so short batches read as "12m 5s" and long ones as "1h 23m 5s".
+function formatTotalDuration(totalSeconds: number): string {
+  if (totalSeconds <= 0) return "0s";
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  if (hours > 0) return `${hours}h ${minutes}m ${seconds}s`;
+  if (minutes > 0) return `${minutes}m ${seconds}s`;
+  return `${seconds}s`;
+}
+
+// CSV cell escape — wraps in quotes if the value contains commas, quotes, or
+// newlines; doubles up any embedded quotes per RFC 4180.
+function csvCell(value: unknown): string {
+  if (value == null) return "";
+  const s = String(value);
+  if (/[",\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  return s;
+}
+
+// Trigger a browser download of the given CSV text under the given filename.
+function downloadCsv(filename: string, csv: string): void {
+  // Prepend BOM so Excel opens UTF-8 names correctly (Hindi/Tamil etc.).
+  const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
 function batchBadgeTone(status?: string): "success" | "info" | "warning" | "neutral" {
   switch (statusKey(status)) {
     case "active": return "info";
@@ -126,6 +171,14 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
       items.filter((i) => ["Failed", "No Answer", "Busy", "Timeout"].includes(i.status)).length,
     [items]
   );
+
+  // Cumulative call duration across every item in this batch (sum of each
+  // item's "Nm Ms" string parsed back to seconds). Drives the Duration stat
+  // on the Overview tab so operators can see total airtime at a glance.
+  const totalDurationLabel = useMemo(() => {
+    const totalSeconds = items.reduce((sum, i) => sum + parseDurationSeconds(i.duration), 0);
+    return formatTotalDuration(totalSeconds);
+  }, [items]);
 
   // Allow ?edit=1 from the list page to auto-open the edit dialog.
   useEffect(() => {
@@ -336,6 +389,7 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
             <span>Processed {batch.processedItems}</span>
             <span>Success {batch.successCount}</span>
             <span>Failed {batch.failedCount}</span>
+            <span>Duration <strong>{totalDurationLabel}</strong></span>
           </div>
 
           {canLaunch(role, batch.status) ? (
@@ -429,6 +483,43 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
 
       {tab === "items" ? (
         <Card className="form-card" style={{ padding: 0, overflow: "hidden" }}>
+          {!itemsLoading && items.length > 0 ? (
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                padding: "12px 16px",
+                borderBottom: "1px solid var(--border-subtle, #e2e8f0)"
+              }}
+            >
+              <span style={{ fontSize: 13, color: "var(--text-muted)" }}>
+                {items.length} item{items.length === 1 ? "" : "s"}
+              </span>
+              <Button
+                onClick={() => {
+                  const headers = ["Name", "Phone", "Status", "Duration", "Started", "Call ID"];
+                  const rows = items.map((item) => [
+                    csvCell(item.studentName),
+                    csvCell(item.phone),
+                    csvCell(item.status),
+                    csvCell(item.duration || ""),
+                    csvCell(item.startedAt),
+                    csvCell(item.id)
+                  ].join(","));
+                  const csv = [headers.join(","), ...rows].join("\r\n");
+                  const safeName = (batch.name || "batch").replace(/[^a-z0-9_\-]+/gi, "_");
+                  const stamp = new Date().toISOString().slice(0, 10);
+                  downloadCsv(`${safeName}_items_${stamp}.csv`, csv);
+                }}
+                style={{ display: "flex", alignItems: "center", gap: 6 }}
+                title="Download items as CSV"
+              >
+                <Download size={13} />
+                <span>Export CSV</span>
+              </Button>
+            </div>
+          ) : null}
           {itemsLoading ? (
             <div style={{ padding: 18 }}>
               <div className="skeleton-stack">
