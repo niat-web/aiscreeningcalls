@@ -1,4 +1,5 @@
-import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { prisma } from "../../db/prisma.js";
 import { decryptJson } from "../../utils/crypto.js";
 import { env } from "../../config/env.js";
@@ -86,6 +87,41 @@ export class S3StorageService {
 
   async uploadRecordingFromUrl(callId: string, sourceUrl: string): Promise<string> {
     return this.uploadFromUrl(sourceUrl, `recordings/${callId}.mp3`);
+  }
+
+  /**
+   * Generate a pre-signed GET URL for a stored object so a browser can fetch
+   * it directly without the bucket being public. The URL carries a temporary
+   * signature that expires in `expiresSeconds` (default 1 hour) — long enough
+   * to listen mid-call, short enough that a leaked URL stops working soon.
+   *
+   * `bucketUrl` is the full S3 URL stored on Call.recordingUrl. We parse it
+   * to extract the object key so the caller doesn't need to know the bucket
+   * naming convention.
+   */
+  async getPresignedUrlFromBucketUrl(bucketUrl: string, expiresSeconds = 3600): Promise<string | null> {
+    let key: string | null = null;
+    try {
+      const u = new URL(bucketUrl);
+      // Virtual-hosted style: {bucket}.s3.{region}.amazonaws.com/{key}
+      if (u.hostname.startsWith(`${this.bucket}.`)) {
+        key = u.pathname.replace(/^\//, "");
+      } else if (u.hostname.startsWith("s3.")) {
+        // Path style: s3.{region}.amazonaws.com/{bucket}/{key}
+        const parts = u.pathname.replace(/^\//, "").split("/");
+        if (parts[0] === this.bucket) key = parts.slice(1).join("/");
+      }
+    } catch {
+      return null;
+    }
+    if (!key) return null;
+
+    const command = new GetObjectCommand({ Bucket: this.bucket, Key: key });
+    // Cast to `any` to bridge a TS-only type-mismatch between
+    // @aws-sdk/client-s3 and @aws-sdk/s3-request-presigner when their semver
+    // ranges differ slightly. Runtime is fully compatible.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return getSignedUrl(this.client as any, command as any, { expiresIn: expiresSeconds });
   }
 }
 

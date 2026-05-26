@@ -414,7 +414,7 @@ export default function RatingsPage() {
                   <td style={tdStyle} onClick={(e) => e.stopPropagation()}>
                     <div style={{ display: "flex", gap: 6 }}>
                       {row.recordingUrl ? (
-                        <RecordingPlayer url={row.recordingUrl} compact />
+                        <RecordingPlayer url={row.recordingUrl} callId={row.id} label={`${row.candidateName ?? "Candidate"} · ${row.candidatePhone ?? ""}`} compact />
                       ) : null}
                       {row.candidatePhone ? (
                         <button

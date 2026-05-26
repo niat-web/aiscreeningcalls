@@ -276,7 +276,7 @@ export default function CallHistoryPage() {
                   <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
                     {call.recordingUrl ? (
                       <span onClick={(e) => e.stopPropagation()}>
-                        <RecordingPlayer url={call.recordingUrl} compact />
+                        <RecordingPlayer url={call.recordingUrl} callId={call.id} label={`${call.studentName || "Candidate"} · ${call.phone || ""}`} compact />
                       </span>
                     ) : null}
                     <StatusBadge tone={statusTone(call.status)}>{call.status}</StatusBadge>
@@ -348,7 +348,7 @@ export default function CallHistoryPage() {
                   <div className="ch-transcript__info-row">
                     <span className="ch-transcript__info-label">Recording</span>
                     <span className="ch-transcript__info-value">
-                      <RecordingPlayer url={selectedCall.recordingUrl} />
+                      <RecordingPlayer url={selectedCall.recordingUrl} callId={selectedCall.id} label={`${selectedCall.studentName || "Candidate"} · ${selectedCall.phone || ""}`} />
                     </span>
                   </div>
                 ) : null}

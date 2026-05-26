@@ -28,6 +28,7 @@ import TemplatesPage from "@/pages/templates/TemplatesPage";
 import WhatsappCampaignsPage from "@/pages/whatsapp/WhatsappCampaignsPage";
 import WhatsappCampaignCreatePage from "@/pages/whatsapp/WhatsappCampaignCreatePage";
 import WhatsappCampaignDetailPage from "@/pages/whatsapp/WhatsappCampaignDetailPage";
+import RecordingsPage from "@/pages/recordings/RecordingsPage";
 import AddMoreFundsPage from "@/pages/funds/AddMoreFundsPage";
 import SettingsPage from "@/pages/settings/SettingsPage";
 import NotFoundPage from "@/pages/NotFoundPage";
@@ -81,6 +82,7 @@ export const router = createBrowserRouter([
       { path: "/whatsapp", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter", "viewer"]}><WhatsappCampaignsPage /></RoleGuard> },
       { path: "/whatsapp/new", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter"]}><WhatsappCampaignCreatePage /></RoleGuard> },
       { path: "/whatsapp/:id", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter", "viewer"]}><WhatsappCampaignDetailPage /></RoleGuard> },
+      { path: "/recordings", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter", "viewer"]}><RecordingsPage /></RoleGuard> },
       { path: "/add-more-funds", element: <AddMoreFundsPage /> },
       { path: "/settings", element: <Navigate to="/settings/providers" replace /> },
       { path: "/settings/workspace", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="workspace" /></RoleGuard> },

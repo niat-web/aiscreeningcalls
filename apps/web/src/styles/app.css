@@ -3272,6 +3272,19 @@
   gap: 12px;
 }
 
+/* Recordings table — Date | Candidate | Phone | Source | Agent | Duration | Status | Recording-actions */
+.data-table--recordings .data-table__head,
+.data-table--recordings .data-table__row {
+  grid-template-columns: 1fr 1.1fr 0.9fr 0.7fr 1.1fr 0.7fr 0.8fr 0.9fr;
+  padding-left: 16px;
+  padding-right: 16px;
+  gap: 12px;
+}
+
+.data-table--recordings .data-table__row {
+  align-items: center;
+}
+
 .data-table--whatsapp-recipients .data-table__row {
   align-items: center;
 }
