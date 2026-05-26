@@ -206,15 +206,22 @@ callQueue.process(1, async (job) => {
     // must be ON. Either off → no recording is requested from the provider,
     // saving storage, transfer cost, and complying with consent/privacy.
     let shouldRecord = false;
+    let platformRecOn = false;
+    let agentRecOn = false;
     try {
       const platformConfig = await prisma.platformConfig.findFirst({
         select: { recordingsEnabled: true }
       });
-      const agentRecording = (agent as unknown as { recordingEnabled?: boolean })?.recordingEnabled ?? false;
-      shouldRecord = Boolean(platformConfig?.recordingsEnabled && agentRecording);
+      platformRecOn = Boolean(platformConfig?.recordingsEnabled);
+      agentRecOn = Boolean((agent as unknown as { recordingEnabled?: boolean })?.recordingEnabled);
+      shouldRecord = platformRecOn && agentRecOn;
     } catch (err) {
       console.warn(`[callWorker] Could not resolve recording flag for call ${callId}: ${(err as Error).message}`);
     }
+    console.log(
+      `[callWorker] Recording decision for call ${callId}: ` +
+      `platform=${platformRecOn} agent=${agentRecOn} → record=${shouldRecord}`
+    );
 
     const result = await telephonyProvider.makeOutboundCall({
       to,
