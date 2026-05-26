@@ -2,7 +2,7 @@ import { Router } from "express";
 import { prisma } from "../db/prisma.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { env } from "../config/env.js";
-import { S3StorageService } from "../services/storage/S3StorageService.js";
+import { resolveS3Service } from "../services/storage/S3StorageService.js";
 import { notifyCallCompleted } from "../workers/callCompletion.js";
 import { verifyPlivoSignatureLenient } from "../utils/plivoSignature.js";
 import { resolveTelephonyCredential } from "../services/credentials/CredentialResolver.js";
@@ -12,7 +12,6 @@ import { getCallContext } from "../services/telephony/callContextCache.js";
 import { getWelcomeWavForAgent } from "../websocket/MediaBridgeServer.js";
 
 export const webhookRoutes = Router();
-const s3 = new S3StorageService();
 
 /**
  * Resolve the Plivo auth-token to verify a webhook against. We look up the
@@ -425,14 +424,22 @@ webhookRoutes.post(
 
     let finalUrl = recordingUrl;
 
-    // Upload to S3 if configured
-    if (env.AWS_BUCKET_NAME && env.AWS_ACCESS_KEY_ID) {
-      try {
+    // Upload to the org's S3 bucket if they've configured one. Falls back to
+    // env-level credentials when no per-org config exists yet. If nothing's
+    // configured we just persist the Plivo URL — recordings stay reachable
+    // for the ~30 days Plivo keeps them around.
+    try {
+      const s3 = await resolveS3Service(call.organizationId);
+      if (s3) {
         finalUrl = await s3.uploadRecordingFromUrl(call.id, recordingUrl);
-      } catch (err) {
-        console.error("[webhook/plivo/recording] S3 upload failed:", (err as Error).message);
-        // Fall back to Plivo URL
+      } else {
+        console.warn(
+          `[webhook/plivo/recording] No S3 config for org ${call.organizationId} — keeping Plivo URL for call ${call.id}`
+        );
       }
+    } catch (err) {
+      console.error("[webhook/plivo/recording] S3 upload failed:", (err as Error).message);
+      // Fall back to Plivo URL
     }
 
     await prisma.call.update({

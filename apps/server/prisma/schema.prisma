@@ -40,6 +40,7 @@ model Organization {
   ratingTemplates RatingTemplate[]
   whatsappCampaigns WhatsappCampaign[]
   whatsappRecipients WhatsappRecipient[]
+  storageConfigs StorageConfig[]
 }
 
 // Platform-wide configuration — a single row, controlled only by super-admins.
@@ -139,6 +140,29 @@ model PhoneNumber {
   assignedAgentId   String?
   createdAt         DateTime     @default(now())
   updatedAt         DateTime     @updatedAt
+}
+
+// Per-org object-storage config (AWS S3, etc.). Stores the bucket name +
+// region in cleartext (not sensitive) and the access-key / secret-key as a
+// single encrypted JSON blob (`credentialsEncrypted`) using the same
+// encryptJson helper that protects Plivo auth tokens. Each org has at most
+// one config per provider.
+model StorageConfig {
+  id                   String       @id @default(uuid()) @map("_id")
+  organizationId       String
+  organization         Organization @relation(fields: [organizationId], references: [id])
+  provider             String       @default("s3")  // s3 | (future: gcs, r2, ...)
+  region               String
+  bucketName           String
+  // Optional path-prefix inside the bucket. Defaults to "" so older recordings
+  // don't get suddenly buried. Useful when one bucket holds multiple envs.
+  prefix               String       @default("")
+  // Encrypted JSON: { accessKeyId, secretAccessKey }
+  credentialsEncrypted String
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+
+  @@index([organizationId, provider])
 }
 
 model Agent {

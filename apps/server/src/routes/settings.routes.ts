@@ -6,6 +6,8 @@ import { env } from "../config/env.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { maskSecret } from "../utils/viewModels.js";
 import { getOrgUsage, checkQuota } from "../utils/quota.js";
+import { encryptJson, decryptJson } from "../utils/crypto.js";
+import { S3StorageService } from "../services/storage/S3StorageService.js";
 
 export const settingsRoutes = Router();
 
@@ -212,10 +214,31 @@ settingsRoutes.put(
   })
 );
 
-// ─── GET storage ─────────────────────────────────────────────────────────────
+// ─── GET storage (per-org) ──────────────────────────────────────────────────
+// Returns the org's S3 config — credentials masked. Falls back to env-level
+// values for orgs that haven't saved yet, so first-time UX isn't blank.
 settingsRoutes.get(
   "/storage",
-  asyncHandler(async (_req, res) => {
+  asyncHandler(async (req, res) => {
+    const orgId = req.auth!.organizationId;
+    const row = await prisma.storageConfig.findFirst({
+      where: { organizationId: orgId, provider: "s3" },
+      orderBy: { updatedAt: "desc" }
+    });
+
+    if (row) {
+      const creds = decryptJson<{ accessKeyId?: string; secretAccessKey?: string }>(
+        row.credentialsEncrypted
+      ) ?? {};
+      res.json({
+        accessKeyId: maskSecret(creds.accessKeyId),
+        secretAccessKey: maskSecret(creds.secretAccessKey),
+        region: row.region,
+        bucketName: row.bucketName
+      });
+      return;
+    }
+
     res.json({
       accessKeyId: maskSecret(env.AWS_ACCESS_KEY_ID),
       secretAccessKey: maskSecret(env.AWS_SECRET_ACCESS_KEY),
@@ -225,16 +248,70 @@ settingsRoutes.get(
   })
 );
 
-// ─── PUT storage ─────────────────────────────────────────────────────────────
+// ─── PUT storage (per-org, persisted + encrypted) ───────────────────────────
+// Stores the org's S3 credentials in the StorageConfig table with the secret
+// access key encrypted via encryptJson (same crypto as Plivo auth tokens).
+// Idempotent — upserts the single per-org row. Survives restarts, deploys,
+// and multi-machine scale-out (unlike the previous env-only path).
 settingsRoutes.put(
   "/storage",
   asyncHandler(async (req, res) => {
-    const { accessKeyId, secretAccessKey, region, bucketName } = req.body as Record<string, string>;
-    setEnv("AWS_ACCESS_KEY_ID", accessKeyId);
-    setEnv("AWS_SECRET_ACCESS_KEY", secretAccessKey);
-    setEnv("AWS_REGION", region);
-    setEnv("AWS_BUCKET_NAME", bucketName);
-    res.json({ message: "Storage settings updated for this session." });
+    const orgId = req.auth!.organizationId;
+    const body = (req.body ?? {}) as Record<string, string>;
+    const accessKeyId = (body.accessKeyId ?? "").trim();
+    const secretAccessKey = (body.secretAccessKey ?? "").trim();
+    const region = (body.region ?? "").trim();
+    const bucketName = (body.bucketName ?? "").trim();
+
+    if (!region || !bucketName) {
+      res.status(400).json({ message: "Region and bucket name are required." });
+      return;
+    }
+
+    const existing = await prisma.storageConfig.findFirst({
+      where: { organizationId: orgId, provider: "s3" }
+    });
+
+    // Preserve existing keys when the field comes in masked (•••) or empty.
+    const existingCreds = existing
+      ? decryptJson<{ accessKeyId?: string; secretAccessKey?: string }>(existing.credentialsEncrypted) ?? {}
+      : {};
+
+    const nextAccessKeyId =
+      accessKeyId && !accessKeyId.includes("•") ? accessKeyId : (existingCreds.accessKeyId ?? "");
+    const nextSecretAccessKey =
+      secretAccessKey && !secretAccessKey.includes("•")
+        ? secretAccessKey
+        : (existingCreds.secretAccessKey ?? "");
+
+    if (!nextAccessKeyId || !nextSecretAccessKey) {
+      res.status(400).json({ message: "Access key ID and secret access key are required." });
+      return;
+    }
+
+    const credentialsEncrypted = encryptJson({
+      accessKeyId: nextAccessKeyId,
+      secretAccessKey: nextSecretAccessKey
+    });
+
+    if (existing) {
+      await prisma.storageConfig.update({
+        where: { id: existing.id },
+        data: { region, bucketName, credentialsEncrypted }
+      });
+    } else {
+      await prisma.storageConfig.create({
+        data: {
+          organizationId: orgId,
+          provider: "s3",
+          region,
+          bucketName,
+          credentialsEncrypted
+        }
+      });
+    }
+
+    res.json({ message: "Storage settings saved." });
   })
 );
 
@@ -482,11 +559,36 @@ settingsRoutes.post(
   })
 );
 
-// ─── Test storage credentials ────────────────────────────────────────────────
+// ─── Test storage credentials (per-org, DB-backed) ──────────────────────────
+// Resolves the org's saved S3 config (with env fallback for first-time UX),
+// then does a HeadBucket against the bucket. Used by the "Test Connection"
+// button in Settings → Storage so admins can validate without making a real
+// call.
 settingsRoutes.post(
   "/storage/test",
-  asyncHandler(async (_req, res) => {
-    if (!env.AWS_ACCESS_KEY_ID || !env.AWS_SECRET_ACCESS_KEY || !env.AWS_BUCKET_NAME) {
+  asyncHandler(async (req, res) => {
+    const orgId = req.auth!.organizationId;
+    const row = await prisma.storageConfig.findFirst({
+      where: { organizationId: orgId, provider: "s3" },
+      orderBy: { updatedAt: "desc" }
+    });
+
+    let region = env.AWS_REGION ?? "us-east-1";
+    let bucket = env.AWS_BUCKET_NAME ?? "";
+    let accessKeyId = env.AWS_ACCESS_KEY_ID;
+    let secretAccessKey = env.AWS_SECRET_ACCESS_KEY;
+
+    if (row) {
+      const creds = decryptJson<{ accessKeyId?: string; secretAccessKey?: string }>(
+        row.credentialsEncrypted
+      ) ?? {};
+      region = row.region;
+      bucket = row.bucketName;
+      accessKeyId = creds.accessKeyId;
+      secretAccessKey = creds.secretAccessKey;
+    }
+
+    if (!accessKeyId || !secretAccessKey || !bucket) {
       res.json({ success: false, message: "AWS S3 credentials are not fully configured." });
       return;
     }
@@ -494,15 +596,12 @@ settingsRoutes.post(
     try {
       const { S3Client, HeadBucketCommand } = await import("@aws-sdk/client-s3");
       const s3 = new S3Client({
-        region: env.AWS_REGION ?? "us-east-1",
-        credentials: {
-          accessKeyId: env.AWS_ACCESS_KEY_ID,
-          secretAccessKey: env.AWS_SECRET_ACCESS_KEY
-        }
+        region,
+        credentials: { accessKeyId, secretAccessKey }
       });
 
-      await s3.send(new HeadBucketCommand({ Bucket: env.AWS_BUCKET_NAME }));
-      res.json({ success: true, message: `S3 bucket "${env.AWS_BUCKET_NAME}" is accessible.` });
+      await s3.send(new HeadBucketCommand({ Bucket: bucket }));
+      res.json({ success: true, message: `S3 bucket "${bucket}" is accessible.` });
     } catch (err) {
       const error = err as Error;
       res.json({ success: false, message: `S3 test failed: ${error.message}` });
