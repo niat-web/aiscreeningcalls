@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { Download, RefreshCw, Search, Star, X, Play, FileText, AlertCircle, History } from "lucide-react";
+import { Download, RefreshCw, Search, Star, X, FileText, AlertCircle, History } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -13,6 +13,7 @@ import { useAgents } from "@/hooks/useAgents";
 import { useRatingDetail, useRatings, useRatingsByPhone, useRegenerateRating, useReloadRatings } from "@/hooks/useRatings";
 import { useRatingTemplates } from "@/hooks/useRatingTemplates";
 import { Pagination } from "@/components/ui/Pagination";
+import { RecordingPlayer } from "@/components/ui/RecordingPlayer";
 import type { RatingCellValue, RatingRow } from "@/types";
 
 const AUTO_REFRESH_MS = 5 * 60 * 1000;
@@ -413,9 +414,7 @@ export default function RatingsPage() {
                   <td style={tdStyle} onClick={(e) => e.stopPropagation()}>
                     <div style={{ display: "flex", gap: 6 }}>
                       {row.recordingUrl ? (
-                        <a href={row.recordingUrl} target="_blank" rel="noreferrer" title="Play recording" style={iconBtnStyle}>
-                          <Play size={13} />
-                        </a>
+                        <RecordingPlayer url={row.recordingUrl} compact />
                       ) : null}
                       {row.candidatePhone ? (
                         <button

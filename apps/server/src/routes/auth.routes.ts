@@ -251,7 +251,8 @@ authRoutes.get(
       registrationEnabled: config.registrationEnabled,
       showInfraToOrgs: config.showInfraToOrgs,
       showDeveloperApiToOrgs: config.showDeveloperApiToOrgs,
-      maintenanceMode: config.maintenanceMode
+      maintenanceMode: config.maintenanceMode,
+      recordingsEnabled: config.recordingsEnabled
     });
   })
 );

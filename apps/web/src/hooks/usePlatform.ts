@@ -132,6 +132,8 @@ export interface PlatformConfig {
   ratingsAutoRefreshEnabled: boolean;
   /** Polling interval in minutes (1-60) when enabled. */
   ratingsAutoRefreshIntervalMinutes: number;
+  /** Platform-wide kill switch for call recordings. Agents can only record when this is ON. */
+  recordingsEnabled: boolean;
 }
 
 // Public status — readable by anyone (register page, in-app gating, banner).

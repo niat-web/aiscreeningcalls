@@ -153,6 +153,7 @@ function buildAgentCreateInput(payload: Record<string, unknown>) {
     invokeAfterSeconds: Math.max(0, Math.round(readNumber(payload.invokeAfterSeconds, 9))),
     ambientNoise: readTrimmedString(payload.ambientNoise, "None"),
     noiseCancellation: readBoolean(payload.noiseCancellation, false),
+    recordingEnabled: readBoolean(payload.recordingEnabled, false),
     voicemailDetection: readBoolean(payload.voicemailDetection, false),
     dtmfEnabled: readBoolean(payload.dtmfEnabled, false),
     autoReschedule: readBoolean(payload.autoReschedule, false),
@@ -241,6 +242,7 @@ function buildAgentUpdateInput(payload: Record<string, unknown>): Record<string,
   }
   if (has("ambientNoise")) update.ambientNoise = readTrimmedString(payload.ambientNoise, "None");
   if (has("noiseCancellation")) update.noiseCancellation = readBoolean(payload.noiseCancellation, false);
+  if (has("recordingEnabled")) update.recordingEnabled = readBoolean(payload.recordingEnabled, false);
   if (has("voicemailDetection")) update.voicemailDetection = readBoolean(payload.voicemailDetection, false);
   if (has("dtmfEnabled")) update.dtmfEnabled = readBoolean(payload.dtmfEnabled, false);
   if (has("autoReschedule")) update.autoReschedule = readBoolean(payload.autoReschedule, false);

@@ -56,6 +56,11 @@ model PlatformConfig {
   // Range enforced server-side: 1–60 minutes.
   ratingsAutoRefreshEnabled        Boolean @default(true)
   ratingsAutoRefreshIntervalMinutes Int    @default(5)
+  // ─── Call recordings master switch ──────────────────────────────────────
+  // When false, NO outbound calls get recorded regardless of per-agent
+  // settings — acts as a platform-wide kill switch the super-admin controls.
+  // When true, recording is still per-agent opt-in (Agent.recordingEnabled).
+  recordingsEnabled                Boolean @default(false)
   updatedAt              DateTime @updatedAt
 }
 
@@ -182,6 +187,9 @@ model Agent {
   invokeAfterSeconds         Int          @default(9)
   ambientNoise               String       @default("None")
   noiseCancellation          Boolean      @default(false)
+  // Per-agent opt-in for call recording. Both this AND the platform-level
+  // PlatformConfig.recordingsEnabled must be true for a call to be recorded.
+  recordingEnabled           Boolean      @default(false)
   voicemailDetection         Boolean      @default(false)
   dtmfEnabled                Boolean      @default(false)
   autoReschedule             Boolean      @default(false)

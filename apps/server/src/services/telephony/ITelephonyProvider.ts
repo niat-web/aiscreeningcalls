@@ -3,6 +3,11 @@ export interface OutboundCallRequest {
   from: string;
   callId: string;
   mediaStreamUrl: string;
+  // When true, ask the telephony provider to record the call. The provider
+  // wires up a recording-callback URL so the recorded audio lands in our S3
+  // via the recording webhook. Should only be set when BOTH the platform
+  // master switch AND the agent's per-agent toggle are enabled.
+  record?: boolean;
 }
 
 export interface ITelephonyProvider {

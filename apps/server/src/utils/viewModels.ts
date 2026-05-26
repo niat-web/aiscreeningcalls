@@ -40,6 +40,7 @@ interface AgentEntity {
   invokeAfterSeconds: number;
   ambientNoise: string;
   noiseCancellation: boolean;
+  recordingEnabled: boolean;
   voicemailDetection: boolean;
   dtmfEnabled: boolean;
   autoReschedule: boolean;
@@ -293,6 +294,7 @@ export function mapAgent(agent: AgentEntity) {
     invokeAfterSeconds: agent.invokeAfterSeconds,
     ambientNoise: agent.ambientNoise,
     noiseCancellation: agent.noiseCancellation,
+    recordingEnabled: (agent as unknown as { recordingEnabled?: boolean }).recordingEnabled ?? false,
     voicemailDetection: agent.voicemailDetection,
     dtmfEnabled: agent.dtmfEnabled,
     autoReschedule: agent.autoReschedule,

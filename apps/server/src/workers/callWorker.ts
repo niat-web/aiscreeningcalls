@@ -202,7 +202,27 @@ callQueue.process(1, async (job) => {
       });
     }
 
-    const result = await telephonyProvider.makeOutboundCall({ to, from: fromNumber, callId, mediaStreamUrl });
+    // Recording decision: BOTH platform master switch AND per-agent toggle
+    // must be ON. Either off → no recording is requested from the provider,
+    // saving storage, transfer cost, and complying with consent/privacy.
+    let shouldRecord = false;
+    try {
+      const platformConfig = await prisma.platformConfig.findFirst({
+        select: { recordingsEnabled: true }
+      });
+      const agentRecording = (agent as unknown as { recordingEnabled?: boolean })?.recordingEnabled ?? false;
+      shouldRecord = Boolean(platformConfig?.recordingsEnabled && agentRecording);
+    } catch (err) {
+      console.warn(`[callWorker] Could not resolve recording flag for call ${callId}: ${(err as Error).message}`);
+    }
+
+    const result = await telephonyProvider.makeOutboundCall({
+      to,
+      from: fromNumber,
+      callId,
+      mediaStreamUrl,
+      record: shouldRecord
+    });
 
     // Fire-and-forget — must NOT block this worker's success path. Errors are
     // logged inside prewarmWelcomeAudio; the bridge still works without the

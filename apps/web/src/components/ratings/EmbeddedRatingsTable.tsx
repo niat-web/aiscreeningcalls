@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Download, History, Play, RefreshCw, Star } from "lucide-react";
+import { Download, History, RefreshCw, Star } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Pagination } from "@/components/ui/Pagination";
+import { RecordingPlayer } from "@/components/ui/RecordingPlayer";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useRatings, useReloadRatings, useRegenerateRating } from "@/hooks/useRatings";
 import type { RatingCellValue, RatingRow } from "@/types";
@@ -225,15 +226,7 @@ export function EmbeddedRatingsTable({
                   <td style={tdStyle} onClick={(e) => e.stopPropagation()}>
                     <div style={{ display: "flex", gap: 6 }}>
                       {row.recordingUrl ? (
-                        <a
-                          href={row.recordingUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          title="Play recording"
-                          style={iconBtnStyle}
-                        >
-                          <Play size={13} />
-                        </a>
+                        <RecordingPlayer url={row.recordingUrl} compact />
                       ) : null}
                       {row.candidatePhone ? (
                         <button

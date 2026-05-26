@@ -408,7 +408,8 @@ const BOOLEAN_CONFIG_KEYS = [
   "showInfraToOrgs",
   "showDeveloperApiToOrgs",
   "maintenanceMode",
-  "ratingsAutoRefreshEnabled"
+  "ratingsAutoRefreshEnabled",
+  "recordingsEnabled"
 ] as const;
 
 // Clamp the auto-refresh interval to a sane band — too short flogs Groq,
@@ -423,6 +424,7 @@ function shapeConfig(config: {
   maintenanceMode: boolean;
   ratingsAutoRefreshEnabled: boolean;
   ratingsAutoRefreshIntervalMinutes: number;
+  recordingsEnabled: boolean;
 }) {
   return {
     registrationEnabled: config.registrationEnabled,
@@ -430,7 +432,8 @@ function shapeConfig(config: {
     showDeveloperApiToOrgs: config.showDeveloperApiToOrgs,
     maintenanceMode: config.maintenanceMode,
     ratingsAutoRefreshEnabled: config.ratingsAutoRefreshEnabled,
-    ratingsAutoRefreshIntervalMinutes: config.ratingsAutoRefreshIntervalMinutes
+    ratingsAutoRefreshIntervalMinutes: config.ratingsAutoRefreshIntervalMinutes,
+    recordingsEnabled: config.recordingsEnabled
   };
 }
 

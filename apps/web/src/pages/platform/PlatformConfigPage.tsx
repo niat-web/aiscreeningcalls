@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
-import { ShieldCheck, UserPlus, Server, Code2, Wrench, Star } from "lucide-react";
+import { ShieldCheck, UserPlus, Server, Code2, Wrench, Star, Mic } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
@@ -56,6 +56,13 @@ const CONFIG_ITEMS: ConfigItem[] = [
     title: "Auto-rate completed calls",
     description:
       "When on, the post-call rating worker polls every N minutes for finished calls with no rating yet and grades them via the LLM. Turning this off pauses ALL automatic rating across every organization (manual regenerate from the Ratings page still works)."
+  },
+  {
+    key: "recordingsEnabled",
+    icon: Mic,
+    title: "Enable call recordings",
+    description:
+      "Master switch for call recordings across all organizations. When ON, individual agents can opt in to record their calls (recordings are stored in your AWS S3 bucket configured under Settings → Storage). When OFF, no calls get recorded regardless of agent settings — a platform-wide kill switch for compliance / cost control."
   }
 ];
 

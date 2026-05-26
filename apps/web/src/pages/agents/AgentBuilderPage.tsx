@@ -70,6 +70,7 @@ function createDraftAgent(): AgentRecord {
     invokeAfterSeconds: 9,
     ambientNoise: "None",
     noiseCancellation: false,
+    recordingEnabled: false,
     voicemailDetection: false,
     dtmfEnabled: false,
     autoReschedule: false,

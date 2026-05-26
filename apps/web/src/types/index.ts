@@ -70,6 +70,7 @@ export interface AgentRecord {
   invokeAfterSeconds: number;
   ambientNoise: string;
   noiseCancellation: boolean;
+  recordingEnabled: boolean;
   voicemailDetection: boolean;
   dtmfEnabled: boolean;
   autoReschedule: boolean;
@@ -126,6 +127,8 @@ export interface CallRecord {
   startedAt: string;
   summary: string;
   transcript: Array<{ speaker: "Bot" | "Candidate"; text: string }>;
+  /** S3 URL of the call recording (MP3) if recording was enabled. */
+  recordingUrl?: string | null;
 }
 
 export interface CampaignRecord {
