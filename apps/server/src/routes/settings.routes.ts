@@ -32,9 +32,10 @@ function setEnv(key: string, value: string | undefined) {
 settingsRoutes.get(
   "/",
   asyncHandler(async (req, res) => {
+    const orgId = req.auth!.organizationId;
     const team = await prisma.user.findMany({
       where: {
-        organizationId: req.auth!.organizationId
+        organizationId: orgId
       },
       select: {
         id: true,
@@ -44,6 +45,31 @@ settingsRoutes.get(
       },
       orderBy: { createdAt: "asc" }
     });
+
+    // Load the org's saved S3 config (DB) — fall back to env so first-time UX
+    // isn't blank. Same logic the dedicated /storage GET uses, kept in sync
+    // so refreshing the Storage tab shows whatever was last saved.
+    const storageRow = await prisma.storageConfig.findFirst({
+      where: { organizationId: orgId, provider: "s3" },
+      orderBy: { updatedAt: "desc" }
+    });
+    let storageView = {
+      accessKeyId: maskSecret(env.AWS_ACCESS_KEY_ID),
+      secretAccessKey: maskSecret(env.AWS_SECRET_ACCESS_KEY),
+      region: env.AWS_REGION ?? "",
+      bucketName: env.AWS_BUCKET_NAME ?? ""
+    };
+    if (storageRow) {
+      const creds = decryptJson<{ accessKeyId?: string; secretAccessKey?: string }>(
+        storageRow.credentialsEncrypted
+      ) ?? {};
+      storageView = {
+        accessKeyId: maskSecret(creds.accessKeyId),
+        secretAccessKey: maskSecret(creds.secretAccessKey),
+        region: storageRow.region,
+        bucketName: storageRow.bucketName
+      };
+    }
 
     res.json({
       providers: {
@@ -79,12 +105,7 @@ settingsRoutes.get(
           defaultModel: env.ELEVENLABS_DEFAULT_MODEL ?? ""
         }
       },
-      storage: {
-        accessKeyId: maskSecret(env.AWS_ACCESS_KEY_ID),
-        secretAccessKey: maskSecret(env.AWS_SECRET_ACCESS_KEY),
-        region: env.AWS_REGION ?? "",
-        bucketName: env.AWS_BUCKET_NAME ?? ""
-      },
+      storage: storageView,
       team
     });
   })
