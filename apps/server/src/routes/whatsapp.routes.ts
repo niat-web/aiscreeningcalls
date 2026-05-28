@@ -99,6 +99,131 @@ whatsappRoutes.get(
   })
 );
 
+// ─── Quick send: 1+ recipients inline, no CSV, no draft ────────────────────
+// Creates a hidden one-off WhatsappCampaign + WhatsappRecipient rows and
+// enqueues them on the same whatsappQueue used by full campaigns, so the
+// existing worker, delivery webhook, and status tracking all "just work".
+whatsappRoutes.post(
+  "/quick-send",
+  requireRoles(["admin", "manager", "recruiter"]),
+  asyncHandler(async (req, res) => {
+    const orgId = req.auth!.organizationId;
+    const body = req.body as {
+      templateName?: string;
+      templateLanguage?: string;
+      campaignName?: string;
+      fromNumber?: string;
+      recipients?: Array<{
+        name?: string;
+        phone?: string;
+        variables?: string[];
+      }>;
+    };
+
+    const templateName = body.templateName?.trim();
+    if (!templateName) {
+      res.status(400).json({ message: "templateName is required." });
+      return;
+    }
+    const recipients = Array.isArray(body.recipients) ? body.recipients : [];
+    if (recipients.length === 0) {
+      res.status(400).json({ message: "At least one recipient is required." });
+      return;
+    }
+    if (recipients.length > 200) {
+      res.status(400).json({ message: "Quick send is limited to 200 recipients at once. Use a CSV campaign for larger sends." });
+      return;
+    }
+
+    // Clean recipients — drop blank rows, require phone, default name to "—".
+    const cleaned = recipients
+      .map((r) => ({
+        name: (r.name ?? "").trim() || "—",
+        phone: (r.phone ?? "").trim(),
+        variables: Array.isArray(r.variables) ? r.variables.map((v) => String(v ?? "")) : []
+      }))
+      .filter((r) => r.phone.length > 0);
+    if (cleaned.length === 0) {
+      res.status(400).json({ message: "No recipient has a phone number." });
+      return;
+    }
+
+    const fromNumber = await resolveFromNumber(orgId, body.fromNumber);
+    if (!fromNumber) {
+      res.status(400).json({
+        message:
+          "WhatsApp source number is not configured. Open Settings → Providers, edit the Plivo credential, and set the WhatsApp number."
+      });
+      return;
+    }
+
+    // The campaign worker reads `variables` out of recipient.metadataJson via
+    // a campaign.variableMap of { "1": "_v1", "2": "_v2", ... }. We mirror
+    // that contract here so the same worker handles quick sends unchanged.
+    const maxVarCount = cleaned.reduce(
+      (m, r) => Math.max(m, r.variables.length),
+      0
+    );
+    const variableMap: Record<string, string> = {};
+    for (let i = 1; i <= maxVarCount; i++) {
+      variableMap[String(i)] = `_v${i}`;
+    }
+
+    const stamp = new Date().toISOString().replace(/[-:.TZ]/g, "").slice(0, 14);
+    const campaignName =
+      body.campaignName?.trim() ||
+      `Quick send · ${templateName} · ${stamp}`;
+
+    const campaign = await prisma.whatsappCampaign.create({
+      data: {
+        organizationId: orgId,
+        name: campaignName,
+        templateName,
+        templateLanguage: body.templateLanguage?.trim() || "en",
+        variableMap: variableMap as object,
+        fromNumber,
+        status: "active",
+        totalRecipients: cleaned.length
+      }
+    });
+
+    const recipientRows = [];
+    for (const r of cleaned) {
+      // Pack the per-recipient variable values into metadataJson keyed
+      // _v1, _v2, ... matching variableMap.
+      const meta: Record<string, string> = {};
+      r.variables.forEach((v, idx) => {
+        meta[`_v${idx + 1}`] = v;
+      });
+
+      const row = await prisma.whatsappRecipient.create({
+        data: {
+          organizationId: orgId,
+          campaignId: campaign.id,
+          name: r.name,
+          phone: r.phone,
+          metadataJson: meta as object,
+          status: "queued"
+        }
+      });
+      recipientRows.push(row);
+    }
+
+    for (const r of recipientRows) {
+      await whatsappQueue.add(
+        { recipientId: r.id, campaignId: campaign.id, organizationId: orgId },
+        { attempts: 1, removeOnComplete: 200, removeOnFail: 200 }
+      );
+    }
+
+    res.json({
+      message: `Queued ${recipientRows.length} message(s).`,
+      campaignId: campaign.id,
+      queued: recipientRows.length
+    });
+  })
+);
+
 // ─── Create draft campaign ─────────────────────────────────────────────────
 whatsappRoutes.post(
   "/campaigns",

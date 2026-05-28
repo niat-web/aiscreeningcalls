@@ -204,6 +204,33 @@ export function useResumeWhatsappCampaign() {
   });
 }
 
+export interface QuickSendRecipient {
+  name: string;
+  phone: string;
+  variables: string[];
+}
+
+export function useQuickSendWhatsapp() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: {
+      templateName: string;
+      templateLanguage?: string;
+      campaignName?: string;
+      recipients: QuickSendRecipient[];
+    }) => {
+      const res = await api.post<{ message: string; campaignId: string; queued: number }>(
+        "/whatsapp/quick-send",
+        payload
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["whatsapp", "campaigns"] });
+    }
+  });
+}
+
 export function useDeleteWhatsappCampaign() {
   const qc = useQueryClient();
   return useMutation({

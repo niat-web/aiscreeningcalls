@@ -14,7 +14,21 @@ interface CloneAgentModalProps {
 }
 
 // Fields we drop when sending the clone payload — server assigns them anew.
-const STRIP_KEYS = new Set<keyof AgentRecord>(["id", "updatedAt", "costPerMinute"]);
+//   - id / updatedAt / costPerMinute: server-managed
+//   - inboundNumberId: an inbound DID can only ring ONE agent. Carrying this
+//     over would either silently fail (number still points at the source) or
+//     steal the source's inbound routing — both are wrong. Clone starts with
+//     no inbound number; user assigns one explicitly in the Inbound tab.
+//   - telephonyCredentialId: reset so the clone falls back to the org default
+//     outbound number/credential (resolved at call time), matching the
+//     behavior of a freshly-created agent.
+const STRIP_KEYS = new Set<keyof AgentRecord>([
+  "id",
+  "updatedAt",
+  "costPerMinute",
+  "inboundNumberId",
+  "telephonyCredentialId"
+]);
 
 function stripServerFields(agent: AgentRecord): Partial<AgentRecord> {
   const out: Partial<AgentRecord> = {};

@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "react-router-dom";
-import { Plus, MessageCircle, CheckCircle2, XCircle, Send } from "lucide-react";
+import { Plus, MessageCircle, CheckCircle2, XCircle, Send, Zap } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -38,12 +38,20 @@ export default function WhatsappCampaignsPage() {
           title="WhatsApp"
           subtitle="Send approved template messages to your contacts"
         />
-        <Link to="/whatsapp/new">
-          <Button variant="primary">
-            <Plus size={14} />
-            <span>New WhatsApp Campaign</span>
-          </Button>
-        </Link>
+        <div style={{ display: "flex", gap: 8 }}>
+          <Link to="/whatsapp/send">
+            <Button>
+              <Zap size={14} />
+              <span>Quick Send</span>
+            </Button>
+          </Link>
+          <Link to="/whatsapp/new">
+            <Button variant="primary">
+              <Plus size={14} />
+              <span>New WhatsApp Campaign</span>
+            </Button>
+          </Link>
+        </div>
       </div>
 
       {/* Stats */}

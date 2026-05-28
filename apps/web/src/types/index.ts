@@ -242,6 +242,10 @@ export interface NumberRecord {
   label: string;
   isActive: boolean;
   isDefaultOutbound: boolean;
+  // True when this number can answer inbound calls (i.e. it isn't the
+  // org's default outbound dialer). Server-derived. Defaults to true
+  // for backwards compatibility if the field is missing.
+  isInboundCapable?: boolean;
   assignedAgentId?: string;
   assignedAgentName?: string;
 }

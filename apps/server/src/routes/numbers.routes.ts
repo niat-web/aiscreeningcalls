@@ -50,6 +50,14 @@ function readBoolean(value: unknown, fallback = false) {
 numberRoutes.get(
   "/",
   asyncHandler(async (req, res) => {
+    // Optional inbound-tab filter. When `for=inbound` is passed, return only
+    // inbound-capable numbers that are either UNASSIGNED or assigned to the
+    // requesting agent (passed via `agentId`). This is what powers the
+    // agent-builder Inbound tab so users don't see outbound-only numbers or
+    // numbers already claimed by other agents.
+    const wantsInbound = String(req.query.for ?? "") === "inbound";
+    const agentIdFilter = typeof req.query.agentId === "string" ? req.query.agentId.trim() : "";
+
     const [numbers, agents] = await Promise.all([
       prisma.phoneNumber.findMany({
         where: {
@@ -69,11 +77,23 @@ numberRoutes.get(
       agents.map((agent: { id: string; name: string }) => [agent.id, agent.name] as const)
     );
 
-    res.json(
-      numbers.map((number: Parameters<typeof mapPhoneNumber>[0]) =>
-        mapPhoneNumber(number, agentNames.get(number.assignedAgentId ?? ""))
-      )
+    let mapped = numbers.map((number: Parameters<typeof mapPhoneNumber>[0]) =>
+      mapPhoneNumber(number, agentNames.get(number.assignedAgentId ?? ""))
     );
+
+    if (wantsInbound) {
+      mapped = mapped.filter((n) => {
+        if (!n.isInboundCapable) return false;
+        // Show if unassigned or assigned to the calling agent. Hide numbers
+        // already claimed by a different agent — a DID can only ring one.
+        const assigned = n.assignedAgentId ?? "";
+        if (!assigned) return true;
+        if (agentIdFilter && assigned === agentIdFilter) return true;
+        return false;
+      });
+    }
+
+    res.json(mapped);
   })
 );
 
@@ -147,6 +167,38 @@ numberRoutes.patch(
         assignedAgentId
       }
     });
+
+    // Mirror the assignment onto Agent.inboundNumberId so the inbound webhook
+    // (InboundCallService) can find the right agent. The two pointers must
+    // stay in sync — without this, an agent that was unassigned via this
+    // route would still claim the inbound DID via Agent.inboundNumberId.
+    //
+    // 1. Any agent that previously claimed THIS number is cleared.
+    // 2. If a new agent is assigned, set their inboundNumberId to this id.
+    await prisma.agent.updateMany({
+      where: {
+        organizationId: req.auth!.organizationId,
+        inboundNumberId: number.id,
+        ...(assignedAgentId ? { id: { not: assignedAgentId } } : {})
+      },
+      data: { inboundNumberId: null }
+    });
+    if (assignedAgentId) {
+      // Also clear any OTHER inbound number this agent might have been
+      // pointing at — one agent, one inbound number.
+      await prisma.agent.updateMany({
+        where: {
+          organizationId: req.auth!.organizationId,
+          id: assignedAgentId,
+          inboundNumberId: { not: number.id }
+        },
+        data: { inboundNumberId: null }
+      });
+      await prisma.agent.update({
+        where: { id: assignedAgentId },
+        data: { inboundNumberId: number.id }
+      });
+    }
 
     // Keep the telephony config's number in sync (default-outbound or
     // active state may have changed).

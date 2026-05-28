@@ -313,6 +313,11 @@ export function mapAgent(agent: AgentEntity) {
 }
 
 export function mapPhoneNumber(number: PhoneNumberEntity, assignedAgentName?: string) {
+  // A number is treated as "inbound-capable" unless it's the org's
+  // default outbound dialer. Plivo numbers technically support both,
+  // but the inbound assignment is mutually exclusive (only one agent
+  // can answer a given DID), so this keeps the UI clean.
+  const isInboundCapable = !number.isDefaultOutbound;
   return {
     id: number.id,
     provider: number.provider as "plivo",
@@ -320,6 +325,7 @@ export function mapPhoneNumber(number: PhoneNumberEntity, assignedAgentName?: st
     label: number.label,
     isActive: number.isActive,
     isDefaultOutbound: number.isDefaultOutbound,
+    isInboundCapable,
     assignedAgentId: number.assignedAgentId ?? undefined,
     assignedAgentName
   };
