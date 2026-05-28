@@ -11,6 +11,7 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { parseWhatsappCsv } from "../utils/csv.js";
 import { whatsappQueue } from "../queues/whatsappQueue.js";
 import { plivoWhatsappService } from "../services/whatsapp/PlivoWhatsappService.js";
+import { resolveTelephonyCredential } from "../services/credentials/CredentialResolver.js";
 
 export const whatsappRoutes = Router();
 
@@ -37,18 +38,39 @@ async function resolveFromNumber(orgId: string, input?: string): Promise<string>
 
 // ─── List approved Plivo templates ─────────────────────────────────────────
 // Powers the "Template" dropdown on the campaign-create page. Returns ONLY
-// utility templates by default (phase 1 scope).
+// utility templates by default (phase 1 scope). Resolves per-org Plivo
+// credentials from TelephonyConfig (DB) so each org sees its own templates.
 whatsappRoutes.get(
   "/templates",
   asyncHandler(async (req, res) => {
+    const orgId = req.auth!.organizationId;
     const category = (req.query.category as string | undefined)?.toUpperCase();
     const filter = (category === "UTILITY" || category === "MARKETING" || category === "AUTHENTICATION")
       ? category
       : undefined;
-    const templates = await plivoWhatsappService.listApprovedTemplates({
-      category: filter
-    });
-    res.json({ templates });
+
+    const cred = await resolveTelephonyCredential(orgId, "plivo");
+    if (!cred.authId || !cred.authToken) {
+      res.status(400).json({
+        message:
+          "Plivo credentials not configured. Open Settings → Providers and save your Plivo Auth ID + Token.",
+        templates: []
+      });
+      return;
+    }
+
+    try {
+      const templates = await plivoWhatsappService.listApprovedTemplates(
+        { authId: cred.authId, authToken: cred.authToken },
+        { category: filter }
+      );
+      res.json({ templates });
+    } catch (err) {
+      res.status(502).json({
+        message: `Plivo template fetch failed: ${(err as Error).message}`,
+        templates: []
+      });
+    }
   })
 );
 

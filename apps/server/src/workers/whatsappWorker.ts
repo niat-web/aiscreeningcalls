@@ -16,6 +16,7 @@ import { whatsappQueue, type WhatsappJobData } from "../queues/whatsappQueue.js"
 import { prisma } from "../db/prisma.js";
 import { env } from "../config/env.js";
 import { plivoWhatsappService } from "../services/whatsapp/PlivoWhatsappService.js";
+import { resolveTelephonyCredential } from "../services/credentials/CredentialResolver.js";
 
 const CONCURRENCY = 5;
 // Small pacing delay between sends within a single worker slot. Together
@@ -66,8 +67,24 @@ whatsappQueue.process(CONCURRENCY, async (job) => {
     return String(meta[e.col] ?? "");
   });
 
+  // Resolve per-org Plivo credentials at send time (DB → env fallback).
+  const cred = await resolveTelephonyCredential(campaign.organizationId, "plivo");
+  if (!cred.authId || !cred.authToken) {
+    const msg = "Plivo credentials missing for this org — set them in Settings → Providers.";
+    await prisma.whatsappRecipient.update({
+      where: { id: recipientId },
+      data: { status: "failed", failedAt: new Date(), errorMessage: msg }
+    });
+    await prisma.whatsappCampaign.update({
+      where: { id: campaignId },
+      data: { failedCount: { increment: 1 } }
+    });
+    return { skipped: "no_credentials" };
+  }
+
   try {
     const result = await plivoWhatsappService.sendTemplate({
+      auth: { authId: cred.authId, authToken: cred.authToken },
       src: campaign.fromNumber,
       dst: recipient.phone,
       templateName: campaign.templateName,

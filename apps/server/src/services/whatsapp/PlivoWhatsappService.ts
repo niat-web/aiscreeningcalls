@@ -10,8 +10,6 @@
  *       https://docs.plivo.com/whatsapp/sending-template-messages
  */
 
-import { env } from "../../config/env.js";
-
 export interface WhatsappTemplateParam {
   type: "text";
   text: string;
@@ -22,7 +20,14 @@ export interface WhatsappTemplateComponent {
   parameters?: WhatsappTemplateParam[];
 }
 
+export interface PlivoAuth {
+  authId: string;
+  authToken: string;
+}
+
 export interface SendTemplateInput {
+  /** Plivo account credentials (resolved per-org from TelephonyConfig) */
+  auth: PlivoAuth;
   /** Source WhatsApp number, e.g. "+919542763698" */
   src: string;
   /** Destination phone number in E.164 format */
@@ -53,15 +58,13 @@ export interface PlivoTemplateInfo {
 /**
  * Builds the Basic-auth header Plivo expects: `Basic base64(authId:token)`.
  */
-function authHeader(): string {
-  const id = env.PLIVO_AUTH_ID;
-  const tok = env.PLIVO_AUTH_TOKEN;
-  if (!id || !tok) {
+function authHeader(auth: PlivoAuth): string {
+  if (!auth.authId || !auth.authToken) {
     throw new Error(
-      "Plivo credentials missing — set PLIVO_AUTH_ID and PLIVO_AUTH_TOKEN in env."
+      "Plivo credentials missing — configure them in Settings → Providers (Telephony)."
     );
   }
-  const raw = `${id}:${tok}`;
+  const raw = `${auth.authId}:${auth.authToken}`;
   return `Basic ${Buffer.from(raw).toString("base64")}`;
 }
 
@@ -72,9 +75,9 @@ export class PlivoWhatsappService {
    * webhook can match the callback to the correct recipient later.
    */
   async sendTemplate(input: SendTemplateInput): Promise<SendTemplateResult> {
-    const authId = env.PLIVO_AUTH_ID;
-    if (!authId) {
-      throw new Error("PLIVO_AUTH_ID is not configured.");
+    const { authId, authToken } = input.auth;
+    if (!authId || !authToken) {
+      throw new Error("Plivo authId/authToken missing — set them in Settings → Providers.");
     }
 
     const url = `https://api.plivo.com/v1/Account/${authId}/Messages/`;
@@ -107,7 +110,7 @@ export class PlivoWhatsappService {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: authHeader()
+        Authorization: authHeader(input.auth)
       },
       body: JSON.stringify(body)
     });
@@ -143,13 +146,15 @@ export class PlivoWhatsappService {
    * rejected / pending templates so users can't pick something that'll
    * fail at send time.
    */
-  async listApprovedTemplates(opts?: {
-    wabaId?: string;
-    category?: "UTILITY" | "MARKETING" | "AUTHENTICATION";
-  }): Promise<PlivoTemplateInfo[]> {
-    const authId = env.PLIVO_AUTH_ID;
-    if (!authId) {
-      throw new Error("PLIVO_AUTH_ID is not configured.");
+  async listApprovedTemplates(
+    auth: PlivoAuth,
+    opts?: {
+      wabaId?: string;
+      category?: "UTILITY" | "MARKETING" | "AUTHENTICATION";
+    }
+  ): Promise<PlivoTemplateInfo[]> {
+    if (!auth.authId || !auth.authToken) {
+      throw new Error("Plivo authId/authToken missing — set them in Settings → Providers.");
     }
 
     // Plivo's template API path. If a WABA id is provided, filter to that
@@ -158,12 +163,12 @@ export class PlivoWhatsappService {
     const params = new URLSearchParams();
     if (opts?.wabaId) params.set("waba_id", opts.wabaId);
     params.set("limit", "100");
-    const url = `https://api.plivo.com/v1/Account/${authId}/WhatsApp/Templates/?${params}`;
+    const url = `https://api.plivo.com/v1/Account/${auth.authId}/WhatsApp/Templates/?${params}`;
 
     const response = await fetch(url, {
       method: "GET",
       headers: {
-        Authorization: authHeader()
+        Authorization: authHeader(auth)
       }
     });
 
