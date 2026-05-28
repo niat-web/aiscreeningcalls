@@ -652,17 +652,49 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     return { spoken: cleaned, endRequested: true };
   }
 
+  // Re-checks every 1s whether the candidate has actually been silent for
+  // `hangupOnSilenceSeconds`. Cannot use a flat setTimeout because Sarvam STT
+  // emits NO interim transcripts — a candidate can speak continuously for 30s
+  // and the bridge would see zero `noteVoiceActivity` calls in that window,
+  // even though the candidate is actively talking. The poll consults
+  // candidateSpeaking (Sarvam/Deepgram VAD's real-time flag) so the timer is
+  // suppressed while the candidate is mid-utterance.
+  //
+  // Per-turn semantics (not cumulative): resetSilenceTimer() is called when
+  //   - the welcome FINISHES (agent's first listening window opens)
+  //   - the candidate speaks (any voice activity)
+  //   - the agent finishes a reply (new listening window opens)
+  // Each call restarts the "silence anchor". A pause shorter than
+  // `hangupOnSilenceSeconds` simply keeps waiting.
+  let silenceAnchorAt = 0;
   function resetSilenceTimer(): void {
-    // Announcement agents are one-way: they play the welcome and never listen,
-    // so "silence" is the entire call. Arming the silence timer would cut the
-    // announcement off early (e.g. a 20s timeout killing a 31s message). The
-    // announcement ends itself once the audio has fully played.
     if (isAnnouncement) return;
     if (!agent.hangupOnSilence) return;
+    silenceAnchorAt = Date.now();
     if (silenceTimer) clearTimeout(silenceTimer);
-    silenceTimer = setTimeout(() => {
-      if (!isClosed) void endCall("silence-timeout");
-    }, agent.hangupOnSilenceSeconds * 1000);
+    const tick = () => {
+      if (isClosed || isTerminating) return;
+      // Hold while the candidate is currently producing audio that Sarvam's
+      // VAD has confirmed is speech. Without this, Sarvam users see calls
+      // hang up mid-sentence on any answer longer than the silence threshold.
+      if (candidateSpeaking) {
+        silenceAnchorAt = Date.now();
+      }
+      // Also hold while the agent is speaking/thinking — the candidate is
+      // expected to be listening, not talking. This is what enforces the
+      // "per-listening-window" rule the user requested.
+      if (phase === "speaking" || phase === "thinking" || welcomeStreaming) {
+        silenceAnchorAt = Date.now();
+      }
+      const elapsedSinceAnchor = Date.now() - silenceAnchorAt;
+      if (elapsedSinceAnchor >= agent.hangupOnSilenceSeconds * 1000) {
+        log(`[MediaBridge] Silence timeout — ${elapsedSinceAnchor}ms since last candidate voice activity`);
+        void endCall("silence-timeout");
+        return;
+      }
+      silenceTimer = setTimeout(tick, 1000);
+    };
+    silenceTimer = setTimeout(tick, 1000);
   }
 
   function sendAudioChunkToPlivo(chunk: Buffer): void {
@@ -806,6 +838,57 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
       if (e?.name === "CartesiaPrematureClose") {
         console.error(`[MediaBridge] Cartesia WS closed prematurely after ${totalBytes}B — sentence cut short: "${text.slice(0, 80)}"`);
         convo(`[TTS] PREMATURE CLOSE from cartesia after ${totalBytes}B — sentence cut short: "${text.slice(0, 80)}"`);
+        // Estimate how much of the sentence actually played. mulaw 8kHz ≈ 8000
+        // bytes/s; word ≈ 0.3-0.5s of audio. If the WS died before the second
+        // half of the sentence reached the candidate, fall back to a one-shot
+        // REST synth on the FULL text and play whatever wasn't already heard.
+        // Bypassed (a) when the sentence is trivially short already-played, or
+        // (b) when the user has already barged in or hung up.
+        const approxAudioMsSent = totalBytes > 0 ? Math.ceil(totalBytes / 8) : 0;
+        const approxAudioMsTotal = text.length * 70; // ~70ms per char (rough)
+        const playedFractionPct = approxAudioMsTotal > 0
+          ? Math.round((approxAudioMsSent / approxAudioMsTotal) * 100)
+          : 100;
+        const shouldRetry =
+          !abortSignal.aborted &&
+          !isClosed &&
+          totalBytes > 0 &&
+          playedFractionPct < 70 &&
+          creds.tts.apiKey &&
+          agent.ttsProvider === "cartesia";
+        if (shouldRetry) {
+          try {
+            console.warn(
+              `[MediaBridge] Cartesia retry — synthesizing full sentence over REST (estimated ${playedFractionPct}% played before close)`
+            );
+            convo(`[TTS] Cartesia retry via REST (~${playedFractionPct}% played before WS close)`);
+            const audio = await cartesiaTtsService.synthesize(text, {
+              apiKey: creds.tts.apiKey,
+              modelId: agent.ttsModel,
+              voiceId,
+              speedRate: agent.ttsSpeedRate,
+              language: cartesiaLanguageCode(agent.language)
+            });
+            if (audio && audio.length > 0 && !abortSignal.aborted && !isClosed) {
+              // Stream the back-half (~30%+ of audio) so we don't repeat the
+              // already-spoken first portion verbatim. The slice anchor uses
+              // bytes already sent — overshoot a bit so consecutive halves
+              // don't double-pronounce the boundary syllable.
+              const startByte = Math.min(
+                Math.max(0, Math.floor(audio.length * (playedFractionPct / 100)) - 800),
+                audio.length
+              );
+              const CHUNK = 32_000;
+              for (let i = startByte; i < audio.length; i += CHUNK) {
+                if (abortSignal.aborted) break;
+                onChunk(audio.subarray(i, Math.min(i + CHUNK, audio.length)));
+              }
+              return { status: "completed", bytesSent: totalBytes, firstChunkAt };
+            }
+          } catch (retryErr) {
+            console.error(`[MediaBridge] Cartesia REST retry failed: ${(retryErr as Error).message}`);
+          }
+        }
         return { status: "completed", bytesSent: totalBytes, firstChunkAt };
       }
       console.error("[MediaBridge] TTS stream error:", e?.message ?? String(err));
@@ -1214,11 +1297,16 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
       // is not killed by the watchdog. Groq raised to 6000ms because India-to-US
       // network latency on some ISPs makes a single round trip 3-4s before any
       // tokens stream — 1500ms was killing every turn on these networks.
+      // Gemini bumped 3500→5000ms: on Indian ISPs, Flash cold-starts and
+      // long-prompt ingest routinely cross 3.5s without being stalled. The
+      // old deadline burned a retry cycle on every cold call, which the
+      // candidate heard as an extra ~5s of dead air. 5s is still well below
+      // the candidate's perception threshold for a "broken" agent.
       const STALL_DEADLINE_BY_PROVIDER: Record<string, number> = {
         groq: 6000,
         cerebras: 1500,
         openai: 2500,
-        gemini: 3500
+        gemini: 5000
       };
       const STALL_DEADLINE_MS =
         STALL_DEADLINE_BY_PROVIDER[creds.llmProvider] ?? 2000;
@@ -1512,6 +1600,12 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     }
     if (isLikelyAgentEcho(text)) return;
     lastVoiceAt = Date.now();
+    // Any confirmed candidate word resets the hangup-on-silence anchor too.
+    // Critical for Deepgram which streams interims every ~300ms — without
+    // this, a 25s candidate answer with no `final` could trigger silence-
+    // timeout even though the candidate has been audibly talking the whole
+    // time. Cheap: just bumps a number, no new timer churn.
+    silenceAnchorAt = Date.now();
   }
 
   function handleTranscriptFragment(
@@ -1816,6 +1910,21 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     }, agent.callTimeoutSeconds * 1000);
   }
 
+  // Plivo's Stream WS silently closes after periods of zero inbound/outbound
+  // media (observed during long candidate thinking pauses on hard questions).
+  // The bridge then reports endCall("disconnected") even though the candidate
+  // is still on the line. Sending an inert checkpoint frame every 10s keeps
+  // Plivo's idle watchdog satisfied without polluting the audio stream.
+  const PLIVO_KEEPALIVE_INTERVAL_MS = 10_000;
+  const plivoKeepaliveTimer = setInterval(() => {
+    if (isClosed || ws.readyState !== WebSocket.OPEN) return;
+    try {
+      ws.send(JSON.stringify({ event: "checkpoint", name: "ka" }));
+    } catch {
+      /* swallow — next interval retries, ws.close handler will clean up */
+    }
+  }, PLIVO_KEEPALIVE_INTERVAL_MS);
+
   async function endCall(reason: string): Promise<void> {
     if (isClosed) return;
     isClosed = true;
@@ -1846,6 +1955,7 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     if (callTimeoutTimer) clearTimeout(callTimeoutTimer);
     if (utteranceTimer) clearTimeout(utteranceTimer);
     if (checkInTimer) clearTimeout(checkInTimer);
+    clearInterval(plivoKeepaliveTimer);
 
     // Finalize the call recording (if recording was enabled at dial time).
     // Done in the background so the WS-close path isn't blocked by an S3
@@ -1939,7 +2049,9 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
           sessionStore.setStreamSid(callId, streamSid);
           log(`[MediaBridge] Plivo ${msg.event} — streamSid=${streamSid}`);
           if (!welcomeSent) void streamWelcomeMessage();
-          resetSilenceTimer();
+          // NOTE: do NOT arm the silence timer here. The candidate is still
+          // listening to the welcome — that's not silence. The timer arms
+          // when the welcome finishes (see streamWelcomeMessage → resetSilenceTimer).
           break;
         }
 
@@ -1953,7 +2065,9 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
             sessionStore.setStreamSid(callId, streamSid);
             log(`[MediaBridge] First media — streamSid=${streamSid} — triggering welcome`);
             void streamWelcomeMessage();
-            resetSilenceTimer();
+            // Silence timer intentionally NOT armed here either — see "start"
+            // above. Polite candidates who listen to a 7s welcome would
+            // otherwise lose 7s of their hangup-on-silence budget.
           }
           if (msg.media?.payload) {
             const audioChunk = Buffer.from(msg.media.payload, "base64");
@@ -2203,10 +2317,18 @@ async function finalizeCallRecord(callId: string, reason: string, agent: AgentCo
 
     const alreadyTerminal = ["completed", "failed", "no-answer", "busy"].includes(call.status);
 
+    // "silence-timeout" means the candidate stopped speaking for hangup-on-
+    // silence seconds — they DID pick up and the bridge has a real transcript.
+    // Mapping it to "no-answer" was wrong on two counts: it broke retry-worker
+    // logic (would re-dial candidates who were already screened) and it
+    // skewed dashboard counts. A silence-timeout with any transcript is a
+    // completed screening that ended via silence; with no transcript at all
+    // it's still "no-answer".
+    const hasAnyTurn = (call.turns ?? []).length > 0;
     const statusMap: Record<string, string> = {
       completed: "completed",
       timeout: "completed",
-      "silence-timeout": "no-answer",
+      "silence-timeout": hasAnyTurn ? "completed" : "no-answer",
       disconnected: "completed",
       error: "failed"
     };
