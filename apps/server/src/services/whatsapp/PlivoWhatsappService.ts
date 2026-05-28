@@ -80,7 +80,8 @@ export class PlivoWhatsappService {
       throw new Error("Plivo authId/authToken missing — set them in Settings → Providers.");
     }
 
-    const url = `https://api.plivo.com/v1/Account/${authId}/Messages/`;
+    // Plivo's send endpoint is /Message/ (singular). Plural /Messages/ returns 404.
+    const url = `https://api.plivo.com/v1/Account/${authId}/Message/`;
 
     const components: WhatsappTemplateComponent[] = [];
     if (input.variables && input.variables.length > 0) {
@@ -90,13 +91,14 @@ export class PlivoWhatsappService {
       });
     }
 
+    // Plivo expects language as a plain string ("en"), not Meta's { code: "en" }.
     const body: Record<string, unknown> = {
       src: input.src,
       dst: input.dst,
       type: "whatsapp",
       template: {
         name: input.templateName,
-        language: { code: input.language ?? "en" },
+        language: input.language ?? "en",
         ...(components.length > 0 ? { components } : {})
       }
     };

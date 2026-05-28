@@ -37,9 +37,10 @@ async function resolveFromNumber(orgId: string, input?: string): Promise<string>
 }
 
 // ─── List approved Plivo templates ─────────────────────────────────────────
-// Powers the "Template" dropdown on the campaign-create page. Returns ONLY
-// utility templates by default (phase 1 scope). Resolves per-org Plivo
-// credentials from TelephonyConfig (DB) so each org sees its own templates.
+// Best-effort: tries Plivo's template-list endpoint, but External/BYON WhatsApp
+// accounts don't expose it (returns 404). On any failure we return an empty
+// list so the UI falls back to letting the user type the template name
+// manually — sending still works because we have the name.
 whatsappRoutes.get(
   "/templates",
   asyncHandler(async (req, res) => {
@@ -51,11 +52,7 @@ whatsappRoutes.get(
 
     const cred = await resolveTelephonyCredential(orgId, "plivo");
     if (!cred.authId || !cred.authToken) {
-      res.status(400).json({
-        message:
-          "Plivo credentials not configured. Open Settings → Providers and save your Plivo Auth ID + Token.",
-        templates: []
-      });
+      res.json({ templates: [], reason: "plivo-not-configured" });
       return;
     }
 
@@ -66,10 +63,9 @@ whatsappRoutes.get(
       );
       res.json({ templates });
     } catch (err) {
-      res.status(502).json({
-        message: `Plivo template fetch failed: ${(err as Error).message}`,
-        templates: []
-      });
+      // 404 (BYON), permission errors, etc. — return empty so UI falls back
+      // to manual template name entry. The send path doesn't need this list.
+      res.json({ templates: [], reason: (err as Error).message });
     }
   })
 );

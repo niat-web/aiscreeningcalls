@@ -96,6 +96,11 @@ export default function WhatsappCampaignCreatePage() {
 
   const [name, setName] = useState("");
   const [templateName, setTemplateName] = useState("");
+  const [templateLanguage, setTemplateLanguage] = useState("en");
+  // Manual variable count, used when Plivo's template-list endpoint isn't
+  // available (BYON / External Number accounts return 404 on /WhatsApp/Template/).
+  // User types the number of {{n}} placeholders their approved template uses.
+  const [variableCount, setVariableCount] = useState(2);
   const [csvFile, setCsvFile] = useState<File | null>(null);
   const [csvHeaders, setCsvHeaders] = useState<string[]>([]);
   const [csvSampleRows, setCsvSampleRows] = useState<string[][]>([]);
@@ -106,7 +111,13 @@ export default function WhatsappCampaignCreatePage() {
     () => templates.find((t) => t.name === templateName),
     [templates, templateName]
   );
-  const varIndexes = useMemo(() => extractTemplateVarIndexes(selectedTemplate), [selectedTemplate]);
+  // If Plivo returned a template body, derive variable indexes from it.
+  // Otherwise fall back to the manually-entered variableCount.
+  const varIndexes = useMemo(() => {
+    if (selectedTemplate) return extractTemplateVarIndexes(selectedTemplate);
+    const n = Math.max(0, Math.min(10, Math.floor(variableCount)));
+    return Array.from({ length: n }, (_, i) => i + 1);
+  }, [selectedTemplate, variableCount]);
 
   // Default-map each variable to a reasonable CSV column on first load.
   useEffect(() => {
@@ -160,8 +171,8 @@ export default function WhatsappCampaignCreatePage() {
     try {
       const created = await createCampaign.mutateAsync({
         name: name.trim(),
-        templateName,
-        templateLanguage: selectedTemplate?.language ?? "en",
+        templateName: templateName.trim(),
+        templateLanguage: selectedTemplate?.language ?? templateLanguage.trim() ?? "en",
         variableMap
       });
       createdId = created.id;
@@ -217,24 +228,53 @@ export default function WhatsappCampaignCreatePage() {
               placeholder="e.g. Java FullStack interview reminders"
             />
           </label>
-          <label className="field">
-            <span>Template (utility only)</span>
-            <Select value={templateName} onChange={(e) => setTemplateName(e.target.value)}>
-              <option value="">
-                {tplLoading
-                  ? "Loading templates…"
-                  : templates.length === 0
-                    ? "No approved utility templates"
-                    : "Pick a template"}
-              </option>
-              {templates.map((t) => (
-                <option key={`${t.name}-${t.language}`} value={t.name}>
-                  {t.name} ({t.language})
-                </option>
-              ))}
-            </Select>
-          </label>
+          {templates.length > 0 ? (
+            <label className="field">
+              <span>Template (utility only)</span>
+              <Select value={templateName} onChange={(e) => setTemplateName(e.target.value)}>
+                <option value="">{tplLoading ? "Loading templates…" : "Pick a template"}</option>
+                {templates.map((t) => (
+                  <option key={`${t.name}-${t.language}`} value={t.name}>
+                    {t.name} ({t.language})
+                  </option>
+                ))}
+              </Select>
+            </label>
+          ) : (
+            <label className="field">
+              <span>Template name (approved on Plivo)</span>
+              <Input
+                value={templateName}
+                onChange={(e) => setTemplateName(e.target.value)}
+                placeholder="e.g. screening_call_notice"
+              />
+            </label>
+          )}
         </div>
+
+        {templates.length === 0 ? (
+          <div className="form-grid form-grid--2" style={{ marginTop: 12 }}>
+            <label className="field">
+              <span>Language code</span>
+              <Input
+                value={templateLanguage}
+                onChange={(e) => setTemplateLanguage(e.target.value)}
+                placeholder="en"
+              />
+            </label>
+            <label className="field">
+              <span>Number of variables ({"{{1}}, {{2}}, …"})</span>
+              <Input
+                type="number"
+                min={0}
+                max={10}
+                value={variableCount}
+                onChange={(e) => setVariableCount(Number(e.target.value) || 0)}
+              />
+            </label>
+          </div>
+        ) : null}
+
         {selectedTemplate ? (
           <div
             style={{
@@ -308,7 +348,7 @@ export default function WhatsappCampaignCreatePage() {
         </Card>
       </Card>
 
-      {selectedTemplate && csvFile && varIndexes.length > 0 ? (
+      {templateName && csvFile && varIndexes.length > 0 ? (
         <Card className="form-card">
           <div className="section-title">Map template variables → CSV columns</div>
           <p style={{ fontSize: 13, color: "var(--text-muted)", marginBottom: 14 }}>
@@ -337,8 +377,9 @@ export default function WhatsappCampaignCreatePage() {
           </div>
 
           {/* Preview the first 2 rendered messages so the user catches typos
-              before any real send happens. */}
-          {csvSampleRows.length > 0 ? (
+              before any real send happens. Only available when Plivo returned
+              the template body (i.e. selectedTemplate is set). */}
+          {selectedTemplate && csvSampleRows.length > 0 ? (
             <div
               style={{
                 marginTop: 18,
