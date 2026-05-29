@@ -1,5 +1,5 @@
 app = "nxtwave-screening"
-primary_region = "bom"
+primary_region = "iad"
 
 [build]
 
