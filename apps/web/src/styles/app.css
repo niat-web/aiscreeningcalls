@@ -2218,6 +2218,407 @@
   box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.16);
 }
 
+/* ─── Dashboard v2 (KPI cards, section heads, funnel, cost, campaigns) ──── */
+
+/* Section header: colored icon tile + title + optional right-aligned slot
+   (the right slot holds the cost card's month/year pickers). */
+.dash-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  min-width: 0;
+}
+
+.dash-head__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  flex-shrink: 0;
+}
+
+.dash-head__title {
+  min-width: 0;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dash-head__right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* ── KPI cards (sit inside .metrics-grid) ───────────────────────────────── */
+.dash-kpi-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-card);
+  padding: 18px 20px;
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+/* Thin colored rail on the left edge, themed per stat. */
+.dash-kpi-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--dash-kpi-accent, var(--blue));
+}
+
+.dash-kpi-card--purple { --dash-kpi-accent: #8b5cf6; }
+.dash-kpi-card--blue   { --dash-kpi-accent: var(--blue); }
+.dash-kpi-card--cyan   { --dash-kpi-accent: #0891b2; }
+.dash-kpi-card--green  { --dash-kpi-accent: #16a34a; }
+
+.dash-kpi-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  flex-shrink: 0;
+}
+
+.dash-kpi-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dash-kpi-value {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.dash-kpi-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.dash-kpi-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--green);
+}
+
+/* ── Two-column dashboard body ──────────────────────────────────────────── */
+.dash-cols {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.dash-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* ── Call volume chart ──────────────────────────────────────────────────── */
+.dash-chart {
+  padding-top: 8px;
+}
+
+.dash-chart__bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  height: 200px;
+}
+
+.dash-chart__bar {
+  flex: 1;
+  min-height: 4px;
+  border-radius: 8px 8px 0 0;
+  background: linear-gradient(180deg, #8fb2ff, #2f67f6);
+  transition: opacity 140ms ease;
+}
+
+.dash-chart__bar:hover {
+  opacity: 0.82;
+}
+
+.dash-chart__labels {
+  margin-top: 12px;
+  display: flex;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.dash-chart__labels span {
+  flex: 1;
+  text-align: center;
+}
+
+/* ── Recent calls table ─────────────────────────────────────────────────── */
+.dash-calls-head,
+.dash-calls-row {
+  display: grid;
+  grid-template-columns: 1.4fr 1.2fr 1fr 0.8fr 0.9fr 0.9fr;
+  gap: 12px;
+  align-items: center;
+  padding: 11px 0;
+}
+
+.dash-calls-head {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.dash-calls-row {
+  border-top: 1px solid var(--card-border);
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+
+.dash-calls-row > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dash-calls-row__name {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.dash-calls-row__time {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+/* ── Screening funnel (numbered steps) ──────────────────────────────────── */
+.dash-funnel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 4px;
+}
+
+.dash-funnel__row {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Let the content track shrink so a long stage name truncates instead of
+   widening the row in the narrow right column. */
+.dash-funnel__row > div {
+  min-width: 0;
+}
+
+.dash-funnel__step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.dash-funnel__meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.dash-funnel__stage {
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dash-funnel__nums {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.dash-funnel__count {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.dash-funnel__pct {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.dash-funnel__track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--slate-soft);
+  overflow: hidden;
+}
+
+.dash-funnel__fill {
+  height: 100%;
+  border-radius: 999px;
+  min-width: 3px;
+  transition: width 360ms ease;
+}
+
+/* ── Cost card (mirrors .cost-grid; dark primary cell) ──────────────────── */
+.dash-cost-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1px;
+  background: var(--card-border);
+  border-radius: 12px;
+  overflow: hidden;
+  margin-top: 4px;
+}
+
+.dash-cost-cell {
+  background: var(--card-bg);
+  padding: 16px;
+}
+
+.dash-cost-cell--dark {
+  background: #0f172a;
+  color: #fff;
+}
+
+.dash-cost-cell__val {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.dash-cost-cell__lbl {
+  margin-top: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.dash-cost-cell--dark .dash-cost-cell__lbl {
+  color: #94a3b8;
+}
+
+.dash-cost-outcomes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 14px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.dash-cost-outcomes strong {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Active campaigns ───────────────────────────────────────────────────── */
+.dash-campaign {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--card-border);
+}
+
+.dash-campaign:first-child {
+  border-top: none;
+  padding-top: 4px;
+}
+
+.dash-campaign__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.dash-campaign__dot--running {
+  background: var(--green);
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.16);
+}
+
+.dash-campaign__dot--paused {
+  background: var(--amber);
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.16);
+}
+
+.dash-campaign__info {
+  flex: 1;
+  min-width: 0;
+}
+
+.dash-campaign__name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dash-campaign__agent {
+  margin-top: 1px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+/* Collapse the two-column body on narrower viewports. */
+@media (max-width: 1024px) {
+  .dash-cols {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ─── Platform super-admin console ───────────────────────────────────── */
 
 .plat-superadmin-tag {
