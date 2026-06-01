@@ -2,7 +2,6 @@
 <urlset
   xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
   xmlns:xhtml="http://www.w3.org/1999/xhtml"
-  xmlns:image="http://www.sitemaps.org/schemas/sitemap-image/0.9"
 >
 
   <!-- ─── Home / landing page ──────────────────────────────────────── -->
@@ -14,58 +13,14 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://veytrix.dpdns.org/" />
     <xhtml:link rel="alternate" hreflang="en-IN" href="https://veytrix.dpdns.org/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://veytrix.dpdns.org/" />
-    <image:image>
-      <image:loc>https://veytrix.dpdns.org/og-image.png</image:loc>
-      <image:title>Veytrix AI — AI Voice Screening &amp; Calling Platform</image:title>
-      <image:caption>AI voice agents for candidate screening, automated calling, and recruitment outreach</image:caption>
-    </image:image>
   </url>
 
-  <!-- ─── Section anchors on the landing page ──────────────────────── -->
-  <!-- Google treats hash fragments as the same page but indexes the
-       in-page content; listing them gives crawlers extra signals about
-       structure / topical breadth. -->
+  <!-- ─── Features section ─────────────────────────────────────────── -->
   <url>
-    <loc>https://veytrix.dpdns.org/#features</loc>
+    <loc>https://veytrix.dpdns.org/</loc>
     <lastmod>2026-06-01</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
-  </url>
-  <url>
-    <loc>https://veytrix.dpdns.org/#how-it-works</loc>
-    <lastmod>2026-06-01</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.85</priority>
-  </url>
-  <url>
-    <loc>https://veytrix.dpdns.org/#book-demo</loc>
-    <lastmod>2026-06-01</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.95</priority>
-  </url>
-  <url>
-    <loc>https://veytrix.dpdns.org/#pricing</loc>
-    <lastmod>2026-06-01</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://veytrix.dpdns.org/#comparison</loc>
-    <lastmod>2026-06-01</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://veytrix.dpdns.org/#faq</loc>
-    <lastmod>2026-06-01</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://veytrix.dpdns.org/#support</loc>
-    <lastmod>2026-06-01</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
   </url>
 
   <!-- ─── Public documentation ─────────────────────────────────────── -->
@@ -74,6 +29,9 @@
     <lastmod>2026-06-01</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.75</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://veytrix.dpdns.org/documentation" />
+    <xhtml:link rel="alternate" hreflang="en-IN" href="https://veytrix.dpdns.org/documentation" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://veytrix.dpdns.org/documentation" />
   </url>
 
 </urlset>
