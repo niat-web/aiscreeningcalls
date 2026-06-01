@@ -7,6 +7,7 @@
 User-agent: *
 Allow: /
 Allow: /sitemap.xml
+Allow: /llms.txt
 Allow: /favicon.svg
 Allow: /og-image.png
 Allow: /batch-template.csv
@@ -129,4 +130,9 @@ User-agent: PetalBot
 Disallow: /
 
 # ── Sitemap location
-Sitemap: https://aiscreeningcalls-web.vercel.app/sitemap.xml
+Sitemap: https://veytrix.dpdns.org/sitemap.xml
+
+# ── LLMs.txt — helps AI assistants (ChatGPT, Claude, Perplexity, Gemini)
+# understand and accurately describe Veytrix AI
+# Standard: https://llmstxt.org/
+LLMs: https://veytrix.dpdns.org/llms.txt
