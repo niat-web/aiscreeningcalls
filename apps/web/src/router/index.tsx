@@ -15,8 +15,18 @@ import BatchCreatePage from "@/pages/batches/BatchCreatePage";
 import BatchDetailPage from "@/pages/batches/BatchDetailPage";
 import CallHistoryPage from "@/pages/calls/CallHistoryPage";
 import RatingsPage from "@/pages/ratings/RatingsPage";
-import DocumentationPage from "@/pages/documentation/DocumentationPage";
-import PricingPage from "@/pages/documentation/PricingPage";
+import { DocsLayout } from "@/pages/documentation/DocsLayout";
+import {
+  DocsIntro,
+  DocsGettingStarted,
+  DocsAgents,
+  DocsCampaigns,
+  DocsKnowledge,
+  DocsWhatsapp,
+  DocsCalls,
+  DocsDeveloper,
+  DocsPricing
+} from "@/pages/documentation/DocsContent";
 import PlatformPage from "@/pages/platform/PlatformPage";
 import OrgDetailPage from "@/pages/platform/OrgDetailPage";
 import PlatformConfigPage from "@/pages/platform/PlatformConfigPage";
@@ -112,11 +122,28 @@ export const router = createBrowserRouter([
       { path: "/platform/organizations/:orgId/workspace", element: <OrgDetailPage section="workspace" /> }
     ]
   },
+  // Public, multi-page documentation — NO authentication required. Each menu
+  // item is its own route/page (SaaS-style), rendered inside the DocsLayout.
+  {
+    path: "/documentation",
+    element: <DocsLayout />,
+    children: [
+      { index: true, element: <DocsIntro /> },
+      { path: "getting-started", element: <DocsGettingStarted /> },
+      { path: "agents", element: <DocsAgents /> },
+      { path: "campaigns", element: <DocsCampaigns /> },
+      { path: "knowledge-base", element: <DocsKnowledge /> },
+      { path: "whatsapp", element: <DocsWhatsapp /> },
+      { path: "calls-ratings", element: <DocsCalls /> },
+      { path: "developer", element: <DocsDeveloper /> },
+      { path: "pricing", element: <DocsPricing /> },
+      // Legacy link target kept working → new pricing page.
+      { path: "pricing-cost", element: <Navigate to="/documentation/pricing" replace /> }
+    ]
+  },
   {
     element: <ProtectedRoutes withLayout={false} />,
     children: [
-      { path: "/documentation", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter", "viewer"]}><DocumentationPage /></RoleGuard> },
-      { path: "/documentation/pricing-cost", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter", "viewer"]}><PricingPage /></RoleGuard> },
       { path: "/agents-readme/documentation", element: <AgentsReadmePage /> }
     ]
   },

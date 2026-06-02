@@ -1548,7 +1548,7 @@ export default function LandingPage() {
             <ul>
               <li><Link to="/login">Sign in</Link></li>
               <li><Link to="/register">Create account</Link></li>
-              <li><Link to="/documentation#getting-started">Getting started</Link></li>
+              <li><Link to="/documentation/getting-started">Getting started</Link></li>
             </ul>
           </div>
         </div>

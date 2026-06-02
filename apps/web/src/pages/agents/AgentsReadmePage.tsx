@@ -1,24 +1,15 @@
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  ArrowLeft,
-  Bot,
-  Cpu,
-  AudioLines,
-  Settings2,
-  PhoneCall,
-  BarChart3,
-  PhoneIncoming,
-  Lightbulb,
-  CircleAlert
-} from "lucide-react";
+import { ArrowLeft, Menu, X } from "lucide-react";
 
 /**
- * Standalone, self-contained guide for building agents. Linked from the
- * floating "Documentation" button on the Agent Builder page.
+ * Agent Builder guide. Linked from the floating "Documentation" button on the
+ * Agent Builder page. Rebuilt on the shared `docs2` design system so it matches
+ * the public documentation site exactly — docs top bar (real brand lockup),
+ * a left chapter sidebar with scroll-spy, and the docs2 article typography.
  *
- * This page renders WITHOUT the app layout, so it owns its own scroll
- * container (.agents-readme-page) — the global `body { overflow: hidden }`
- * means a page without its own scroller would be clipped and unscrollable.
+ * Renders WITHOUT the app layout, so .docs2__main owns the scroll container
+ * (the global body{overflow:hidden} would otherwise clip it).
  */
 
 const CHAPTERS: { id: string; label: string }[] = [
@@ -36,133 +27,165 @@ const CHAPTERS: { id: string; label: string }[] = [
 ];
 
 export default function AgentsReadmePage() {
+  const mainRef = useRef<HTMLElement | null>(null);
+  const [activeId, setActiveId] = useState<string>(CHAPTERS[0].id);
+  const [navOpen, setNavOpen] = useState(false);
+
+  // Scroll-spy: highlight the chapter that's currently in view (root = the
+  // docs2 main scroll container).
+  useEffect(() => {
+    const root = mainRef.current;
+    if (!root) return;
+    const sections = CHAPTERS.map((c) => document.getElementById(c.id)).filter(
+      (el): el is HTMLElement => !!el
+    );
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible[0]) setActiveId((visible[0].target as HTMLElement).id);
+      },
+      { root, rootMargin: "0px 0px -75% 0px", threshold: 0 }
+    );
+    sections.forEach((s) => observer.observe(s));
+    return () => observer.disconnect();
+  }, []);
+
+  function jump(e: React.MouseEvent, id: string) {
+    e.preventDefault();
+    setNavOpen(false);
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   return (
-    <div className="agents-readme-page">
-      <div className="agents-readme">
-        <div className="agents-readme__hero">
-          <Link to="/agents" className="agents-readme__back">
-            <ArrowLeft size={15} /> Back to Agents
+    <div className={`docs2${navOpen ? " docs2--nav-open" : ""}`}>
+      {/* ── Top bar (real brand lockup + back to app) ─────────────────────── */}
+      <header className="docs2__topbar">
+        <button
+          type="button"
+          className="docs2__menu-btn"
+          aria-label={navOpen ? "Close navigation" : "Open navigation"}
+          onClick={() => setNavOpen((v) => !v)}
+        >
+          {navOpen ? <X size={18} /> : <Menu size={18} />}
+        </button>
+
+        <Link to="/dashboard" className="lp-brand docs2__brand" aria-label="Veytrix AI home">
+          <span className="lp-brand__bars" aria-hidden="true">
+            <span /><span /><span /><span /><span /><span />
+          </span>
+          <span className="lp-brand__text">Veytrix AI</span>
+          <span className="docs2__brand-tag">Guide</span>
+        </Link>
+        <div className="docs2__topbar-actions">
+          <Link to="/agents" className="docs2__topbar-link" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <ArrowLeft size={14} /> Back to Agents
           </Link>
-          <h1>Agent Builder — Complete Guide</h1>
-          <p>
-            Everything a new user needs to create, configure, test, and launch an AI voice
-            call agent — explained tab by tab, with practical recipes for common use cases.
-          </p>
+          <Link to="/documentation" className="docs2__topbar-cta">Full docs</Link>
         </div>
+      </header>
 
-        <div className="agents-readme__layout">
-          {/* ── Left: sticky chapter navigation ───────────────────────── */}
-          <nav className="agents-readme__sidenav" aria-label="Chapters">
-            <strong>Chapters</strong>
-            {CHAPTERS.map((c) => (
-              <a key={c.id} href={`#${c.id}`}>
-                {c.label}
-              </a>
-            ))}
+      {/* Backdrop for the mobile drawer */}
+      <div className="docs2__backdrop" onClick={() => setNavOpen(false)} aria-hidden="true" />
+
+      <div className="docs2__body docs2__body--guide">
+        {/* ── Left: chapter navigation (scroll-spy) ───────────────────────── */}
+        <aside className="docs2__sidebar">
+          <nav className="docs2__nav">
+            <div className="docs2__group">
+              <div className="docs2__group-label">Agent Builder Guide</div>
+              {CHAPTERS.map((c) => (
+                <a
+                  key={c.id}
+                  href={`#${c.id}`}
+                  onClick={(e) => jump(e, c.id)}
+                  className={`docs2__link${activeId === c.id ? " docs2__link--active" : ""}`}
+                >
+                  {c.label}
+                </a>
+              ))}
+            </div>
           </nav>
+        </aside>
 
-          {/* ── Right: content ────────────────────────────────────────── */}
-          <div className="agents-readme__content">
-            <section id="what" className="ar-section">
+        {/* ── Content ─────────────────────────────────────────────────────── */}
+        <main className="docs2__main" ref={mainRef}>
+          <div className="docs2__article">
+            <header className="docs2__page-head">
+              <div className="docs2__eyebrow">Guide</div>
+              <h1>Agent Builder — Complete Guide</h1>
+            </header>
+            <p className="docs2__lead">
+              Everything a new user needs to create, configure, test, and launch an AI voice call agent —
+              explained tab by tab, with practical recipes for common use cases.
+            </p>
+
+            <section id="what">
               <h2>What is an agent?</h2>
               <p>
-                An <strong>agent</strong> is one configured AI caller. It can place outbound
-                calls (campaigns, batches, test calls) and answer inbound calls. Every call
-                flows through the same pipeline:
+                An <strong>agent</strong> is one configured AI caller. It can place outbound calls (campaigns,
+                batches, test calls) and answer inbound calls. Every call flows through the same pipeline:
               </p>
-              <p className="ar-flow">
-                Phone (Plivo) → <strong>Speech-to-Text</strong> (hears the caller) →
-                <strong> LLM</strong> (thinks &amp; replies) → <strong>Text-to-Speech</strong> (speaks) → Phone
-              </p>
+              <div className="docs2__note docs2__note--info">
+                <p>
+                  Phone (Plivo) → <strong>Speech-to-Text</strong> (hears the caller) → <strong>LLM</strong>{" "}
+                  (thinks &amp; replies) → <strong>Text-to-Speech</strong> (speaks) → Phone
+                </p>
+              </div>
               <p>
-                Each agent stores its own brain (prompt), voice, language, and call settings —
-                so you can run a Telugu support line and an English screening interviewer side
-                by side.
+                Each agent stores its own brain (prompt), voice, language, and call settings — so you can run a
+                Telugu support line and an English screening interviewer side by side.
               </p>
             </section>
 
-            <section id="create" className="ar-section">
+            <section id="create">
               <h2>1 · Creating an agent</h2>
-              <ol className="ar-steps">
+              <ol className="docs2__steps">
                 <li>In the left sidebar, click <strong>Agent Setup</strong>.</li>
-                <li>
-                  Click the <strong>+ New</strong> button at the top of the agents list. A
-                  draft agent is created instantly and you land in the <strong>Agent Builder</strong>.
-                </li>
-                <li>
-                  The builder has <strong>7 tabs</strong> across the top — Agent, LLM, Audio,
-                  Engine, Call, Analytics, Inbound. Fill them in order.
-                </li>
-                <li>
-                  The <strong>Setup Progress</strong> bar (Transcriber · LLM · Voice ·
-                  Telephony · Platform) turns green as each part is ready. Aim for
-                  <strong> 5 / 5 ready</strong>.
-                </li>
-                <li>
-                  Click <strong>Save agent</strong> (top-right rail) when done. Nothing is live
-                  until you save.
-                </li>
+                <li>Click the <strong>+ New</strong> button at the top of the agents list. A draft agent is created instantly and you land in the <strong>Agent Builder</strong>.</li>
+                <li>The builder has <strong>7 tabs</strong> across the top — Agent, LLM, Audio, Engine, Call, Analytics, Inbound. Fill them in order.</li>
+                <li>The <strong>Setup Progress</strong> bar (Transcriber · LLM · Voice · Telephony · Platform) turns green as each part is ready. Aim for <strong>5 / 5 ready</strong>.</li>
+                <li>Click <strong>Save agent</strong> (top-right rail) when done. Nothing is live until you save.</li>
               </ol>
-              <div className="ar-tip">
-                <Lightbulb size={16} />
-                <span>
-                  Rename the agent at the top of the builder (e.g. "Telugu Support Line"). A
-                  clear name helps when you have many agents.
-                </span>
+              <div className="docs2__note docs2__note--tip">
+                <p>Rename the agent at the top of the builder (e.g. "Telugu Support Line"). A clear name helps when you have many agents.</p>
               </div>
             </section>
 
-            <section id="agent-tab" className="ar-section">
-              <h2><Bot size={18} /> 2 · Agent tab — identity &amp; brain</h2>
-
+            <section id="agent-tab">
+              <h2>2 · Agent tab — identity &amp; brain</h2>
               <h3>Agent type</h3>
-              <p>
-                Choose how the agent runs. <strong>Real conversation — two-way AI call</strong>
-                {" "}is the normal setting: the caller and the agent talk back and forth.
-              </p>
-
+              <p>Choose how the agent runs. <strong>Real conversation — two-way AI call</strong> is the normal setting: the caller and the agent talk back and forth.</p>
               <h3>Agent Welcome Message</h3>
-              <p>
-                The <strong>first thing the caller hears</strong> when the call connects. It is
-                spoken before the conversation starts.
-              </p>
+              <p>The <strong>first thing the caller hears</strong> when the call connects. It is spoken before the conversation starts.</p>
               <ul>
                 <li><strong>Keep it short</strong> — about 5–8 seconds. A long welcome makes callers think the line is broken and hang up.</li>
                 <li>Write it in the agent's language (Telugu welcome for a Telugu agent).</li>
                 <li>You can insert variables with <code>{"{variable_name}"}</code>.</li>
               </ul>
-              <div className="ar-example">
-                Good: <em>"Hello! Welcome to NxtWave support. Please tell me your question."</em>
-                <br />
-                Too long: a full paragraph greeting that runs 15+ seconds.
+              <div className="docs2__note docs2__note--info">
+                <p>
+                  Good: <em>"Hello! Welcome to NxtWave support. Please tell me your question."</em>
+                  <br />Too long: a full paragraph greeting that runs 15+ seconds.
+                </p>
               </div>
-
               <h3>Agent Prompt</h3>
-              <p>
-                This is the agent's <strong>brain</strong> — it defines the role, personality,
-                rules, and what the agent should do on the call. Be specific. A good prompt
-                covers:
-              </p>
+              <p>This is the agent's <strong>brain</strong> — it defines the role, personality, rules, and what the agent should do on the call. Be specific. A good prompt covers:</p>
               <ul>
                 <li><strong>Role</strong> — "You are an inbound Telugu support agent for NxtWave."</li>
                 <li><strong>Goal</strong> — what the call should achieve.</li>
                 <li><strong>Behaviour rules</strong> — tone, what to do when unsure, when to escalate.</li>
                 <li><strong>Boundaries</strong> — never invent facts, prices, or policies.</li>
               </ul>
-              <div className="ar-tip">
-                <Lightbulb size={16} />
-                <span>
-                  The system already adds voice-call mechanics (one-sentence replies, no
-                  re-greeting, language handling). Your prompt only needs the <em>role and
-                  task</em> — the agent's language is taken from the Audio tab.
-                </span>
+              <div className="docs2__note docs2__note--tip">
+                <p>The system already adds voice-call mechanics (one-sentence replies, no re-greeting, language handling). Your prompt only needs the <em>role and task</em> — the agent's language is taken from the Audio tab.</p>
               </div>
             </section>
 
-            <section id="llm-tab" className="ar-section">
-              <h2><Cpu size={18} /> 3 · LLM tab — the thinking model</h2>
+            <section id="llm-tab">
+              <h2>3 · LLM tab — the thinking model</h2>
               <p>The LLM decides what the agent says on each turn.</p>
-
               <h3>Provider &amp; Model</h3>
               <ul>
                 <li><strong>Google Gemini</strong> — recommended default; good quality, fast, multilingual.</li>
@@ -170,41 +193,24 @@ export default function AgentsReadmePage() {
                 <li><strong>OpenAI</strong> — high quality.</li>
               </ul>
               <p>Pick a model from the list — e.g. <code>gemini-2.5-flash</code> for a good speed/quality balance.</p>
-
               <h3>API Credential</h3>
-              <p>
-                Select the saved credential to use. Add credentials under
-                <strong> Settings → AI Services</strong> first.
-              </p>
-
+              <p>Select the saved credential to use. Add credentials under <strong>Settings → AI Services</strong> first.</p>
               <h3>Model parameters</h3>
               <ul>
                 <li><strong>Tokens generated per output</strong> — caps reply length. ~450 is fine for voice (replies are short anyway).</li>
                 <li><strong>Temperature</strong> — 0 = consistent &amp; predictable, higher = more varied. Use <strong>0.2</strong> for screening/support; 0.5+ only if you want a chattier feel.</li>
               </ul>
-
               <h3>Knowledge base (multi-select)</h3>
-              <p>
-                Link one or more knowledge bases (created in the <strong>Knowledge Base</strong>
-                {" "}section). Their content is given to the agent on every call, so it can
-                answer from your FAQs/policies instead of guessing. Essential for
-                support/queries agents.
-              </p>
+              <p>Link one or more knowledge bases (created in the <strong>Knowledge Base</strong> section). Their content is given to the agent on every call, so it can answer from your FAQs/policies instead of guessing. Essential for support/queries agents.</p>
             </section>
 
-            <section id="audio-tab" className="ar-section">
-              <h2><AudioLines size={18} /> 4 · Audio tab — language &amp; voice</h2>
-              <p className="ar-strong-note">
-                This tab is where most language problems are fixed. The three settings —
-                Language, Speech-to-Text, Text-to-Speech — must all agree.
-              </p>
-
+            <section id="audio-tab">
+              <h2>4 · Audio tab — language &amp; voice</h2>
+              <div className="docs2__note docs2__note--warn">
+                <p>This tab is where most language problems are fixed. The three settings — Language, Speech-to-Text, Text-to-Speech — must all agree.</p>
+              </div>
               <h3>Configure Language</h3>
-              <p>
-                Sets the call language (English / Telugu / Hindi). It drives the speech-to-text
-                language and the language the agent speaks.
-              </p>
-
+              <p>Sets the call language (English / Telugu / Hindi). It drives the speech-to-text language and the language the agent speaks.</p>
               <h3>Speech-to-Text (STT) — hearing the caller</h3>
               <ul>
                 <li><strong>Sarvam</strong> — best for Indian languages (Telugu, Hindi). Use this for any non-English agent.</li>
@@ -212,54 +218,35 @@ export default function AgentsReadmePage() {
                 <li><strong>Keywords</strong> — optional words/names the transcriber should recognise more reliably.</li>
                 <li><strong>API Credential</strong> — the saved STT credential to use.</li>
               </ul>
-
               <h3>Text-to-Speech (TTS) — the agent's voice</h3>
               <ul>
-                <li>
-                  <strong>Provider</strong> — <strong>Cartesia</strong> (use model <code>sonic-3</code> —
-                  it supports 42 languages including Telugu) or <strong>Sarvam</strong>
-                  {" "}(<code>bulbul</code>, built for Indian languages).
-                </li>
+                <li><strong>Provider</strong> — <strong>Cartesia</strong> (use model <code>sonic-3</code> — it supports 42 languages including Telugu) or <strong>Sarvam</strong> (<code>bulbul</code>, built for Indian languages).</li>
                 <li><strong>Voice</strong> — pick a voice that matches the language (a Telugu voice for a Telugu agent).</li>
                 <li><strong>Speed rate</strong> — 1.0 is normal; below 1.0 is slower/clearer.</li>
                 <li><strong>API Credential</strong> — the saved TTS credential.</li>
               </ul>
-              <div className="ar-warn">
-                <CircleAlert size={16} />
-                <span>
-                  Mismatch is the #1 cause of "wrong voice language". For a Telugu agent:
-                  Language = Telugu, STT = Sarvam, TTS = Cartesia <code>sonic-3</code> with a
-                  Telugu voice (or Sarvam). The old Cartesia <code>sonic-2</code> /
-                  {" "}<code>sonic-turbo</code> models are being retired — use <code>sonic-3</code>.
-                </span>
+              <div className="docs2__note docs2__note--warn">
+                <p>Mismatch is the #1 cause of "wrong voice language". For a Telugu agent: Language = Telugu, STT = Sarvam, TTS = Cartesia <code>sonic-3</code> with a Telugu voice (or Sarvam). The old Cartesia <code>sonic-2</code> / <code>sonic-turbo</code> models are being retired — use <code>sonic-3</code>.</p>
               </div>
             </section>
 
-            <section id="engine-tab" className="ar-section">
-              <h2><Settings2 size={18} /> 5 · Engine tab — conversation timing</h2>
+            <section id="engine-tab">
+              <h2>5 · Engine tab — conversation timing</h2>
               <ul>
                 <li><strong>Generate precise transcript</strong> — higher-accuracy transcript (slightly more processing).</li>
-                <li>
-                  <strong>Words to wait before interrupting</strong> — how many words the caller
-                  must say before the agent stops talking and listens (barge-in). Higher = the
-                  agent is harder to interrupt.
-                </li>
+                <li><strong>Words to wait before interrupting</strong> — how many words the caller must say before the agent stops talking and listens (barge-in). Higher = the agent is harder to interrupt.</li>
                 <li><strong>Response Rate</strong> — overall pace preset (Balanced is a safe default).</li>
                 <li><strong>Endpointing (ms)</strong> — how long a pause counts as "the caller finished".</li>
                 <li><strong>Linear delay (ms)</strong> — small fixed delay before the agent responds.</li>
-                <li>
-                  <strong>User Online Detection</strong> — if the caller goes silent, the agent
-                  can prompt them ("Are you still there?") after the set number of seconds.
-                </li>
+                <li><strong>User Online Detection</strong> — if the caller goes silent, the agent can prompt them ("Are you still there?") after the set number of seconds.</li>
               </ul>
-              <div className="ar-tip">
-                <Lightbulb size={16} />
-                <span>Defaults work well for most agents. Only change these if calls feel too slow, or the agent talks over the caller.</span>
+              <div className="docs2__note docs2__note--tip">
+                <p>Defaults work well for most agents. Only change these if calls feel too slow, or the agent talks over the caller.</p>
               </div>
             </section>
 
-            <section id="call-tab" className="ar-section">
-              <h2><PhoneCall size={18} /> 6 · Call tab — telephony &amp; call behaviour</h2>
+            <section id="call-tab">
+              <h2>6 · Call tab — telephony &amp; call behaviour</h2>
               <ul>
                 <li><strong>Telephony Provider</strong> — Plivo.</li>
                 <li><strong>Account / Number</strong> — the phone number shown as the caller ID on outbound calls.</li>
@@ -270,156 +257,96 @@ export default function AgentsReadmePage() {
               <p>Manage accounts &amp; numbers under <strong>Settings → Providers</strong> and <strong>My Numbers</strong>.</p>
             </section>
 
-            <section id="analytics-tab" className="ar-section">
-              <h2><BarChart3 size={18} /> 7 · Analytics tab — rating, summary &amp; extraction</h2>
-
+            <section id="analytics-tab">
+              <h2>7 · Analytics tab — rating, summary &amp; extraction</h2>
               <h3>Call Rating Template</h3>
-              <p>
-                Decides what the automatic post-call rating evaluates and which columns appear
-                on the <strong>Ratings</strong> page for this agent. Pick the one that matches
-                the agent's job:
-              </p>
-              <div className="ar-table">
-                <div className="ar-table__row ar-table__row--head">
-                  <span>Template</span><span>Use it when the agent…</span>
-                </div>
-                <div className="ar-table__row">
-                  <span>Candidate Screening — skill scores</span>
-                  <span>interviews/tests a candidate; rates skills.</span>
-                </div>
-                <div className="ar-table__row">
-                  <span>Lead Qualification — lead quality</span>
-                  <span>checks if a prospect is interested; scores lead quality.</span>
-                </div>
-                <div className="ar-table__row">
-                  <span>Sales / Client Interest</span>
-                  <span>pitches/sells; scores conversion likelihood.</span>
-                </div>
-                <div className="ar-table__row">
-                  <span>Appointment Confirmation</span>
-                  <span>confirms or reschedules a booking.</span>
-                </div>
-                <div className="ar-table__row">
-                  <span>Customer Feedback (CSAT)</span>
-                  <span>handles support/queries; rates caller sentiment &amp; satisfaction.</span>
-                </div>
+              <p>Decides what the automatic post-call rating evaluates and which columns appear on the <strong>Ratings</strong> page for this agent. Pick the one that matches the agent's job:</p>
+              <div className="docs2__table-wrap">
+                <table className="docs2__table">
+                  <thead><tr><th>Template</th><th>Use it when the agent…</th></tr></thead>
+                  <tbody>
+                    <tr><td>Candidate Screening — skill scores</td><td>interviews/tests a candidate; rates skills.</td></tr>
+                    <tr><td>Lead Qualification — lead quality</td><td>checks if a prospect is interested; scores lead quality.</td></tr>
+                    <tr><td>Sales / Client Interest</td><td>pitches/sells; scores conversion likelihood.</td></tr>
+                    <tr><td>Appointment Confirmation</td><td>confirms or reschedules a booking.</td></tr>
+                    <tr><td>Customer Feedback (CSAT)</td><td>handles support/queries; rates caller sentiment &amp; satisfaction.</td></tr>
+                  </tbody>
+                </table>
               </div>
-              <div className="ar-tip">
-                <Lightbulb size={16} />
-                <span>
-                  For a support/queries agent, choose <strong>Customer Feedback (CSAT)</strong>
-                  {" "}— it measures how the caller felt, not skills. To actually capture the
-                  caller's name and their question, use <strong>Extraction</strong> below.
-                </span>
+              <div className="docs2__note docs2__note--tip">
+                <p>For a support/queries agent, choose <strong>Customer Feedback (CSAT)</strong> — it measures how the caller felt, not skills. To actually capture the caller's name and their question, use <strong>Extraction</strong> below.</p>
               </div>
-
               <h3>Post Call Tasks</h3>
               <ul>
                 <li><strong>Webhook URL</strong> — optional; all call execution data is POSTed here after the call.</li>
-                <li>
-                  <strong>Summarization</strong> — when ON, every call gets a short auto-summary
-                  you can read in the call detail. Recommended for support and screening agents.
-                </li>
+                <li><strong>Summarization</strong> — when ON, every call gets a short auto-summary you can read in the call detail. Recommended for support and screening agents.</li>
               </ul>
-
               <h3>Extractions</h3>
-              <p>
-                When ON, after each call the system pulls <strong>structured data</strong> out
-                of the conversation using the prompt you write. This is how you capture
-                specific fields — name, query, phone, resolved/not — without "rating" anyone.
-              </p>
-              <div className="ar-example">
-                Example extraction prompt:
-                <br />
-                <em>
-                  "From this Telugu support call, extract — name: the caller's full name;
-                  query: a one-line summary of their question; resolved: true if answered,
-                  false if it needs the team. Return only JSON with those keys."
-                </em>
+              <p>When ON, after each call the system pulls <strong>structured data</strong> out of the conversation using the prompt you write. This is how you capture specific fields — name, query, phone, resolved/not — without "rating" anyone.</p>
+              <div className="docs2__note docs2__note--info">
+                <p>
+                  Example extraction prompt:<br />
+                  <em>"From this Telugu support call, extract — name: the caller's full name; query: a one-line summary of their question; resolved: true if answered, false if it needs the team. Return only JSON with those keys."</em>
+                </p>
               </div>
             </section>
 
-            <section id="inbound-tab" className="ar-section">
-              <h2><PhoneIncoming size={18} /> 8 · Inbound tab — receiving calls</h2>
-              <p>
-                To let people <strong>call the agent</strong>, assign a phone number here. Open
-                the Inbound tab, find the number, and click <strong>Assign</strong>. When
-                someone dials that number, this agent answers.
-              </p>
-              <p>
-                An agent can do both: place outbound calls (via campaigns/test calls) <em>and</em>
-                {" "}answer inbound calls on its assigned number — they don't conflict.
-              </p>
+            <section id="inbound-tab">
+              <h2>8 · Inbound tab — receiving calls</h2>
+              <p>To let people <strong>call the agent</strong>, assign a phone number here. Open the Inbound tab, find the number, and click <strong>Assign</strong>. When someone dials that number, this agent answers.</p>
+              <p>An agent can do both: place outbound calls (via campaigns/test calls) <em>and</em> answer inbound calls on its assigned number — they don't conflict.</p>
             </section>
 
-            <section id="save-test" className="ar-section">
+            <section id="save-test">
               <h2>9 · Save &amp; test the agent</h2>
               <ul>
                 <li><strong>Save agent</strong> — saves all tabs. Always save after changes.</li>
                 <li><strong>Test Call → Get call from agent</strong> — enter your number; the agent calls you so you can hear it live.</li>
                 <li><strong>Chat with agent</strong> — try the agent's responses in text first, without spending a call.</li>
               </ul>
-              <div className="ar-tip">
-                <Lightbulb size={16} />
-                <span>
-                  After changing the voice or welcome, test <strong>twice</strong> — the first
-                  call re-renders the welcome audio, the next one plays it instantly.
-                </span>
+              <div className="docs2__note docs2__note--tip">
+                <p>After changing the voice or welcome, test <strong>twice</strong> — the first call re-renders the welcome audio, the next one plays it instantly.</p>
               </div>
             </section>
 
-            <section id="recipes" className="ar-section">
+            <section id="recipes">
               <h2>10 · Use-case recipes</h2>
               <p>Practical end-to-end settings for the most common agent types.</p>
 
-              <div className="ar-recipe">
-                <h3>A · English candidate-screening interviewer</h3>
-                <ul>
-                  <li><strong>Agent prompt:</strong> "You are a technical interviewer… ask the questions, never reveal answers."</li>
-                  <li><strong>Audio:</strong> Language English · STT Deepgram/Cartesia · TTS Cartesia <code>sonic-3</code>, an English voice.</li>
-                  <li><strong>Analytics:</strong> Rating template <strong>Candidate Screening</strong> · Summarization ON.</li>
-                  <li><strong>Knowledge base:</strong> not needed.</li>
-                </ul>
-              </div>
+              <h3>A · English candidate-screening interviewer</h3>
+              <ul>
+                <li><strong>Agent prompt:</strong> "You are a technical interviewer… ask the questions, never reveal answers."</li>
+                <li><strong>Audio:</strong> Language English · STT Deepgram/Cartesia · TTS Cartesia <code>sonic-3</code>, an English voice.</li>
+                <li><strong>Analytics:</strong> Rating template <strong>Candidate Screening</strong> · Summarization ON.</li>
+                <li><strong>Knowledge base:</strong> not needed.</li>
+              </ul>
 
-              <div className="ar-recipe">
-                <h3>B · Telugu customer-support / queries agent</h3>
-                <ul>
-                  <li><strong>Agent prompt:</strong> "You are an inbound Telugu support agent… answer the caller's questions, escalate if unsure."</li>
-                  <li><strong>Welcome:</strong> short Telugu greeting (~5s).</li>
-                  <li><strong>Audio:</strong> Language Telugu · STT <strong>Sarvam</strong> · TTS Cartesia <code>sonic-3</code> with a Telugu voice (or Sarvam <code>bulbul</code>).</li>
-                  <li><strong>LLM:</strong> link a <strong>Knowledge Base</strong> with your FAQs so it can actually answer.</li>
-                  <li><strong>Analytics:</strong> Rating template <strong>Customer Feedback (CSAT)</strong> · <strong>Extraction ON</strong> (capture name + query) · Summarization ON.</li>
-                  <li><strong>Inbound:</strong> assign your inbound number.</li>
-                </ul>
-              </div>
+              <h3>B · Telugu customer-support / queries agent</h3>
+              <ul>
+                <li><strong>Agent prompt:</strong> "You are an inbound Telugu support agent… answer the caller's questions, escalate if unsure."</li>
+                <li><strong>Welcome:</strong> short Telugu greeting (~5s).</li>
+                <li><strong>Audio:</strong> Language Telugu · STT <strong>Sarvam</strong> · TTS Cartesia <code>sonic-3</code> with a Telugu voice (or Sarvam <code>bulbul</code>).</li>
+                <li><strong>LLM:</strong> link a <strong>Knowledge Base</strong> with your FAQs so it can actually answer.</li>
+                <li><strong>Analytics:</strong> Rating template <strong>Customer Feedback (CSAT)</strong> · <strong>Extraction ON</strong> (capture name + query) · Summarization ON.</li>
+                <li><strong>Inbound:</strong> assign your inbound number.</li>
+              </ul>
 
-              <div className="ar-recipe">
-                <h3>C · Lead-qualification / sales agent</h3>
-                <ul>
-                  <li><strong>Agent prompt:</strong> "You qualify leads for… ask about need, budget, timeline."</li>
-                  <li><strong>Audio:</strong> match language to your audience.</li>
-                  <li><strong>Analytics:</strong> Rating template <strong>Lead Qualification</strong> or <strong>Sales / Client Interest</strong> · Extraction ON for contact details.</li>
-                </ul>
-              </div>
+              <h3>C · Lead-qualification / sales agent</h3>
+              <ul>
+                <li><strong>Agent prompt:</strong> "You qualify leads for… ask about need, budget, timeline."</li>
+                <li><strong>Audio:</strong> match language to your audience.</li>
+                <li><strong>Analytics:</strong> Rating template <strong>Lead Qualification</strong> or <strong>Sales / Client Interest</strong> · Extraction ON for contact details.</li>
+              </ul>
 
-              <div className="ar-recipe">
-                <h3>D · Appointment-confirmation / reminder agent</h3>
-                <ul>
-                  <li><strong>Agent prompt:</strong> "You confirm appointments… confirm, or offer to reschedule."</li>
-                  <li><strong>Welcome:</strong> include the booking detail via a <code>{"{variable}"}</code>.</li>
-                  <li><strong>Analytics:</strong> Rating template <strong>Appointment Confirmation</strong>.</li>
-                </ul>
-              </div>
+              <h3>D · Appointment-confirmation / reminder agent</h3>
+              <ul>
+                <li><strong>Agent prompt:</strong> "You confirm appointments… confirm, or offer to reschedule."</li>
+                <li><strong>Welcome:</strong> include the booking detail via a <code>{"{variable}"}</code>.</li>
+                <li><strong>Analytics:</strong> Rating template <strong>Appointment Confirmation</strong>.</li>
+              </ul>
             </section>
-
-            <div className="agents-readme__footer">
-              <Link to="/agents" className="agents-readme__back">
-                <ArrowLeft size={15} /> Back to Agents
-              </Link>
-            </div>
           </div>
-        </div>
+        </main>
       </div>
     </div>
   );
