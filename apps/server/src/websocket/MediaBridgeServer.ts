@@ -1802,6 +1802,27 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     // manual timer extension needed.
   }
 
+  let sttReconnectAttempts = 0;
+  const STT_MAX_RECONNECTS = 6;
+  // Capped, backed-off STT reconnect. The old close handlers blindly retried
+  // every 500ms forever, so a bad/expired STT key spun a ~2/sec reconnect storm
+  // for the whole call. Cap the attempts and back off exponentially; after the
+  // cap, give up (logged) instead of hammering the provider.
+  function scheduleSttReconnect(): void {
+    if (isClosed) return;
+    sttWs = null;
+    if (sttReconnectAttempts >= STT_MAX_RECONNECTS) {
+      convo(`[STT] PERMANENTLY DOWN for ${agent.sttProvider} after ${STT_MAX_RECONNECTS} reconnect attempts — candidate audio will NOT be transcribed.`);
+      console.error(`[MediaBridge] STT (${agent.sttProvider}) gave up after ${STT_MAX_RECONNECTS} reconnects`);
+      return;
+    }
+    sttReconnectAttempts++;
+    const delay = Math.min(500 * 2 ** (sttReconnectAttempts - 1), 8000);
+    setTimeout(() => {
+      if (!isClosed) connectStt();
+    }, delay);
+  }
+
   function connectStt(): void {
     if (isClosed) return;
     if (!creds.stt.apiKey) {
@@ -1827,9 +1848,8 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
         (err) => console.error("[MediaBridge] Sarvam STT error:", err.message),
         () => {
           if (!isClosed) {
-            log(`[MediaBridge] STT closed — reconnecting in 500ms`);
-            sttWs = null;
-            setTimeout(connectStt, 500);
+            log(`[MediaBridge] STT closed — scheduling reconnect`);
+            scheduleSttReconnect();
           }
         },
         handleUtteranceEnd,
@@ -1850,8 +1870,7 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
         (err) => console.error("[MediaBridge] Cartesia STT error:", err.message),
         () => {
           if (!isClosed) {
-            sttWs = null;
-            setTimeout(connectStt, 500);
+            scheduleSttReconnect();
           }
         }
       );
@@ -1870,8 +1889,7 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
         (err) => console.error("[MediaBridge] Deepgram error:", err.message),
         () => {
           if (!isClosed) {
-            sttWs = null;
-            setTimeout(connectStt, 500);
+            scheduleSttReconnect();
           }
         },
         Math.max(100, agent.endpointingMs),
@@ -2193,6 +2211,10 @@ function handleGeminiSession(
         if (!text.trim()) return;
         sequenceNumber++;
         const speaker = role === "assistant" ? "assistant" : "user";
+        // Candidate speech resets the silence timer (agent audio also resets it
+        // in onAudioChunk), so we only hang up on genuine dead air from BOTH
+        // sides — never while the candidate is actually talking.
+        if (speaker === "user") resetSilenceTimer();
         transcriptParts.push({ speaker, text });
         void prisma.callTurn.create({
           data: { callId, speaker, sequence: sequenceNumber, text }
@@ -2324,18 +2346,26 @@ async function finalizeCallRecord(callId: string, reason: string, agent: AgentCo
     // skewed dashboard counts. A silence-timeout with any transcript is a
     // completed screening that ended via silence; with no transcript at all
     // it's still "no-answer".
-    const hasAnyTurn = (call.turns ?? []).length > 0;
+    // Gate "completed" on actual CANDIDATE participation, not just any turn —
+    // the welcome itself is an assistant turn, so a call where the candidate
+    // never spoke (dropped during the welcome, hard-timeout with no answer,
+    // silence with no reply) must NOT be recorded as a completed screening.
+    const hasCandidateTurn = (call.turns ?? []).some((t) => t.speaker !== "assistant");
     const statusMap: Record<string, string> = {
       completed: "completed",
-      timeout: "completed",
-      "silence-timeout": hasAnyTurn ? "completed" : "no-answer",
-      disconnected: "completed",
+      timeout: hasCandidateTurn ? "completed" : "no-answer",
+      "silence-timeout": hasCandidateTurn ? "completed" : "no-answer",
+      disconnected: hasCandidateTurn ? "completed" : "no-answer",
       error: "failed"
     };
     const finalStatus = statusMap[reason] ?? "completed";
 
     const endedAt = new Date();
-    const durationSeconds = Math.floor((endedAt.getTime() - call.startedAt.getTime()) / 1000);
+    // Bill from pickup (answeredAt) when available, NOT from ring start, so ring
+    // time isn't charged as talk time (which inflated cost + quota). Falls back
+    // to startedAt only when answeredAt is missing.
+    const billingStart = call.answeredAt ?? call.startedAt;
+    const durationSeconds = Math.max(0, Math.floor((endedAt.getTime() - billingStart.getTime()) / 1000));
 
     const transcriptText = call.turns
       .map((t) => `${t.speaker === "assistant" ? "Agent" : "Candidate"}: ${t.text}`)
@@ -2375,6 +2405,33 @@ async function finalizeCallRecord(callId: string, reason: string, agent: AgentCo
           lastCalledAt: endedAt
         }
       });
+    }
+
+    // Release the call worker immediately. It otherwise blocks on the Plivo
+    // status webhook (which can be missed on a signature/URL mismatch) or a
+    // 10-minute hard cap; the bridge knows the call is over right now.
+    try {
+      const writtenStatus = alreadyTerminal ? call.status : finalStatus;
+      const { notifyCallCompleted } = await import("../workers/callCompletion.js");
+      notifyCallCompleted(callId, writtenStatus);
+
+      // Deliver to any org-configured outbound webhook subscriptions so
+      // results can flow into an ATS/CRM without per-customer code.
+      const { dispatchWebhookEvent } = await import("../services/webhooks/WebhookDispatcher.js");
+      void dispatchWebhookEvent(
+        call.organizationId,
+        writtenStatus === "failed" || writtenStatus === "no-answer" ? "call.failed" : "call.completed",
+        {
+          callId,
+          status: writtenStatus,
+          durationSeconds,
+          targetName: call.targetName,
+          targetPhone: call.targetPhone,
+          summaryText: summaryText ?? null
+        }
+      );
+    } catch {
+      /* best-effort */
     }
   } catch (err) {
     console.error("[finalizeCallRecord] error:", (err as Error).message);

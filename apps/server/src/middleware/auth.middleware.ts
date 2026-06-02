@@ -29,6 +29,7 @@ interface CachedUser {
   role: string;
   isActive: boolean;
   isPlatformAdmin: boolean;
+  email: string;
 }
 const USER_CACHE_TTL_MS = 30_000;
 const userCache = new Map<string, { user: CachedUser; expiresAt: number }>();
@@ -41,7 +42,7 @@ async function loadUser(userId: string): Promise<CachedUser | null> {
   }
   const fresh = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, organizationId: true, role: true, isActive: true, isPlatformAdmin: true }
+    select: { id: true, organizationId: true, role: true, isActive: true, isPlatformAdmin: true, email: true }
   });
   if (!fresh) {
     userCache.delete(userId);
@@ -107,6 +108,7 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
       organizationId: user.organizationId,
       role: normalizeRole(user.role),
       isPlatformAdmin: user.isPlatformAdmin,
+      email: user.email,
       tokenJti: payload.jti,
       tokenExp: payload.exp
     };

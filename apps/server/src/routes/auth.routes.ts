@@ -23,6 +23,12 @@ const loginSchema = z.object({
   password: z.string().min(1)
 });
 
+// A valid bcrypt hash computed once at startup. Failed logins (no user /
+// inactive / no stored hash) compare against this so every login path does
+// the same bcrypt work — removing the timing side-channel that otherwise
+// reveals which emails exist.
+const DUMMY_BCRYPT_HASH = bcrypt.hashSync("invalid-placeholder-password", 10);
+
 function slugifyOrganizationName(name: string) {
   return name
     .toLowerCase()
@@ -151,28 +157,20 @@ authRoutes.post(
     const payload = loginSchema.parse(req.body);
     const email = payload.email.toLowerCase();
 
+    // Single query that also pulls passwordHash, so there is no second
+    // round-trip and no early return before the bcrypt step.
     const user = await prisma.user.findUnique({
       where: { email },
-      select: selectUserWithOrganization()
+      select: { ...selectUserWithOrganization(), passwordHash: true }
     });
 
-    if (!user || !user.isActive) {
-      res.status(401).json({ message: "Invalid email or password." });
-      return;
-    }
+    // Always run a bcrypt comparison (dummy hash when the user is missing or
+    // has no stored hash) so response latency is constant regardless of
+    // whether the email exists — closes the enumeration timing channel.
+    const hashToCompare = user?.passwordHash ?? DUMMY_BCRYPT_HASH;
+    const passwordMatches = await bcrypt.compare(payload.password, hashToCompare);
 
-    const userRecord = await prisma.user.findUnique({
-      where: { id: user.id },
-      select: {
-        passwordHash: true
-      }
-    });
-
-    const isValidPassword = userRecord?.passwordHash
-      ? await bcrypt.compare(payload.password, userRecord.passwordHash)
-      : false;
-
-    if (!isValidPassword) {
+    if (!user || !user.isActive || !user.passwordHash || !passwordMatches) {
       res.status(401).json({ message: "Invalid email or password." });
       return;
     }
@@ -183,10 +181,14 @@ authRoutes.post(
       role: normalizeRole(user.role)
     });
 
+    // Never return the password hash to the client.
+    const safeUser: Record<string, unknown> = { ...user };
+    delete safeUser.passwordHash;
+
     res.json({
       token,
       user: {
-        ...user,
+        ...safeUser,
         role: normalizeRole(user.role)
       }
     });

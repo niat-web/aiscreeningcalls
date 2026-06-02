@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { useBalances, type ProviderBalance } from "@/hooks/useBalances";
+import { useWalletUsage } from "@/hooks/useWallet";
 
 const PROVIDER_META: Record<
   ProviderBalance["provider"],
@@ -53,6 +54,7 @@ function formatTime(iso: string) {
 
 export function BalancesPanel() {
   const { data: balances = [], isLoading, isFetching, refetch, dataUpdatedAt } = useBalances();
+  const { data: usage } = useWalletUsage();
   const queryClient = useQueryClient();
 
   function handleRefresh() {
@@ -222,6 +224,80 @@ export function BalancesPanel() {
           </div>
         )}
       </Card>
+
+      {/* F8: usage & spend breakdown (wallet burn-down + per-agent spend). */}
+      {usage ? (
+        <Card className="form-card">
+          <div className="section-title" style={{ marginBottom: 4 }}>
+            Usage &amp; spend this month
+          </div>
+          {usage.lowBalance ? (
+            <div
+              style={{
+                marginTop: 8,
+                marginBottom: 4,
+                padding: "8px 12px",
+                borderRadius: 8,
+                background: "var(--amber-soft, #fff7eb)",
+                color: "var(--amber, #b45309)",
+                fontSize: 13,
+                fontWeight: 600
+              }}
+            >
+              ⚠ Low balance — about ₹{Math.max(0, usage.balance).toLocaleString("en-IN")} left
+              {usage.projectedDaysRemaining != null
+                ? ` (~${usage.projectedDaysRemaining} day(s) at the current rate)`
+                : ""}
+              .
+            </div>
+          ) : null}
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+              gap: 12,
+              marginTop: 10
+            }}
+          >
+            {[
+              { label: "Balance", value: `₹${usage.balance.toLocaleString("en-IN")}` },
+              { label: "Spent (month)", value: `₹${usage.spent.toLocaleString("en-IN")}` },
+              { label: "Minutes used", value: usage.minutesUsed.toLocaleString("en-IN") },
+              {
+                label: "Runway",
+                value: usage.projectedDaysRemaining != null ? `~${usage.projectedDaysRemaining}d` : "—"
+              }
+            ].map((m) => (
+              <div key={m.label} style={{ border: "1px solid var(--card-border)", borderRadius: 12, padding: 14 }}>
+                <div style={{ fontSize: 22, fontWeight: 700 }}>{m.value}</div>
+                <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 4 }}>{m.label}</div>
+              </div>
+            ))}
+          </div>
+          {usage.byAgent.length > 0 ? (
+            <div style={{ marginTop: 16 }}>
+              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 4 }}>Top spend by agent</div>
+              {usage.byAgent.slice(0, 5).map((a) => (
+                <div
+                  key={a.agentId ?? a.name}
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    fontSize: 13,
+                    padding: "6px 0",
+                    borderTop: "1px solid var(--card-border)"
+                  }}
+                >
+                  <span>{a.name}</span>
+                  <span style={{ color: "var(--text-muted)" }}>
+                    {a.minutes} min · ₹{a.cost.toLocaleString("en-IN")}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </Card>
+      ) : null}
     </div>
   );
 }

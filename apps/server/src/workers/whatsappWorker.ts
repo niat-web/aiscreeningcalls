@@ -109,23 +109,35 @@ whatsappQueue.process(CONCURRENCY, async (job) => {
       data: { sentCount: { increment: 1 } }
     });
   } catch (err) {
-    const message = (err as Error).message ?? "Unknown send error";
+    const message = ((err as Error).message ?? "Unknown send error").slice(0, 500);
+    // Transient (network / rate-limit / 5xx) failures should self-heal via
+    // Bull's attempts+backoff. Permanent failures (e.g. number not on
+    // WhatsApp, 4xx) are recorded as failed for the manual Retry button — we
+    // never retry those indefinitely.
+    const transient = /\b(429|5\d\d|ETIMEDOUT|ECONNRESET|ENOTFOUND|EAI_AGAIN|fetch failed|network|timeout)\b/i.test(
+      message
+    );
+    const attempts = job.opts?.attempts ?? 1;
+    const isLastAttempt = job.attemptsMade + 1 >= attempts;
+
+    if (transient && !isLastAttempt) {
+      // Leave the recipient "queued" (so the retry's status guard lets it
+      // through) and rethrow so Bull re-sends with backoff.
+      console.warn(
+        `[whatsappWorker] Transient send failure for ${recipientId} (attempt ${job.attemptsMade + 1}/${attempts}); retrying: ${message}`
+      );
+      throw err;
+    }
+
     console.error(`[whatsappWorker] Send failed for ${recipientId}: ${message}`);
     await prisma.whatsappRecipient.update({
       where: { id: recipientId },
-      data: {
-        status: "failed",
-        failedAt: new Date(),
-        errorMessage: message.slice(0, 500)
-      }
+      data: { status: "failed", failedAt: new Date(), errorMessage: message }
     });
     await prisma.whatsappCampaign.update({
       where: { id: campaignId },
       data: { failedCount: { increment: 1 } }
     });
-    // Don't throw — letting Bull retry indefinitely would burn quota on
-    // permanent failures (e.g., number not on WhatsApp). User can use
-    // the manual Retry button to re-send.
   }
 
   // Small pacing delay before this worker slot picks up its next job.

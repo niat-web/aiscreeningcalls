@@ -21,27 +21,23 @@ const MULAW_DECODE = new Int16Array(256);
   }
 })();
 
-// ── Mulaw encode table (13-bit magnitude → mulaw byte) ───────────────────────
-const MULAW_ENCODE = new Uint8Array(8192);
-(function buildEncodeTable() {
+// ── Mulaw encode (G.711) ─────────────────────────────────────────────────────
+// Computed inline rather than via a lookup table. The previous 8192-entry table
+// only covered magnitudes 0..8191, so any |sample| >= 8192 indexed past the end
+// (undefined) and collapsed to a sign-only byte — corrupting all moderately
+// loud audio sent to Plivo. This is the standard G.711 reference implementation
+// (matches SarvamTtsService.pcm16ToMulaw) and is correct across the full range.
+function linearToMulaw(sample: number): number {
   const BIAS = 0x84;
   const CLIP = 32635;
-  for (let i = 0; i < 8192; i++) {
-    let sample = Math.min(i, CLIP);
-    sample += BIAS;
-    let exponent = 7;
-    for (let expMask = 0x4000; exponent > 0; exponent--, expMask >>= 1) {
-      if (sample & expMask) break;
-    }
-    const mantissa = (sample >> (exponent + 3)) & 0x0f;
-    MULAW_ENCODE[i] = ~(((exponent << 4) | mantissa)) & 0xff;
-  }
-})();
-
-function linearToMulaw(sample: number): number {
-  const sign = sample < 0 ? 0x80 : 0;
-  const magnitude = Math.min(Math.abs(sample), 32635);
-  return MULAW_ENCODE[magnitude] | sign;
+  let sign = (sample >> 8) & 0x80;
+  if (sign) sample = -sample;
+  if (sample > CLIP) sample = CLIP;
+  sample += BIAS;
+  let exponent = 7;
+  for (let expMask = 0x4000; (sample & expMask) === 0 && exponent > 0; exponent--, expMask >>= 1);
+  const mantissa = (sample >> (exponent + 3)) & 0x0f;
+  return ~(sign | (exponent << 4) | mantissa) & 0xff;
 }
 
 /** Decode mulaw 8kHz buffer → PCM s16le 16kHz buffer (upsample 2x) */
@@ -154,7 +150,13 @@ export class GeminiLiveService {
         },
         systemInstruction: {
           parts: [{ text: config.systemPrompt }]
-        }
+        },
+        // Stream text transcriptions of BOTH sides of the audio conversation.
+        // Without these, an AUDIO-modality session produces no candidate
+        // transcript (and usually no assistant text), leaving the call record,
+        // summary, extraction and rating empty for gemini-live agents.
+        inputAudioTranscription: {},
+        outputAudioTranscription: {}
       }
     };
 
@@ -180,6 +182,18 @@ export class GeminiLiveService {
         return;
       }
 
+      // Streamed transcriptions of BOTH sides (enabled via in/outputAudio-
+      // Transcription in the setup). These are the real source of the call
+      // transcript for an AUDIO-modality session.
+      const inputTranscription = serverContent.inputTranscription as { text?: string } | undefined;
+      if (inputTranscription?.text) {
+        callbacks.onTranscript(inputTranscription.text, "user");
+      }
+      const outputTranscription = serverContent.outputTranscription as { text?: string } | undefined;
+      if (outputTranscription?.text) {
+        callbacks.onTranscript(outputTranscription.text, "assistant");
+      }
+
       // Extract audio parts from modelTurn
       const modelTurn = serverContent.modelTurn as Record<string, unknown> | undefined;
       if (modelTurn?.parts) {
@@ -194,11 +208,6 @@ export class GeminiLiveService {
             if (mulawBuffer.length > 0) {
               callbacks.onAudioChunk(mulawBuffer);
             }
-          }
-
-          // Text part (transcript of what the model said)
-          if (typeof part.text === "string") {
-            callbacks.onTranscript(part.text, "assistant");
           }
         }
       }
@@ -263,13 +272,29 @@ export class GeminiLiveService {
 
   /** Close the Gemini WebSocket connection */
   close(): void {
-    if (this.ws) {
-      if (this.ws.readyState === WebSocket.OPEN) {
-        this.ws.close(1000, "Call ended");
-      }
-      this.ws = null;
-    }
+    const ws = this.ws;
+    this.ws = null;
     this.isSetupDone = false;
+    if (!ws) return;
+    // Close on CONNECTING too — a call that ends during the ~100-300ms Gemini
+    // handshake would otherwise leave an orphaned socket that finishes
+    // connecting and keeps a billable session streaming with no consumer.
+    if (ws.readyState === WebSocket.CONNECTING || ws.readyState === WebSocket.OPEN) {
+      try {
+        ws.close(1000, "Call ended");
+      } catch {
+        /* ignore */
+      }
+    }
+    // Hard fallback: if it still hasn't closed shortly after, terminate it.
+    const t = setTimeout(() => {
+      try {
+        if (ws.readyState !== WebSocket.CLOSED) ws.terminate();
+      } catch {
+        /* ignore */
+      }
+    }, 2000);
+    t.unref?.();
   }
 
   get isConnected(): boolean {

@@ -613,6 +613,20 @@ ${transcript}`;
         at: new Date().toISOString()
       });
 
+      // Also deliver to any org-configured outbound webhook subscriptions
+      // (separate channel from the in-app notification fan-out above).
+      try {
+        const { dispatchWebhookEvent } = await import("../webhooks/WebhookDispatcher.js");
+        void dispatchWebhookEvent(call.organizationId, "rating.created", {
+          callId,
+          candidateName,
+          overallRating: overall,
+          agentName: call.agent?.name ?? null
+        });
+      } catch {
+        /* best-effort */
+      }
+
       return { status: "rated" };
     } catch (err) {
       const msg = (err as Error).message;

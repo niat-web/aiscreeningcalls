@@ -97,13 +97,14 @@ export function verifyPlivoSignatureLenient(req: Request, authToken: string | un
   const result = verifyPlivoSignatureWithToken(req, authToken ?? "");
   if (result.ok) return result;
 
-  if (env.NODE_ENV === "production") {
+  // Fail CLOSED by default. Only an explicit PLIVO_SIGNATURE_INSECURE=true
+  // opt-in (intended for local dev against tunneled webhooks) downgrades a
+  // failure to a warning. Production/staging always reject forged webhooks.
+  if (!env.PLIVO_SIGNATURE_INSECURE) {
     return result;
   }
-  // Non-prod: warn but accept. Devs explicitly opting into strict mode can
-  // set NODE_ENV=production locally.
   console.warn(
-    `[plivoSignature] WARNING (dev): signature check failed (${result.reason}) on ${req.method} ${req.originalUrl} — accepting because NODE_ENV != "production".`
+    `[plivoSignature] WARNING: signature check failed (${result.reason}) on ${req.method} ${req.originalUrl} — accepting because PLIVO_SIGNATURE_INSECURE=true.`
   );
-  return { ok: true, reason: `dev-bypass:${result.reason}` };
+  return { ok: true, reason: `insecure-bypass:${result.reason}` };
 }

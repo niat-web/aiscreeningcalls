@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { CurrentUser, UserRole } from "@/types";
+import { queryClient } from "@/lib/queryClient";
 
 export const AUTH_TOKEN_STORAGE_KEY = "screening.auth.token";
 
@@ -89,5 +90,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       workspaceName: "Workspace",
       workspaceSlug: "workspace"
     });
+    // Drop every cached query so the next user on a shared browser tab never
+    // sees the previous tenant's data. Runs for BOTH the logout button and the
+    // 401 interceptor, since both go through clearSession. Cancel in-flight
+    // fetches first so a late response can't repopulate the cache.
+    try {
+      queryClient.cancelQueries();
+      queryClient.clear();
+    } catch {
+      /* no-op if the client isn't ready */
+    }
   }
 }));

@@ -57,15 +57,13 @@ export function auditMiddleware(req: Request, res: Response, next: NextFunction)
 
     void (async () => {
       try {
-        const user = await prisma.user.findUnique({
-          where: { id: auth.userId },
-          select: { email: true }
-        });
         await prisma.auditEvent.create({
           data: {
             organizationId: auth.organizationId,
             userId: auth.userId,
-            userEmail: user?.email ?? null,
+            // Read from the auth cache (set in authMiddleware) instead of a
+            // per-mutation DB lookup.
+            userEmail: auth.email ?? null,
             userRole: auth.role,
             action: deriveAction(method, path),
             method,

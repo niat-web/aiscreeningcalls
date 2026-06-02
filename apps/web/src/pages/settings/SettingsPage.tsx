@@ -20,13 +20,12 @@ import { usePlatformStatus } from "@/hooks/usePlatform";
 import { AiCredentialsManager } from "@/components/settings/AiCredentialsManager";
 import { TelephonyCredentialsManager } from "@/components/settings/TelephonyCredentialsManager";
 import { BalancesPanel } from "@/components/settings/BalancesPanel";
-import { AuditLogPanel } from "@/components/settings/AuditLogPanel";
 import { DeveloperPanel } from "@/components/settings/DeveloperPanel";
 import { OrganizationPlanCard } from "@/components/settings/OrganizationPlanCard";
 import { toast } from "@/components/ui/Toast";
 
 interface SettingsPageProps {
-  tab: "workspace" | "usage" | "balances" | "providers" | "ai-services" | "storage" | "team" | "audit" | "developer";
+  tab: "workspace" | "usage" | "balances" | "providers" | "ai-services" | "storage" | "team" | "developer";
 }
 
 // Voice language code → display label, for the Voice Library filter chips.
@@ -253,7 +252,6 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
         ) : null}
         <NavLink to="/settings/storage" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Storage</NavLink>
         <NavLink to="/settings/team" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Users & Roles</NavLink>
-        <NavLink to="/settings/audit" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Audit Log</NavLink>
         {canSeeDeveloper ? (
           <NavLink to="/settings/developer" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Developer</NavLink>
         ) : null}
@@ -299,9 +297,6 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
 
       {/* ─── Balances ──────────────────────────────────────────────── */}
       {tab === "balances" && canSeeInfra ? <BalancesPanel /> : null}
-
-      {/* ─── Audit Log ─────────────────────────────────────────────── */}
-      {tab === "audit" ? <AuditLogPanel /> : null}
 
       {/* ─── Developer ─────────────────────────────────────────────── */}
       {tab === "developer" && canSeeDeveloper ? <DeveloperPanel /> : null}

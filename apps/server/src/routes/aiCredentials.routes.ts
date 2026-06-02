@@ -3,6 +3,7 @@ import { prisma } from "../db/prisma.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import type { Response } from "express";
 import { encryptJson, decryptJson } from "../utils/crypto.js";
+import { maskSecret } from "../utils/viewModels.js";
 import { ensurePlatformAiCredentials, getPlatformOrgId } from "../services/credentials/EnvCredentialSeeder.js";
 
 export const aiCredentialRoutes = Router();
@@ -59,8 +60,11 @@ function toViewModel(c: { id: string; provider: string; name: string; isDefault:
     provider: c.provider,
     name: c.name,
     isDefault: c.isDefault,
-    // Return full plaintext apiKey to the frontend for editing/viewing.
-    apiKey: config.apiKey ?? "",
+    // SECURITY: never emit the raw key. These credentials are platform-central
+    // and shared across tenants, so org admins/managers (who can read this list
+    // to assign credentials to agents) must only ever see a masked value. To
+    // change a key, submit a new one; a masked/blank value is treated as "keep".
+    apiKey: maskSecret(config.apiKey),
     defaultModel: config.defaultModel ?? "",
     defaultVoiceId: config.defaultVoiceId ?? "",
     sttModel: config.sttModel ?? "",
@@ -322,7 +326,10 @@ aiCredentialRoutes.patch(
 
     const newApiKey = readStr(body.apiKey).trim();
     const newConfig: CredentialConfig = {
-      apiKey: newApiKey || existingConfig.apiKey,
+      // A masked (•••) or blank submission means "keep the existing key" — the
+      // GET path only ever returns a masked key, so an unchanged edit round-trips
+      // the mask back here and must NOT overwrite the real secret.
+      apiKey: newApiKey && !newApiKey.includes("•") ? newApiKey : existingConfig.apiKey,
       defaultModel: "defaultModel" in body ? readStr(body.defaultModel) || undefined : existingConfig.defaultModel,
       defaultVoiceId: "defaultVoiceId" in body ? readStr(body.defaultVoiceId) || undefined : existingConfig.defaultVoiceId,
       sttModel: "sttModel" in body ? readStr(body.sttModel) || undefined : existingConfig.sttModel,

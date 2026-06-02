@@ -34,6 +34,25 @@ export function useRatings(filters: RatingsFilters = {}) {
   });
 }
 
+export interface RatingsAnalytics {
+  leaderboard: Array<{ agentId: string | null; agentName: string; avgRating: number | null; ratedCount: number }>;
+  distribution: Array<{ bucket: number; count: number }>;
+  totalRated: number;
+  avgOverall: number | null;
+}
+
+// F2: org-wide ratings intelligence (agent leaderboard, score distribution).
+export function useRatingsAnalytics() {
+  return useQuery({
+    queryKey: ["ratings", "analytics"],
+    staleTime: 60_000,
+    queryFn: async () => {
+      const res = await api.get<RatingsAnalytics>("/ratings/analytics");
+      return res.data;
+    }
+  });
+}
+
 export function useRatingsByPhone(phone?: string) {
   return useQuery({
     queryKey: ["ratings", "by-phone", phone],

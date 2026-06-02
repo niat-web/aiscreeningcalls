@@ -1,4 +1,5 @@
 import { Router } from "express";
+import crypto from "node:crypto";
 import multer from "multer";
 import { requireRoles } from "../middleware/auth.middleware.js";
 import { prisma } from "../db/prisma.js";
@@ -50,7 +51,11 @@ campaignRoutes.get(
         where,
         include: { agent: true },
         orderBy: { createdAt: "desc" },
-        ...(paginated ? { skip, take: limit } : {})
+        // Always bound the result set: paginate when params are present, else
+        // cap the legacy array response at 200 so it can never return an org's
+        // entire campaign history in one unbounded query.
+        skip: paginated ? skip : 0,
+        take: paginated ? limit : 200
       }),
       prisma.campaign.count({ where })
     ]);
@@ -268,44 +273,47 @@ campaignRoutes.post(
       campaign.timezone
     );
 
-    // Create a Call record and queue a job for each pending student
-    let queued = 0;
-    for (const student of pendingStudents) {
-      const call = await prisma.call.create({
+    // Create all Call rows and enqueue all jobs in BULK, instead of N serial
+    // awaited round-trips (which blocked the HTTP request for minutes on large
+    // campaigns and could time out). Pre-generate ids so createMany + addBulk
+    // need no re-fetch.
+    const orgId = req.auth!.organizationId;
+    const callRows = pendingStudents.map((student) => ({
+      id: crypto.randomUUID(),
+      organizationId: orgId,
+      campaignId,
+      studentId: student.id,
+      agentId: campaign.agentId,
+      targetName: student.name,
+      targetPhone: student.phone,
+      telephonyProvider: campaign.telephonyProvider,
+      status: "queued",
+      startedAt: new Date()
+    }));
+    await prisma.call.createMany({ data: callRows });
+
+    await callQueue.addBulk(
+      callRows.map((row, i) => ({
         data: {
-          organizationId: req.auth!.organizationId,
+          callId: row.id,
+          organizationId: orgId,
           campaignId,
-          studentId: student.id,
+          studentId: pendingStudents[i].id,
           agentId: campaign.agentId,
-          targetName: student.name,
-          targetPhone: student.phone,
-          telephonyProvider: campaign.telephonyProvider,
-          status: "queued",
-          startedAt: new Date()
+          to: pendingStudents[i].phone,
+          from: campaign.fromNumber,
+          provider: campaign.telephonyProvider
+        } satisfies CallJobData,
+        opts: {
+          attempts: campaign.maxRetries,
+          backoff: { type: "fixed" as const, delay: campaign.retryDelayMinutes * 60 * 1000 },
+          ...(windowResult.delayMs > 0 ? { delay: windowResult.delayMs } : {}),
+          removeOnComplete: 100,
+          removeOnFail: 200
         }
-      });
-
-      const jobData: CallJobData = {
-        callId: call.id,
-        organizationId: req.auth!.organizationId,
-        campaignId,
-        studentId: student.id,
-        agentId: campaign.agentId,
-        to: student.phone,
-        from: campaign.fromNumber,
-        provider: campaign.telephonyProvider
-      };
-
-      await callQueue.add(jobData, {
-        attempts: campaign.maxRetries,
-        backoff: { type: "fixed", delay: campaign.retryDelayMinutes * 60 * 1000 },
-        ...(windowResult.delayMs > 0 ? { delay: windowResult.delayMs } : {}),
-        removeOnComplete: 100,
-        removeOnFail: 200
-      });
-
-      queued++;
-    }
+      }))
+    );
+    const queued = callRows.length;
 
     const message = windowResult.insideWindow
       ? `Campaign started. ${queued} call(s) queued.`
@@ -385,31 +393,35 @@ campaignRoutes.post(
     const skipped = await prisma.call.findMany({
       where: { campaignId, status: "paused" }
     });
-    let requeued = 0;
-    for (const call of skipped) {
-      const targetPhone = call.targetPhone;
-      const agentId = call.agentId ?? campaign.agentId;
-      if (!targetPhone || !agentId) continue;
-      const jobData: CallJobData = {
-        callId: call.id,
-        organizationId: call.organizationId,
-        campaignId: call.campaignId ?? undefined,
-        studentId: call.studentId ?? undefined,
-        agentId,
-        to: targetPhone,
-        from: campaign.fromNumber,
-        provider: campaign.telephonyProvider
-      };
-      await prisma.call.update({ where: { id: call.id }, data: { status: "queued" } });
-      await callQueue.add(jobData, {
-        attempts: 3,
-        backoff: { type: "fixed", delay: 5 * 60 * 1000 },
-        ...(windowResult.delayMs > 0 ? { delay: windowResult.delayMs } : {}),
-        removeOnComplete: 100,
-        removeOnFail: 200
+    const resumable = skipped.filter((c) => c.targetPhone && (c.agentId ?? campaign.agentId));
+    if (resumable.length > 0) {
+      await prisma.call.updateMany({
+        where: { id: { in: resumable.map((c) => c.id) } },
+        data: { status: "queued" }
       });
-      requeued++;
+      await callQueue.addBulk(
+        resumable.map((call) => ({
+          data: {
+            callId: call.id,
+            organizationId: call.organizationId,
+            campaignId: call.campaignId ?? undefined,
+            studentId: call.studentId ?? undefined,
+            agentId: call.agentId ?? campaign.agentId,
+            to: call.targetPhone as string,
+            from: campaign.fromNumber,
+            provider: campaign.telephonyProvider
+          } satisfies CallJobData,
+          opts: {
+            attempts: 3,
+            backoff: { type: "fixed" as const, delay: 5 * 60 * 1000 },
+            ...(windowResult.delayMs > 0 ? { delay: windowResult.delayMs } : {}),
+            removeOnComplete: 100,
+            removeOnFail: 200
+          }
+        }))
+      );
     }
+    const requeued = resumable.length;
 
     const message = windowResult.insideWindow
       ? `Campaign resumed. ${requeued} call(s) re-queued.`
@@ -476,43 +488,35 @@ campaignRoutes.post(
       campaign.timezone
     );
 
-    let requeued = 0;
-    for (const call of retryable) {
-      const targetPhone = call.targetPhone;
-      const agentId = call.agentId ?? campaign.agentId;
-      if (!targetPhone || !agentId) continue;
-
-      await prisma.call.update({
-        where: { id: call.id },
-        data: {
-          status: "queued",
-          subStatus: null,
-          startedAt: new Date(),
-          endedAt: null,
-          errorMessage: null
-        }
+    const eligible = retryable.filter((c) => c.targetPhone && (c.agentId ?? campaign.agentId));
+    if (eligible.length > 0) {
+      await prisma.call.updateMany({
+        where: { id: { in: eligible.map((c) => c.id) } },
+        data: { status: "queued", subStatus: null, startedAt: new Date(), endedAt: null, errorMessage: null }
       });
-
-      const jobData: CallJobData = {
-        callId: call.id,
-        organizationId: call.organizationId,
-        campaignId: call.campaignId ?? undefined,
-        studentId: call.studentId ?? undefined,
-        agentId,
-        to: targetPhone,
-        from: campaign.fromNumber,
-        provider: campaign.telephonyProvider
-      };
-
-      await callQueue.add(jobData, {
-        attempts: campaign.maxRetries,
-        backoff: { type: "fixed", delay: campaign.retryDelayMinutes * 60 * 1000 },
-        ...(windowResult.delayMs > 0 ? { delay: windowResult.delayMs } : {}),
-        removeOnComplete: 100,
-        removeOnFail: 200
-      });
-      requeued++;
+      await callQueue.addBulk(
+        eligible.map((call) => ({
+          data: {
+            callId: call.id,
+            organizationId: call.organizationId,
+            campaignId: call.campaignId ?? undefined,
+            studentId: call.studentId ?? undefined,
+            agentId: call.agentId ?? campaign.agentId,
+            to: call.targetPhone as string,
+            from: campaign.fromNumber,
+            provider: campaign.telephonyProvider
+          } satisfies CallJobData,
+          opts: {
+            attempts: campaign.maxRetries,
+            backoff: { type: "fixed" as const, delay: campaign.retryDelayMinutes * 60 * 1000 },
+            ...(windowResult.delayMs > 0 ? { delay: windowResult.delayMs } : {}),
+            removeOnComplete: 100,
+            removeOnFail: 200
+          }
+        }))
+      );
     }
+    const requeued = eligible.length;
 
     const message = windowResult.insideWindow
       ? `Retrying ${requeued} call(s).`
@@ -555,7 +559,23 @@ campaignRoutes.post(
         res.status(400).json({ message: "Provide a CSV file or JSON body with a 'students' array." });
         return;
       }
-      studentsData = body.students;
+      // Validate/normalize each row the same way the CSV parser does, so a
+      // missing phone returns 400 (not a 500 from Prisma) and blank rows are
+      // dropped instead of inserting empty students.
+      studentsData = body.students
+        .filter(
+          (s) =>
+            s &&
+            typeof s.name === "string" &&
+            s.name.trim() &&
+            typeof s.phone === "string" &&
+            s.phone.trim()
+        )
+        .map((s) => ({
+          name: s.name.trim(),
+          phone: s.phone.trim(),
+          email: typeof s.email === "string" && s.email.trim() ? s.email.trim() : undefined
+        }));
     }
 
     if (studentsData.length === 0) {

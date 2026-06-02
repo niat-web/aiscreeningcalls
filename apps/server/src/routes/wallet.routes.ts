@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "../db/prisma.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { getOrgUsage } from "../utils/quota.js";
+import { istMonthStart } from "../utils/billing.js";
 
 export const walletRoutes = Router();
 
@@ -50,6 +51,106 @@ walletRoutes.get(
       spent,
       balance: amountPaid - spent,
       currency: "INR"
+    });
+  })
+);
+
+/**
+ * GET /api/wallet/usage — F8: a billing/usage breakdown for the org's billing
+ * page. Wallet balance burn-down, this-month minutes/cost, spend per agent and
+ * per campaign, a projected days-remaining at the current burn rate, and a
+ * low-balance flag. All DB-side aggregates.
+ */
+walletRoutes.get(
+  "/usage",
+  asyncHandler(async (req, res) => {
+    const orgId = req.auth!.organizationId;
+    const rate = WALLET_RATE_PER_MIN;
+    const monthStart = istMonthStart();
+
+    const [org, usage, byAgentGroups, byCampaignGroups] = await Promise.all([
+      prisma.organization.findUnique({
+        where: { id: orgId },
+        select: { walletCredits: true, monthlyMinuteLimit: true }
+      }),
+      getOrgUsage(orgId),
+      prisma.call.groupBy({
+        by: ["agentId"],
+        where: { organizationId: orgId, startedAt: { gte: monthStart } },
+        _sum: { durationSeconds: true }
+      }),
+      prisma.call.groupBy({
+        by: ["campaignId"],
+        where: { organizationId: orgId, startedAt: { gte: monthStart } },
+        _sum: { durationSeconds: true }
+      })
+    ]);
+
+    const minutesLimit = org?.monthlyMinuteLimit ?? 0;
+    const walletCredits = org?.walletCredits ?? 0;
+    const minutesUsed = usage.monthMinutes;
+    const amountPaid = minutesLimit * rate + walletCredits;
+    const spent = minutesUsed * rate;
+    const balance = amountPaid - spent;
+
+    const agentIds = byAgentGroups.map((g) => g.agentId).filter((id): id is string => !!id);
+    const campaignIds = byCampaignGroups.map((g) => g.campaignId).filter((id): id is string => !!id);
+    const [agents, campaigns] = await Promise.all([
+      agentIds.length ? prisma.agent.findMany({ where: { id: { in: agentIds } }, select: { id: true, name: true } }) : [],
+      campaignIds.length ? prisma.campaign.findMany({ where: { id: { in: campaignIds } }, select: { id: true, name: true } }) : []
+    ]);
+    const agentName = new Map(agents.map((a) => [a.id, a.name]));
+    const campaignName = new Map(campaigns.map((c) => [c.id, c.name]));
+
+    const byAgent = byAgentGroups
+      .map((g) => {
+        const minutes = Math.round((g._sum.durationSeconds ?? 0) / 60);
+        return {
+          agentId: g.agentId,
+          name: g.agentId ? agentName.get(g.agentId) ?? "—" : "Unassigned",
+          minutes,
+          cost: minutes * rate
+        };
+      })
+      .sort((a, b) => b.minutes - a.minutes);
+
+    const byCampaign = byCampaignGroups
+      .filter((g) => g.campaignId)
+      .map((g) => {
+        const minutes = Math.round((g._sum.durationSeconds ?? 0) / 60);
+        return {
+          campaignId: g.campaignId,
+          name: g.campaignId ? campaignName.get(g.campaignId) ?? "—" : "—",
+          minutes,
+          cost: minutes * rate
+        };
+      })
+      .sort((a, b) => b.minutes - a.minutes);
+
+    // Projected runway: at the current average daily burn, days until balance
+    // reaches zero. Null when nothing has been spent yet.
+    const dayOfMonth = Math.max(
+      1,
+      Math.ceil((Date.now() - monthStart.getTime()) / (24 * 60 * 60 * 1000))
+    );
+    const dailySpend = spent / dayOfMonth;
+    const projectedDaysRemaining = dailySpend > 0 ? Math.floor(Math.max(0, balance) / dailySpend) : null;
+    const lowBalance = amountPaid > 0 && balance / amountPaid < 0.15;
+
+    res.json({
+      currency: "INR",
+      ratePerMin: rate,
+      walletCredits,
+      amountPaid,
+      spent,
+      balance,
+      minutesUsed,
+      minutesLimit,
+      byAgent,
+      byCampaign,
+      projectedDaysRemaining,
+      lowBalance,
+      monthStart: monthStart.toISOString()
     });
   })
 );

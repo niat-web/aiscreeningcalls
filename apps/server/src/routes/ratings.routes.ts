@@ -23,7 +23,7 @@ ratingRoutes.get(
     const batchId = req.query.batchId ? String(req.query.batchId) : undefined;
     const from = req.query.from ? new Date(String(req.query.from)) : undefined;
     const to = req.query.to ? new Date(String(req.query.to)) : undefined;
-    const search = req.query.search ? String(req.query.search).toLowerCase() : "";
+    const search = req.query.search ? String(req.query.search).trim() : "";
 
     const where: Record<string, unknown> = {
       organizationId: orgId,
@@ -41,13 +41,28 @@ ratingRoutes.get(
         ...(to ? { lte: to } : {})
       };
     }
+    // Push the candidate/phone/agent search into the DB so pagination, `total`,
+    // and `pendingCount` are all computed over the FULL filtered set — the old
+    // post-pagination JS filter only searched the current page (page 2+ matches
+    // were invisible) and made the counts inconsistent.
+    if (search) {
+      where.OR = [
+        { targetName: { contains: search, mode: "insensitive" } },
+        { targetPhone: { contains: search } },
+        { student: { is: { OR: [
+          { name: { contains: search, mode: "insensitive" } },
+          { phone: { contains: search } }
+        ] } } },
+        { agent: { is: { name: { contains: search, mode: "insensitive" } } } }
+      ];
+    }
 
     const page = Math.max(1, parseInt(String(req.query.page ?? "1"), 10));
     // Page size is selectable in the UI — 50 / 100 / 200 rows.
     const limit = Math.min(200, Math.max(1, parseInt(String(req.query.limit ?? "50"), 10)));
     const skip = (page - 1) * limit;
 
-    const [calls, total] = await Promise.all([
+    const [calls, total, pendingCount] = await Promise.all([
       prisma.call.findMany({
         where,
         include: {
@@ -60,18 +75,12 @@ ratingRoutes.get(
         skip,
         take: limit
       }),
-      prisma.call.count({ where })
+      prisma.call.count({ where }),
+      // Org-wide pending count over the SAME filtered set (not just this page).
+      prisma.call.count({ where: { ...where, ratingStatus: "pending" } })
     ]);
 
-    let mapped = calls.map((c) => mapRatedCall(c as unknown as RatedCallEntity));
-    if (search) {
-      mapped = mapped.filter(
-        (r) =>
-          r.candidateName.toLowerCase().includes(search) ||
-          r.phone.toLowerCase().includes(search) ||
-          r.agentName.toLowerCase().includes(search)
-      );
-    }
+    const mapped = calls.map((c) => mapRatedCall(c as unknown as RatedCallEntity));
 
     // Stage 2: the Ratings table now renders one dynamic column per template
     // header. We send back the UNION of columnHeaders across visible rows so
@@ -90,7 +99,7 @@ ratingRoutes.get(
       rows: mapped,
       columnHeaders: Array.from(columnHeadersSet),
       skillColumns: Array.from(skillColumnsSet).sort(),
-      pendingCount: mapped.filter((r) => r.ratingStatus === "pending").length,
+      pendingCount,
       total
     });
   })
@@ -111,6 +120,60 @@ ratingRoutes.get(
       prisma.call.count({ where: { organizationId: orgId, ratingStatus: "skipped" } })
     ]);
     res.json({ total, rated, pending, failed, skipped });
+  })
+);
+
+/**
+ * GET /api/ratings/analytics — F2: aggregate intelligence across the org's
+ * ratings. Agent leaderboard (avg overall + count), score distribution, and
+ * org totals. Declared BEFORE /:callId so the literal path wins over the param.
+ */
+ratingRoutes.get(
+  "/analytics",
+  asyncHandler(async (req, res) => {
+    const orgId = req.auth!.organizationId;
+
+    const [grouped, scored] = await Promise.all([
+      prisma.callRating.groupBy({
+        by: ["agentId"],
+        where: { organizationId: orgId, status: "rated", overallRating: { not: null } },
+        _avg: { overallRating: true },
+        _count: { _all: true }
+      }),
+      prisma.callRating.findMany({
+        where: { organizationId: orgId, status: "rated", overallRating: { not: null } },
+        select: { overallRating: true }
+      })
+    ]);
+
+    const agentIds = grouped.map((g) => g.agentId).filter((id): id is string => !!id);
+    const agents = agentIds.length
+      ? await prisma.agent.findMany({ where: { id: { in: agentIds } }, select: { id: true, name: true } })
+      : [];
+    const nameById = new Map(agents.map((a) => [a.id, a.name]));
+
+    const leaderboard = grouped
+      .map((g) => ({
+        agentId: g.agentId,
+        agentName: g.agentId ? nameById.get(g.agentId) ?? "—" : "Unassigned",
+        avgRating: g._avg.overallRating != null ? Math.round(g._avg.overallRating * 100) / 100 : null,
+        ratedCount: g._count._all
+      }))
+      .sort((a, b) => (b.avgRating ?? 0) - (a.avgRating ?? 0));
+
+    // Distribution across 1–5 buckets (rounded overall rating).
+    const distribution = [1, 2, 3, 4, 5].map((bucket) => ({
+      bucket,
+      count: scored.filter((r) => Math.round(r.overallRating ?? 0) === bucket).length
+    }));
+
+    const totalRated = scored.length;
+    const avgOverall =
+      totalRated > 0
+        ? Math.round((scored.reduce((s, r) => s + (r.overallRating ?? 0), 0) / totalRated) * 100) / 100
+        : null;
+
+    res.json({ leaderboard, distribution, totalRated, avgOverall });
   })
 );
 

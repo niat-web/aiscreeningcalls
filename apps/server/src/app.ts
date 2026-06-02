@@ -105,7 +105,7 @@ export function createApp() {
   app.use("/api/telephony-credentials", authMiddleware, requireRoles(["admin", "manager"]), auditMiddleware, telephonyCredentialRoutes);
   app.use("/api/settings", authMiddleware, requireRoles(["admin"]), auditMiddleware, settingsRoutes);
   app.use("/api/balances", authMiddleware, balanceRoutes);
-  app.use("/api/platform", authMiddleware, requirePlatformAdmin, platformRoutes);
+  app.use("/api/platform", authMiddleware, requirePlatformAdmin, auditMiddleware, platformRoutes);
 
   app.use(errorHandler);
 

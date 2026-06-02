@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useAuthStore } from "@/stores/authStore";
@@ -199,12 +199,12 @@ export function SidebarNav() {
     <>
       <aside className="sidebar">
         <div className="sidebar__masthead">
-          <div className="sidebar__wave-logo">
+          <Link to="/dashboard" className="sidebar__wave-logo" aria-label="Go to dashboard">
             <span className="sidebar__wave-logo-icon" aria-hidden="true">
               <span /><span /><span /><span /><span /><span />
             </span>
             <strong>Veytrix AI</strong>
-          </div>
+          </Link>
         </div>
 
         {visibleNavItems.length > 0 ? <div className="sidebar__section-label">Platform</div> : null}

@@ -44,6 +44,12 @@ export function AgentActionsRail({
 }: AgentActionsRailProps) {
   const [phoneNumber, setPhoneNumber] = useState("+91");
 
+  // Require a proper E.164 number (leading + and 10–15 digits). The old
+  // `.length < 10` check counted the "+91" prefix as digits, so "+911234567"
+  // (7 real digits) passed and dialed an under-length number.
+  const isPhoneValid = /^\+\d{10,15}$/.test(phoneNumber.trim());
+  const showPhoneError = phoneNumber.trim().length > 3 && !isPhoneValid;
+
   const savedLabel = formatUpdatedAt(agent?.updatedAt);
   const pillState = isDirty ? "dirty" : agent?.updatedAt ? "saved" : "never";
   const pillText = isDirty ? "Unsaved changes" : savedLabel ?? "Not saved yet";
@@ -68,11 +74,16 @@ export function AgentActionsRail({
           value={phoneNumber}
           onChange={(e) => setPhoneNumber(e.target.value)}
         />
+        {showPhoneError ? (
+          <div style={{ fontSize: 11, color: "#ef4444", marginTop: -4 }}>
+            Enter a valid number, e.g. +919876543210
+          </div>
+        ) : null}
         <Button
           variant="primary"
           fullWidth
-          onClick={() => onRequestTest?.("call", phoneNumber)}
-          disabled={!agent?.id || isSaving || phoneNumber.length < 10}
+          onClick={() => onRequestTest?.("call", phoneNumber.trim())}
+          disabled={!agent?.id || isSaving || !isPhoneValid}
         >
           <Phone size={14} />
           <span>Get call from agent</span>

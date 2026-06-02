@@ -6,6 +6,7 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { getPlatformConfig } from "../utils/platformConfig.js";
 import { seedTelephonyCredentialsForOrganization } from "../services/credentials/EnvCredentialSeeder.js";
 import { syncOrgOutboundNumber } from "../services/telephony/numberSync.js";
+import { istMonthStart } from "../utils/billing.js";
 
 export const platformRoutes = Router();
 
@@ -13,17 +14,19 @@ export const platformRoutes = Router();
 platformRoutes.get(
   "/organizations",
   asyncHandler(async (_req, res) => {
-    const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const monthStart = istMonthStart();
 
-    const [orgs, monthCalls, admins] = await Promise.all([
+    const [orgs, usage, admins] = await Promise.all([
       prisma.organization.findMany({
         orderBy: { createdAt: "desc" },
         include: { _count: { select: { users: true, agents: true } } }
       }),
-      prisma.call.findMany({
+      // DB-side aggregate — previously this loaded EVERY call across ALL orgs
+      // for the month into Node memory just to sum durations in a JS Map.
+      prisma.call.groupBy({
+        by: ["organizationId"],
         where: { startedAt: { gte: monthStart } },
-        select: { organizationId: true, durationSeconds: true }
+        _sum: { durationSeconds: true }
       }),
       // The primary admin is the earliest-created admin user in each org —
       // the account created alongside the organization.
@@ -34,11 +37,10 @@ platformRoutes.get(
       })
     ]);
 
-    // Aggregate this-month minutes per organization in one pass.
+    // org → total seconds this month (Map values are seconds, as before).
     const minutesByOrg = new Map<string, number>();
-    for (const call of monthCalls) {
-      const prev = minutesByOrg.get(call.organizationId) ?? 0;
-      minutesByOrg.set(call.organizationId, prev + (call.durationSeconds ?? 0));
+    for (const row of usage) {
+      minutesByOrg.set(row.organizationId, row._sum.durationSeconds ?? 0);
     }
 
     // First admin seen per org (admins are already sorted oldest-first).

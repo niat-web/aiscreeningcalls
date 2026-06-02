@@ -363,7 +363,9 @@ export function mapCampaign(
     students: Array<StudentEntity>;
   }
 ) {
-  const completedStudents = campaign.students.filter((student) => student.latestStatus === "completed").length;
+  const completedStudents = campaign.students.filter((student) =>
+    ["completed", "timeout", "silence-timeout"].includes(student.latestStatus)
+  ).length;
   const failedStudents = campaign.students.filter((student) =>
     ["failed", "no-answer", "busy"].includes(student.latestStatus)
   ).length;
@@ -603,7 +605,10 @@ function presentEndReason(status: string, subStatus: string | null): string {
 
 function extractCallbackNote(data: unknown): string | null {
   if (data && typeof data === "object" && "callbackNote" in data) {
-    return String((data as Record<string, unknown>).callbackNote);
+    // The LLM extraction output is untrusted JSON; only accept a string here so
+    // a model returning an object/array can't be String()-coerced into noise.
+    const v = (data as Record<string, unknown>).callbackNote;
+    return typeof v === "string" ? v : null;
   }
   return null;
 }

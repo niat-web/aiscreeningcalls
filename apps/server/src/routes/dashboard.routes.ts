@@ -8,6 +8,7 @@ import {
   type CampaignStudentCounts
 } from "../utils/viewModels.js";
 import { getOrgUsage } from "../utils/quota.js";
+import { COST_PER_MINUTE, costFromSeconds, minutesFromSeconds, istMonthRange } from "../utils/billing.js";
 
 export const dashboardRoutes = Router();
 
@@ -55,7 +56,7 @@ dashboardRoutes.get(
       prisma.call.aggregate({
         where: { organizationId, status: "completed" },
         _avg: { durationSeconds: true },
-        _sum: { costEstimate: true }
+        _sum: { durationSeconds: true }
       }),
       // Last-7-days call volume: select only startedAt, then bucket in JS.
       // (For very high-volume orgs this could become a groupBy by day; at
@@ -69,7 +70,10 @@ dashboardRoutes.get(
       getOrgUsage(organizationId)
     ]);
 
-    const totalCost = completedAgg._sum.costEstimate ?? 0;
+    // Derive spend from minutes (the per-call costEstimate column is never
+    // populated, so the old sum was always 0). Same rate as the analytics cost
+    // card so the two never disagree.
+    const totalCost = costFromSeconds(completedAgg._sum.durationSeconds);
     const averageDuration =
       completedAgg._avg.durationSeconds == null
         ? null
@@ -106,7 +110,7 @@ dashboardRoutes.get(
       if (!c) continue;
       const n = row._count._all;
       c.total += n;
-      if (row.latestStatus === "completed") c.completed += n;
+      if (["completed", "timeout", "silence-timeout"].includes(row.latestStatus)) c.completed += n;
       else if (["failed", "no-answer", "busy"].includes(row.latestStatus)) c.failed += n;
     }
     for (const c of countsByCampaign.values()) {
@@ -246,12 +250,15 @@ dashboardRoutes.get(
       Number.isInteger(monthParam) && monthParam >= 0 && monthParam <= 11
         ? monthParam
         : now.getMonth();
-    const monthStart = new Date(year, month, 1);
-    const monthEnd = new Date(year, month + 1, 1);
+    // Use IST (Asia/Kolkata) month boundaries, not the server's local/UTC
+    // edges, so a late-night IST call lands in the month the org expects (and
+    // matches the quota gate).
+    const { start: monthStart, end: monthEnd } = istMonthRange(year, month);
 
     const monthWhere = { organizationId, startedAt: { gte: monthStart, lt: monthEnd } };
     const [
       placed,
+      answered,
       completed,
       failed,
       noAnswer,
@@ -263,6 +270,7 @@ dashboardRoutes.get(
       monthFailed
     ] = await Promise.all([
       prisma.call.count({ where: { organizationId } }),
+      prisma.call.count({ where: { organizationId, answeredAt: { not: null } } }),
       prisma.call.count({ where: { organizationId, status: "completed" } }),
       prisma.call.count({ where: { organizationId, status: "failed" } }),
       prisma.call.count({ where: { organizationId, status: "no-answer" } }),
@@ -280,12 +288,11 @@ dashboardRoutes.get(
       prisma.call.count({ where: { ...monthWhere, status: "failed" } })
     ]);
 
-    // "Connected" = the candidate picked up — everything except dial-time failures.
-    const connected = Math.max(0, placed - failed - noAnswer);
-    const monthMinutes = Math.round((monthDurationAgg._sum.durationSeconds ?? 0) / 60);
-    // Cost = minutes used × ₹6/min (the per-minute rate). The per-call
-    // costEstimate field is unreliable/zero, so derive spend from minutes.
-    const COST_PER_MINUTE = 6;
+    // "Connected" = the candidate actually picked up (answeredAt is stamped on
+    // pickup). Deriving it by subtraction previously counted queued / ringing /
+    // in-progress / paused calls as connected, overstating the funnel.
+    const connected = answered;
+    const monthMinutes = minutesFromSeconds(monthDurationAgg._sum.durationSeconds);
     const monthCost = monthMinutes * COST_PER_MINUTE;
 
     const rate = (n: number) => (placed === 0 ? 0 : Math.round((n / placed) * 100));

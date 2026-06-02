@@ -287,6 +287,13 @@ model Campaign {
   callWindowStart   String       @default("09:00")
   callWindowEnd     String       @default("21:00")
   timezone          String       @default("Asia/Kolkata")
+  // Optional future start — when set, /start delays every job until this
+  // instant (scheduled campaign launch).
+  scheduledStartAt  DateTime?
+  // A/B testing: optional second agent + the percentage of students routed to
+  // it (0 = no split / single agent).
+  variantAgentId    String?
+  variantSplitPct   Int          @default(0)
   totalStudents     Int          @default(0)
   createdAt         DateTime     @default(now())
   updatedAt         DateTime     @updatedAt
@@ -308,6 +315,10 @@ model Student {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
   calls        Call[]
+
+  // Covers the hot dashboard/campaign-list student groupBy (by campaignId +
+  // latestStatus) and, via index prefix, the campaignId-only find/delete paths.
+  @@index([campaignId, latestStatus])
 }
 
 model Batch {
@@ -354,6 +365,10 @@ model Call {
   transcriptText    String?
   summaryText       String?
   extractedDataJson Json?
+  // Post-call sentiment + engagement, derived once alongside the summary LLM
+  // call (no extra request). sentiment: positive | neutral | negative.
+  sentiment         String?
+  engagementScore   Int?
   errorCode         String?
   errorMessage      String?
   ratingStatus      String       @default("pending") // pending | rated | failed | skipped

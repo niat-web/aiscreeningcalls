@@ -8,6 +8,8 @@ declare global {
         tokenJti?: string;
         /** JWT expiry (epoch seconds) — used to size the blacklist TTL. */
         tokenExp?: number;
+        /** Cached user email — lets the audit logger avoid a per-request DB lookup. */
+        email?: string;
       };
     }
   }

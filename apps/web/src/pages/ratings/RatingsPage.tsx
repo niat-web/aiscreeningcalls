@@ -110,7 +110,7 @@ export default function RatingsPage() {
     page,
     limit: pageSize
   });
-  const { data: detail } = useRatingDetail(callId);
+  const { data: detail, isLoading: detailLoading, isError: detailError } = useRatingDetail(callId);
   const { data: historyData } = useRatingsByPhone(historyPhone ?? undefined);
   const reload = useReloadRatings();
   const regenerate = useRegenerateRating();
@@ -204,7 +204,10 @@ export default function RatingsPage() {
       ...columns,
       "overall"
     ];
-    const csv = [headers.join(",")];
+    // Quote/escape EVERY field (header AND data) per RFC-4180 so a column name
+    // or value containing a comma/quote/newline can't shift the columns.
+    const csvCell = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const csv = [headers.map(csvCell).join(",")];
     for (const r of rows) {
       const dynCells = columns.map((h) => r.cells?.[h]?.value ?? "");
       const cells = [
@@ -218,7 +221,7 @@ export default function RatingsPage() {
         ...dynCells,
         r.overallRating?.toFixed(2) ?? ""
       ];
-      csv.push(cells.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","));
+      csv.push(cells.map(csvCell).join(","));
     }
     const blob = new Blob([csv.join("\n")], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
@@ -508,6 +511,32 @@ export default function RatingsPage() {
                   </div>
                 ))
               )}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Detail drawer: loading / not-found state (e.g. a deep link to a
+          deleted or never-existing rating) — previously rendered nothing. */}
+      {callId && !detail ? (
+        <div style={drawerOverlayStyle} onClick={handleCloseDrawer}>
+          <div style={drawerStyle} onClick={(e) => e.stopPropagation()}>
+            <div style={drawerHeaderStyle}>
+              <strong>Rating detail</strong>
+              <button
+                onClick={handleCloseDrawer}
+                style={{ border: "none", background: "transparent", fontSize: 20, cursor: "pointer", lineHeight: 1 }}
+                aria-label="Close"
+              >
+                ×
+              </button>
+            </div>
+            <div style={{ padding: "16px 0", color: "#667085" }}>
+              {detailLoading
+                ? "Loading rating…"
+                : detailError
+                  ? "We couldn't load this rating. It may have been deleted."
+                  : "Rating not found."}
             </div>
           </div>
         </div>

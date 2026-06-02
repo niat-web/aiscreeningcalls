@@ -1,9 +1,11 @@
 import { Router } from "express";
+import type { Request, Response } from "express";
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import { prisma } from "../db/prisma.js";
 import { env } from "../config/env.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
+import { invalidateUserCache } from "../middleware/auth.middleware.js";
 import { maskSecret } from "../utils/viewModels.js";
 import { getOrgUsage, checkQuota } from "../utils/quota.js";
 import { encryptJson, decryptJson } from "../utils/crypto.js";
@@ -26,6 +28,18 @@ function setEnv(key: string, value: string | undefined) {
     (env as Record<string, unknown>)[key] = value;
     process.env[key] = value;
   }
+}
+
+// These provider/AI keys live in PROCESS-GLOBAL env (shared by every tenant),
+// so only the platform super-admin may change them — otherwise any one org's
+// admin could overwrite the keys that bill and run calls for all orgs. Returns
+// false (after sending 403) for everyone else.
+function requirePlatformAdminForGlobalEnv(req: Request, res: Response): boolean {
+  if (!req.auth?.isPlatformAdmin) {
+    res.status(403).json({ message: "Only the platform administrator can change global provider/AI keys." });
+    return false;
+  }
+  return true;
 }
 
 // ─── GET all settings ────────────────────────────────────────────────────────
@@ -130,6 +144,7 @@ settingsRoutes.get(
 settingsRoutes.put(
   "/providers",
   asyncHandler(async (req, res) => {
+    if (!requirePlatformAdminForGlobalEnv(req, res)) return;
     const { plivo } = req.body as Record<string, Record<string, string>>;
 
     if (plivo) {
@@ -181,6 +196,7 @@ settingsRoutes.get(
 settingsRoutes.put(
   "/openai",
   asyncHandler(async (req, res) => {
+    if (!requirePlatformAdminForGlobalEnv(req, res)) return;
     const { apiKey, defaultModel } = req.body as Record<string, string>;
     setEnv("OPENAI_API_KEY", apiKey);
     setEnv("OPENAI_MODEL", defaultModel);
@@ -192,6 +208,7 @@ settingsRoutes.put(
 settingsRoutes.put(
   "/gemini",
   asyncHandler(async (req, res) => {
+    if (!requirePlatformAdminForGlobalEnv(req, res)) return;
     const { apiKey, defaultModel, defaultVoice } = req.body as Record<string, string>;
     setEnv("GEMINI_API_KEY", apiKey);
     setEnv("GEMINI_MODEL", defaultModel);
@@ -204,6 +221,7 @@ settingsRoutes.put(
 settingsRoutes.put(
   "/cartesia",
   asyncHandler(async (req, res) => {
+    if (!requirePlatformAdminForGlobalEnv(req, res)) return;
     const { apiKey, defaultVoiceId, sttModel, ttsModel } = req.body as Record<string, string>;
     setEnv("CARTESIA_API_KEY", apiKey);
     setEnv("CARTESIA_DEFAULT_VOICE_ID", defaultVoiceId);
@@ -217,6 +235,7 @@ settingsRoutes.put(
 settingsRoutes.put(
   "/deepgram",
   asyncHandler(async (req, res) => {
+    if (!requirePlatformAdminForGlobalEnv(req, res)) return;
     const { apiKey, defaultModel } = req.body as Record<string, string>;
     setEnv("DEEPGRAM_API_KEY", apiKey);
     setEnv("DEEPGRAM_MODEL", defaultModel);
@@ -228,6 +247,7 @@ settingsRoutes.put(
 settingsRoutes.put(
   "/elevenlabs",
   asyncHandler(async (req, res) => {
+    if (!requirePlatformAdminForGlobalEnv(req, res)) return;
     const { apiKey, defaultModel } = req.body as Record<string, string>;
     setEnv("ELEVENLABS_API_KEY", apiKey);
     setEnv("ELEVENLABS_DEFAULT_MODEL", defaultModel);
@@ -504,6 +524,10 @@ settingsRoutes.patch(
       select: { id: true, name: true, email: true, role: true, isActive: true }
     });
 
+    // Role/active change must take effect immediately, not after the 30s auth
+    // cache TTL — drop the cached record now.
+    invalidateUserCache(userId);
+
     res.json(updated);
   })
 );
@@ -526,6 +550,7 @@ settingsRoutes.delete(
     }
 
     await prisma.user.delete({ where: { id: userId } });
+    invalidateUserCache(userId);
     res.status(204).send();
   })
 );

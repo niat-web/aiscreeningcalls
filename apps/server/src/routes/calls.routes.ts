@@ -69,7 +69,12 @@ callRoutes.get(
         { id: { startsWith: search } },
         { providerCallId: { contains: search, mode: "insensitive" } },
         { targetPhone: { contains: search } },
-        { targetName: { contains: search, mode: "insensitive" } }
+        { targetName: { contains: search, mode: "insensitive" } },
+        // F3: also search the call's transcript and summary text, so a
+        // recruiter can find "everyone who mentioned Kubernetes" rather than
+        // only by name/phone.
+        { transcriptText: { contains: search, mode: "insensitive" } },
+        { summaryText: { contains: search, mode: "insensitive" } }
       ];
     }
 

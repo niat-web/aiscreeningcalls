@@ -1,4 +1,5 @@
 import { prisma } from "../db/prisma.js";
+import { istMonthStart } from "./billing.js";
 
 export interface OrgUsage {
   agents: number;
@@ -8,8 +9,9 @@ export interface OrgUsage {
 
 // Current resource usage for an organization, used to enforce plan quotas.
 export async function getOrgUsage(organizationId: string): Promise<OrgUsage> {
-  const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  // IST month boundary (org operates in IST, server in UTC) so usage resets at
+  // the right local midnight and matches the analytics cost card.
+  const monthStart = istMonthStart();
 
   // Aggregate the duration sum on the database side instead of loading every
   // call row into Node memory. Previously: an org with 5000 calls this month

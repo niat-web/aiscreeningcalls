@@ -99,15 +99,22 @@ export async function enqueuePendingRatings(organizationId?: string): Promise<nu
 
   if (pending.length === 0) return 0;
 
-  for (const call of pending) {
-    // Check if a job for this callId is already in the queue to prevent duplicates
-    const existing = await ratingQueue.getJobs(["waiting", "active", "delayed"]);
-    const alreadyQueued = existing.some((j) => j.data?.callId === call.id);
-    if (alreadyQueued) continue;
+  // Hoist the queue scan OUT of the loop — it used to run one full getJobs()
+  // Redis fetch per pending call (O(n·m)). Fetch the in-flight set once.
+  const existing = await ratingQueue.getJobs(["waiting", "active", "delayed"]);
+  const queuedCallIds = new Set(
+    existing.map((j) => j.data?.callId).filter((id): id is string => typeof id === "string")
+  );
 
+  let enqueued = 0;
+  for (const call of pending) {
+    if (queuedCallIds.has(call.id)) continue;
+    // Deterministic jobId → Bull atomically rejects a duplicate add even when
+    // two ticks (auto-tick + manual /reload) race, closing the TOCTOU window.
     await ratingQueue.add(
       { callId: call.id },
       {
+        jobId: `rating:${call.id}`,
         attempts: 2,
         backoff: { type: "fixed", delay: 30_000 },
         removeOnComplete: 100,
@@ -115,8 +122,10 @@ export async function enqueuePendingRatings(organizationId?: string): Promise<nu
         timeout: 60_000 // 60s hard timeout per rating job
       }
     );
+    queuedCallIds.add(call.id);
+    enqueued++;
   }
-  return pending.length;
+  return enqueued;
 }
 
 // Use Bull's built-in repeatable job instead of setInterval.

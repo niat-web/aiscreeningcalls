@@ -76,7 +76,11 @@ function deriveLeadQuota(monthlyBudget: number) {
 function BrandMark({ size = "default" }: { size?: "default" | "small" }) {
   const cls = size === "small" ? "lp-brand lp-brand--small" : "lp-brand";
   return (
-    <Link to="/" className={cls}>
+    <Link
+      to="/"
+      className={cls}
+      onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+    >
       <div className="lp-brand__bars" aria-hidden="true">
         <span /><span /><span /><span /><span /><span />
       </div>

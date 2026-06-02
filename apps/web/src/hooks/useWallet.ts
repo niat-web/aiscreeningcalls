@@ -24,6 +24,34 @@ export function useWallet() {
   });
 }
 
+export interface WalletUsage {
+  currency: string;
+  ratePerMin: number;
+  walletCredits: number;
+  amountPaid: number;
+  spent: number;
+  balance: number;
+  minutesUsed: number;
+  minutesLimit: number;
+  byAgent: Array<{ agentId: string | null; name: string; minutes: number; cost: number }>;
+  byCampaign: Array<{ campaignId: string | null; name: string; minutes: number; cost: number }>;
+  projectedDaysRemaining: number | null;
+  lowBalance: boolean;
+  monthStart: string;
+}
+
+// F8: billing/usage breakdown — wallet burn-down + per-agent/campaign spend.
+export function useWalletUsage() {
+  return useQuery({
+    queryKey: ["wallet", "usage"],
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const res = await api.get<WalletUsage>("/wallet/usage");
+      return res.data;
+    }
+  });
+}
+
 export interface FundRequestPayload {
   name: string;
   email: string;

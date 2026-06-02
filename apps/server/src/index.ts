@@ -33,6 +33,28 @@ createMediaBridgeServer(server);
 // upgrade handler claims its own URL prefix so they coexist cleanly.
 mountNotificationHub(server);
 
+// Last-resort upgrade guard. The media-bridge and notification handlers each
+// early-return (WITHOUT closing the socket) for paths they don't own, so an
+// upgrade to any OTHER path would leak the raw TCP socket / file descriptor —
+// an unauthenticated FD-exhaustion vector. Registered last so the real handlers
+// claim their prefixes first; this destroys anything neither of them owns.
+server.on("upgrade", (req, socket) => {
+  let pathname = req.url ?? "/";
+  try {
+    pathname = new URL(req.url ?? "/", "http://placeholder").pathname;
+  } catch {
+    /* keep raw url */
+  }
+  const claimed = pathname.startsWith("/ws/media/") || pathname.startsWith("/ws/notifications");
+  if (!claimed) {
+    try {
+      socket.destroy();
+    } catch {
+      /* ignore */
+    }
+  }
+});
+
 // Bootstrap the platform org's default phone number from env.
 //
 // Numbers are per-org and DISTINCT — they are never shared between orgs. Only
@@ -121,22 +143,49 @@ async function warmConfiguredLlmPools(): Promise<void> {
 // state. Boundary: anything older than 5 minutes is presumed dead.
 async function reapStaleCallsAtBoot(): Promise<void> {
   try {
-    const cutoff = new Date(Date.now() - 5 * 60_000);
-    const result = await prisma.call.updateMany({
-      where: {
-        status: { in: ["queued", "ringing", "in-progress"] },
-        createdAt: { lt: cutoff }
-      },
-      data: {
-        status: "failed",
-        endedAt: new Date()
-      }
-    });
-    if (result.count > 0) {
-      console.log(`[boot] Reaped ${result.count} stale non-terminal call(s) from a previous session`);
+    const now = Date.now();
+    // queued/ringing never legitimately persist for minutes — a 5-minute-old
+    // one is dead. Reap aggressively so the queue isn't blocked.
+    const shortCutoff = new Date(now - 5 * 60_000);
+    // in-progress could be a genuinely long LIVE call (Plivo time_limit is
+    // 1 hour) belonging to the OLD process during a rolling redeploy. Only reap
+    // ones older than the max possible call duration so we never kill a live
+    // call and lose its transcript/rating.
+    const longCutoff = new Date(now - 65 * 60_000);
+
+    const [shortReap, longReap] = await Promise.all([
+      prisma.call.updateMany({
+        where: { status: { in: ["queued", "ringing"] }, createdAt: { lt: shortCutoff } },
+        data: { status: "failed", endedAt: new Date() }
+      }),
+      prisma.call.updateMany({
+        where: { status: "in-progress", startedAt: { lt: longCutoff } },
+        data: { status: "failed", endedAt: new Date() }
+      })
+    ]);
+
+    const count = shortReap.count + longReap.count;
+    if (count > 0) {
+      console.log(`[boot] Reaped ${count} stale non-terminal call(s) from a previous session`);
     }
   } catch (err) {
     console.warn(`[boot] Stale-call reap failed: ${(err as Error).message}`);
+  }
+}
+
+// AuditEvent grows by one row per mutation forever. Prune anything older than
+// the retention window so the collection stays bounded. (Prisma's Mongo
+// connector can't model a TTL index, so we sweep periodically instead.)
+const AUDIT_RETENTION_DAYS = 180;
+async function pruneOldAuditEvents(): Promise<void> {
+  try {
+    const cutoff = new Date(Date.now() - AUDIT_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+    const result = await prisma.auditEvent.deleteMany({ where: { createdAt: { lt: cutoff } } });
+    if (result.count > 0) {
+      console.log(`[boot] Pruned ${result.count} audit event(s) older than ${AUDIT_RETENTION_DAYS} days`);
+    }
+  } catch (err) {
+    console.warn(`[boot] Audit prune failed: ${(err as Error).message}`);
   }
 }
 
@@ -204,6 +253,9 @@ server.listen(env.PORT, async () => {
     );
   void warmConfiguredLlmPools();
   void prewarmAllAgentWelcomes();
+  void pruneOldAuditEvents();
+  // Re-prune daily so a long-running process keeps the audit log bounded.
+  setInterval(() => void pruneOldAuditEvents(), 24 * 60 * 60 * 1000).unref();
   startKeepAlive();
   await seedDefaultNumbers().catch((err) => console.error("Seed error:", err.message));
   await backfillOutboundNumbers();

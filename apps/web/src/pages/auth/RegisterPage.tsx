@@ -33,8 +33,13 @@ export default function RegisterPage() {
 
       setSession(response.data.user, response.data.token);
       navigate("/dashboard", { replace: true });
-    } catch {
-      setError("Unable to create your workspace right now.");
+    } catch (err) {
+      // Surface the server's actual message (e.g. "email already exists",
+      // password too short) instead of a generic catch-all.
+      setError(
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+          "Unable to create your workspace right now."
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -79,7 +84,11 @@ export default function RegisterPage() {
     );
   }
 
-  const canSubmit = organizationName && name && email && password;
+  // Mirror the server's password.min(8) so submit is blocked client-side
+  // (the form previously claimed "Min 8 characters" but enforced nothing,
+  // turning a short password into a 500 from the API).
+  const passwordTooShort = password.length > 0 && password.length < 8;
+  const canSubmit = Boolean(organizationName && name && email && password.length >= 8);
 
   return (
     <div className="auth-shell">
@@ -144,6 +153,9 @@ export default function RegisterPage() {
             autoComplete="new-password"
             onChange={(event) => setPassword(event.target.value)}
           />
+          {passwordTooShort ? (
+            <span style={{ color: "#ef4444", fontSize: 12 }}>Password must be at least 8 characters.</span>
+          ) : null}
         </label>
 
         {error ? <p className="auth-card__error">{error}</p> : null}

@@ -6,6 +6,7 @@ import { resolveTelephonyCredential } from "../services/credentials/CredentialRe
 import { prewarmWelcomeAudio } from "../websocket/MediaBridgeServer.js";
 import { waitForCallCompletion } from "./callCompletion.js";
 import { setCallContext } from "../services/telephony/callContextCache.js";
+import { checkQuota } from "../utils/quota.js";
 
 export interface CallJobData {
   callId: string;
@@ -28,6 +29,11 @@ const BATCH_CALL_GAP_MS = 15_000;
 // are the ones eligible for the final retry pass after the initial run.
 // "completed" + "canceled" are intentionally excluded.
 const RETRYABLE_STATUSES = ["failed", "no-answer", "busy", "timeout"];
+
+// Statuses that mean the call genuinely happened (or definitively resolved).
+// Used to (a) avoid clobbering a real outcome with "failed" if a post-dial step
+// throws, and (b) avoid re-dialing a call the candidate already engaged with.
+const TERMINAL_REAL = ["completed", "silence-timeout", "no-answer", "busy", "canceled", "timeout"];
 
 // Once-per-batch retry pass: after every call in the batch has reached a
 // terminal status, re-dial any candidate whose call ended in failed /
@@ -119,6 +125,78 @@ async function triggerFinalRetryIfBatchDone(batchId: string): Promise<void> {
   );
 }
 
+// Campaign equivalent of triggerFinalRetryIfBatchDone. Campaigns previously had
+// NO finalization or final-retry pass (only batches did), so a campaign's
+// status stayed "active" forever and unreachable candidates never got a second
+// shot. This mirrors the batch logic: once no calls are in flight, re-dial the
+// failed/no-answer/busy/timeout calls once (subStatus="final-retry"), then mark
+// the campaign "completed".
+async function triggerFinalRetryIfCampaignDone(campaignId: string): Promise<void> {
+  const inFlight = await prisma.call.count({
+    where: { campaignId, status: { in: ["pending", "queued", "ringing"] } }
+  });
+  if (inFlight > 0) return;
+
+  const alreadyRetried = await prisma.call.count({
+    where: { campaignId, subStatus: "final-retry" }
+  });
+  if (alreadyRetried > 0) {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { status: "completed" } });
+    console.log(`[callWorker] Campaign ${campaignId} marked completed (retry pass already done)`);
+    return;
+  }
+
+  const toRetry = await prisma.call.findMany({
+    where: { campaignId, status: { in: RETRYABLE_STATUSES } },
+    select: { id: true, organizationId: true, agentId: true, targetPhone: true, studentId: true }
+  });
+
+  if (toRetry.length === 0) {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { status: "completed" } });
+    console.log(`[callWorker] Campaign ${campaignId} marked completed (no retries needed)`);
+    return;
+  }
+
+  const campaignRow = await prisma.campaign.findUnique({
+    where: { id: campaignId },
+    select: { telephonyProvider: true, fromNumber: true }
+  });
+  if (!campaignRow) return;
+
+  let requeued = 0;
+  for (const c of toRetry) {
+    if (!c.targetPhone || !c.agentId) continue;
+    await prisma.call.update({
+      where: { id: c.id },
+      data: {
+        status: "queued",
+        subStatus: "final-retry",
+        startedAt: new Date(),
+        endedAt: null,
+        errorMessage: null
+      }
+    });
+    await callQueue.add(
+      {
+        callId: c.id,
+        organizationId: c.organizationId,
+        campaignId,
+        studentId: c.studentId ?? undefined,
+        agentId: c.agentId,
+        to: c.targetPhone,
+        from: campaignRow.fromNumber,
+        provider: campaignRow.telephonyProvider
+      } satisfies CallJobData,
+      { attempts: 1, removeOnComplete: 100, removeOnFail: 200 }
+    );
+    requeued++;
+  }
+
+  console.log(
+    `[callWorker] Final retry pass for campaign ${campaignId}: re-enqueued ${requeued} call(s)`
+  );
+}
+
 // Process calls strictly sequentially: one call must fully complete (success
 // or failure) before the next job starts. Avoids provider rate-limits and
 // keeps the media-bridge load predictable.
@@ -135,7 +213,7 @@ callQueue.process(1, async (job) => {
     // re-enqueues these calls.
     const callRow = await prisma.call.findUnique({
       where: { id: callId },
-      select: { batchId: true, campaignId: true }
+      select: { batchId: true, campaignId: true, status: true, answeredAt: true }
     });
     if (callRow?.batchId) {
       const batch = await prisma.batch.findUnique({
@@ -158,6 +236,42 @@ callQueue.process(1, async (job) => {
         await prisma.call.update({ where: { id: callId }, data: { status: "paused" } });
         return { success: true, skipped: "campaign_paused" };
       }
+    }
+
+    // Idempotency guard: never re-dial a call the candidate already engaged
+    // with (answeredAt set) or that definitively resolved. Prevents a Bull
+    // retry or a re-enqueue from placing a second call to someone who was
+    // already reached. (failed / no-answer / busy with no answeredAt remain
+    // re-dialable — those are exactly what the retry passes target.)
+    if (callRow && (callRow.answeredAt || ["completed", "silence-timeout", "canceled"].includes(callRow.status))) {
+      console.log(`[callWorker] Call ${callId} already handled (status=${callRow.status}) — skipping re-dial`);
+      return { success: true, skipped: "already_handled", status: callRow.status };
+    }
+
+    // Re-check the monthly-minute quota at dial time (NOT just at start/resume).
+    // A campaign that was under quota when started can blow past the cap across
+    // retries / the final-retry pass — gate every actual dial. On failure we
+    // mark the call failed and return success (no rethrow) so the queue keeps
+    // draining without spending more minutes or triggering Bull retries.
+    const dialQuota = await checkQuota(data.organizationId, "minutes");
+    if (!dialQuota.ok) {
+      console.warn(`[callWorker] Quota exceeded for org ${data.organizationId} — not dialing call ${callId}`);
+      await prisma.call.update({
+        where: { id: callId },
+        data: {
+          status: "failed",
+          subStatus: "quota-exceeded",
+          errorMessage: dialQuota.message ?? "Monthly minute limit reached.",
+          endedAt: new Date()
+        }
+      });
+      if (studentId) {
+        await prisma.student.update({
+          where: { id: studentId },
+          data: { latestStatus: "failed", lastCalledAt: new Date() }
+        });
+      }
+      return { success: true, skipped: "quota_exceeded" };
     }
 
     // Mark call as ringing
@@ -292,46 +406,62 @@ callQueue.process(1, async (job) => {
         );
       }
     }
+    if (callRow?.campaignId) {
+      try {
+        await triggerFinalRetryIfCampaignDone(callRow.campaignId);
+      } catch (e) {
+        console.warn(
+          `[callWorker] triggerFinalRetryIfCampaignDone failed for campaign ${callRow.campaignId}: ${(e as Error).message}`
+        );
+      }
+    }
 
     return { success: true, callId, providerCallId: result.providerCallId, finalStatus };
   } catch (err) {
     const error = err as Error;
     console.error(`[callWorker] Call ${callId} failed:`, error.message);
 
-    // Mark the call as failed in DB
-    await prisma.call.update({
+    // Re-read the current state. If the call already reached a real outcome
+    // (candidate answered, or a terminal status was set by the webhook/bridge),
+    // a post-dial step just threw — do NOT clobber the real outcome with
+    // "failed" and do NOT rethrow (which would make Bull re-dial a call that
+    // already happened).
+    const current = await prisma.call.findUnique({
       where: { id: callId },
-      data: {
-        status: "failed",
-        errorMessage: error.message,
-        endedAt: new Date()
-      }
+      select: { status: true, answeredAt: true, batchId: true, campaignId: true }
     });
+    const alreadyHandled = Boolean(
+      current && (current.answeredAt || TERMINAL_REAL.includes(current.status))
+    );
 
-    // Update student status if linked
-    if (studentId) {
-      await prisma.student.update({
-        where: { id: studentId },
-        data: { latestStatus: "failed", lastCalledAt: new Date() }
-      });
-    }
-
-    // Still need to check whether this failure was the last call in the
-    // batch — if so, fire the retry pass. Look up batchId fresh because the
-    // earlier `callRow` may be undefined if the lookup itself failed.
-    try {
-      const row = await prisma.call.findUnique({
+    if (!alreadyHandled) {
+      await prisma.call.update({
         where: { id: callId },
-        select: { batchId: true }
+        data: { status: "failed", errorMessage: error.message, endedAt: new Date() }
       });
-      if (row?.batchId) {
-        await triggerFinalRetryIfBatchDone(row.batchId);
+      if (studentId) {
+        await prisma.student.update({
+          where: { id: studentId },
+          data: { latestStatus: "failed", lastCalledAt: new Date() }
+        });
       }
-    } catch {
-      // Best-effort — don't mask the original error.
+    } else {
+      console.warn(`[callWorker] Post-outcome error for already-handled call ${callId}: ${error.message}`);
     }
 
-    throw err; // Let Bull handle retries
+    // Fire the final-retry/finalize pass for whichever parent this call belongs
+    // to (best-effort — never mask the original error).
+    try {
+      if (current?.batchId) await triggerFinalRetryIfBatchDone(current.batchId);
+      if (current?.campaignId) await triggerFinalRetryIfCampaignDone(current.campaignId);
+    } catch {
+      // Best-effort.
+    }
+
+    if (alreadyHandled) {
+      return { success: true, callId, note: "error_after_outcome", status: current!.status };
+    }
+    throw err; // Genuine pre-outcome failure — let Bull handle retries.
   }
 });
 

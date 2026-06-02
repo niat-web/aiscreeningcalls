@@ -18,6 +18,10 @@ const envSchema = z.object({
   PLIVO_AUTH_ID: z.string().optional(),
   PLIVO_AUTH_TOKEN: z.string().optional(),
   PLIVO_DEFAULT_NUMBER: z.string().optional(),
+  // Plivo webhook signature verification fails CLOSED by default. Set to true
+  // ONLY for local dev against a tunnel where Plivo's signing differs. Never
+  // enable in production.
+  PLIVO_SIGNATURE_INSECURE: z.coerce.boolean().default(false),
   OPENAI_API_KEY: z.string().optional(),
   OPENAI_MODEL: z.string().optional(),
   GROQ_API_KEY: z.string().optional(),
@@ -50,7 +54,10 @@ export const env = envSchema.parse(process.env);
 
 // Safety checks: in production, crash hard on weak secrets. In development we
 // warn loudly so devs don't ship the defaults by accident.
-const isProduction = env.NODE_ENV === "production";
+// Weak/default secrets are tolerated (warn-only) ONLY in explicit local dev or
+// test. Any other NODE_ENV (production, staging, preview, or an unexpected
+// value) hard-fails so a real deployment can never boot with a guessable key.
+const weakSecretsAllowed = env.NODE_ENV === "development" || env.NODE_ENV === "test";
 const DEV_ENCRYPTION_KEY = "dev-encryption-key-change-this";
 const DEV_JWT_SECRET = "replace-me";
 
@@ -60,14 +67,14 @@ function enforceEncryptionKey(): void {
       "ENCRYPTION_KEY is still set to the development default. " +
       "Generate a strong 32+ byte random value (e.g. `openssl rand -hex 32`) " +
       "and set it in your environment before running in production.";
-    if (isProduction) throw new Error(msg);
+    if (!weakSecretsAllowed) throw new Error(msg);
     console.warn(`[env] WARNING: ${msg}`);
   }
   // ENCRYPTION_KEY drives AES-256, which needs a 32-byte derived key. Require
   // at least 32 chars of input to make brute-force pointless.
   if (env.ENCRYPTION_KEY.length < 32) {
     const msg = `ENCRYPTION_KEY must be at least 32 characters (got ${env.ENCRYPTION_KEY.length}).`;
-    if (isProduction) throw new Error(msg);
+    if (!weakSecretsAllowed) throw new Error(msg);
     console.warn(`[env] WARNING: ${msg}`);
   }
 }
@@ -77,12 +84,12 @@ function enforceJwtSecret(): void {
     const msg =
       "JWT_SECRET is still set to the development default. " +
       "Generate a strong random value before running in production.";
-    if (isProduction) throw new Error(msg);
+    if (!weakSecretsAllowed) throw new Error(msg);
     console.warn(`[env] WARNING: ${msg}`);
   }
   if (env.JWT_SECRET.length < 32) {
     const msg = `JWT_SECRET should be at least 32 characters (got ${env.JWT_SECRET.length}).`;
-    if (isProduction) throw new Error(msg);
+    if (!weakSecretsAllowed) throw new Error(msg);
     console.warn(`[env] WARNING: ${msg}`);
   }
 }
