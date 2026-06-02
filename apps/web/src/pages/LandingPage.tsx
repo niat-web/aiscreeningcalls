@@ -489,26 +489,11 @@ const FAQS = [
 function FaqSection() {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
 
-  // Inject FAQPage structured data — generated from FAQS so it never drifts
-  // from the visible content — making the questions eligible for Google's
-  // FAQ rich results.
-  useEffect(() => {
-    const ld = document.createElement("script");
-    ld.type = "application/ld+json";
-    ld.text = JSON.stringify({
-      "@context": "https://schema.org",
-      "@type": "FAQPage",
-      mainEntity: FAQS.map((f) => ({
-        "@type": "Question",
-        name: f.q,
-        acceptedAnswer: { "@type": "Answer", text: f.a }
-      }))
-    });
-    document.head.appendChild(ld);
-    return () => {
-      ld.remove();
-    };
-  }, []);
+  // NOTE: FAQPage structured data lives ONLY in index.html (one static block).
+  // It used to ALSO be injected here, so the rendered page ended up with TWO
+  // FAQPage blocks → Google Search Console flagged "Duplicate field FAQPage"
+  // and marked both invalid. The visible accordion below is unchanged; only the
+  // duplicate JSON-LD injection was removed so there is exactly one FAQPage.
 
   return (
     <section id="faq" className="lp-section">
