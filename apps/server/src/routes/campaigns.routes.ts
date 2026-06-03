@@ -221,7 +221,25 @@ campaignRoutes.delete(
       return;
     }
 
-    await prisma.campaign.delete({ where: { id: campaignId } });
+    await prisma.$transaction(async (tx) => {
+      // Collect all call IDs for this campaign so we can wipe their child records.
+      const callIds = (
+        await tx.call.findMany({ where: { campaignId }, select: { id: true } })
+      ).map((c) => c.id);
+
+      if (callIds.length > 0) {
+        // CallRating.callId and CallTurn.callId are required — delete before calls.
+        await tx.callRating.deleteMany({ where: { callId: { in: callIds } } });
+        await tx.callTurn.deleteMany({ where: { callId: { in: callIds } } });
+        await tx.call.deleteMany({ where: { campaignId } });
+      }
+
+      // Student.campaignId is required (non-nullable) — must delete before campaign.
+      await tx.student.deleteMany({ where: { campaignId } });
+
+      await tx.campaign.delete({ where: { id: campaignId } });
+    });
+
     res.status(204).send();
   })
 );
