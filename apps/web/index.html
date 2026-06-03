@@ -508,6 +508,49 @@
   </head>
   <body>
     <div id="root"></div>
+
+    <!-- Static fallback for search engine crawlers (first-wave, no JS).
+         Googlebot reads this before JavaScript renders the React app. -->
+    <noscript>
+      <main style="font-family:sans-serif;max-width:800px;margin:40px auto;padding:0 20px;color:#111">
+        <h1>Veytrix AI — AI Voice Agents for Screening &amp; Recruitment Automation</h1>
+        <p>
+          Veytrix AI is an AI voice agent platform that automatically calls candidates, runs
+          natural voice screening interviews over the phone, and delivers transcripts,
+          summaries, and AI skill ratings — built for high-volume recruitment teams in India.
+        </p>
+        <h2>How it works</h2>
+        <ol>
+          <li>Configure an AI voice agent with your screening prompt and voice.</li>
+          <li>Upload a CSV of candidate phone numbers.</li>
+          <li>Launch the campaign — Veytrix dials each candidate automatically.</li>
+          <li>Review transcripts, summaries, and AI-generated skill ratings after every call.</li>
+        </ol>
+        <h2>Key features</h2>
+        <ul>
+          <li>Outbound AI voice calls via Plivo telephony (India + global)</li>
+          <li>Real-time speech-to-text powered by Sarvam AI (Hindi, Telugu, Tamil, English)</li>
+          <li>Conversational LLM using Google Gemini 2.5 Flash</li>
+          <li>Natural text-to-speech via Cartesia AI</li>
+          <li>Automatic call transcripts, summaries, and skill ratings</li>
+          <li>Bulk CSV-driven campaigns with retry logic</li>
+          <li>Call window scheduling with timezone support</li>
+          <li>Per-minute pricing from ₹6 per call-minute</li>
+        </ul>
+        <h2>Pricing</h2>
+        <ul>
+          <li><strong>Starter</strong> — ₹3,000/month · 500 minutes</li>
+          <li><strong>Growth</strong> — ₹30,000/month · 5,000 minutes</li>
+          <li><strong>Enterprise</strong> — ₹1,20,000/month · 20,000 minutes</li>
+          <li><strong>Custom</strong> — Name your own budget</li>
+        </ul>
+        <p>
+          <a href="https://veytrix.dpdns.org/">Sign in or create an account</a> to get started.
+          Book a <a href="https://calendly.com/kellatirupathirao049/veytrix-ai-30-min-product-demo">30-minute demo</a>.
+        </p>
+      </main>
+    </noscript>
+
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

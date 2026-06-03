@@ -7,7 +7,7 @@
   <!-- ─── Home / landing page ──────────────────────────────────────── -->
   <url>
     <loc>https://veytrix.dpdns.org/</loc>
-    <lastmod>2026-06-01</lastmod>
+    <lastmod>2026-06-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://veytrix.dpdns.org/" />
@@ -15,18 +15,10 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://veytrix.dpdns.org/" />
   </url>
 
-  <!-- ─── Features section ─────────────────────────────────────────── -->
-  <url>
-    <loc>https://veytrix.dpdns.org/</loc>
-    <lastmod>2026-06-01</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.85</priority>
-  </url>
-
   <!-- ─── Public documentation ─────────────────────────────────────── -->
   <url>
     <loc>https://veytrix.dpdns.org/documentation</loc>
-    <lastmod>2026-06-01</lastmod>
+    <lastmod>2026-06-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.75</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://veytrix.dpdns.org/documentation" />
