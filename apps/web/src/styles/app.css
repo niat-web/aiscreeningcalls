@@ -1006,6 +1006,39 @@
   gap: 8px;
 }
 
+/* ─── Global top loading bar ───────────────────────────────────────────── */
+.global-loader {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 9999;
+  background: rgba(49, 104, 244, 0.12);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.global-loader__bar {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  border-radius: 0 3px 3px 0;
+  background: linear-gradient(90deg, rgba(49, 104, 244, 0) 0%, var(--blue) 55%, #6f9bff 100%);
+  box-shadow: 0 0 8px rgba(49, 104, 244, 0.5);
+  animation: global-loader-slide 1.1s ease-in-out infinite;
+}
+
+@keyframes global-loader-slide {
+  0%   { left: -45%; width: 45%; }
+  50%  { left: 35%;  width: 55%; }
+  100% { left: 100%; width: 45%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .global-loader__bar { animation-duration: 2.2s; }
+}
+
 /* ─── Confirm dialog ───────────────────────────────────────────────────── */
 
 @keyframes confirm-dialog-fade {
