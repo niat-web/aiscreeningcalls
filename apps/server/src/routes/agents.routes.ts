@@ -100,8 +100,13 @@ function slugify(value: string) {
 // an org-custom slug. Any non-empty string is accepted; lookup at rate-time
 // falls back to "screening" if the slug resolves to nothing.
 function readRatingTemplate(value: unknown): string {
-  const v = typeof value === "string" ? value.trim() : "";
-  return v || "screening";
+  // Allow an empty value to persist — it represents the "Select any template"
+  // (no template chosen) state in the UI. We deliberately do NOT coerce empty
+  // back to "screening" here, otherwise a deliberate no-template choice would
+  // silently re-save as screening. The post-call rater still falls back to the
+  // "screening" rubric at rate time when the slug is empty, so ratings keep
+  // working either way.
+  return typeof value === "string" ? value.trim() : "";
 }
 
 /**

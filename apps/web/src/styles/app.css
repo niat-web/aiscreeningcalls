@@ -898,11 +898,35 @@
 
 .combobox__search-input {
   flex: 1;
+  min-width: 0;
   border: none;
   outline: none;
   background: transparent;
   font-size: 13px;
   color: var(--text-primary);
+}
+
+/* Small square action button at the right edge of the search row (e.g. "+").
+   flex:none keeps it compact so the search input keeps the large share of the
+   row width. */
+.combobox__search-action {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--card-border);
+  background: var(--blue-soft);
+  color: var(--blue);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.combobox__search-action:hover {
+  background: var(--blue);
+  color: #ffffff;
 }
 
 .combobox__list {

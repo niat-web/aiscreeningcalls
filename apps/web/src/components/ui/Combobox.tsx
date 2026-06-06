@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, Check, Search } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ChevronDown, Check, Search, Plus } from "lucide-react";
 import clsx from "clsx";
 
 export interface ComboboxOption {
@@ -17,6 +17,13 @@ interface ComboboxProps {
   disabled?: boolean;
   ariaLabel?: string;
   className?: string;
+  // Optional small action button rendered at the right edge of the search row
+  // (only when `searchable`). Used e.g. to jump to a "create new" page.
+  searchAction?: {
+    icon?: ReactNode;
+    label: string;
+    onClick: () => void;
+  };
 }
 
 export function Combobox({
@@ -27,7 +34,8 @@ export function Combobox({
   searchable = false,
   disabled = false,
   ariaLabel,
-  className
+  className,
+  searchAction
 }: ComboboxProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -119,6 +127,23 @@ export function Combobox({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
+              {searchAction && (
+                <button
+                  type="button"
+                  className="combobox__search-action"
+                  aria-label={searchAction.label}
+                  title={searchAction.label}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setOpen(false);
+                    setQuery("");
+                    searchAction.onClick();
+                  }}
+                >
+                  {searchAction.icon ?? <Plus size={14} />}
+                </button>
+              )}
             </div>
           )}
           <div className="combobox__list">

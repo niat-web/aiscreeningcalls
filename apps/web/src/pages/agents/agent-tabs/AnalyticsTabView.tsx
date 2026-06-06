@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { useNavigate } from "react-router-dom";
 import { Toggle } from "@/components/ui/Toggle";
 import { Textarea } from "@/components/ui/Textarea";
 import { Input } from "@/components/ui/Input";
@@ -28,6 +29,7 @@ function truncate(text: string, limit: number): string {
 
 export default function AnalyticsTabView({ agent, onAgentChange }: AnalyticsTabViewProps) {
   const { data: templates = [] } = useRatingTemplates();
+  const navigate = useNavigate();
 
   // Build Combobox options: name → main label, truncated description → hint.
   // The Combobox already supports:
@@ -40,12 +42,10 @@ export default function AnalyticsTabView({ agent, onAgentChange }: AnalyticsTabV
       label: tpl.name,
       hint: tpl.description ? truncate(tpl.description, DESCRIPTION_CHAR_LIMIT) : undefined
     }));
-    // Safety fallback when templates haven't loaded yet so the field never
-    // renders empty.
-    if (list.length === 0) {
-      return [{ value: "screening", label: "Candidate Screening" }];
-    }
-    return list;
+    // Neutral default first: no rubric is pre-applied — the recruiter explicitly
+    // opts in. An empty value persists as "no template chosen" (the post-call
+    // rater falls back to the screening rubric at rate time).
+    return [{ value: "", label: "Select any template" }, ...list];
   }, [templates]);
 
   // Announcement agents play a one-way message and hang up — there's no
@@ -60,11 +60,16 @@ export default function AnalyticsTabView({ agent, onAgentChange }: AnalyticsTabV
           <label className="field">
             <span>How calls from this agent are rated</span>
             <Combobox
-              value={agent.ratingTemplate || "screening"}
+              value={agent.ratingTemplate || ""}
               options={templateOptions}
               searchable
+              placeholder="Select any template"
               ariaLabel="Rating template"
               onChange={(next) => onAgentChange({ ratingTemplate: next })}
+              searchAction={{
+                label: "Create a new template",
+                onClick: () => navigate("/templates")
+              }}
             />
           </label>
           <p className="helper-text">

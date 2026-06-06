@@ -82,7 +82,7 @@ function createDraftAgent(): AgentRecord {
     summarizationEnabled: false,
     extractionEnabled: false,
     extractionPrompt: "",
-    ratingTemplate: "screening"
+    ratingTemplate: ""
   };
 }
 
