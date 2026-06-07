@@ -7,11 +7,15 @@ import { AudioPlayerProvider } from "./components/ui/AudioPlayerProvider";
 import { FloatingAudioPlayer } from "./components/ui/FloatingAudioPlayer";
 import { GlobalLoadingBar } from "./components/ui/GlobalLoadingBar";
 import { initTheme } from "./stores/themeStore";
+import { startAnimatedFavicon } from "./lib/animatedFavicon";
 import "./styles/tokens.css";
 import "./styles/app.css";
 
 // Apply the saved theme before first paint to avoid a flash of the wrong theme.
 initTheme();
+
+// Animate the browser-tab icon (gentle breathing orb). No-ops under reduced-motion.
+startAnimatedFavicon();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
