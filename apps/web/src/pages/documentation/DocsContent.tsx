@@ -86,7 +86,7 @@ export function DocsIntro() {
           Integrate Veytrix with your ATS or CRM via keys and signed webhooks.
         </DocCard>
         <DocCard to="/documentation/pricing" icon={<IndianRupee size={20} />} title="Pricing">
-          Simple ₹6 / minute, all-inclusive — track spend and runway.
+          Simple ₹4 / minute, all-inclusive — track spend and runway.
         </DocCard>
       </CardGrid>
 
@@ -455,16 +455,16 @@ export function DocsPricing() {
       <Lead>Simple, all-inclusive per-minute pricing — no hidden platform fees.</Lead>
 
       <h2>Per-minute rate</h2>
-      <p>Every plan is billed at <strong>₹6 per call-minute</strong> with a bundled monthly minute allowance. Billing counts answered talk time (from pickup), not ring time.</p>
+      <p>Every plan is billed at <strong>₹4 per call-minute</strong> with a bundled monthly minute allowance. Billing counts answered talk time (from pickup), not ring time.</p>
 
       <h2>Plans</h2>
       <div className="docs2__table-wrap">
         <table className="docs2__table">
           <thead><tr><th>Plan</th><th>Minutes / month</th><th>Price</th></tr></thead>
           <tbody>
-            <tr><td>Starter</td><td>500</td><td>₹3,000</td></tr>
-            <tr><td>Growth</td><td>5,000</td><td>₹30,000</td></tr>
-            <tr><td>Enterprise</td><td>20,000+</td><td>₹1,20,000 (volume rates below ₹6/min)</td></tr>
+            <tr><td>Starter</td><td>500</td><td>₹2,000</td></tr>
+            <tr><td>Growth</td><td>5,000</td><td>₹20,000</td></tr>
+            <tr><td>Enterprise</td><td>20,000+</td><td>₹80,000 (volume rates below ₹4/min)</td></tr>
             <tr><td>Custom</td><td>Your budget</td><td>Name your spend — limits scale to fit</td></tr>
           </tbody>
         </table>

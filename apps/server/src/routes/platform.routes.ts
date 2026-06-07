@@ -81,9 +81,9 @@ const VALID_PLANS = ["starter", "growth", "enterprise", "custom"];
 const VALID_STATUSES = ["active", "suspended"];
 
 // Custom plan: the admin enters a monthly budget and every quota is derived
-// automatically at ₹6 / call-minute. Keep this in sync with the live preview
+// automatically at ₹4 / call-minute. Keep this in sync with the live preview
 // in EditOrgModal (apps/web · PlatformPage.tsx).
-const CUSTOM_RATE_PER_MIN = 6;
+const CUSTOM_RATE_PER_MIN = 4;
 function deriveCustomQuota(monthlyBudget: number) {
   const minutes = Math.max(0, Math.floor(monthlyBudget / CUSTOM_RATE_PER_MIN));
   return {

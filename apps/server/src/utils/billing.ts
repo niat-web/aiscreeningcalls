@@ -4,12 +4,11 @@
 // usage view all agree on both the rate AND which calendar month a call falls
 // in (the org operates in IST; the server runs in UTC).
 
-export const COST_PER_MINUTE = 6; // ₹ per minute (wallet / balance selling rate)
+export const COST_PER_MINUTE = 4; // ₹ per minute — single canonical selling rate (wallet, balance, dashboard, invoices)
 
-// ₹ per minute used ONLY by the Settings → Usage "Amount used" column and the
-// monthly invoices. Intentionally separate from COST_PER_MINUTE so the wallet
-// keeps its own rate until the two are unified.
-export const INVOICE_RATE_PER_MIN = 4;
+// Per-minute rate for the Settings → Usage "Amount used" column and the monthly
+// invoices. Unified with COST_PER_MINUTE so every surface bills the same rate.
+export const INVOICE_RATE_PER_MIN = COST_PER_MINUTE;
 
 export function minutesFromSeconds(seconds: number | null | undefined): number {
   return Math.round((seconds ?? 0) / 60);

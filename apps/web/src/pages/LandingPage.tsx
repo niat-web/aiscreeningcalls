@@ -36,15 +36,15 @@ const CALENDLY_URL =
   "https://calendly.com/kellatirupathirao049/veytrix-ai-30-min-product-demo";
 
 // ─── Pricing data ─────────────────────────────────────────────────────────
-// The ₹6 / call-minute rate, shown split across the four service categories.
+// The ₹4 / call-minute rate, shown split across the four service categories.
 
 const USD_TO_INR = 84.1;
 
 const DEFAULT_STACK = [
-  { category: "Telephony", dot: "#8b5cf6", perMin: 1.5 },
-  { category: "Speech-to-Text", dot: "#3b82f6", perMin: 1.5 },
-  { category: "LLM", dot: "#10b981", perMin: 1.0 },
-  { category: "Text-to-Speech", dot: "#ec4899", perMin: 2.0 }
+  { category: "Telephony", dot: "#8b5cf6", perMin: 1.0 },
+  { category: "Speech-to-Text", dot: "#3b82f6", perMin: 1.0 },
+  { category: "LLM", dot: "#10b981", perMin: 0.5 },
+  { category: "Text-to-Speech", dot: "#ec4899", perMin: 1.5 }
 ] as const;
 
 // Use consistent 2-decimal formatting throughout the calculator so per-row
@@ -57,12 +57,12 @@ const inr = (n: number) =>
 
 const usd = (n: number) => `$${(n / USD_TO_INR).toFixed(2)}`;
 
-// ─── Custom-plan sizing (₹5 / call-minute) ────────────────────────────────
+// ─── Custom-plan sizing (₹4 / call-minute) ────────────────────────────────
 // Mirrors deriveCustomQuota() on the server — used for the live preview when
 // a visitor picks the Custom plan in the lead form.
-const PLAN_RATE = 6;
+const PLAN_RATE = 4;
 function deriveLeadQuota(monthlyBudget: number) {
-  const minutes = Math.max(0, Math.floor(monthlyBudget / PLAN_RATE)); // ₹6 / call-minute
+  const minutes = Math.max(0, Math.floor(monthlyBudget / PLAN_RATE)); // ₹4 / call-minute
   return {
     minutes,
     agents: Math.max(1, Math.floor(minutes / 250)),
@@ -388,7 +388,7 @@ function PricingCalculator() {
       </div>
 
       <div className="lp-calc__footnote">
-        <strong>{inr(monthly)}</strong> / month at ₹6 per call-minute, all services included.
+        <strong>{inr(monthly)}</strong> / month at ₹4 per call-minute, all services included.
         Estimates only — actual spend depends on answer rate, handle time, and concurrency.
       </div>
     </div>
@@ -466,7 +466,7 @@ const FAQS = [
   },
   {
     q: "How does pricing work?",
-    a: "Every plan is priced per call-minute at ₹6, with a bundled monthly minute allowance. Pick a fixed tier, or set your own spend with the Custom plan."
+    a: "Every plan is priced per call-minute at ₹4, with a bundled monthly minute allowance. Pick a fixed tier, or set your own spend with the Custom plan."
   },
   {
     q: "Do I need any technical setup?",
@@ -537,19 +537,19 @@ interface Plan {
   features: string[];
 }
 
-// Pricing model: ₹6 per call-minute. Each plan bundles a monthly minute
-// allowance — the monthly price is (minutes included × ₹6).
+// Pricing model: ₹4 per call-minute. Each plan bundles a monthly minute
+// allowance — the monthly price is (minutes included × ₹4).
 const plans: Plan[] = [
   {
     name: "Starter",
     tagline: "For small teams running their first screening campaigns.",
-    price: "₹3,000",
+    price: "₹2,000",
     priceSuffix: "/ month",
-    rateNote: "₹6 / min · 500 minutes included",
+    rateNote: "₹4 / min · 500 minutes included",
     featured: false,
     features: [
       "500 screening minutes every month",
-      "Extra minutes billed at ₹6 / min",
+      "Extra minutes billed at ₹4 / min",
       "Up to 3 voice agents",
       "5 team seats",
       "1 concurrent call",
@@ -561,13 +561,13 @@ const plans: Plan[] = [
   {
     name: "Growth",
     tagline: "For scaling recruitment teams running high call volume.",
-    price: "₹30,000",
+    price: "₹20,000",
     priceSuffix: "/ month",
-    rateNote: "₹6 / min · 5,000 minutes included",
+    rateNote: "₹4 / min · 5,000 minutes included",
     featured: true,
     features: [
       "5,000 screening minutes every month",
-      "Extra minutes billed at ₹6 / min",
+      "Extra minutes billed at ₹4 / min",
       "Up to 15 voice agents",
       "25 team seats",
       "5 concurrent calls",
@@ -580,13 +580,13 @@ const plans: Plan[] = [
   {
     name: "Enterprise",
     tagline: "For organizations screening at scale across many teams.",
-    price: "₹1,20,000",
+    price: "₹80,000",
     priceSuffix: "/ month",
-    rateNote: "₹6 / min · 20,000 minutes included",
+    rateNote: "₹4 / min · 20,000 minutes included",
     featured: false,
     features: [
       "20,000+ screening minutes every month",
-      "Volume rates below ₹6 / min available",
+      "Volume rates below ₹4 / min available",
       "Unlimited voice agents & team seats",
       "High concurrency for peak hiring",
       "Includes everything in Growth",
@@ -601,11 +601,11 @@ const plans: Plan[] = [
     tagline: "Name your monthly budget — the plan sizes itself to fit.",
     price: "Flexible",
     priceSuffix: "your budget",
-    rateNote: "₹6 / min · minutes scale to your spend",
+    rateNote: "₹4 / min · minutes scale to your spend",
     featured: false,
     features: [
       "Set any monthly budget you want",
-      "Minutes auto-calculated at ₹6 / min",
+      "Minutes auto-calculated at ₹4 / min",
       "Agents, seats & concurrency scale automatically",
       "Includes everything in Growth",
       "Adjust your budget any time",
@@ -1341,7 +1341,7 @@ export default function LandingPage() {
           <span className="lp-section__label">Plans</span>
           <h2>A plan for every call volume.</h2>
           <p>
-            Simple per-minute pricing at <strong>₹6 / call-minute</strong>. Every plan bundles a
+            Simple per-minute pricing at <strong>₹4 / call-minute</strong>. Every plan bundles a
             monthly minute allowance — pick a fixed tier, or choose <strong>Custom</strong> and name
             your own budget.
           </p>
@@ -1389,7 +1389,7 @@ export default function LandingPage() {
             <span className="lp-section__label">Pricing</span>
             <h2>Simple, usage-based pricing.</h2>
             <p>
-              Every call-minute is a flat ₹6 — telephony, speech-to-text, the language model
+              Every call-minute is a flat ₹4 — telephony, speech-to-text, the language model
               and text-to-speech are all included. Estimate your monthly spend below.
             </p>
           </div>
@@ -1405,7 +1405,7 @@ export default function LandingPage() {
           <span className="lp-section__label">Comparison</span>
           <h2>Same calls — up to {COMPARE_SAVINGS}% lower cost.</h2>
           <p>
-            A flat <strong>₹6 per call-minute</strong> with telephony, speech-to-text, the
+            A flat <strong>₹4 per call-minute</strong> with telephony, speech-to-text, the
             language model and text-to-speech all included — and calls placed from Indian{" "}
             <strong>+91</strong> numbers. No platform fee, no provider passthrough. Here is how
             that compares to other voice-agent platforms.

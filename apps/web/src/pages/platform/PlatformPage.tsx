@@ -33,17 +33,17 @@ const PLAN_LABELS: Record<string, string> = {
   custom: "Custom"
 };
 
-// Monthly amount per named plan = bundled minutes × ₹6. Custom = the org's
-// entered budget. An org's amount is always (monthlyMinuteLimit × ₹6).
+// Monthly amount per named plan = bundled minutes × ₹4. Custom = the org's
+// entered budget. An org's amount is always (monthlyMinuteLimit × ₹4).
 const PLAN_AMOUNTS: Record<string, number> = {
-  starter: 3000,
-  growth: 30000,
-  enterprise: 120000
+  starter: 2000,
+  growth: 20000,
+  enterprise: 80000
 };
 
-// ₹6 / call-minute. Mirrors deriveCustomQuota() in apps/server platform.routes.ts —
+// ₹4 / call-minute. Mirrors deriveCustomQuota() in apps/server platform.routes.ts —
 // the server is authoritative; this only powers the live preview in the modal.
-const CUSTOM_RATE = 6;
+const CUSTOM_RATE = 4;
 function deriveCustomQuota(monthlyBudget: number) {
   const minutes = Math.max(0, Math.floor(monthlyBudget / CUSTOM_RATE));
   return {

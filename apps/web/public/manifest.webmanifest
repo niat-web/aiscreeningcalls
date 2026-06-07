@@ -1,7 +1,7 @@
 {
   "name": "Veytrix AI — AI Voice Agents for Screening & Calling",
   "short_name": "Veytrix AI",
-  "description": "AI voice agents that call your candidates, run voice screening interviews, and deliver transcripts, summaries, and skill ratings. Per-minute pricing from ₹6/call-minute.",
+  "description": "AI voice agents that call your candidates, run voice screening interviews, and deliver transcripts, summaries, and skill ratings. Per-minute pricing from ₹4/call-minute.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

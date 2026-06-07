@@ -3,12 +3,13 @@ import { z } from "zod";
 import { prisma } from "../db/prisma.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { getOrgUsage } from "../utils/quota.js";
-import { istMonthStart } from "../utils/billing.js";
+import { COST_PER_MINUTE, istMonthStart } from "../utils/billing.js";
 
 export const walletRoutes = Router();
 
 // ₹ charged to an organization per call-minute (the enterprise selling rate).
-export const WALLET_RATE_PER_MIN = 6;
+// Single source of truth lives in billing.ts so every surface stays in sync.
+export const WALLET_RATE_PER_MIN = COST_PER_MINUTE;
 
 /**
  * GET /api/wallet — the current organization's balance.

@@ -11,7 +11,7 @@ import { usePlatformOrganizations, useUpdateOrganization } from "@/hooks/usePlat
 // Revenue & Pricing — super-admin cost/profit console.
 //
 // LEFT card  = what it costs ME to run a call (real provider rates).
-// RIGHT card = what we SELL a minute for to enterprise orgs (₹6 basis).
+// RIGHT card = what we SELL a minute for to enterprise orgs (₹4 basis).
 // Below      = per-organization revenue vs. cost vs. profit.
 //
 // The provider rates are EDITABLE estimates — saved to localStorage so the
@@ -37,7 +37,7 @@ const DEFAULT_CONFIG: CostConfig = {
   sarvamPerMin: 0.5,
   cartesiaPerMin: 1.6,
   geminiPerMin: 0.3,
-  sellRatePerMin: 6
+  sellRatePerMin: 4
 };
 
 function loadConfig(): CostConfig {

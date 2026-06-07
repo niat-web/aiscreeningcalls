@@ -41,11 +41,11 @@ After each call, the platform generates:
 
 ## Pricing
 
-Per-minute pricing at approximately ₹6 per call-minute (subject to provider costs).
+Per-minute pricing at approximately ₹4 per call-minute (subject to provider costs).
 Plans:
-- Starter: ₹3,000/month (~500 minutes)
-- Growth: ₹30,000/month (~5,000 minutes)
-- Enterprise: ₹1,20,000/month (~20,000 minutes)
+- Starter: ₹2,000/month (~500 minutes)
+- Growth: ₹20,000/month (~5,000 minutes)
+- Enterprise: ₹80,000/month (~20,000 minutes)
 - Custom: name your own budget
 
 ## Key capabilities

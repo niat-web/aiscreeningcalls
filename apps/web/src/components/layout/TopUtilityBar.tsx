@@ -8,7 +8,7 @@ import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { usePlatformLeads } from "@/hooks/usePlatform";
 
 const WALLET_INFO_TEXT =
-  "Balance is charged at ₹6 per call-minute — your plan's monthly minute " +
+  "Balance is charged at ₹4 per call-minute — your plan's monthly minute " +
   "allowance plus any added funds, minus the minutes used this month.";
 
 /** Compact "x ago" label for notification timestamps. */
