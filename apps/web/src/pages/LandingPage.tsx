@@ -996,9 +996,10 @@ export default function LandingPage() {
         <nav className="lp-nav__links">
           <a href="#features">Features</a>
           <a href="#how-it-works">How it works</a>
-          <a href="#pricing">Pricing</a>
-          <a href="#book-demo-inline">Book demo</a>
-          <a href="#support">Support</a>
+          {/* Hidden per request (kept for re-enable): */}
+          {/* <a href="#pricing">Pricing</a> */}
+          {/* <a href="#book-demo-inline">Book demo</a> */}
+          {/* <a href="#support">Support</a> */}
           <Link to="/documentation">Docs</Link>
         </nav>
         <div className="lp-nav__actions">
@@ -1131,6 +1132,8 @@ export default function LandingPage() {
           Mirrors the hero's structure (copy left, visual right) so the
           page rhythm is consistent. The visual is a stylized booking-card
           preview that hints at what the user is about to schedule. */}
+      {/* HIDDEN per request (kept for re-enable — flip false→true): Live Demo */}
+      {false && (
       <section id="book-demo" className="lp-section lp-demo">
         <div className="lp-demo__grid">
           {/* Left: copy + bullets + CTA */}
@@ -1298,12 +1301,15 @@ export default function LandingPage() {
           </div>
         </div>
       </section>
+      )}
 
       {/* ─── Inline Calendly widget ──────────────────────────────────────
           Second touchpoint right below the Live Demo section. The button
           above opens a popup; visitors who scroll past it see the live
           calendar embedded inline — no extra click. Two paths to book,
           ~20-35% more total conversions than either alone. */}
+      {/* HIDDEN per request (kept for re-enable — flip false→true): Pick a time */}
+      {false && (
       <section id="book-demo-inline" className="lp-section lp-demo-inline lp-section--alt">
         <div className="lp-section__head">
           <span className="lp-section__label">Pick a time</span>
@@ -1325,6 +1331,7 @@ export default function LandingPage() {
           />
         </div>
       </section>
+      )}
 
       {/* Plans + pricing calculator — hidden (kept in source for easy
           re-enable; the nav "Pricing" link is intentionally left in
@@ -1469,7 +1476,8 @@ export default function LandingPage() {
       {/* Frequently asked questions */}
       <FaqSection />
 
-      {/* Support */}
+      {/* Support — HIDDEN per request (kept for re-enable — flip false→true) */}
+      {false && (
       <section id="support" className="lp-section">
         <div className="lp-section__head">
           <span className="lp-section__label">Support</span>
@@ -1506,6 +1514,7 @@ export default function LandingPage() {
           </a>
         </div>
       </section>
+      )}
 
       {/* Footer */}
       <footer className="lp-footer">
