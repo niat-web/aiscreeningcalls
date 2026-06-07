@@ -67,7 +67,7 @@ export function Pagination({
   );
 
   const summary = (
-    <span style={{ fontSize: 13, color: "#6b7280" }}>
+    <span style={{ fontSize: 13, color: "var(--text-muted)" }}>
       Showing {rangeStart}–{rangeEnd}
       {hasTotal ? ` of ${total!.toLocaleString()}` : ""}
     </span>
@@ -83,7 +83,7 @@ export function Pagination({
       >
         Previous
       </button>
-      <span style={{ fontSize: 13, color: "#374151" }}>
+      <span style={{ fontSize: 13, color: "var(--text-secondary)" }}>
         Page {page}
         {hasTotal ? ` of ${totalPages}` : ""}
       </span>
@@ -127,8 +127,8 @@ const barStyle: React.CSSProperties = {
   flexDirection: "column",
   gap: 8,
   padding: "10px 14px",
-  background: "#fff",
-  borderTop: "1px solid #e5e7eb"
+  background: "var(--card-bg)",
+  borderTop: "1px solid var(--card-border)"
 };
 
 const compactBarStyle: React.CSSProperties = {
@@ -138,8 +138,8 @@ const compactBarStyle: React.CSSProperties = {
   flexWrap: "wrap",
   gap: 12,
   padding: "8px 14px",
-  background: "#fff",
-  borderTop: "1px solid #e5e7eb"
+  background: "var(--card-bg)",
+  borderTop: "1px solid var(--card-border)"
 };
 
 const summaryRowStyle: React.CSSProperties = {
@@ -159,7 +159,7 @@ const sizeLabelStyle: React.CSSProperties = {
   alignItems: "center",
   gap: 8,
   fontSize: 13,
-  color: "#374151"
+  color: "var(--text-secondary)"
 };
 
 const selectStyle: React.CSSProperties = {
@@ -176,8 +176,8 @@ const smallBtnStyle: React.CSSProperties = {
   fontWeight: 600,
   border: "1px solid var(--card-border, #e5e7eb)",
   borderRadius: 8,
-  background: "#fff",
-  color: "#374151",
+  background: "var(--card-bg)",
+  color: "var(--text-secondary)",
   cursor: "pointer",
   display: "inline-flex",
   alignItems: "center",

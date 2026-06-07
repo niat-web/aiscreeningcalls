@@ -18,6 +18,10 @@ dashboardRoutes.get(
     const organizationId = req.auth!.organizationId;
 
     const oneWeekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    // Midnight 29 days ago → 30 daily buckets (today inclusive) for the chart.
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setHours(0, 0, 0, 0);
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 29);
 
     // Run everything in ONE Promise.all — previously this endpoint waterfalled
     // 11+ DB round trips; now it's one parallel fan-out + a tiny followup for
@@ -63,7 +67,7 @@ dashboardRoutes.get(
       // hundreds of calls/week the select+bucket is faster than groupBy's
       // overhead.)
       prisma.call.findMany({
-        where: { organizationId, startedAt: { gte: oneWeekAgo } },
+        where: { organizationId, startedAt: { gte: thirtyDaysAgo } },
         select: { startedAt: true }
       }),
       prisma.organization.findUnique({ where: { id: organizationId } }),
@@ -87,6 +91,20 @@ dashboardRoutes.get(
       nextDay.setDate(nextDay.getDate() + 1);
       return {
         day: new Intl.DateTimeFormat("en-IN", { weekday: "short" }).format(day),
+        value: volumeCalls.filter((c) => c.startedAt >= day && c.startedAt < nextDay).length
+      };
+    });
+
+    // Real last-30-days series for the "30 Days" chart range. Labelled by date
+    // (e.g. "5 Jun") so the x-axis stays readable.
+    const callVolume30 = Array.from({ length: 30 }, (_, index) => {
+      const day = new Date();
+      day.setHours(0, 0, 0, 0);
+      day.setDate(day.getDate() - (29 - index));
+      const nextDay = new Date(day);
+      nextDay.setDate(nextDay.getDate() + 1);
+      return {
+        day: new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short" }).format(day),
         value: volumeCalls.filter((c) => c.startedAt >= day && c.startedAt < nextDay).length
       };
     });
@@ -156,6 +174,7 @@ dashboardRoutes.get(
       ],
       totalCost,
       callVolume,
+      callVolume30,
       activeCampaigns: campaigns.map((c) =>
         mapCampaignSummary(
           c,

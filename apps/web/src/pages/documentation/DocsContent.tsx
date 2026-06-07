@@ -128,7 +128,7 @@ export function DocsGettingStarted() {
       <p>Create a <Link to="/documentation/campaigns">Campaign or Batch</Link>, upload a CSV of contacts, and launch. As calls complete, open <strong>Call History</strong> and <strong>Ratings</strong> to read transcripts and scores.</p>
 
       <Note>
-        Each call is billed per minute. Watch your balance and per-agent spend under <strong>Settings → Balances</strong>.
+        Each call is billed per minute. Watch your balance and per-agent spend under <strong>Settings → Usage</strong>.
         See <Link to="/documentation/pricing">Pricing</Link>.
       </Note>
     </>
@@ -471,7 +471,7 @@ export function DocsPricing() {
       </div>
 
       <h2>Tracking spend</h2>
-      <p>See your wallet balance, this-month minutes, spend per agent / campaign and a projected runway under <strong>Settings → Balances</strong>. Calling pauses automatically when the monthly allowance is exhausted; top up via <strong>Add more funds</strong>.</p>
+      <p>See your wallet balance, this-month minutes, spend per agent / campaign and a projected runway under <strong>Settings → Usage</strong>. Calling pauses automatically when the monthly allowance is exhausted; top up via <strong>Add more funds</strong>.</p>
 
       <Note>Bring your own provider keys (Plivo, Gemini, Sarvam, Cartesia, …) under <strong>Settings</strong> to run on your own accounts.</Note>
     </>

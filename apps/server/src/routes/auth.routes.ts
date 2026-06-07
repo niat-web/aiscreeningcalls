@@ -58,6 +58,7 @@ function selectUserWithOrganization() {
     role: true,
     isActive: true,
     isPlatformAdmin: true,
+    theme: true,
     organizationId: true,
     organization: {
       select: {
@@ -256,6 +257,23 @@ authRoutes.get(
       maintenanceMode: config.maintenanceMode,
       recordingsEnabled: config.recordingsEnabled
     });
+  })
+);
+
+// Persist the logged-in user's UI theme preference so it follows them across
+// devices/sessions. Applied by the frontend on every login.
+const themeSchema = z.object({ theme: z.enum(["light", "dark"]) });
+
+authRoutes.patch(
+  "/theme",
+  authMiddleware,
+  asyncHandler(async (req, res) => {
+    const { theme } = themeSchema.parse(req.body);
+    await prisma.user.update({
+      where: { id: req.auth?.userId ?? "" },
+      data: { theme }
+    });
+    res.json({ theme });
   })
 );
 

@@ -52,7 +52,19 @@ export function useCreateApiKey() {
   });
 }
 
-export function useRevokeApiKey() {
+export function useRenameApiKey() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ keyId, name }: { keyId: string; name: string }) => {
+      const res = await api.patch<ApiKeyRecord>(`/settings/api-keys/${keyId}`, { name });
+      return res.data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["settings", "api-keys"] })
+  });
+}
+
+// Hard-deletes the key (the endpoint removes the record).
+export function useDeleteApiKey() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (keyId: string) => {
@@ -90,6 +102,17 @@ export function useToggleWebhook() {
   return useMutation({
     mutationFn: async ({ hookId, isActive }: { hookId: string; isActive: boolean }) => {
       const res = await api.patch<WebhookRecord>(`/settings/webhooks/${hookId}`, { isActive });
+      return res.data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["settings", "webhooks"] })
+  });
+}
+
+export function useUpdateWebhook() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ hookId, url, events }: { hookId: string; url: string; events: string[] }) => {
+      const res = await api.patch<WebhookRecord>(`/settings/webhooks/${hookId}`, { url, events });
       return res.data;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["settings", "webhooks"] })

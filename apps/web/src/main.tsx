@@ -6,8 +6,12 @@ import { queryClient } from "./lib/queryClient";
 import { AudioPlayerProvider } from "./components/ui/AudioPlayerProvider";
 import { FloatingAudioPlayer } from "./components/ui/FloatingAudioPlayer";
 import { GlobalLoadingBar } from "./components/ui/GlobalLoadingBar";
+import { initTheme } from "./stores/themeStore";
 import "./styles/tokens.css";
 import "./styles/app.css";
+
+// Apply the saved theme before first paint to avoid a flash of the wrong theme.
+initTheme();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

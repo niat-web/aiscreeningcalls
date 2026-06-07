@@ -141,21 +141,6 @@ export default function CallTabView({ agent, onAgentChange }: CallTabViewProps) 
             />
           </div>
         </div>
-        <div className="helper-text">
-          Manage accounts &amp; phone numbers in Settings &gt; Providers.{" "}
-          {platformRecordingsOn ? (
-            <>
-              When <strong>Record Calls</strong> is ON, this agent's outbound calls are saved as
-              MP3 to your AWS S3 bucket configured under Settings &gt; Storage. Recordings
-              appear on the Call History and Ratings pages.
-            </>
-          ) : (
-            <>
-              Recordings are currently <strong>disabled platform-wide</strong>. A super-admin can
-              enable them under Platform &gt; Config.
-            </>
-          )}
-        </div>
       </SectionCard>
 
       <SectionCard title="Final Call Message">

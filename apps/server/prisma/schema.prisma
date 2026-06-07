@@ -104,6 +104,8 @@ model User {
   role            String       @default("admin")
   isActive        Boolean      @default(true)
   isPlatformAdmin Boolean      @default(false) // cross-org super-admin
+  // Per-account UI theme preference, applied on every login. "light" | "dark".
+  theme           String       @default("light")
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
 }

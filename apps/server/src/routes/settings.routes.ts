@@ -10,6 +10,7 @@ import { maskSecret } from "../utils/viewModels.js";
 import { getOrgUsage, checkQuota } from "../utils/quota.js";
 import { encryptJson, decryptJson } from "../utils/crypto.js";
 import { S3StorageService } from "../services/storage/S3StorageService.js";
+import { INVOICE_RATE_PER_MIN, istRangeForPeriod, type UsagePeriod } from "../utils/billing.js";
 
 export const settingsRoutes = Router();
 
@@ -379,39 +380,56 @@ settingsRoutes.get(
 
 // ─── Per-agent usage breakdown ───────────────────────────────────────────────
 // Returns one row per agent owned by this organization, showing how many
-// calls + minutes that agent has consumed in the CURRENT calendar month.
-// Powers the Settings → Usage page's "Usage by agent" table. Sorted by
-// total minutes descending so the biggest spend agents float to the top.
+// calls + minutes + ₹ that agent has consumed in the SELECTED period (default
+// the current calendar month). Powers the Settings → Usage page's "Usage by
+// agent" table + its period dropdown. Sorted by total minutes descending so the
+// biggest-spend agents float to the top. Amounts use INVOICE_RATE_PER_MIN (₹4),
+// matching the invoices — NOT the wallet rate.
+const VALID_PERIODS: UsagePeriod[] = ["this_month", "last_month", "last_6_months", "custom"];
+
 settingsRoutes.get(
   "/agent-usage",
   asyncHandler(async (req, res) => {
     const orgId = req.auth!.organizationId;
-    const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
 
-    // List every agent in this workspace so agents with zero calls this
-    // month still appear in the table (helps the user see which agents
+    const periodRaw = String(req.query.period ?? "this_month");
+    const period: UsagePeriod = (VALID_PERIODS as string[]).includes(periodRaw)
+      ? (periodRaw as UsagePeriod)
+      : "this_month";
+    const from = typeof req.query.from === "string" ? req.query.from : undefined;
+    const to = typeof req.query.to === "string" ? req.query.to : undefined;
+    const { start, end } = istRangeForPeriod(period, from, to);
+
+    // List every agent in this workspace so agents with zero calls in the
+    // period still appear in the table (helps the user see which agents
     // are idle).
     const agents = await prisma.agent.findMany({
       where: { organizationId: orgId },
       select: { id: true, name: true }
     });
 
+    const meta = {
+      period,
+      from: from ?? null,
+      to: to ?? null,
+      rangeStart: start.toISOString(),
+      rangeEnd: end.toISOString()
+    };
+
     if (agents.length === 0) {
-      res.json({ rows: [], totalCalls: 0, totalMinutes: 0, monthStart: monthStart.toISOString() });
+      res.json({ rows: [], totalCalls: 0, totalMinutes: 0, totalAmount: 0, ...meta });
       return;
     }
 
-    // One groupBy aggregates calls + duration per agent for the current
-    // month — avoids N+1 queries. We restrict to calls that actually had
-    // a duration (i.e. picked up + talked) so canceled / no-answer rows
-    // don't bloat the count.
+    // One groupBy aggregates calls + duration per agent for the period —
+    // avoids N+1 queries. `lt: end` keeps the range half-open so adjacent
+    // periods never double-count a boundary call.
     const groups = await prisma.call.groupBy({
       by: ["agentId"],
       where: {
         organizationId: orgId,
         agentId: { in: agents.map((a) => a.id) },
-        startedAt: { gte: monthStart }
+        startedAt: { gte: start, lt: end }
       },
       _count: { _all: true },
       _sum: { durationSeconds: true }
@@ -429,25 +447,23 @@ settingsRoutes.get(
     const rows = agents
       .map((agent) => {
         const usage = byAgent.get(agent.id) ?? { calls: 0, durationSeconds: 0 };
+        const totalMinutes = Math.round(usage.durationSeconds / 60);
         return {
           agentId: agent.id,
           agentName: agent.name,
           calls: usage.calls,
           totalSeconds: usage.durationSeconds,
-          totalMinutes: Math.round(usage.durationSeconds / 60)
+          totalMinutes,
+          amount: totalMinutes * INVOICE_RATE_PER_MIN
         };
       })
       .sort((a, b) => b.totalMinutes - a.totalMinutes);
 
     const totalCalls = rows.reduce((s, r) => s + r.calls, 0);
     const totalMinutes = rows.reduce((s, r) => s + r.totalMinutes, 0);
+    const totalAmount = rows.reduce((s, r) => s + r.amount, 0);
 
-    res.json({
-      rows,
-      totalCalls,
-      totalMinutes,
-      monthStart: monthStart.toISOString()
-    });
+    res.json({ rows, totalCalls, totalMinutes, totalAmount, ...meta });
   })
 );
 
@@ -735,6 +751,37 @@ settingsRoutes.post(
   })
 );
 
+// Rename an API key. The key value itself is immutable (and only shown once);
+// only its label can change.
+settingsRoutes.patch(
+  "/api-keys/:keyId",
+  asyncHandler(async (req, res) => {
+    const keyId = String(req.params.keyId);
+    const key = await prisma.apiKey.findUnique({ where: { id: keyId } });
+    if (!key || key.organizationId !== req.auth!.organizationId) {
+      res.status(404).json({ message: "API key not found." });
+      return;
+    }
+    const { name } = req.body as { name?: string };
+    if (!name || !name.trim()) {
+      res.status(400).json({ message: "A key name is required." });
+      return;
+    }
+    const updated = await prisma.apiKey.update({
+      where: { id: keyId },
+      data: { name: name.trim() }
+    });
+    res.json({
+      id: updated.id,
+      name: updated.name,
+      keyPrefix: updated.keyPrefix,
+      lastUsedAt: updated.lastUsedAt ? updated.lastUsedAt.toISOString() : null,
+      revokedAt: updated.revokedAt ? updated.revokedAt.toISOString() : null,
+      createdAt: updated.createdAt.toISOString()
+    });
+  })
+);
+
 settingsRoutes.delete(
   "/api-keys/:keyId",
   asyncHandler(async (req, res) => {
@@ -744,7 +791,7 @@ settingsRoutes.delete(
       res.status(404).json({ message: "API key not found." });
       return;
     }
-    await prisma.apiKey.update({ where: { id: keyId }, data: { revokedAt: new Date() } });
+    await prisma.apiKey.delete({ where: { id: keyId } });
     res.status(204).send();
   })
 );
@@ -816,10 +863,31 @@ settingsRoutes.patch(
       res.status(404).json({ message: "Webhook not found." });
       return;
     }
-    const { isActive } = req.body as { isActive?: boolean };
+    const { isActive, url, events } = req.body as {
+      isActive?: boolean;
+      url?: string;
+      events?: string[];
+    };
+    const data: Record<string, unknown> = {};
+    if (typeof isActive === "boolean") data.isActive = isActive;
+    if (typeof url === "string") {
+      if (!/^https?:\/\//.test(url)) {
+        res.status(400).json({ message: "A valid https URL is required." });
+        return;
+      }
+      data.url = url;
+    }
+    if (Array.isArray(events)) {
+      const cleanEvents = events.filter((e) => WEBHOOK_EVENTS.includes(e));
+      if (cleanEvents.length === 0) {
+        res.status(400).json({ message: "Select at least one event to subscribe to." });
+        return;
+      }
+      data.events = cleanEvents;
+    }
     const updated = await prisma.webhookSubscription.update({
       where: { id: hookId },
-      data: { ...(typeof isActive === "boolean" ? { isActive } : {}) }
+      data
     });
     res.json({
       id: updated.id,

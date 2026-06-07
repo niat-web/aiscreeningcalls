@@ -99,7 +99,11 @@ export class S3StorageService {
    * to extract the object key so the caller doesn't need to know the bucket
    * naming convention.
    */
-  async getPresignedUrlFromBucketUrl(bucketUrl: string, expiresSeconds = 3600): Promise<string | null> {
+  async getPresignedUrlFromBucketUrl(
+    bucketUrl: string,
+    expiresSeconds = 3600,
+    opts?: { responseContentDisposition?: string; responseContentType?: string }
+  ): Promise<string | null> {
     let key: string | null = null;
     try {
       const u = new URL(bucketUrl);
@@ -116,7 +120,15 @@ export class S3StorageService {
     }
     if (!key) return null;
 
-    const command = new GetObjectCommand({ Bucket: this.bucket, Key: key });
+    // S3 honours these response-* overrides on a presigned GET, so the same
+    // stored object can be served inline (view in a new tab) or as an
+    // attachment (force download with a friendly filename).
+    const command = new GetObjectCommand({
+      Bucket: this.bucket,
+      Key: key,
+      ...(opts?.responseContentDisposition ? { ResponseContentDisposition: opts.responseContentDisposition } : {}),
+      ...(opts?.responseContentType ? { ResponseContentType: opts.responseContentType } : {})
+    });
     // Cast to `any` to bridge a TS-only type-mismatch between
     // @aws-sdk/client-s3 and @aws-sdk/s3-request-presigner when their semver
     // ranges differ slightly. Runtime is fully compatible.

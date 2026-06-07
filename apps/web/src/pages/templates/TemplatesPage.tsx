@@ -222,7 +222,7 @@ export default function TemplatesPage() {
           <div style={{ overflow: "auto" }}>
             <table style={tableStyle}>
               <thead>
-                <tr style={{ background: "#f9fafb", textAlign: "left" }}>
+                <tr style={{ background: "var(--slate-soft)", textAlign: "left" }}>
                   <th style={thStyle}>Name</th>
                   <th style={thStyle}>Description</th>
                   <th style={thStyle}>Columns</th>
@@ -243,7 +243,7 @@ export default function TemplatesPage() {
                     key={tpl.id}
                     onClick={() => openEdit(tpl)}
                     style={rowStyle}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = "#f9fafb")}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = "var(--slate-soft)")}
                     onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
                   >
                     <td style={tdStyle}>
@@ -392,14 +392,14 @@ const thStyle: React.CSSProperties = {
   padding: "12px 16px",
   fontWeight: 600,
   fontSize: 12,
-  color: "#374151",
-  borderBottom: "1px solid #e5e7eb",
+  color: "var(--text-secondary)",
+  borderBottom: "1px solid var(--card-border)",
   whiteSpace: "nowrap"
 };
 
 const tdStyle: React.CSSProperties = {
   padding: "14px 16px",
-  borderBottom: "1px solid #f3f4f6",
+  borderBottom: "1px solid var(--card-border)",
   verticalAlign: "middle"
 };
 
@@ -415,11 +415,11 @@ const iconBtnStyle: React.CSSProperties = {
   width: 30,
   height: 30,
   padding: 0,
-  border: "1px solid #e5e7eb",
+  border: "1px solid var(--card-border)",
   borderRadius: 6,
-  background: "#fff",
+  background: "var(--card-bg)",
   cursor: "pointer",
-  color: "#4b5563"
+  color: "var(--text-secondary)"
 };
 
 const drawerOverlayStyle: React.CSSProperties = {
@@ -435,7 +435,7 @@ const drawerPanelStyle: React.CSSProperties = {
   width: 560,
   maxWidth: "100%",
   height: "100%",
-  background: "#fff",
+  background: "var(--card-bg)",
   boxShadow: "-8px 0 32px rgba(0, 0, 0, 0.16)",
   display: "flex",
   flexDirection: "column"
@@ -443,7 +443,7 @@ const drawerPanelStyle: React.CSSProperties = {
 
 const drawerHeaderStyle: React.CSSProperties = {
   padding: "16px 20px",
-  borderBottom: "1px solid #e5e7eb",
+  borderBottom: "1px solid var(--card-border)",
   display: "flex",
   justifyContent: "space-between",
   alignItems: "flex-start",
@@ -458,7 +458,7 @@ const drawerBodyStyle: React.CSSProperties = {
 
 const drawerFooterStyle: React.CSSProperties = {
   padding: "14px 20px",
-  borderTop: "1px solid #e5e7eb",
+  borderTop: "1px solid var(--card-border)",
   display: "flex",
   justifyContent: "flex-end",
   gap: 8,
@@ -472,9 +472,9 @@ const closeBtnStyle: React.CSSProperties = {
   width: 32,
   height: 32,
   padding: 0,
-  border: "1px solid #e5e7eb",
+  border: "1px solid var(--card-border)",
   borderRadius: 8,
-  background: "#fff",
+  background: "var(--card-bg)",
   cursor: "pointer",
-  color: "#4b5563"
+  color: "var(--text-secondary)"
 };

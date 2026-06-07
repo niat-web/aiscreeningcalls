@@ -12,20 +12,20 @@ import { useCurrentUser } from "@/hooks/useCurrentUser";
 import {
   useSettings, useSaveOpenAI, useSaveGemini, useSaveCartesia,
   useSaveDeepgram, useSaveElevenLabs, useSaveStorage,
-  useTestAI, useTestStorage, useAgentUsage
+  useTestAI, useTestStorage, useAgentUsage, type UsagePeriod
 } from "@/hooks/useSettings";
 import { useVoices, useCreateVoice, useUpdateVoice, useDeleteVoice, type VoiceRecord } from "@/hooks/useVoices";
 import { useCreateTeamMember, useUpdateTeamMember, useDeleteTeamMember } from "@/hooks/useTeam";
 import { usePlatformStatus } from "@/hooks/usePlatform";
 import { AiCredentialsManager } from "@/components/settings/AiCredentialsManager";
 import { TelephonyCredentialsManager } from "@/components/settings/TelephonyCredentialsManager";
-import { BalancesPanel } from "@/components/settings/BalancesPanel";
 import { DeveloperPanel } from "@/components/settings/DeveloperPanel";
+import { InvoicesPanel } from "@/components/settings/InvoicesPanel";
 import { OrganizationPlanCard } from "@/components/settings/OrganizationPlanCard";
 import { toast } from "@/components/ui/Toast";
 
 interface SettingsPageProps {
-  tab: "workspace" | "usage" | "balances" | "providers" | "ai-services" | "storage" | "team" | "developer";
+  tab: "workspace" | "usage" | "invoices" | "providers" | "ai-services" | "storage" | "team" | "developer";
 }
 
 // Voice language code → display label, for the Voice Library filter chips.
@@ -63,7 +63,7 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
   const isSuperAdmin = Boolean(currentUser?.isPlatformAdmin);
   const canSeeInfra = isSuperAdmin || Boolean(platformStatus?.showInfraToOrgs);
   const canSeeDeveloper = isSuperAdmin || Boolean(platformStatus?.showDeveloperApiToOrgs);
-  const infraTab = tab === "balances" || tab === "providers" || tab === "ai-services";
+  const infraTab = tab === "providers" || tab === "ai-services";
   const tabBlocked = (infraTab && !canSeeInfra) || (tab === "developer" && !canSeeDeveloper);
   const { data: voices = [] } = useVoices();
   const createVoice = useCreateVoice();
@@ -237,9 +237,7 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
       <div className="subnav-tabs">
         <NavLink to="/settings/workspace" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Workspace</NavLink>
         <NavLink to="/settings/usage" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Usage</NavLink>
-        {canSeeInfra ? (
-          <NavLink to="/settings/balances" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Balances</NavLink>
-        ) : null}
+        <NavLink to="/settings/invoices" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Invoices</NavLink>
         {/* Providers & AI Services are managed centrally by the super-admin —
             whatever they configure here is copied to every organization. Org
             admins/managers never see these tabs; their agents just inherit and
@@ -287,6 +285,9 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
       {/* ─── Usage ─────────────────────────────────────────────────── */}
       {tab === "usage" ? <UsageTab /> : null}
 
+      {/* ─── Invoices ──────────────────────────────────────────────── */}
+      {tab === "invoices" ? <InvoicesPanel /> : null}
+
       {/* Gated section the current role/plan cannot access. */}
       {tabBlocked ? (
         <Card className="form-card">
@@ -294,9 +295,6 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
           for your workspace.
         </Card>
       ) : null}
-
-      {/* ─── Balances ──────────────────────────────────────────────── */}
-      {tab === "balances" && canSeeInfra ? <BalancesPanel /> : null}
 
       {/* ─── Developer ─────────────────────────────────────────────── */}
       {tab === "developer" && canSeeDeveloper ? <DeveloperPanel /> : null}
@@ -626,7 +624,7 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
                         padding: "12px 14px",
                         borderRadius: 10,
                         border: "1px solid var(--card-border)",
-                        background: isMe ? "var(--blue-soft)" : "white"
+                        background: isMe ? "var(--blue-soft)" : "var(--card-bg)"
                       }}
                     >
                       {/* Column 1: Name (with avatar + You badge) */}
@@ -684,35 +682,93 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
 // Lives in its own component so the per-agent fetch only fires when the
 // user actually opens the Usage tab. Shows Plan & Usage (moved from the
 // Workspace tab) plus a per-agent breakdown of this month's call-minutes.
+const PERIOD_LABELS: Record<UsagePeriod, string> = {
+  this_month: "This month",
+  last_month: "Last month",
+  last_6_months: "Last 6 months",
+  custom: "Custom range"
+};
+
 function UsageTab() {
-  const { data, isLoading } = useAgentUsage();
+  const [period, setPeriod] = useState<UsagePeriod>("this_month");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  // For a custom range, only query with the dates once BOTH are filled —
+  // otherwise the server falls back to the current month.
+  const customReady = period !== "custom" || (Boolean(from) && Boolean(to));
+  const { data, isLoading } = useAgentUsage(
+    period,
+    customReady ? from : undefined,
+    customReady ? to : undefined
+  );
   const rows = data?.rows ?? [];
   const totalCalls = data?.totalCalls ?? 0;
   const totalMinutes = data?.totalMinutes ?? 0;
+  const totalAmount = data?.totalAmount ?? 0;
 
   return (
     <div className="tab-stack">
       <OrganizationPlanCard />
 
       <Card className="form-card">
-        <div className="plan-head" style={{ marginBottom: 18 }}>
+        <div className="plan-head" style={{ marginBottom: 14 }}>
           <div>
             <div className="section-title" style={{ marginBottom: 2 }}>
               Usage by agent
             </div>
             <p className="plan-head__sub">
-              Call-minutes consumed by each agent this calendar month. Agents with no
-              calls yet still appear so you can see which ones are idle.
+              Calls, minutes and amount consumed by each agent for the selected period.
+              Agents with no calls still appear so you can see which ones are idle.
             </p>
           </div>
-          <div className="plan-head__badges">
+          <div className="plan-head__badges" style={{ flexWrap: "wrap", gap: 10, alignItems: "center" }}>
+            <Select
+              value={period}
+              onChange={(e) => setPeriod(e.target.value as UsagePeriod)}
+              aria-label="Usage period"
+              style={{ width: 160 }}
+            >
+              {(Object.keys(PERIOD_LABELS) as UsagePeriod[]).map((p) => (
+                <option key={p} value={p}>
+                  {PERIOD_LABELS[p]}
+                </option>
+              ))}
+            </Select>
             <span style={{ fontSize: 13, color: "var(--text-muted)" }}>
               <strong style={{ color: "var(--text-primary)" }}>{totalCalls.toLocaleString("en-IN")}</strong> calls
               {" · "}
               <strong style={{ color: "var(--text-primary)" }}>{totalMinutes.toLocaleString("en-IN")}</strong> min
+              {" · "}
+              <strong style={{ color: "var(--text-primary)" }}>₹{totalAmount.toLocaleString("en-IN")}</strong>
             </span>
           </div>
         </div>
+
+        {period === "custom" ? (
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              gap: 10,
+              marginBottom: 16
+            }}
+          >
+            <label className="field" style={{ gap: 4 }}>
+              <span style={{ fontSize: 12, color: "var(--text-muted)" }}>From</span>
+              <input type="date" className="app-input" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} />
+            </label>
+            <label className="field" style={{ gap: 4 }}>
+              <span style={{ fontSize: 12, color: "var(--text-muted)" }}>To</span>
+              <input type="date" className="app-input" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
+            </label>
+            {!customReady ? (
+              <span style={{ fontSize: 12, color: "var(--text-muted)", alignSelf: "flex-end", paddingBottom: 8 }}>
+                Pick both dates to apply the range.
+              </span>
+            ) : null}
+          </div>
+        ) : null}
 
         {isLoading ? (
           <p style={{ fontSize: 13, color: "var(--text-muted)" }}>Loading agent usage…</p>
@@ -728,6 +784,7 @@ function UsageTab() {
               <span>Agent</span>
               <span style={{ textAlign: "right" }}>Calls</span>
               <span style={{ textAlign: "right" }}>Total minutes</span>
+              <span style={{ textAlign: "right" }}>Amount used</span>
               <span style={{ textAlign: "right" }}>Share</span>
             </div>
             {rows.map((row) => {
@@ -745,6 +802,9 @@ function UsageTab() {
                   </span>
                   <span style={{ textAlign: "right", fontWeight: 600 }}>
                     {row.totalMinutes.toLocaleString("en-IN")} min
+                  </span>
+                  <span style={{ textAlign: "right", fontWeight: 600, color: "var(--text-primary)" }}>
+                    ₹{row.amount.toLocaleString("en-IN")}
                   </span>
                   <span style={{ textAlign: "right", color: "var(--text-muted)" }}>
                     {pct}%

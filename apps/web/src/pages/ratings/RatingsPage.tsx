@@ -26,7 +26,7 @@ function formatCountdown(ms: number) {
 }
 
 function StarRating({ value }: { value: number | null }) {
-  if (value == null) return <span style={{ color: "#9ca3af", fontSize: 13 }}>—</span>;
+  if (value == null) return <span style={{ color: "var(--text-muted)", fontSize: 13 }}>—</span>;
   const rounded = Math.max(0, Math.min(5, Math.round(value)));
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 2 }} title={`${value.toFixed(1)}/5`}>
@@ -35,18 +35,18 @@ function StarRating({ value }: { value: number | null }) {
           key={i}
           size={13}
           fill={i <= rounded ? "#f59e0b" : "none"}
-          color={i <= rounded ? "#f59e0b" : "#d1d5db"}
+          color={i <= rounded ? "#f59e0b" : "var(--card-border)"}
           strokeWidth={1.5}
         />
       ))}
-      <span style={{ fontSize: 11, color: "#6b7280", marginLeft: 4 }}>{value.toFixed(1)}/5</span>
+      <span style={{ fontSize: 11, color: "var(--text-muted)", marginLeft: 4 }}>{value.toFixed(1)}/5</span>
     </span>
   );
 }
 
 function RatingCell({ value, reason }: { value: number | null; reason?: string }) {
   if (value == null) {
-    return <span style={{ color: "#9ca3af", fontSize: 12 }}>—</span>;
+    return <span style={{ color: "var(--text-muted)", fontSize: 12 }}>—</span>;
   }
   return (
     <span title={reason || ""} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
@@ -68,8 +68,8 @@ function DynamicCell({ cell }: { cell?: RatingCellValue }) {
     const n = Number(v);
     return <RatingCell value={Number.isFinite(n) ? n : null} reason={cell.reason} />;
   }
-  let bg = "#f3f4f6";
-  let color = "#374151";
+  let bg = "var(--card-border)";
+  let color = "var(--text-secondary)";
   if (cell.kind === "boolean") {
     if (v === "Yes") { bg = "#d1fae5"; color = "#065f46"; }
     else if (v === "No") { bg = "#fee2e2"; color = "#991b1b"; }
@@ -347,7 +347,7 @@ export default function RatingsPage() {
         ) : (
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
             <thead>
-              <tr style={{ background: "#f9fafb", textAlign: "left" }}>
+              <tr style={{ background: "var(--slate-soft)", textAlign: "left" }}>
                 <th style={thStyle}>Date</th>
                 <th style={thStyle}>Candidate</th>
                 <th style={thStyle}>Phone</th>
@@ -368,7 +368,7 @@ export default function RatingsPage() {
                   key={row.id}
                   onClick={() => handleRowClick(row)}
                   style={{
-                    borderTop: "1px solid #e5e7eb",
+                    borderTop: "1px solid var(--card-border)",
                     cursor: "pointer",
                     background: callId === row.id ? "#eff6ff" : "transparent"
                   }}
@@ -389,8 +389,8 @@ export default function RatingsPage() {
                     <span
                       style={{
                         ...chipStyle,
-                        background: row.subStatus === "callback-requested" ? "#fef3c7" : row.endReason?.includes("Completed") ? "#d1fae5" : "#f3f4f6",
-                        color: row.subStatus === "callback-requested" ? "#92400e" : row.endReason?.includes("Completed") ? "#065f46" : "#374151"
+                        background: row.subStatus === "callback-requested" ? "#fef3c7" : row.endReason?.includes("Completed") ? "#d1fae5" : "var(--card-border)",
+                        color: row.subStatus === "callback-requested" ? "#92400e" : row.endReason?.includes("Completed") ? "#065f46" : "var(--text-secondary)"
                       }}
                       title={row.callbackNote ?? ""}
                     >
@@ -467,7 +467,7 @@ export default function RatingsPage() {
             <div style={drawerHeaderStyle}>
               <div>
                 <h3 style={{ margin: 0 }}>Candidate history</h3>
-                <div style={{ color: "#6b7280", fontSize: 12 }}>
+                <div style={{ color: "var(--text-muted)", fontSize: 12 }}>
                   {historyPhone} · {historyData.total} attempt{historyData.total === 1 ? "" : "s"}
                 </div>
               </div>
@@ -477,7 +477,7 @@ export default function RatingsPage() {
             </div>
             <div style={{ padding: 16 }}>
               {historyData.rows.length === 0 ? (
-                <div style={{ color: "#6b7280", fontSize: 13 }}>No rated calls for this phone yet.</div>
+                <div style={{ color: "var(--text-muted)", fontSize: 13 }}>No rated calls for this phone yet.</div>
               ) : (
                 historyData.rows.map((r) => (
                   <div
@@ -485,7 +485,7 @@ export default function RatingsPage() {
                     style={{
                       padding: 12,
                       marginBottom: 10,
-                      border: "1px solid #e5e7eb",
+                      border: "1px solid var(--card-border)",
                       borderRadius: 8,
                       cursor: "pointer"
                     }}
@@ -498,12 +498,12 @@ export default function RatingsPage() {
                       <strong style={{ fontSize: 13 }}>{r.startedAt}</strong>
                       <StarRating value={r.overallRating} />
                     </div>
-                    <div style={{ fontSize: 12, color: "#6b7280", marginBottom: 4 }}>
+                    <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 4 }}>
                       {r.agentName} · {r.duration} · {r.source}
                     </div>
                     <div style={{ display: "flex", gap: 8, flexWrap: "wrap", fontSize: 11 }}>
                       {Object.entries(r.skillRatings).map(([skill, v]) => (
-                        <span key={skill} style={{ ...chipStyle, background: "#f3f4f6", color: "#374151" }}>
+                        <span key={skill} style={{ ...chipStyle, background: "var(--card-border)", color: "var(--text-secondary)" }}>
                           {skill}: {v.rating != null ? `${v.rating}/5` : "—"}
                         </span>
                       ))}
@@ -531,7 +531,7 @@ export default function RatingsPage() {
                 ×
               </button>
             </div>
-            <div style={{ padding: "16px 0", color: "#667085" }}>
+            <div style={{ padding: "16px 0", color: "var(--text-muted)" }}>
               {detailLoading
                 ? "Loading rating…"
                 : detailError
@@ -549,7 +549,7 @@ export default function RatingsPage() {
             <div style={drawerHeaderStyle}>
               <div>
                 <h3 style={{ margin: 0 }}>{detail.candidateName}</h3>
-                <div style={{ color: "#6b7280", fontSize: 12 }}>
+                <div style={{ color: "var(--text-muted)", fontSize: 12 }}>
                   {detail.agentName} · {detail.duration} · {detail.startedAt}
                 </div>
               </div>
@@ -585,7 +585,7 @@ export default function RatingsPage() {
                       return (
                         <div
                           key={header}
-                          style={{ marginTop: 10, paddingBottom: 10, borderBottom: "1px solid #f3f4f6" }}
+                          style={{ marginTop: 10, paddingBottom: 10, borderBottom: "1px solid var(--card-border)" }}
                         >
                           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                             <strong style={{ fontSize: 13 }}>{header}</strong>
@@ -602,17 +602,17 @@ export default function RatingsPage() {
               {detail.summary ? (
                 <div style={{ marginBottom: 16 }}>
                   <div style={drawerLabelStyle}>AI Summary</div>
-                  <div style={{ fontSize: 13, color: "#374151" }}>{detail.summary}</div>
+                  <div style={{ fontSize: 13, color: "var(--text-secondary)" }}>{detail.summary}</div>
                 </div>
               ) : null}
 
               {detail.transcript && detail.transcript.length > 0 ? (
                 <div>
                   <div style={drawerLabelStyle}>Transcript ({detail.transcript.length} turns)</div>
-                  <div style={{ maxHeight: 300, overflow: "auto", border: "1px solid #e5e7eb", borderRadius: 6, padding: 8 }}>
+                  <div style={{ maxHeight: 300, overflow: "auto", border: "1px solid var(--card-border)", borderRadius: 6, padding: 8 }}>
                     {detail.transcript.map((t, i) => (
                       <div key={i} style={{ marginBottom: 8, fontSize: 12 }}>
-                        <strong style={{ color: t.speaker === "Agent" ? "#2563eb" : "#047857" }}>{t.speaker}:</strong>{" "}
+                        <strong style={{ color: t.speaker === "Agent" ? "var(--blue)" : "var(--green)" }}>{t.speaker}:</strong>{" "}
                         <span>{t.text}</span>
                       </div>
                     ))}
@@ -637,8 +637,8 @@ const thStyle: React.CSSProperties = {
   padding: "10px 12px",
   fontWeight: 600,
   fontSize: 12,
-  color: "#374151",
-  borderBottom: "1px solid #e5e7eb",
+  color: "var(--text-secondary)",
+  borderBottom: "1px solid var(--card-border)",
   whiteSpace: "nowrap"
 };
 
@@ -648,7 +648,7 @@ const tdStyle: React.CSSProperties = {
   whiteSpace: "nowrap"
 };
 
-const mutedStyle: React.CSSProperties = { color: "#9ca3af", fontSize: 12 };
+const mutedStyle: React.CSSProperties = { color: "var(--text-muted)", fontSize: 12 };
 
 const chipStyle: React.CSSProperties = {
   display: "inline-block",
@@ -666,11 +666,11 @@ const iconBtnStyle: React.CSSProperties = {
   width: 26,
   height: 26,
   padding: 0,
-  border: "1px solid #e5e7eb",
+  border: "1px solid var(--card-border)",
   borderRadius: 6,
-  background: "#fff",
+  background: "var(--card-bg)",
   cursor: "pointer",
-  color: "#4b5563"
+  color: "var(--text-secondary)"
 };
 
 const drawerOverlayStyle: React.CSSProperties = {
@@ -689,7 +689,7 @@ const drawerStyle: React.CSSProperties = {
   width: 480,
   maxWidth: "100%",
   height: "100%",
-  background: "#fff",
+  background: "var(--card-bg)",
   overflow: "auto",
   boxShadow: "-4px 0 16px rgba(0,0,0,0.1)"
 };
@@ -699,20 +699,20 @@ const drawerHeaderStyle: React.CSSProperties = {
   justifyContent: "space-between",
   alignItems: "flex-start",
   padding: 16,
-  borderBottom: "1px solid #e5e7eb"
+  borderBottom: "1px solid var(--card-border)"
 };
 
 const drawerLabelStyle: React.CSSProperties = {
   fontSize: 11,
   fontWeight: 600,
   textTransform: "uppercase",
-  color: "#6b7280",
+  color: "var(--text-muted)",
   marginBottom: 6,
   letterSpacing: 0.3
 };
 
 const drawerReasonStyle: React.CSSProperties = {
   fontSize: 12,
-  color: "#6b7280",
+  color: "var(--text-muted)",
   marginTop: 4
 };

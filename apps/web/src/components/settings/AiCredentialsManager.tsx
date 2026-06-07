@@ -163,7 +163,7 @@ export function AiCredentialsManager() {
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 }}>
               <div>
                 <div className="section-title" style={{ marginBottom: 2 }}>{provider.label}</div>
-                <div style={{ fontSize: 12, color: "#64748b" }}>{provider.description}</div>
+                <div style={{ fontSize: 12, color: "var(--text-muted)" }}>{provider.description}</div>
               </div>
               <Button variant="primary" onClick={() => startNewCredential(provider.id)} style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <Plus size={14} />
@@ -172,7 +172,7 @@ export function AiCredentialsManager() {
             </div>
 
             {providerCreds.length === 0 ? (
-              <div style={{ padding: "20px", textAlign: "center", color: "#94a3b8", fontSize: 14 }}>
+              <div style={{ padding: "20px", textAlign: "center", color: "var(--text-muted)", fontSize: 14 }}>
                 No {provider.label} credentials added yet. Click "Add New" to create one.
               </div>
             ) : (
@@ -184,7 +184,7 @@ export function AiCredentialsManager() {
                       padding: 12,
                       border: "1px solid #e2e8f0",
                       borderRadius: 8,
-                      background: cred.isDefault ? "#f0f9ff" : "#f8fafc",
+                      background: cred.isDefault ? "var(--blue-soft)" : "var(--slate-soft)",
                       display: "flex",
                       justifyContent: "space-between",
                       alignItems: "center"
@@ -199,7 +199,7 @@ export function AiCredentialsManager() {
                           </span>
                         )}
                       </div>
-                      <div style={{ fontSize: 12, color: "#64748b", marginTop: 4 }}>
+                      <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 4 }}>
                         API Key: {cred.apiKey || "(not set)"}
                         {cred.defaultModel && ` · Model: ${cred.defaultModel}`}
                         {cred.defaultVoiceId && ` · Voice: ${cred.defaultVoiceId}`}
@@ -304,7 +304,7 @@ export function AiCredentialsManager() {
                     onChange={(e) => setEditingForm({ ...editingForm, sttModel: e.target.value })}
                     placeholder="e.g. nova-2-phonecall, nova-3, nova-2"
                   />
-                  <small style={{ color: "#94a3b8" }}>
+                  <small style={{ color: "var(--text-muted)" }}>
                     Add a model here to make it selectable in the Agent → Audio tab.
                   </small>
                 </label>

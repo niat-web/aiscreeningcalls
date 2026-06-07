@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Navigate, useNavigate } from "react-router-dom";
-import { Building2, ChevronRight, PauseCircle, PlayCircle, Pencil, Plus, ShieldCheck, Trash2, TrendingUp, X } from "lucide-react";
+import { Building2, ChevronRight, PauseCircle, PlayCircle, Pencil, Plus, ShieldCheck, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -134,10 +134,12 @@ export default function PlatformPage() {
       <div className="page-header-row page-header-row--toolbar-safe">
         <PageHeader title="Platform Administration" subtitle="Manage every organization on the platform" />
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          {/* Revenue button hidden per request (kept for easy re-enable):
           <Button onClick={() => navigate("/revenue-pricings")}>
             <TrendingUp size={14} />
             <span>Revenue</span>
           </Button>
+          */}
           <span className="plat-superadmin-tag">
             <ShieldCheck size={13} />
             <span>Super-admin</span>

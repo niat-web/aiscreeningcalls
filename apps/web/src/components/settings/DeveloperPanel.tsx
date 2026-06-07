@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Copy, KeyRound, Plus, Trash2, Webhook } from "lucide-react";
+import { Check, Copy, KeyRound, Pencil, Plus, Trash2, Webhook, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -11,9 +11,11 @@ import {
   useApiKeys,
   useCreateApiKey,
   useCreateWebhook,
+  useDeleteApiKey,
   useDeleteWebhook,
-  useRevokeApiKey,
+  useRenameApiKey,
   useToggleWebhook,
+  useUpdateWebhook,
   useWebhooks,
   type ApiKeyRecord,
   type WebhookRecord
@@ -31,18 +33,23 @@ export function DeveloperPanel() {
   const apiKeys = useApiKeys();
   const webhooks = useWebhooks();
   const createApiKey = useCreateApiKey();
-  const revokeApiKey = useRevokeApiKey();
+  const renameApiKey = useRenameApiKey();
+  const deleteApiKey = useDeleteApiKey();
   const createWebhook = useCreateWebhook();
+  const updateWebhook = useUpdateWebhook();
   const toggleWebhook = useToggleWebhook();
   const deleteWebhook = useDeleteWebhook();
 
   const [newKeyName, setNewKeyName] = useState("");
   const [freshKey, setFreshKey] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [keyToRevoke, setKeyToRevoke] = useState<ApiKeyRecord | null>(null);
+  const [keyToDelete, setKeyToDelete] = useState<ApiKeyRecord | null>(null);
+  const [editingKeyId, setEditingKeyId] = useState<string | null>(null);
+  const [editingKeyName, setEditingKeyName] = useState("");
 
   const [hookUrl, setHookUrl] = useState("");
   const [hookEvents, setHookEvents] = useState<string[]>([]);
+  const [editingHookId, setEditingHookId] = useState<string | null>(null);
   const [hookToDelete, setHookToDelete] = useState<WebhookRecord | null>(null);
 
   function handleCreateKey() {
@@ -67,13 +74,33 @@ export function DeveloperPanel() {
     setTimeout(() => setCopied(false), 2000);
   }
 
-  function handleConfirmRevoke() {
-    if (!keyToRevoke) return;
-    revokeApiKey.mutate(keyToRevoke.id, {
-      onSuccess: () => setKeyToRevoke(null),
+  function startRename(key: ApiKeyRecord) {
+    setEditingKeyId(key.id);
+    setEditingKeyName(key.name);
+  }
+
+  function saveRename() {
+    if (!editingKeyId) return;
+    if (!editingKeyName.trim()) {
+      toast.error("A key name is required.");
+      return;
+    }
+    renameApiKey.mutate(
+      { keyId: editingKeyId, name: editingKeyName.trim() },
+      {
+        onSuccess: () => setEditingKeyId(null),
+        onError: () => toast.error("Failed to rename key.")
+      }
+    );
+  }
+
+  function handleConfirmDeleteKey() {
+    if (!keyToDelete) return;
+    deleteApiKey.mutate(keyToDelete.id, {
+      onSuccess: () => setKeyToDelete(null),
       onError: () => {
-        setKeyToRevoke(null);
-        toast.error("Failed to revoke key.");
+        setKeyToDelete(null);
+        toast.error("Failed to delete key.");
       }
     });
   }
@@ -84,7 +111,19 @@ export function DeveloperPanel() {
     );
   }
 
-  function handleCreateWebhook() {
+  function resetHookForm() {
+    setEditingHookId(null);
+    setHookUrl("");
+    setHookEvents([]);
+  }
+
+  function startEditHook(hook: WebhookRecord) {
+    setEditingHookId(hook.id);
+    setHookUrl(hook.url);
+    setHookEvents([...hook.events]);
+  }
+
+  function handleSaveWebhook() {
     if (!/^https?:\/\//.test(hookUrl)) {
       toast.error("Enter a valid http(s) URL.");
       return;
@@ -93,17 +132,26 @@ export function DeveloperPanel() {
       toast.error("Select at least one event.");
       return;
     }
-    createWebhook.mutate(
-      { url: hookUrl.trim(), events: hookEvents },
-      {
-        onSuccess: () => {
-          setHookUrl("");
-          setHookEvents([]);
-        },
-        onError: () => toast.error("Failed to create webhook.")
-      }
-    );
+    if (editingHookId) {
+      updateWebhook.mutate(
+        { hookId: editingHookId, url: hookUrl.trim(), events: hookEvents },
+        {
+          onSuccess: () => resetHookForm(),
+          onError: () => toast.error("Failed to update webhook.")
+        }
+      );
+    } else {
+      createWebhook.mutate(
+        { url: hookUrl.trim(), events: hookEvents },
+        {
+          onSuccess: () => resetHookForm(),
+          onError: () => toast.error("Failed to create webhook.")
+        }
+      );
+    }
   }
+
+  const savingHook = createWebhook.isPending || updateWebhook.isPending;
 
   return (
     <div className="tab-stack">
@@ -152,30 +200,76 @@ export function DeveloperPanel() {
           <div className="dev-list">
             {apiKeys.data.map((key) => (
               <div key={key.id} className="dev-list__row">
-                <div className="dev-list__main">
-                  <strong>{key.name}</strong>
-                  <code className="dev-list__prefix">{key.keyPrefix}…</code>
-                </div>
-                <div className="dev-list__meta">
-                  {key.revokedAt ? (
-                    <StatusBadge tone="danger">Revoked</StatusBadge>
-                  ) : (
-                    <StatusBadge tone="success">Active</StatusBadge>
-                  )}
-                  <span>Created {formatDate(key.createdAt)}</span>
-                </div>
-                {!key.revokedAt ? (
-                  <button
-                    type="button"
-                    className="dev-icon-btn dev-icon-btn--danger"
-                    aria-label="Revoke key"
-                    title="Revoke key"
-                    onClick={() => setKeyToRevoke(key)}
-                  >
-                    <Trash2 size={14} />
-                  </button>
+                {editingKeyId === key.id ? (
+                  <>
+                    <div className="dev-list__main">
+                      <Input
+                        value={editingKeyName}
+                        autoFocus
+                        onChange={(e) => setEditingKeyName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") saveRename();
+                          if (e.key === "Escape") setEditingKeyId(null);
+                        }}
+                      />
+                    </div>
+                    <div className="dev-list__actions">
+                      <button
+                        type="button"
+                        className="dev-icon-btn"
+                        aria-label="Save name"
+                        title="Save"
+                        onClick={saveRename}
+                        disabled={renameApiKey.isPending}
+                      >
+                        <Check size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className="dev-icon-btn"
+                        aria-label="Cancel"
+                        title="Cancel"
+                        onClick={() => setEditingKeyId(null)}
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                  </>
                 ) : (
-                  <span style={{ width: 32 }} />
+                  <>
+                    <div className="dev-list__main">
+                      <strong>{key.name}</strong>
+                      <code className="dev-list__prefix">{key.keyPrefix}…</code>
+                    </div>
+                    <div className="dev-list__meta">
+                      {key.revokedAt ? (
+                        <StatusBadge tone="danger">Revoked</StatusBadge>
+                      ) : (
+                        <StatusBadge tone="success">Active</StatusBadge>
+                      )}
+                      <span>Created {formatDate(key.createdAt)}</span>
+                    </div>
+                    <div className="dev-list__actions">
+                      <button
+                        type="button"
+                        className="dev-icon-btn"
+                        aria-label="Rename key"
+                        title="Rename"
+                        onClick={() => startRename(key)}
+                      >
+                        <Pencil size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className="dev-icon-btn dev-icon-btn--danger"
+                        aria-label="Delete key"
+                        title="Delete"
+                        onClick={() => setKeyToDelete(key)}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </>
                 )}
               </div>
             ))}
@@ -218,9 +312,18 @@ export function DeveloperPanel() {
             ))}
           </div>
           <div className="actions-inline actions-inline--end">
-            <Button variant="primary" onClick={handleCreateWebhook} disabled={createWebhook.isPending}>
+            {editingHookId ? (
+              <Button onClick={resetHookForm}>Cancel</Button>
+            ) : null}
+            <Button variant="primary" onClick={handleSaveWebhook} disabled={savingHook}>
               <Plus size={14} />
-              <span>{createWebhook.isPending ? "Adding..." : "Add webhook"}</span>
+              <span>
+                {savingHook
+                  ? "Saving..."
+                  : editingHookId
+                  ? "Update webhook"
+                  : "Add webhook"}
+              </span>
             </Button>
           </div>
         </div>
@@ -230,7 +333,12 @@ export function DeveloperPanel() {
         ) : webhooks.data && webhooks.data.length > 0 ? (
           <div className="dev-list">
             {webhooks.data.map((hook) => (
-              <div key={hook.id} className="dev-list__row dev-list__row--webhook">
+              <div
+                key={hook.id}
+                className={`dev-list__row dev-list__row--webhook${
+                  editingHookId === hook.id ? " dev-list__row--editing" : ""
+                }`}
+              >
                 <div className="dev-list__main">
                   <strong className="dev-webhook-url">{hook.url}</strong>
                   <div className="dev-webhook-events">
@@ -257,9 +365,18 @@ export function DeveloperPanel() {
                   </button>
                   <button
                     type="button"
+                    className="dev-icon-btn"
+                    aria-label="Edit webhook"
+                    title="Edit"
+                    onClick={() => startEditHook(hook)}
+                  >
+                    <Pencil size={14} />
+                  </button>
+                  <button
+                    type="button"
                     className="dev-icon-btn dev-icon-btn--danger"
                     aria-label="Delete webhook"
-                    title="Delete webhook"
+                    title="Delete"
                     onClick={() => setHookToDelete(hook)}
                   >
                     <Trash2 size={14} />
@@ -274,15 +391,15 @@ export function DeveloperPanel() {
       </Card>
 
       <ConfirmDialog
-        open={Boolean(keyToRevoke)}
+        open={Boolean(keyToDelete)}
         tone="danger"
-        title={`Revoke "${keyToRevoke?.name}"?`}
+        title={`Delete "${keyToDelete?.name}"?`}
         description="Any integration using this key will stop working immediately. This cannot be undone."
-        confirmLabel="Revoke key"
+        confirmLabel="Delete key"
         cancelLabel="Cancel"
-        isLoading={revokeApiKey.isPending}
-        onConfirm={handleConfirmRevoke}
-        onCancel={() => setKeyToRevoke(null)}
+        isLoading={deleteApiKey.isPending}
+        onConfirm={handleConfirmDeleteKey}
+        onCancel={() => setKeyToDelete(null)}
       />
 
       <ConfirmDialog

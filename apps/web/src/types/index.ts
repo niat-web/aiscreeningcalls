@@ -8,6 +8,7 @@ export interface CurrentUser {
   role: UserRole;
   isActive: boolean;
   isPlatformAdmin?: boolean;
+  theme?: "light" | "dark";
   organization: {
     id: string;
     name: string;
@@ -316,6 +317,7 @@ export interface StudentRecord {
 export interface DashboardOverview {
   stats: MetricStat[];
   callVolume: Array<{ day: string; value: number }>;
+  callVolume30?: Array<{ day: string; value: number }>;
   activeCampaigns: CampaignRecord[];
   recentCalls: CallRecord[];
   totalCost: number;

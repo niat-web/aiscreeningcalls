@@ -146,7 +146,7 @@ export function TelephonyCredentialsManager() {
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 }}>
               <div>
                 <div className="section-title" style={{ marginBottom: 2 }}>{provider.label}</div>
-                <div style={{ fontSize: 12, color: "#64748b" }}>{provider.description}</div>
+                <div style={{ fontSize: 12, color: "var(--text-muted)" }}>{provider.description}</div>
               </div>
               <Button variant="primary" onClick={() => startNewCredential(provider.id)} style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <Plus size={14} />
@@ -155,7 +155,7 @@ export function TelephonyCredentialsManager() {
             </div>
 
             {providerCreds.length === 0 ? (
-              <div style={{ padding: "20px", textAlign: "center", color: "#94a3b8", fontSize: 14 }}>
+              <div style={{ padding: "20px", textAlign: "center", color: "var(--text-muted)", fontSize: 14 }}>
                 No {provider.label} accounts added yet. Click "Add New" to create one.
               </div>
             ) : (
@@ -167,7 +167,7 @@ export function TelephonyCredentialsManager() {
                       padding: 12,
                       border: "1px solid #e2e8f0",
                       borderRadius: 8,
-                      background: cred.isDefault ? "#f0f9ff" : "#f8fafc",
+                      background: cred.isDefault ? "var(--blue-soft)" : "var(--slate-soft)",
                       display: "flex",
                       justifyContent: "space-between",
                       alignItems: "center"
@@ -182,7 +182,7 @@ export function TelephonyCredentialsManager() {
                           </span>
                         )}
                       </div>
-                      <div style={{ fontSize: 12, color: "#64748b", marginTop: 4 }}>
+                      <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 4 }}>
                         Number: {cred.phoneNumber || "(not set)"}
                         {cred.whatsappFromNumber && ` · WhatsApp: ${cred.whatsappFromNumber}`}
                         {cred.authId && ` · Auth ID: ${cred.authId.slice(0, 8)}...`}

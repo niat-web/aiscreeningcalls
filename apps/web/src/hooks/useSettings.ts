@@ -25,27 +25,41 @@ export interface AgentUsageRow {
   calls: number;
   totalSeconds: number;
   totalMinutes: number;
+  amount: number;
 }
+
+export type UsagePeriod = "this_month" | "last_month" | "last_6_months" | "custom";
 
 export interface AgentUsageResponse {
   rows: AgentUsageRow[];
   totalCalls: number;
   totalMinutes: number;
-  monthStart: string;
+  totalAmount: number;
+  period: UsagePeriod;
+  from: string | null;
+  to: string | null;
+  rangeStart: string;
+  rangeEnd: string;
 }
 
 /**
- * Per-agent usage breakdown for the current calendar month. Powers the
- * Settings → Usage page's "Usage by agent" table. Includes zero-call
- * agents so users can see which agents are idle.
+ * Per-agent usage breakdown for the selected period (default current calendar
+ * month). Powers the Settings → Usage page's "Usage by agent" table + its
+ * period dropdown. Includes zero-call agents so users can see which are idle.
+ * `amount` is minutes × ₹4 (the invoice rate).
  */
-export function useAgentUsage() {
+export function useAgentUsage(period: UsagePeriod = "this_month", from?: string, to?: string) {
   return useQuery({
-    queryKey: ["settings", "agent-usage"],
+    queryKey: ["settings", "agent-usage", period, from ?? null, to ?? null],
     refetchInterval: 60_000,
     staleTime: 30_000,
     queryFn: async () => {
-      const res = await api.get<AgentUsageResponse>("/settings/agent-usage");
+      const params: Record<string, string> = { period };
+      if (period === "custom") {
+        if (from) params.from = from;
+        if (to) params.to = to;
+      }
+      const res = await api.get<AgentUsageResponse>("/settings/agent-usage", { params });
       return res.data;
     }
   });

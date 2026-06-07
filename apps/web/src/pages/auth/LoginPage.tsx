@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { api } from "@/lib/api";
 import { useAuthStore } from "@/stores/authStore";
+import { setDocumentTheme } from "@/stores/themeStore";
 import type { CurrentUser } from "@/types";
 
 export default function LoginPage() {
@@ -14,6 +15,12 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
+
+  // The login page always renders in light theme (the per-account dark theme
+  // applies only inside the signed-in app).
+  useEffect(() => {
+    setDocumentTheme("light");
+  }, []);
 
   async function handleLogin() {
     setIsSubmitting(true);

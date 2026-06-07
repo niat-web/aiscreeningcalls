@@ -173,7 +173,7 @@
   gap: 10px;
   padding: 10px 12px;
   width: 100%;
-  background: white;
+  background: var(--card-bg);
   border: 1px solid var(--card-border);
   border-radius: 14px;
   font-size: 14px;
@@ -229,7 +229,7 @@
   flex-direction: column;
   gap: 2px;
   padding: 8px;
-  background: white;
+  background: var(--card-bg);
   border: 1px solid var(--card-border);
   border-radius: 16px;
   box-shadow: 0 18px 48px rgba(16, 24, 40, 0.12);
@@ -383,6 +383,25 @@
   gap: 12px;
 }
 
+/* Stack of toggle rows (Call tab) — add a small gap between rows and use a
+   slightly smaller toggle so the rows aren't flush together. */
+.toggle-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.toggle-grid .app-toggle {
+  width: 38px;
+  height: 22px;
+}
+.toggle-grid .app-toggle__thumb {
+  width: 18px;
+  height: 18px;
+}
+.toggle-grid .app-toggle--checked .app-toggle__thumb {
+  transform: translateX(16px);
+}
+
 .page-header-row {
   flex-wrap: wrap;
 }
@@ -517,7 +536,7 @@
   height: 44px;
   border-radius: 12px;
   border: 1px solid var(--card-border);
-  background: white;
+  background: var(--card-bg);
   color: var(--text-primary);
   padding: 0 16px;
   display: inline-flex;
@@ -561,7 +580,7 @@
   align-items: center;
   gap: 9px;
   padding: 5px 14px 5px 6px;
-  background: #fff;
+  background: var(--card-bg);
   border: 1px solid var(--card-border);
   border-radius: 12px;
   box-shadow: var(--shadow-card);
@@ -671,7 +690,7 @@
   top: calc(100% + 8px);
   right: 0;
   width: 300px;
-  background: #fff;
+  background: var(--card-bg);
   border: 1px solid var(--card-border);
   border-radius: 12px;
   box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
@@ -742,7 +761,7 @@
   top: calc(100% + 8px);
   right: 0;
   min-width: 210px;
-  background: #fff;
+  background: var(--card-bg);
   border: 1px solid var(--card-border);
   border-radius: 12px;
   box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
@@ -784,7 +803,7 @@
   width: 100%;
   border-radius: 12px;
   border: 1px solid var(--card-border-strong);
-  background: white;
+  background: var(--card-bg);
   padding: 12px 14px;
   color: var(--text-primary);
   font-size: 13px;
@@ -828,7 +847,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  background: white;
+  background: var(--card-bg);
   border: 1px solid var(--card-border-strong);
   border-radius: 12px;
   padding: 11px 14px;
@@ -876,7 +895,7 @@
   left: 0;
   right: 0;
   z-index: 40;
-  background: white;
+  background: var(--card-bg);
   border: 1px solid var(--card-border-strong);
   border-radius: 12px;
   box-shadow: 0 12px 28px -8px rgba(15, 23, 42, 0.18), 0 4px 10px -2px rgba(15, 23, 42, 0.08);
@@ -1091,7 +1110,7 @@
   position: relative;
   width: 100%;
   max-width: 380px;
-  background: white;
+  background: var(--card-bg);
   border-radius: 16px;
   padding: 24px 22px 20px;
   box-shadow: 0 24px 64px -12px rgba(15, 23, 42, 0.35), 0 8px 16px -4px rgba(15, 23, 42, 0.18);
@@ -1410,7 +1429,7 @@
   display: flex;
   gap: 6px;
   padding: 8px;
-  background: white;
+  background: var(--card-bg);
   border: 1px solid var(--card-border);
   border-radius: 16px;
   min-width: 0;
@@ -1540,7 +1559,7 @@
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: white;
+  background: var(--card-bg);
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.16);
   transition: 0.2s ease;
 }
@@ -1590,7 +1609,7 @@
   height: 16px;
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  background: white;
+  background: var(--card-bg);
   border: 2px solid var(--blue);
 }
 
@@ -1879,7 +1898,7 @@
   align-items: center;
   gap: 10px;
   padding: 10px 10px 10px 14px;
-  background: white;
+  background: var(--card-bg);
   border: 1px solid var(--card-border);
   border-radius: 10px;
   color: var(--text-primary);
@@ -2676,6 +2695,400 @@
   }
 }
 
+/* ════════════════════════════════════════════════════════════════════════
+   Dashboard (dashx) — reference-matched layout: top utility bar, small stat
+   cards, two-column body (chart + log | cost + funnel + campaigns). Calm,
+   flat cards (no hover movement).
+   ════════════════════════════════════════════════════════════════════════ */
+.dashx { display: flex; flex-direction: column; gap: 16px; }
+
+/* ── Top utility bar (Add Funds · bell · avatar) — sits at the right of the
+   header row, beside the greeting. ─────────────────────────────────────── */
+.dashx-topbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.dashx-fundsbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 9px;
+  border: 1px solid var(--card-border-strong);
+  background: var(--card-bg);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.dashx-fundsbtn:hover { border-color: var(--blue); color: var(--blue); }
+.dashx-iconbtn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  border: 1px solid var(--card-border-strong);
+  background: var(--card-bg);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.dashx-iconbtn:hover { color: var(--text-primary); background: var(--slate-soft); }
+.dashx-iconbtn__dot {
+  position: absolute;
+  top: 8px;
+  right: 9px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--red);
+  border: 1.5px solid var(--card-bg);
+}
+.dashx-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: none;
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* ── Greeting ───────────────────────────────────────────────────────────── */
+.dashx__header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.dashx__heading h1 {
+  margin: 0 0 3px;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  color: var(--text-primary);
+}
+.dashx__heading p { margin: 0; font-size: 13px; color: var(--text-muted); }
+
+/* ── KPI stat cards (small) ─────────────────────────────────────────────── */
+.dashx-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.dashx-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+  padding: 15px 16px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+/* Colored border on hover for ANY KPI card (no longer fixed on one card). */
+.dashx-kpi:hover {
+  border-color: #ec4899;
+  box-shadow: 0 0 0 1px #ec4899;
+}
+.dashx-kpi__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dashx-kpi__icon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0; }
+.dashx-kpi__trend { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 600; }
+.dashx-kpi__trend--up { color: #16a34a; }
+.dashx-kpi__trend--down { color: #dc2626; }
+.dashx-kpi__trend--label { color: var(--text-muted); font-weight: 500; }
+.dashx-kpi__meta { display: flex; flex-direction: column; gap: 3px; }
+.dashx-kpi__label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+.dashx-kpi__value { font-size: 25px; font-weight: 700; line-height: 1.05; letter-spacing: -0.025em; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+
+/* ── Two-column body ────────────────────────────────────────────────────── */
+.dashx-main { display: grid; grid-template-columns: 1.7fr 1fr; gap: 16px; align-items: start; }
+.dashx-main__col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+/* ── Card (flat, calm) ──────────────────────────────────────────────────── */
+.dashx-card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 14px; padding: 16px 18px; }
+.dashx-card__head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; min-width: 0; }
+.dashx-card__icon { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0; }
+.dashx-card__title { margin: 0; min-width: 0; font-size: 14px; font-weight: 700; letter-spacing: -0.01em; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dashx-card__action { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.dashx-link { border: none; background: transparent; color: var(--blue); font-size: 12.5px; font-weight: 600; cursor: pointer; padding: 3px 6px; border-radius: 7px; }
+.dashx-link:hover { background: var(--blue-soft); }
+.dashx-select { border: 1px solid var(--card-border-strong); background: var(--card-bg); border-radius: 8px; padding: 4px 7px; font-size: 12px; color: var(--text-secondary); cursor: pointer; }
+
+/* ── Segmented control (chart range) ────────────────────────────────────── */
+.dashx-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--slate-soft); }
+.dashx-seg__btn { border: none; background: transparent; padding: 5px 11px; border-radius: 7px; font-size: 12px; font-weight: 600; color: var(--text-muted); cursor: pointer; }
+.dashx-seg__btn--active { background: var(--card-bg); color: var(--text-primary); box-shadow: 0 1px 2px rgba(16, 24, 40, 0.1); }
+
+/* ── Chart (real data, peak highlighted) ────────────────────────────────── */
+.dashx-chart { padding-top: 2px; }
+.dashx-chart__total {
+  margin-bottom: 14px;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.dashx-chart__total small {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.dashx-chart__bars { display: flex; align-items: flex-end; gap: 10px; height: 150px; }
+.dashx-chart__bars--dense { gap: 3px; }
+.dashx-chart__col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 5px;
+  height: 100%;
+}
+.dashx-chart__val {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.dashx-chart__bar {
+  width: 100%;
+  min-height: 6px;
+  border-radius: 6px 6px 0 0;
+  background: #dbe4ff;
+  transition: opacity 0.14s ease;
+}
+.dashx-chart__bars--dense .dashx-chart__bar { border-radius: 4px 4px 0 0; }
+.dashx-chart__bar--peak { background: var(--blue); }
+.dashx-chart__bar:hover { opacity: 0.85; }
+.dashx-chart__labels { margin-top: 10px; display: flex; gap: 10px; color: var(--text-muted); font-size: 11.5px; }
+.dashx-chart__bars--dense + .dashx-chart__labels { gap: 3px; }
+.dashx-chart__labels span {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* ── Recent call log — table ────────────────────────────────────────────── */
+.dashx-rtable { width: 100%; }
+.dashx-rtable__head,
+.dashx-rtable__row {
+  display: grid;
+  grid-template-columns: 2fr 1.4fr 0.9fr 1fr 0.9fr;
+  gap: 12px;
+  align-items: center;
+}
+.dashx-rtable__head {
+  padding: 0 0 10px;
+  border-bottom: 1px solid var(--card-border);
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.dashx-rtable__row { padding: 11px 0; border-bottom: 1px solid var(--card-border); font-size: 13px; }
+.dashx-rtable__row:last-child { border-bottom: none; }
+.dashx-rtable__row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dashx-rtable__cand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.dashx-rtable__avatar { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 9px; background: var(--blue-soft); color: var(--blue); font-size: 12px; font-weight: 700; flex-shrink: 0; }
+.dashx-rtable__name { font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dashx-rtable__camp { color: var(--text-secondary); }
+.dashx-rtable__dur { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.dashx-rtable__time { color: var(--text-muted); font-size: 12px; }
+
+/* ── Cost overview ──────────────────────────────────────────────────────── */
+.dashx-cost__total { padding-bottom: 14px; }
+.dashx-cost__total-lbl { font-size: 11.5px; font-weight: 600; color: var(--text-muted); }
+.dashx-cost__total-val { margin-top: 4px; font-size: 27px; font-weight: 700; letter-spacing: -0.025em; color: #4f46e5; font-variant-numeric: tabular-nums; }
+.dashx-cost__boxes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.dashx-cost__box { background: var(--slate-soft); border-radius: 10px; padding: 11px 12px; }
+.dashx-cost__box-lbl { font-size: 11px; font-weight: 600; color: var(--text-muted); }
+.dashx-cost__box-val { margin-top: 3px; font-size: 16px; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.dashx-cost__chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.dashx-cost__chip { font-size: 11.5px; font-weight: 600; padding: 4px 10px; border-radius: 999px; }
+.dashx-cost__chip--ok { background: var(--green-soft); color: #15803d; }
+.dashx-cost__chip--no { background: var(--amber-soft); color: #b45309; }
+.dashx-cost__chip--fail { background: var(--red-soft); color: #b42318; }
+
+/* ── Funnel ─────────────────────────────────────────────────────────────── */
+.dashx-funnel { display: flex; flex-direction: column; gap: 15px; }
+.dashx-funnel__meta { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.dashx-funnel__stage { min-width: 0; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dashx-funnel__count { font-size: 13px; color: var(--text-primary); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+.dashx-funnel__track { height: 7px; border-radius: 999px; background: var(--slate-soft); overflow: hidden; }
+.dashx-funnel__fill { height: 100%; border-radius: 999px; min-width: 3px; }
+
+/* ── Active campaigns (rows + chevron + manage all) ─────────────────────── */
+.dashx-camps { display: flex; flex-direction: column; }
+.dashx-camp {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 4px;
+  border: none;
+  border-top: 1px solid var(--card-border);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.dashx-camp:first-child { border-top: none; }
+.dashx-camp:hover { background: var(--slate-soft); }
+.dashx-camp__dot { width: 8px; height: 8px; border-radius: 999px; flex-shrink: 0; }
+.dashx-camp__dot--running { background: var(--green); }
+.dashx-camp__dot--paused { background: var(--amber); }
+.dashx-camp__info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.dashx-camp__name { font-size: 13px; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dashx-camp__agent { margin-top: 1px; font-size: 12px; color: var(--text-muted); }
+.dashx-camp__chev { color: var(--text-muted); flex-shrink: 0; }
+.dashx-manageall {
+  margin-top: 12px;
+  width: 100%;
+  height: 38px;
+  border: 1px solid var(--card-border-strong);
+  border-radius: 9px;
+  background: var(--card-bg);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.dashx-manageall:hover { border-color: var(--blue); color: var(--blue); }
+
+/* ── Empty ──────────────────────────────────────────────────────────────── */
+.dashx-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 22px 14px; }
+.dashx-empty__icon { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 12px; background: var(--slate-soft); color: var(--text-muted); }
+.dashx-empty__title { font-size: 13.5px; font-weight: 700; color: var(--text-primary); }
+.dashx-empty__text { margin: 0; max-width: 300px; font-size: 12.5px; color: var(--text-muted); line-height: 1.5; }
+
+/* ── Skeleton ───────────────────────────────────────────────────────────── */
+@keyframes dashx-shimmer { 100% { background-position: 240px 0; } }
+.dashx-card--skel { background: linear-gradient(90deg, #eef2f7 0%, #f8fafc 50%, #eef2f7 100%); background-size: 480px 100%; animation: dashx-shimmer 1.2s infinite linear; border: 1px solid var(--card-border); }
+
+/* ── Responsive ─────────────────────────────────────────────────────────── */
+@media (max-width: 1100px) {
+  .dashx-main { grid-template-columns: 1fr; }
+}
+@media (max-width: 1024px) {
+  .dashx-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 680px) {
+  .dashx-rtable__head { display: none; }
+  .dashx-rtable__row { grid-template-columns: 1fr auto auto; }
+  .dashx-rtable__camp,
+  .dashx-rtable__dur { display: none; }
+}
+@media (max-width: 560px) {
+  .dashx-kpis { grid-template-columns: 1fr; }
+  .dashx-cost__boxes { grid-template-columns: 1fr; }
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   Dark-theme patches for hardcoded (non-token) colors. Most of the app
+   recolors automatically via the token overrides in tokens.css; these handle
+   the few surfaces that used literal colors.
+   ════════════════════════════════════════════════════════════════════════ */
+[data-theme="dark"] .status-badge--neutral { background: var(--slate-soft); }
+[data-theme="dark"] .help-menu button:hover,
+[data-theme="dark"] .help-menu a:hover { background: var(--slate-soft); }
+
+/* Skeleton shimmer */
+[data-theme="dark"] .skeleton,
+[data-theme="dark"] .dashx-card--skel {
+  background: linear-gradient(90deg, #161d2b 0%, #1f2838 50%, #161d2b 100%);
+  background-size: 480px 100%;
+}
+
+/* Dashboard chart + cost specifics */
+[data-theme="dark"] .dashx-chart__bar { background: #2a3a63; }
+[data-theme="dark"] .dashx-chart__bar--peak { background: var(--blue); }
+[data-theme="dark"] .dashx-cost__total-val { color: #818cf8; }
+[data-theme="dark"] .dashx-cost__chip--ok { color: #4ade80; }
+[data-theme="dark"] .dashx-cost__chip--no { color: #fbbf24; }
+[data-theme="dark"] .dashx-cost__chip--fail { color: #f87171; }
+
+/* Calm dark row/menu hovers — never white. */
+[data-theme="dark"] .data-table__row--clickable:hover,
+[data-theme="dark"] .orgd-table__clickable:hover,
+[data-theme="dark"] .batch-items__row:hover,
+[data-theme="dark"] .row-action-trigger:hover,
+[data-theme="dark"] .row-action-menu__item:hover,
+[data-theme="dark"] .ss-option:hover,
+[data-theme="dark"] .sidebar__account-action:hover,
+[data-theme="dark"] .notif-item:hover,
+[data-theme="dark"] .notif-menu__all:hover,
+[data-theme="dark"] .ab-summary__name-wrap:hover,
+[data-theme="dark"] .toast-item__close:hover,
+[data-theme="dark"] .batch-detail__back:hover,
+[data-theme="dark"] .ab-rail__ratings-viewall:hover,
+[data-theme="dark"] .doc__brand--link:hover,
+[data-theme="dark"] .plat-row-btn:hover { background: var(--slate-soft); }
+
+/* Danger hovers → soft dark red. */
+[data-theme="dark"] .sidebar__account-action--logout:hover,
+[data-theme="dark"] .upload-card__clear:hover,
+[data-theme="dark"] .dev-icon-btn--danger:hover,
+[data-theme="dark"] .row-action-menu__item--danger:hover,
+[data-theme="dark"] .ab-list__item-delete:hover,
+[data-theme="dark"] .plat-row-btn--red:hover { background: var(--red-soft); }
+[data-theme="dark"] .plat-row-btn--green:hover { background: var(--green-soft); }
+
+/* "Monthly call minutes" banner (MinutesAlert) — dark variants (the light
+   states used hardcoded light backgrounds, hiding the text in dark). */
+[data-theme="dark"] .minutes-alert__track { background: rgba(255, 255, 255, 0.1); }
+[data-theme="dark"] .minutes-alert--ok {
+  background: var(--blue-soft);
+  border-color: var(--card-border-strong);
+}
+[data-theme="dark"] .minutes-alert--ok .minutes-alert__icon {
+  background: rgba(129, 140, 248, 0.18);
+  color: #a5b4fc;
+}
+[data-theme="dark"] .minutes-alert--near {
+  background: var(--amber-soft);
+  border-color: #5a4a1c;
+}
+[data-theme="dark"] .minutes-alert--near .minutes-alert__icon {
+  background: rgba(217, 119, 6, 0.2);
+  color: #fbbf24;
+}
+[data-theme="dark"] .minutes-alert--near .minutes-alert__head strong,
+[data-theme="dark"] .minutes-alert--near .minutes-alert__count,
+[data-theme="dark"] .minutes-alert--near .minutes-alert__msg {
+  color: var(--text-primary);
+}
+[data-theme="dark"] .minutes-alert--full {
+  background: var(--red-soft);
+  border-color: #5a2424;
+}
+[data-theme="dark"] .minutes-alert--full .minutes-alert__icon {
+  background: rgba(248, 113, 113, 0.2);
+  color: #fca5a5;
+}
+[data-theme="dark"] .minutes-alert--full .minutes-alert__head strong,
+[data-theme="dark"] .minutes-alert--full .minutes-alert__count,
+[data-theme="dark"] .minutes-alert--full .minutes-alert__msg {
+  color: var(--text-primary);
+}
+
+/* Agent Setup / subnav tab bar — the active tab used a hardcoded light box;
+   give it a dark blue-tint surface in dark mode (inactive tabs + text already
+   use tokens and read fine). */
+[data-theme="dark"] .agent-tabs__item--active,
+[data-theme="dark"] .subnav-tabs__item--active {
+  background: var(--blue-soft);
+}
+
 /* ─── Platform super-admin console ───────────────────────────────────── */
 
 .plat-superadmin-tag {
@@ -2974,7 +3387,7 @@
   padding: 6px 12px;
   border-radius: 999px;
   border: 1px solid var(--card-border-strong);
-  background: white;
+  background: var(--card-bg);
   font-size: 12.5px;
   font-weight: 500;
   color: var(--text-secondary);
@@ -3017,7 +3430,7 @@
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
   font-size: 12.5px;
   color: #064e3b;
-  background: white;
+  background: var(--card-bg);
   padding: 8px 10px;
   border-radius: 7px;
   border: 1px solid #bbf7d0;
@@ -3127,7 +3540,7 @@
   padding: 0 10px;
   border-radius: 8px;
   border: 1px solid var(--card-border-strong);
-  background: white;
+  background: var(--card-bg);
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 600;
@@ -3209,7 +3622,7 @@
 
 .audit-table__row {
   border-top: 1px solid var(--card-border);
-  background: white;
+  background: var(--card-bg);
 }
 
 .audit-table__action,
@@ -3441,7 +3854,7 @@
 
 .batch-items__row {
   border-top: 1px solid var(--card-border);
-  background: white;
+  background: var(--card-bg);
 }
 
 .batch-items__row:hover { background: #fafbfc; }
@@ -3525,7 +3938,7 @@
   text-decoration: none;
   padding: 4px 10px;
   border-radius: 8px;
-  background: white;
+  background: var(--card-bg);
   border: 1px solid var(--card-border);
   transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
 }
@@ -3783,7 +4196,7 @@
   top: calc(100% + 4px);
   right: 0;
   min-width: 150px;
-  background: #fff;
+  background: var(--card-bg);
   border: 1px solid var(--card-border);
   border-radius: 10px;
   box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
@@ -3838,13 +4251,45 @@
 }
 
 /* Usage-by-agent table — Settings → Usage tab. Agent name takes the bulk
-   of the width; numeric columns are right-aligned via inline style. */
+   of the width; numeric columns (Calls / Minutes / Amount / Share) are
+   right-aligned via inline style. */
 .data-table--agent-usage .data-table__head,
 .data-table--agent-usage .data-table__row {
-  grid-template-columns: 2fr 0.6fr 0.9fr 0.6fr;
+  grid-template-columns: 2fr 0.6fr 0.9fr 0.8fr 0.6fr;
   padding-left: 16px;
   padding-right: 16px;
   gap: 12px;
+}
+
+/* Invoices table — Settings → Invoices tab. Month on the left, action
+   buttons (View / Download PDF) right-aligned. */
+.data-table--invoices .data-table__head,
+.data-table--invoices .data-table__row {
+  grid-template-columns: 1fr auto;
+  padding-left: 16px;
+  padding-right: 16px;
+  gap: 12px;
+  align-items: center;
+}
+
+/* Inline text/link-style button (e.g. View PDF / Download PDF). */
+.link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--blue);
+  cursor: pointer;
+  transition: opacity 120ms ease;
+}
+.link-button:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.link-button:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 /* ── Platform organizations table ──────────────────────────────── */
@@ -3968,7 +4413,7 @@
   padding: 0 11px;
   border-radius: 9px;
   border: 1px solid var(--card-border);
-  background: white;
+  background: var(--card-bg);
   color: var(--text-primary);
   font-size: 12.5px;
   font-weight: 600;
@@ -4151,7 +4596,7 @@
 }
 
 .plat-modal-tab.is-active {
-  background: #ffffff;
+  background: var(--card-bg);
   color: var(--text-primary);
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
 }
@@ -4247,7 +4692,7 @@
 /* ─── Documentation Page Redesign ────────────────────────────────────────── */
 
 .doc{height:100vh;display:grid;grid-template-columns:260px minmax(0,1fr);overflow:hidden}
-.doc__sidebar{background:#fff;border-right:1px solid var(--card-border);display:flex;flex-direction:column;overflow-y:auto;padding:20px 12px}
+.doc__sidebar{background: var(--card-bg);border-right:1px solid var(--card-border);display:flex;flex-direction:column;overflow-y:auto;padding:20px 12px}
 .doc__brand{display:flex;align-items:center;gap:10px;padding:8px 10px 18px;border-bottom:1px solid var(--card-border);margin-bottom:12px}
 .doc__brand--link{text-decoration:none;color:inherit;border-radius:10px;transition:background .12s}
 .doc__brand--link:hover{background:#f8fafc}
@@ -4283,7 +4728,7 @@
 .doc__grid--1{grid-template-columns:1fr}
 .doc__grid--2{grid-template-columns:repeat(2,1fr)}
 .doc__grid--3{grid-template-columns:repeat(3,1fr)}
-.doc__card{padding:16px;border-radius:12px;border:1px solid var(--card-border);background:#fff;display:flex;flex-direction:column;gap:6px;transition:border-color .15s,box-shadow .15s}
+.doc__card{padding:16px;border-radius:12px;border:1px solid var(--card-border);background: var(--card-bg);display:flex;flex-direction:column;gap:6px;transition:border-color .15s,box-shadow .15s}
 .doc__card--link{text-decoration:none;color:inherit;cursor:pointer;position:relative}
 .doc__card--link:hover{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue-soft)}
 .doc__card-icon{width:32px;height:32px;border-radius:8px;background:var(--blue-soft);color:var(--blue);display:grid;place-items:center;margin-bottom:4px}
@@ -4317,7 +4762,7 @@
 .doc__tab-row{display:flex;align-items:center;gap:16px;padding:12px 16px;border-radius:10px;border:1px solid var(--card-border);background:#fff}
 .doc__tab-name{min-width:90px;font-size:14px;font-weight:700;color:var(--blue)}
 .doc__tab-desc{font-size:13px;color:var(--text-secondary)}
-.doc__provider{padding:14px 16px;border-radius:12px;border:1px solid var(--card-border);background:#fff;display:flex;flex-direction:column;gap:6px}
+.doc__provider{padding:14px 16px;border-radius:12px;border:1px solid var(--card-border);background: var(--card-bg);display:flex;flex-direction:column;gap:6px}
 .doc__provider--primary{border-color:var(--blue);background:#fafcff}
 .doc__provider-header{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .doc__provider-header strong{font-size:14px;font-weight:700}
@@ -4772,7 +5217,7 @@
   gap: 10px;
   padding: 12px 12px 12px 14px;
   border-radius: 12px;
-  background: #ffffff;
+  background: var(--card-bg);
   border: 1px solid var(--card-border);
   border-left: 4px solid #94a3b8;
   box-shadow: 0 12px 28px -10px rgba(15, 23, 42, 0.28);
@@ -5015,7 +5460,7 @@
 }
 
 .ab-summary__name-wrap:focus-within {
-  background: #fff;
+  background: var(--card-bg);
   border-color: #6366f1;
   box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
 }
@@ -5436,7 +5881,7 @@
   width: 100%;
   cursor: pointer;
   text-align: left;
-  background: #fff;
+  background: var(--card-bg);
 }
 
 .ss-trigger__label {
@@ -5456,7 +5901,7 @@
   top: calc(100% + 4px);
   left: 0;
   right: 0;
-  background: #fff;
+  background: var(--card-bg);
   border: 1px solid var(--card-border);
   border-radius: 10px;
   box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
@@ -5493,7 +5938,7 @@
 }
 
 .ss-search__input:focus {
-  background: #fff;
+  background: var(--card-bg);
   border-color: #6366f1;
 }
 
@@ -9249,7 +9694,7 @@ body:has(.lp) {
   border-radius: 12px;
   padding: 14px 16px;
   margin: 12px 0;
-  background: #fff;
+  background: var(--card-bg);
 }
 .ar-recipe h3 { margin: 0 0 6px; font-size: 15px; }
 

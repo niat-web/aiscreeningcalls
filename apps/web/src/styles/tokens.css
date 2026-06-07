@@ -30,6 +30,50 @@
   --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04);
   --radius-card: 16px;
   --radius-control: 12px;
+
+  /* Aliases for inline styles that referenced these (previously undefined)
+     names with hardcoded light fallbacks — defining them as theme-aware
+     aliases makes those surfaces adapt to dark mode automatically. */
+  --surface: var(--card-bg);
+  --border: var(--card-border);
+  --border-subtle: var(--card-border);
+}
+
+/* ─── Dark theme ──────────────────────────────────────────────────────────
+   Per-account preference (saved in the DB, applied on every login). Because
+   the whole app is built on these tokens, overriding them flips the entire
+   authenticated UI to dark. Component-specific hardcoded colors are patched
+   under [data-theme="dark"] in app.css. */
+:root[data-theme="dark"] {
+  color: #e8ebf1;
+  background: #0f1420;
+  color-scheme: dark;
+
+  /* A soft "dim" dark (slate/navy) — deliberately NOT pure black, with
+     elevated cards and brighter muted text for readable secondary copy. */
+  --app-bg: #0f1420;
+  --sidebar-bg: #131a27;
+  --card-bg: #1a2230;
+  --card-border: #2b3444;
+  --card-border-strong: #3b4658;
+  --text-primary: #f2f5fa;
+  --text-secondary: #ccd5e2;
+  --text-muted: #9faabd;
+  --blue: #6b95ff;
+  --blue-hover: #84a8ff;
+  --blue-soft: #1e2b48;
+  --green: #34d399;
+  --green-soft: #14291f;
+  --amber: #fbbf24;
+  --amber-soft: #2c2510;
+  --red: #f87171;
+  --red-soft: #2f1719;
+  --slate-soft: #202a39;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+:root[data-theme="dark"] ::selection {
+  background: rgba(91, 134, 255, 0.32);
 }
 
 * {

@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { api } from "@/lib/api";
 import { useAuthStore } from "@/stores/authStore";
+import { setDocumentTheme } from "@/stores/themeStore";
 import { usePlatformStatus } from "@/hooks/usePlatform";
 import type { CurrentUser } from "@/types";
 
@@ -18,6 +19,11 @@ export default function RegisterPage() {
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { data: platformStatus, isLoading: statusLoading } = usePlatformStatus();
+
+  // Register page always renders in light theme (see LoginPage note).
+  useEffect(() => {
+    setDocumentTheme("light");
+  }, []);
 
   async function handleRegister() {
     setIsSubmitting(true);
