@@ -27,6 +27,7 @@ import {
 import { useAuthStore } from "@/stores/authStore";
 import { useSubmitLead } from "@/hooks/usePlatform";
 import { toast } from "@/components/ui/Toast";
+import { BrandLogo } from "@/components/brand/BrandLogo";
 
 // ─── Sales / demo booking ─────────────────────────────────────────────────
 // Calendly URL for the "Book a Demo" CTA. Anywhere on the landing page that
@@ -81,10 +82,7 @@ function BrandMark({ size = "default" }: { size?: "default" | "small" }) {
       className={cls}
       onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
     >
-      <div className="lp-brand__bars" aria-hidden="true">
-        <span /><span /><span /><span /><span /><span />
-      </div>
-      <span className="lp-brand__text">Veytrix AI</span>
+      <BrandLogo size={size === "small" ? "sm" : "md"} />
     </Link>
   );
 }

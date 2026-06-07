@@ -53,48 +53,128 @@
 
 .sidebar__wave-logo {
   position: relative;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
-  min-height: 42px;
+  min-height: 48px;
   padding: 0 4px;
 }
 
-/* Dark rounded square that mirrors the favicon — bars sit inside it. */
-.sidebar__wave-logo-icon {
+/* ── Shared brand logo: a glowing iridescent "voice" orb that breathes and
+   emits rainbow sonar ripples, beside the "Veytrix" wordmark. Pure CSS, crisp
+   at any size. Used in the sidebar, landing nav/footer, docs and auth. ─────── */
+.brand-logo {
+  --orb: 40px;
+  --word: 19px;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+.brand-logo--sm { --orb: 30px; --word: 16px; gap: 9px; }
+.brand-logo--lg { --orb: 48px; --word: 26px; gap: 14px; }
+
+.brand-logo__orb {
+  position: relative;
+  width: var(--orb);
+  height: var(--orb);
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 2.5px;
-  width: 36px;
-  height: 36px;
-  border-radius: 9px;
-  background: #0f172a;
-  flex-shrink: 0;
 }
 
-.sidebar__wave-logo-icon span {
-  width: 2.5px;
-  border-radius: 999px;
+/* Iridescent core sphere — multi-stop gradient + layered colour glow. */
+.brand-logo__core {
+  position: relative;
+  z-index: 2;
+  width: calc(var(--orb) * 0.55);
+  height: calc(var(--orb) * 0.55);
+  border-radius: 50%;
+  overflow: hidden;
+  background: radial-gradient(circle at 32% 28%,
+    #ffffff 0%, #e9d5ff 12%, #a78bfa 34%, #6366f1 56%, #3b82f6 78%, #06b6d4 100%);
+  box-shadow:
+    0 0 10px rgba(139, 92, 246, 0.6),
+    0 0 20px rgba(59, 130, 246, 0.45),
+    0 0 32px rgba(6, 182, 212, 0.3),
+    inset 0 1px 2px rgba(255, 255, 255, 0.7);
+  animation: orb-breathe 3s ease-in-out infinite;
 }
 
-.sidebar__wave-logo-icon span:nth-child(1) { height: 8px;  background: #8b5cf6; }
-.sidebar__wave-logo-icon span:nth-child(2) { height: 14px; background: #3b82f6; }
-.sidebar__wave-logo-icon span:nth-child(3) { height: 20px; background: #06b6d4; }
-.sidebar__wave-logo-icon span:nth-child(4) { height: 20px; background: #10b981; }
-.sidebar__wave-logo-icon span:nth-child(5) { height: 14px; background: #f59e0b; }
-.sidebar__wave-logo-icon span:nth-child(6) { height: 8px;  background: #ec4899; }
+/* Rotating aurora sheen sweeping across the sphere. */
+.brand-logo__core::before {
+  content: "";
+  position: absolute;
+  inset: -30%;
+  background: conic-gradient(from 0deg,
+    transparent 0%, rgba(255, 255, 255, 0.55) 12%, transparent 30%,
+    rgba(6, 182, 212, 0.55) 52%, transparent 72%, rgba(236, 72, 153, 0.45) 88%, transparent 100%);
+  mix-blend-mode: screen;
+  animation: orb-spin 4.5s linear infinite;
+}
 
-.sidebar__wave-logo strong {
-  font-size: 17px;
-  line-height: 1;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  background: linear-gradient(90deg, #8b5cf6, #3b82f6, #06b6d4, #10b981, #f59e0b, #ec4899);
+/* Glossy specular highlight. */
+.brand-logo__core::after {
+  content: "";
+  position: absolute;
+  top: 14%;
+  left: 22%;
+  width: 32%;
+  height: 24%;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  filter: blur(0.5px);
+}
+
+/* Rainbow sonar ripples — conic gradient masked into a thin ring. */
+.brand-logo__ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(var(--orb) * 0.55);
+  height: calc(var(--orb) * 0.55);
+  margin: calc(var(--orb) * -0.275) 0 0 calc(var(--orb) * -0.275);
+  border-radius: 50%;
+  background: conic-gradient(from 0deg,
+    #8b5cf6, #3b82f6, #06b6d4, #10b981, #f59e0b, #ec4899, #8b5cf6);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2.5px));
+          mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2.5px));
+  opacity: 0;
+  animation: orb-ripple 2.8s ease-out infinite;
+}
+.brand-logo__ring:nth-child(2) { animation-delay: 0.93s; }
+.brand-logo__ring:nth-child(3) { animation-delay: 1.86s; }
+
+/* Wordmark — uses the orb's exact colours: violet → indigo → blue → cyan. */
+.brand-logo__word {
+  font-size: var(--word);
+  line-height: 1.1;
+  font-weight: 800;
+  letter-spacing: 0.005em;
+  white-space: nowrap;
+  background: linear-gradient(135deg, #a78bfa, #6366f1, #3b82f6, #06b6d4);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
   color: transparent;
+}
+
+@keyframes orb-ripple {
+  0%   { transform: scale(0.55); opacity: 0.85; }
+  70%  { opacity: 0; }
+  100% { transform: scale(2.3); opacity: 0; }
+}
+@keyframes orb-breathe {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.09); }
+}
+@keyframes orb-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-logo__core,
+  .brand-logo__core::before { animation: none; }
+  .brand-logo__ring { display: none; }
 }
 
 .sidebar__logo,

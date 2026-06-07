@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/Input";
 import { api } from "@/lib/api";
 import { useAuthStore } from "@/stores/authStore";
 import { setDocumentTheme } from "@/stores/themeStore";
+import { BrandLogo } from "@/components/brand/BrandLogo";
 import type { CurrentUser } from "@/types";
 
 export default function LoginPage() {
@@ -63,15 +64,7 @@ export default function LoginPage() {
 
       <form className="auth-card" onSubmit={handleSubmit}>
         <div className="auth-card__brand">
-          <div className="auth-card__logo" aria-hidden="true">
-            <span />
-            <span />
-            <span />
-            <span />
-            <span />
-            <span />
-          </div>
-          <span className="auth-card__wordmark">Veytrix AI</span>
+          <BrandLogo size="lg" />
         </div>
 
         <div className="auth-card__head">
