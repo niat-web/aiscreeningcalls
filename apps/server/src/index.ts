@@ -12,6 +12,7 @@ import { ensureSystemRatingTemplates } from "./services/ratingTemplate/RatingTem
 import { correctMisclassifiedSilenceTimeouts } from "./workers/ratingWorker.js";
 import { syncOrgOutboundNumber } from "./services/telephony/numberSync.js";
 import { decryptJson } from "./utils/crypto.js";
+import { mapPool } from "./utils/pool.js";
 import type { CredentialConfig } from "./routes/aiCredentials.routes.js";
 import "./workers/callWorker.js";
 import "./workers/ratingWorker.js";
@@ -197,13 +198,16 @@ async function prewarmAllAgentWelcomes(): Promise<void> {
     });
     if (agents.length === 0) return;
     console.log(`[warmup] Prewarming ${agents.length} agent welcome(s) at boot…`);
-    for (const a of agents) {
+    // Bounded concurrency: prewarm several agents at once to cut cold-start
+    // time, but cap it (Cartesia's Startup plan allows only 5 concurrent TTS
+    // requests — firing all welcomes at once would hit the rate limit).
+    await mapPool(agents, 3, async (a) => {
       try {
         await prewarmWelcomeAudio(a.id);
       } catch (err) {
         console.warn(`[warmup] Welcome prewarm failed for "${a.name}": ${(err as Error).message}`);
       }
-    }
+    });
   } catch (err) {
     console.warn(`[warmup] Could not enumerate agents for welcome prewarm: ${(err as Error).message}`);
   }
@@ -222,9 +226,14 @@ function startKeepAlive(): void {
 async function backfillOutboundNumbers(): Promise<void> {
   try {
     const orgs = await prisma.organization.findMany({ select: { id: true } });
-    for (const org of orgs) {
-      await syncOrgOutboundNumber(org.id);
-    }
+    // Bounded parallel backfill — faster boot without spiking DB connections.
+    await mapPool(orgs, 8, async (org) => {
+      try {
+        await syncOrgOutboundNumber(org.id);
+      } catch (err) {
+        console.warn(`[boot] Number backfill failed for org ${org.id}: ${(err as Error).message}`);
+      }
+    });
   } catch (err) {
     console.warn(`[boot] Telephony number backfill failed: ${(err as Error).message}`);
   }

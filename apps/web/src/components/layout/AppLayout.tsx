@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { Menu, Wrench, X } from "lucide-react";
 import { SidebarNav } from "@/components/nav/SidebarNav";
+import { RouteFallback } from "@/components/ui/RouteFallback";
 import { usePlatformStatus } from "@/hooks/usePlatform";
 import { useNotifications } from "@/hooks/useNotifications";
 
@@ -50,7 +51,9 @@ export function AppLayout() {
         ) : null}
         <div className="app-shell__frame">
           <main className="app-shell__page">
-            <Outlet />
+            <Suspense fallback={<RouteFallback />}>
+              <Outlet />
+            </Suspense>
           </main>
         </div>
       </div>

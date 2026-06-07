@@ -1,49 +1,79 @@
+import { lazy } from "react";
 import { Navigate, createBrowserRouter } from "react-router-dom";
 import { ProtectedRoutes } from "./protected-routes";
-import LandingPage from "@/pages/LandingPage";
-import LoginPage from "@/pages/auth/LoginPage";
-import RegisterPage from "@/pages/auth/RegisterPage";
-import DashboardPage from "@/pages/dashboard/DashboardPage";
-import AgentsIndexPage from "@/pages/agents/AgentsIndexPage";
-import AgentBuilderPage from "@/pages/agents/AgentBuilderPage";
-import AgentsReadmePage from "@/pages/agents/AgentsReadmePage";
-import CampaignsPage from "@/pages/campaigns/CampaignsPage";
-import CampaignCreatePage from "@/pages/campaigns/CampaignCreatePage";
-import CampaignDetailPage from "@/pages/campaigns/CampaignDetailPage";
-import BatchesPage from "@/pages/batches/BatchesPage";
-import BatchCreatePage from "@/pages/batches/BatchCreatePage";
-import BatchDetailPage from "@/pages/batches/BatchDetailPage";
-import CallHistoryPage from "@/pages/calls/CallHistoryPage";
-import RatingsPage from "@/pages/ratings/RatingsPage";
-import { DocsLayout } from "@/pages/documentation/DocsLayout";
-import {
-  DocsIntro,
-  DocsGettingStarted,
-  DocsAgents,
-  DocsCampaigns,
-  DocsKnowledge,
-  DocsWhatsapp,
-  DocsCalls,
-  DocsDeveloper,
-  DocsPricing
-} from "@/pages/documentation/DocsContent";
-import PlatformPage from "@/pages/platform/PlatformPage";
-import OrgDetailPage from "@/pages/platform/OrgDetailPage";
-import PlatformConfigPage from "@/pages/platform/PlatformConfigPage";
-import PlatformResponsesPage from "@/pages/platform/PlatformResponsesPage";
-import RevenuePricingsPage from "@/pages/platform/RevenuePricingsPage";
-import NumbersPage from "@/pages/numbers/NumbersPage";
-import KnowledgeBasePage from "@/pages/knowledge/KnowledgeBasePage";
-import TemplatesPage from "@/pages/templates/TemplatesPage";
-import WhatsappCampaignsPage from "@/pages/whatsapp/WhatsappCampaignsPage";
-import WhatsappCampaignCreatePage from "@/pages/whatsapp/WhatsappCampaignCreatePage";
-import WhatsappCampaignDetailPage from "@/pages/whatsapp/WhatsappCampaignDetailPage";
-import WhatsappQuickSendPage from "@/pages/whatsapp/WhatsappQuickSendPage";
-import RecordingsPage from "@/pages/recordings/RecordingsPage";
-import AddMoreFundsPage from "@/pages/funds/AddMoreFundsPage";
-import SettingsPage from "@/pages/settings/SettingsPage";
-import NotFoundPage from "@/pages/NotFoundPage";
 import { RoleGuard } from "./role-guard";
+
+// All page components are lazy-loaded so each route ships as its own chunk.
+// The browser only downloads the code for the route the user actually visits
+// (previously the entire app — every page, including the heavy public landing
+// page — shipped in a single bundle on first paint). Suspense boundaries live
+// in App.tsx (catch-all for public routes) and AppLayout (keeps the sidebar
+// persistent while an authenticated page chunk loads).
+const LandingPage = lazy(() => import("@/pages/LandingPage"));
+const LoginPage = lazy(() => import("@/pages/auth/LoginPage"));
+const RegisterPage = lazy(() => import("@/pages/auth/RegisterPage"));
+const DashboardPage = lazy(() => import("@/pages/dashboard/DashboardPage"));
+const AgentsIndexPage = lazy(() => import("@/pages/agents/AgentsIndexPage"));
+const AgentBuilderPage = lazy(() => import("@/pages/agents/AgentBuilderPage"));
+const AgentsReadmePage = lazy(() => import("@/pages/agents/AgentsReadmePage"));
+const CampaignsPage = lazy(() => import("@/pages/campaigns/CampaignsPage"));
+const CampaignCreatePage = lazy(() => import("@/pages/campaigns/CampaignCreatePage"));
+const CampaignDetailPage = lazy(() => import("@/pages/campaigns/CampaignDetailPage"));
+const BatchesPage = lazy(() => import("@/pages/batches/BatchesPage"));
+const BatchCreatePage = lazy(() => import("@/pages/batches/BatchCreatePage"));
+const BatchDetailPage = lazy(() => import("@/pages/batches/BatchDetailPage"));
+const CallHistoryPage = lazy(() => import("@/pages/calls/CallHistoryPage"));
+const RatingsPage = lazy(() => import("@/pages/ratings/RatingsPage"));
+const PlatformPage = lazy(() => import("@/pages/platform/PlatformPage"));
+const OrgDetailPage = lazy(() => import("@/pages/platform/OrgDetailPage"));
+const PlatformConfigPage = lazy(() => import("@/pages/platform/PlatformConfigPage"));
+const PlatformResponsesPage = lazy(() => import("@/pages/platform/PlatformResponsesPage"));
+const RevenuePricingsPage = lazy(() => import("@/pages/platform/RevenuePricingsPage"));
+const NumbersPage = lazy(() => import("@/pages/numbers/NumbersPage"));
+const KnowledgeBasePage = lazy(() => import("@/pages/knowledge/KnowledgeBasePage"));
+const TemplatesPage = lazy(() => import("@/pages/templates/TemplatesPage"));
+const WhatsappCampaignsPage = lazy(() => import("@/pages/whatsapp/WhatsappCampaignsPage"));
+const WhatsappCampaignCreatePage = lazy(() => import("@/pages/whatsapp/WhatsappCampaignCreatePage"));
+const WhatsappCampaignDetailPage = lazy(() => import("@/pages/whatsapp/WhatsappCampaignDetailPage"));
+const WhatsappQuickSendPage = lazy(() => import("@/pages/whatsapp/WhatsappQuickSendPage"));
+const RecordingsPage = lazy(() => import("@/pages/recordings/RecordingsPage"));
+const AddMoreFundsPage = lazy(() => import("@/pages/funds/AddMoreFundsPage"));
+const SettingsPage = lazy(() => import("@/pages/settings/SettingsPage"));
+const NotFoundPage = lazy(() => import("@/pages/NotFoundPage"));
+
+// Documentation is a multi-page section sharing one DocsLayout + DocsContent
+// module. Named exports are adapted to the default-export shape React.lazy
+// expects. They resolve to a single shared "docs" chunk.
+const DocsLayout = lazy(() =>
+  import("@/pages/documentation/DocsLayout").then((m) => ({ default: m.DocsLayout }))
+);
+const DocsIntro = lazy(() =>
+  import("@/pages/documentation/DocsContent").then((m) => ({ default: m.DocsIntro }))
+);
+const DocsGettingStarted = lazy(() =>
+  import("@/pages/documentation/DocsContent").then((m) => ({ default: m.DocsGettingStarted }))
+);
+const DocsAgents = lazy(() =>
+  import("@/pages/documentation/DocsContent").then((m) => ({ default: m.DocsAgents }))
+);
+const DocsCampaigns = lazy(() =>
+  import("@/pages/documentation/DocsContent").then((m) => ({ default: m.DocsCampaigns }))
+);
+const DocsKnowledge = lazy(() =>
+  import("@/pages/documentation/DocsContent").then((m) => ({ default: m.DocsKnowledge }))
+);
+const DocsWhatsapp = lazy(() =>
+  import("@/pages/documentation/DocsContent").then((m) => ({ default: m.DocsWhatsapp }))
+);
+const DocsCalls = lazy(() =>
+  import("@/pages/documentation/DocsContent").then((m) => ({ default: m.DocsCalls }))
+);
+const DocsDeveloper = lazy(() =>
+  import("@/pages/documentation/DocsContent").then((m) => ({ default: m.DocsDeveloper }))
+);
+const DocsPricing = lazy(() =>
+  import("@/pages/documentation/DocsContent").then((m) => ({ default: m.DocsPricing }))
+);
 
 export const router = createBrowserRouter([
   {
