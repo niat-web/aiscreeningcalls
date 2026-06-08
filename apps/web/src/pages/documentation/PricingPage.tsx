@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { IndianRupee, ArrowLeft, Calculator } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Card } from "@/components/ui/Card";
+import { BarsMark } from "@/components/brand/BarsMark";
 
 // USD → INR conversion used across all estimates.
 const USD_TO_INR = 84.1;
@@ -151,9 +152,7 @@ export default function PricingPage() {
     <div className="doc">
       <aside className="doc__sidebar">
         <Link to="/" className="doc__brand doc__brand--link">
-          <div className="doc__brand-logo" aria-hidden="true">
-            <span /><span /><span /><span /><span /><span />
-          </div>
+          <BarsMark />
           <div>
             <div className="doc__brand-name doc__brand-name--gradient">Veytrix AI</div>
             <div className="doc__brand-sub">Documentation</div>

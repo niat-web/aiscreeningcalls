@@ -59,6 +59,31 @@
   padding: 0 4px;
 }
 
+/* ── Veytrix equalizer wordmark: colourful audio bars beside the bold word.
+   Pure inline SVG (see BarsLogo.tsx); wordmark fill tracks the theme. ─────── */
+.bars-logo {
+  display: block;
+  height: 48px;
+  width: auto;
+}
+/* Size variants — drop-in scales for the contexts the logo appears in. */
+.bars-logo--sm { height: 30px; }
+.bars-logo--md { height: 40px; }
+.bars-logo--lg { height: 54px; }
+
+.bars-logo__word,
+.bars-mark__v {
+  fill: var(--text-primary);
+  font-family: Inter, "Helvetica Neue", Arial, "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+/* Compact "V + bars" mark (see BarsMark.tsx). */
+.bars-mark {
+  display: block;
+  height: 34px;
+  width: auto;
+}
+
 /* ── Shared brand logo: a glowing iridescent "voice" orb that breathes and
    emits rainbow sonar ripples, beside the "Veytrix" wordmark. Pure CSS, crisp
    at any size. Used in the sidebar, landing nav/footer, docs and auth. ─────── */

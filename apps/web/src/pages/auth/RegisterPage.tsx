@@ -6,7 +6,7 @@ import { api } from "@/lib/api";
 import { useAuthStore } from "@/stores/authStore";
 import { setDocumentTheme } from "@/stores/themeStore";
 import { usePlatformStatus } from "@/hooks/usePlatform";
-import { BrandLogo } from "@/components/brand/BrandLogo";
+import { BarsLogo } from "@/components/brand/BarsLogo";
 import type { CurrentUser } from "@/types";
 
 export default function RegisterPage() {
@@ -71,7 +71,7 @@ export default function RegisterPage() {
         <div className="auth-shell__glow auth-shell__glow--cyan" aria-hidden="true" />
         <div className="auth-card">
           <div className="auth-card__brand">
-            <BrandLogo size="lg" />
+            <BarsLogo size="lg" />
           </div>
           <div className="auth-card__head">
             <h1>Registration is unavailable</h1>
@@ -102,7 +102,7 @@ export default function RegisterPage() {
 
       <form className="auth-card" onSubmit={handleSubmit}>
         <div className="auth-card__brand">
-          <BrandLogo size="lg" />
+          <BarsLogo size="lg" />
         </div>
 
         <div className="auth-card__head">

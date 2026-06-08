@@ -1,15 +1,33 @@
-// Animated browser-tab favicon: the Veytrix "voice orb" gently breathing/glowing.
+// Animated browser-tab favicon: the Veytrix "V + equalizer" mark, with the
+// three bars gently dancing like an audio waveform.
 //
 // Browsers freeze SVG/CSS favicons to a static image, so the only way to animate
 // a tab icon is to redraw frames on a <canvas> and swap the <link rel="icon">
-// href. We keep it SUBTLE (a breathing orb + pulsing glow) because the tab icon
-// renders at ~16px — fine detail (ripples, sheen) would vanish at that size.
+// href. We keep it SUBTLE (bars easing up and down) because the tab icon renders
+// at ~16px — the bold "V" anchors the mark, the bars add a little life.
 //
 // CPU-friendly: requestAnimationFrame naturally pauses on hidden tabs, and we
-// only re-encode the icon ~11×/sec (not every frame). Honours reduced-motion.
+// only re-encode the icon ~11×/sec (not every frame). Honours reduced-motion —
+// when set, the static favicon.svg (same mark) stays.
 
 const ICON_SIZE = 64; // internal canvas size; browsers downscale to 16/32px
 const SWAP_INTERVAL_MS = 90; // re-encode the favicon ~11×/sec
+
+const BLUE = "#3f92ea";
+const TEAL = "#1bb3a3";
+const RED = "#f15f5b";
+const INK = "#0f172a";
+
+// Each bar: x, base height, colour, animation phase. Bottoms all sit on y=48,
+// matching public/favicon.svg so the static and animated marks are identical.
+const BARS = [
+  { x: 4, base: 20, fill: BLUE, phase: 0 },
+  { x: 13, base: 32, fill: TEAL, phase: 2.1 },
+  { x: 22, base: 24, fill: RED, phase: 4.2 },
+];
+const BAR_W = 7;
+const BAR_BOTTOM = 48;
+const BAR_PERIOD_S = 1.4;
 
 function ensureIconLink(): HTMLLinkElement {
   let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
@@ -20,6 +38,37 @@ function ensureIconLink(): HTMLLinkElement {
   }
   link.type = "image/png";
   return link;
+}
+
+function roundRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+): void {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + w, y, x + w, y + h, radius);
+  ctx.arcTo(x + w, y + h, x, y + h, radius);
+  ctx.arcTo(x, y + h, x, y, radius);
+  ctx.arcTo(x, y, x + w, y, radius);
+  ctx.closePath();
+}
+
+function drawV(ctx: CanvasRenderingContext2D): void {
+  ctx.fillStyle = INK;
+  ctx.beginPath();
+  ctx.moveTo(31, 15);
+  ctx.lineTo(40, 15);
+  ctx.lineTo(45.5, 38);
+  ctx.lineTo(51, 15);
+  ctx.lineTo(60, 15);
+  ctx.lineTo(45.5, 49);
+  ctx.closePath();
+  ctx.fill();
 }
 
 /**
@@ -37,9 +86,6 @@ export function startAnimatedFavicon(): void {
   if (!ctx) return;
 
   const link = ensureIconLink();
-  const s = ICON_SIZE;
-  const cx = s / 2;
-  const cy = s / 2;
   let start = 0;
   let lastSwap = 0;
 
@@ -47,41 +93,18 @@ export function startAnimatedFavicon(): void {
     if (!start) start = now;
     const t = (now - start) / 1000; // seconds
 
-    // Breathing 0..1 on a 3s cycle.
-    const breathe = 0.5 + 0.5 * Math.sin((t / 3) * Math.PI * 2);
-    const r = 23 * (0.94 + 0.12 * breathe); // large orb radius, scales 0.94→1.06
+    ctx!.clearRect(0, 0, ICON_SIZE, ICON_SIZE); // transparent background
 
-    ctx!.clearRect(0, 0, s, s); // transparent background — orb only, no tile
+    // Equalizer bars — each eases between ~45% and 100% of its base height.
+    for (const bar of BARS) {
+      const wob = 0.5 + 0.5 * Math.sin((t / BAR_PERIOD_S) * Math.PI * 2 + bar.phase);
+      const h = bar.base * (0.45 + 0.55 * wob);
+      ctx!.fillStyle = bar.fill;
+      roundRect(ctx!, bar.x, BAR_BOTTOM - h, BAR_W, h, BAR_W / 2);
+      ctx!.fill();
+    }
 
-    // Pulsing colour glow halo.
-    const glowR = r * 1.35;
-    const glow = ctx!.createRadialGradient(cx, cy, r * 0.5, cx, cy, glowR);
-    glow.addColorStop(0, `rgba(99, 102, 241, ${0.15 + 0.35 * breathe})`);
-    glow.addColorStop(0.6, "rgba(59, 130, 246, 0.12)");
-    glow.addColorStop(1, "rgba(6, 182, 212, 0)");
-    ctx!.fillStyle = glow;
-    ctx!.beginPath();
-    ctx!.arc(cx, cy, glowR, 0, Math.PI * 2);
-    ctx!.fill();
-
-    // Iridescent orb sphere.
-    const orb = ctx!.createRadialGradient(cx - r * 0.32, cy - r * 0.4, r * 0.1, cx, cy, r);
-    orb.addColorStop(0, "#ffffff");
-    orb.addColorStop(0.14, "#e9d5ff");
-    orb.addColorStop(0.38, "#a78bfa");
-    orb.addColorStop(0.6, "#6366f1");
-    orb.addColorStop(0.82, "#3b82f6");
-    orb.addColorStop(1, "#06b6d4");
-    ctx!.fillStyle = orb;
-    ctx!.beginPath();
-    ctx!.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx!.fill();
-
-    // Specular highlight.
-    ctx!.fillStyle = "rgba(255, 255, 255, 0.85)";
-    ctx!.beginPath();
-    ctx!.ellipse(cx - r * 0.34, cy - r * 0.42, r * 0.22, r * 0.16, 0, 0, Math.PI * 2);
-    ctx!.fill();
+    drawV(ctx!);
 
     // Re-encode the favicon at a throttled rate (toDataURL is the costly bit).
     if (now - lastSwap > SWAP_INTERVAL_MS) {

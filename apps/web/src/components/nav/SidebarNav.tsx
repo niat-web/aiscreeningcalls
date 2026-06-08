@@ -23,7 +23,7 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useAuthStore } from "@/stores/authStore";
-import { BrandLogo } from "@/components/brand/BrandLogo";
+import { BarsLogo } from "@/components/brand/BarsLogo";
 import type { UserRole } from "@/types";
 
 const navItems = [
@@ -201,7 +201,7 @@ export function SidebarNav() {
       <aside className="sidebar">
         <div className="sidebar__masthead">
           <Link to="/dashboard" className="sidebar__wave-logo" aria-label="Go to dashboard">
-            <BrandLogo size="md" />
+            <BarsLogo />
           </Link>
         </div>
 

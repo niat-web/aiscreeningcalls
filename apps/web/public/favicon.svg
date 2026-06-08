@@ -1,20 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <defs>
-    <radialGradient id="vxOrb" cx="34%" cy="30%" r="78%">
-      <stop offset="0%" stop-color="#ffffff"/>
-      <stop offset="14%" stop-color="#e9d5ff"/>
-      <stop offset="38%" stop-color="#a78bfa"/>
-      <stop offset="60%" stop-color="#6366f1"/>
-      <stop offset="82%" stop-color="#3b82f6"/>
-      <stop offset="100%" stop-color="#06b6d4"/>
-    </radialGradient>
-    <radialGradient id="vxGlow" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#6366f1" stop-opacity="0.55"/>
-      <stop offset="55%" stop-color="#3b82f6" stop-opacity="0.18"/>
-      <stop offset="100%" stop-color="#06b6d4" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <circle cx="32" cy="32" r="31" fill="url(#vxGlow)"/>
-  <circle cx="32" cy="32" r="25" fill="url(#vxOrb)"/>
-  <ellipse cx="25" cy="24" rx="6.5" ry="5" fill="#ffffff" opacity="0.85"/>
+  <!-- Veytrix mark: three equalizer bars + a bold "V" (no wordmark). The V is a
+       vector path so the favicon renders identically without any system font. -->
+  <rect x="4"  y="28" width="7" height="20" rx="3.5" fill="#3f92ea"/>
+  <rect x="13" y="16" width="7" height="32" rx="3.5" fill="#1bb3a3"/>
+  <rect x="22" y="24" width="7" height="24" rx="3.5" fill="#f15f5b"/>
+  <path d="M31 15 H40 L45.5 38 L51 15 H60 L45.5 49 Z" fill="#0f172a"/>
 </svg>

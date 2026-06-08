@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, Menu, X } from "lucide-react";
-import { BrandLogo } from "@/components/brand/BrandLogo";
+import { BarsLogo } from "@/components/brand/BarsLogo";
 
 /**
  * Agent Builder guide. Linked from the floating "Documentation" button on the
@@ -73,7 +73,7 @@ export default function AgentsReadmePage() {
         </button>
 
         <Link to="/dashboard" className="lp-brand docs2__brand" aria-label="Veytrix AI home">
-          <BrandLogo size="sm" />
+          <BarsLogo size="sm" />
           <span className="docs2__brand-tag">Guide</span>
         </Link>
         <div className="docs2__topbar-actions">

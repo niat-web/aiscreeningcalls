@@ -27,7 +27,7 @@ import {
 import { useAuthStore } from "@/stores/authStore";
 import { useSubmitLead } from "@/hooks/usePlatform";
 import { toast } from "@/components/ui/Toast";
-import { BrandLogo } from "@/components/brand/BrandLogo";
+import { BarsLogo } from "@/components/brand/BarsLogo";
 
 // ─── Sales / demo booking ─────────────────────────────────────────────────
 // Calendly URL for the "Book a Demo" CTA. Anywhere on the landing page that
@@ -82,7 +82,7 @@ function BrandMark({ size = "default" }: { size?: "default" | "small" }) {
       className={cls}
       onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
     >
-      <BrandLogo size={size === "small" ? "sm" : "md"} />
+      <BarsLogo size={size === "small" ? "sm" : "md"} />
     </Link>
   );
 }

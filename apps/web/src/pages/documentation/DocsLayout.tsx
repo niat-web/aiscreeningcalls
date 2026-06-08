@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { Menu, Search, X } from "lucide-react";
-import { BrandLogo } from "@/components/brand/BrandLogo";
+import { BarsLogo } from "@/components/brand/BarsLogo";
 
 // Documentation navigation. Each item is its OWN route/page (multi-page docs,
 // SaaS-style) — not a single scrollable page. Keep this in sync with the route
@@ -94,7 +94,7 @@ export function DocsLayout() {
 
         {/* Exact app/landing brand lockup (reuses .lp-brand). */}
         <Link to="/" className="lp-brand docs2__brand" aria-label="Veytrix AI home">
-          <BrandLogo size="sm" />
+          <BarsLogo size="sm" />
           <span className="docs2__brand-tag">Docs</span>
         </Link>
 

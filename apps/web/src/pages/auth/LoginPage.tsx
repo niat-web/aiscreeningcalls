@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/Input";
 import { api } from "@/lib/api";
 import { useAuthStore } from "@/stores/authStore";
 import { setDocumentTheme } from "@/stores/themeStore";
-import { BrandLogo } from "@/components/brand/BrandLogo";
+import { BarsLogo } from "@/components/brand/BarsLogo";
 import type { CurrentUser } from "@/types";
 
 export default function LoginPage() {
@@ -64,7 +64,7 @@ export default function LoginPage() {
 
       <form className="auth-card" onSubmit={handleSubmit}>
         <div className="auth-card__brand">
-          <BrandLogo size="lg" />
+          <BarsLogo size="lg" />
         </div>
 
         <div className="auth-card__head">

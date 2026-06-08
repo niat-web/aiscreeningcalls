@@ -2,7 +2,7 @@ import { Suspense, useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { Menu, Wrench, X } from "lucide-react";
 import { SidebarNav } from "@/components/nav/SidebarNav";
-import { BrandLogo } from "@/components/brand/BrandLogo";
+import { BarsLogo } from "@/components/brand/BarsLogo";
 import { RouteFallback } from "@/components/ui/RouteFallback";
 import { usePlatformStatus } from "@/hooks/usePlatform";
 import { useNotifications } from "@/hooks/useNotifications";
@@ -34,7 +34,7 @@ export function AppLayout() {
         >
           {navOpen ? <X size={20} /> : <Menu size={20} />}
         </button>
-        <span className="app-mobile-bar__brand"><BrandLogo size="sm" /></span>
+        <span className="app-mobile-bar__brand"><BarsLogo size="sm" /></span>
       </div>
 
       {/* Dim backdrop shown only while the drawer is open on mobile. */}
