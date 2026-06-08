@@ -16,23 +16,24 @@ import {
   Plus,
   Sun,
   Moon,
-  CircleHelp,
-  Compass,
-  PlayCircle,
   BookOpen,
+  ChevronsUpDown,
   ArrowUpRight,
   ArrowDownRight,
   PhoneOff,
   Inbox,
+  Settings,
+  LogOut,
 } from "lucide-react";
 import { MinutesAlert } from "@/components/ui/MinutesAlert";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { toast } from "@/components/ui/Toast";
 import { useDashboard } from "@/hooks/useDashboard";
 import { useAnalytics } from "@/hooks/useAnalytics";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { usePlatformOrganizations } from "@/hooks/usePlatform";
 import { useThemeStore } from "@/stores/themeStore";
+import { useAuthStore } from "@/stores/authStore";
+import { api } from "@/lib/api";
 
 // ── Constants ──────────────────────────────────────────────────────────────
 
@@ -68,29 +69,34 @@ function inr(n: number) {
   return `₹${n.toLocaleString("en-IN", { maximumFractionDigits: n < 100 ? 2 : 0 })}`;
 }
 
-function greetingFor(hour: number) {
-  if (hour < 12) return "Good morning";
-  if (hour < 17) return "Good afternoon";
-  return "Good evening";
-}
-
 // Top utility bar — Add Funds · notifications · profile (no search / nav).
-function DashTopbar({ userName, isAdmin }: { userName: string; isAdmin: boolean }) {
+function DashTopbar({ userName, userEmail, isAdmin }: { userName: string; userEmail: string; isAdmin: boolean }) {
   const navigate = useNavigate();
   const theme = useThemeStore((s) => s.theme);
   const toggleTheme = useThemeStore((s) => s.toggle);
   const initial = (userName || "U").trim().charAt(0).toUpperCase() || "U";
 
-  // Help / documentation dropdown (Take a Tour · Watch Demo · Documentation).
-  const [helpOpen, setHelpOpen] = useState(false);
-  const helpWrapRef = useRef<HTMLDivElement | null>(null);
+  // Profile dropdown (Settings · Documentation · Theme · Log out).
+  const clearSession = useAuthStore((s) => s.clearSession);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const profileWrapRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     function onClick(e: MouseEvent) {
-      if (!helpWrapRef.current?.contains(e.target as Node)) setHelpOpen(false);
+      if (!profileWrapRef.current?.contains(e.target as Node)) setProfileOpen(false);
     }
     document.addEventListener("mousedown", onClick);
     return () => document.removeEventListener("mousedown", onClick);
   }, []);
+
+  async function handleLogout() {
+    try {
+      await api.post("/auth/logout");
+    } catch {
+      // ignore transport errors — clear the session locally regardless
+    }
+    clearSession();
+    navigate("/login", { replace: true });
+  }
 
   return (
     <div className="dashx-topbar">
@@ -106,57 +112,49 @@ function DashTopbar({ userName, isAdmin }: { userName: string; isAdmin: boolean 
         <Bell size={17} />
         <span className="dashx-iconbtn__dot" aria-hidden="true" />
       </button>
-      <button
-        type="button"
-        className="dashx-iconbtn"
-        aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-        onClick={toggleTheme}
-      >
-        {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
-      </button>
-      <div className="help-menu-wrap" ref={helpWrapRef}>
+      <div className="help-menu-wrap" ref={profileWrapRef}>
         <button
           type="button"
-          className="dashx-iconbtn"
-          aria-label="Help & documentation"
-          onClick={() => setHelpOpen((v) => !v)}
+          className="dashx-account"
+          aria-label="Account"
+          onClick={() => setProfileOpen((v) => !v)}
         >
-          <CircleHelp size={17} />
+          <span className="dashx-account__tile">{initial}</span>
+          <span className="dashx-account__email">{userEmail || userName}</span>
+          <ChevronsUpDown size={14} className="dashx-account__chevron" />
         </button>
-        {helpOpen ? (
+        {profileOpen ? (
           <div className="help-menu" role="menu">
             <button
               type="button"
               onClick={() => {
-                setHelpOpen(false);
-                toast.info("Guided tour is coming soon.");
+                setProfileOpen(false);
+                navigate("/settings/workspace");
               }}
             >
-              <Compass size={15} /> Take a Tour
+              <Settings size={15} /> Settings
+            </button>
+            <a href="/documentation" target="_blank" rel="noreferrer" onClick={() => setProfileOpen(false)}>
+              <BookOpen size={15} /> Documentation
+            </a>
+            {/* Theme toggle lives in the profile menu, between Documentation and Log out. */}
+            <button type="button" onClick={toggleTheme}>
+              {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
+              {theme === "dark" ? "Light mode" : "Dark mode"}
             </button>
             <button
               type="button"
+              className="help-menu__danger"
               onClick={() => {
-                setHelpOpen(false);
-                toast.info("Demo video is coming soon.");
+                setProfileOpen(false);
+                void handleLogout();
               }}
             >
-              <PlayCircle size={15} /> Watch Demo
+              <LogOut size={15} /> Log out
             </button>
-            <a href="/documentation" target="_blank" rel="noreferrer" onClick={() => setHelpOpen(false)}>
-              <BookOpen size={15} /> Documentation
-            </a>
           </div>
         ) : null}
       </div>
-      <button
-        type="button"
-        className="dashx-avatar"
-        aria-label="Account"
-        onClick={() => navigate("/settings/workspace")}
-      >
-        {initial}
-      </button>
     </div>
   );
 }
@@ -302,8 +300,6 @@ export default function DashboardPage() {
   const [chartRange, setChartRange] = useState<"7d" | "30d">("7d");
   const { data: analytics } = useAnalytics(costMonth, costYear);
 
-  const firstName = (currentUser?.name || "").trim().split(" ")[0];
-  const greeting = greetingFor(now.getHours());
   // Real call-volume series for the selected range (falls back to the 7-day
   // series if the 30-day data isn't present, e.g. an older cached response).
   const chartSeries =
@@ -316,13 +312,10 @@ export default function DashboardPage() {
       {/* ── Header: greeting (left) + actions (right) on one row ─────── */}
       <header className="dashx__header">
         <div className="dashx__heading">
-          <h1>
-            {greeting}
-            {firstName ? `, ${firstName}` : ""}
-          </h1>
+          <h1>Dashboard Insights</h1>
           <p>Here's what's happening across your voice screening today.</p>
         </div>
-        <DashTopbar userName={currentUser?.name || ""} isAdmin={Boolean(currentUser?.isPlatformAdmin)} />
+        <DashTopbar userName={currentUser?.name || ""} userEmail={currentUser?.email || ""} isAdmin={Boolean(currentUser?.isPlatformAdmin)} />
       </header>
 
       {data ? (

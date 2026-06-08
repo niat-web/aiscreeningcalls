@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
-import { Plus, Trash2, X, Save, CheckCircle, FlaskConical, Edit2 } from "lucide-react";
+import {
+  Plus, Trash2, X, Save, CheckCircle, FlaskConical, Edit2,
+  Building2, BarChart3, ReceiptText, PhoneCall, Sparkles, Database, Users, Code2
+} from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -27,6 +30,18 @@ import { toast } from "@/components/ui/Toast";
 interface SettingsPageProps {
   tab: "workspace" | "usage" | "invoices" | "providers" | "ai-services" | "storage" | "team" | "developer";
 }
+
+// Title + subtitle shown at the top of the right-hand content column, per tab.
+const SETTINGS_PAGE_META: Record<SettingsPageProps["tab"], { title: string; subtitle: string }> = {
+  workspace: { title: "Workspace", subtitle: "Your workspace identity and access model." },
+  usage: { title: "Usage", subtitle: "Plan limits and per-agent usage this month." },
+  invoices: { title: "Invoices", subtitle: "Monthly usage statements for your workspace." },
+  providers: { title: "Providers", subtitle: "Telephony provider credentials." },
+  "ai-services": { title: "AI Services", subtitle: "LLM, speech-to-text, text-to-speech & voices." },
+  storage: { title: "Storage", subtitle: "Call-recording storage (AWS S3)." },
+  team: { title: "Users & Roles", subtitle: "Workspace members and their access." },
+  developer: { title: "Developer", subtitle: "API keys and webhooks." }
+};
 
 // Voice language code → display label, for the Voice Library filter chips.
 const VOICE_LANG_LABELS: Record<string, string> = {
@@ -230,30 +245,48 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
     );
   }
 
-  return (
-    <div className="page-stack">
-      <PageHeader title="Settings" subtitle="Configure provider credentials, AI services, and workspace access" />
+  const pageMeta = SETTINGS_PAGE_META[tab];
 
-      <div className="subnav-tabs">
-        <NavLink to="/settings/workspace" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Workspace</NavLink>
-        <NavLink to="/settings/usage" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Usage</NavLink>
-        <NavLink to="/settings/invoices" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Invoices</NavLink>
-        {/* Providers & AI Services are managed centrally by the super-admin —
-            whatever they configure here is copied to every organization. Org
-            admins/managers never see these tabs; their agents just inherit and
-            use the credentials through the agent-builder. */}
-        {isSuperAdmin ? (
-          <NavLink to="/settings/providers" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Providers</NavLink>
-        ) : null}
-        {isSuperAdmin ? (
-          <NavLink to="/settings/ai-services" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>AI Services</NavLink>
-        ) : null}
-        <NavLink to="/settings/storage" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Storage</NavLink>
-        <NavLink to="/settings/team" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Users & Roles</NavLink>
-        {canSeeDeveloper ? (
-          <NavLink to="/settings/developer" className={({ isActive }) => (isActive ? "subnav-tabs__item subnav-tabs__item--active" : "subnav-tabs__item")}>Developer</NavLink>
-        ) : null}
-      </div>
+  return (
+    <div className="settings-page">
+      <aside className="settings-nav">
+        <div className="settings-nav__header">
+          <h1 className="settings-nav__title">Settings</h1>
+          <p className="settings-nav__subtitle">Provider credentials, AI services &amp; workspace access</p>
+        </div>
+          {/* Account settings — only the workspace identity lives here. */}
+          <div className="settings-nav__group">
+            <div className="settings-nav__label">Account settings</div>
+            <NavLink to="/settings/workspace" className={({ isActive }) => (isActive ? "settings-nav__item settings-nav__item--active" : "settings-nav__item")}><Building2 size={16} /><span>Workspace</span></NavLink>
+          </div>
+
+          {/* Organization settings — everything else. Providers & AI Services
+              are managed centrally by the super-admin; org admins/managers never
+              see those two and just inherit the credentials in the agent-builder. */}
+          <div className="settings-nav__group">
+            <div className="settings-nav__label">Organization settings</div>
+            <NavLink to="/settings/usage" className={({ isActive }) => (isActive ? "settings-nav__item settings-nav__item--active" : "settings-nav__item")}><BarChart3 size={16} /><span>Usage</span></NavLink>
+            <NavLink to="/settings/invoices" className={({ isActive }) => (isActive ? "settings-nav__item settings-nav__item--active" : "settings-nav__item")}><ReceiptText size={16} /><span>Invoices</span></NavLink>
+            {isSuperAdmin ? (
+              <NavLink to="/settings/providers" className={({ isActive }) => (isActive ? "settings-nav__item settings-nav__item--active" : "settings-nav__item")}><PhoneCall size={16} /><span>Providers</span></NavLink>
+            ) : null}
+            {isSuperAdmin ? (
+              <NavLink to="/settings/ai-services" className={({ isActive }) => (isActive ? "settings-nav__item settings-nav__item--active" : "settings-nav__item")}><Sparkles size={16} /><span>AI Services</span></NavLink>
+            ) : null}
+            <NavLink to="/settings/storage" className={({ isActive }) => (isActive ? "settings-nav__item settings-nav__item--active" : "settings-nav__item")}><Database size={16} /><span>Storage</span></NavLink>
+            <NavLink to="/settings/team" className={({ isActive }) => (isActive ? "settings-nav__item settings-nav__item--active" : "settings-nav__item")}><Users size={16} /><span>Users &amp; Roles</span></NavLink>
+            {canSeeDeveloper ? (
+              <NavLink to="/settings/developer" className={({ isActive }) => (isActive ? "settings-nav__item settings-nav__item--active" : "settings-nav__item")}><Code2 size={16} /><span>Developer</span></NavLink>
+            ) : null}
+          </div>
+        </aside>
+
+        <div className="settings-content">
+          <div className="settings-content__header">
+            <h2 className="settings-content__title">{pageMeta.title}</h2>
+            <p className="settings-content__subtitle">{pageMeta.subtitle}</p>
+          </div>
+          <div className="settings-content__body">
 
       {/* ─── Workspace ─────────────────────────────────────────────── */}
       {/* Plan & Usage card was moved to the dedicated Usage tab so this
@@ -674,6 +707,8 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
           </Card>
         </div>
       ) : null}
+        </div>
+      </div>
     </div>
   );
 }
