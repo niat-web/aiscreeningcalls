@@ -10,6 +10,8 @@ import { toast } from "@/components/ui/Toast";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useWallet, useSubmitFundRequest } from "@/hooks/useWallet";
 
+const AMOUNT_PRESETS = [5000, 10000, 25000, 50000, 100000];
+
 export default function AddMoreFundsPage() {
   const navigate = useNavigate();
   const { data: currentUser } = useCurrentUser();
@@ -76,15 +78,14 @@ export default function AddMoreFundsPage() {
 
   return (
     <div className="page-stack">
-      <div className="page-header-row page-header-row--toolbar-safe">
-        <PageHeader
-          title="Add more funds"
-          subtitle="Share a few details and our team will reach out within one business day."
-        />
-        <Button onClick={() => navigate(-1)}>
-          <ArrowLeft size={14} /> Back
-        </Button>
-      </div>
+      <button type="button" className="fund-back" onClick={() => navigate(-1)}>
+        <ArrowLeft size={15} /> Back
+      </button>
+
+      <PageHeader
+        title="Add more funds"
+        subtitle="Share a few details and our team will reach out within one business day."
+      />
 
       <Card className="form-card" style={{ maxWidth: 620 }}>
         <div
@@ -130,7 +131,20 @@ export default function AddMoreFundsPage() {
           </label>
         </div>
 
-        <label className="field" style={{ marginTop: 12 }}>
+        <div className="fund-presets">
+          {AMOUNT_PRESETS.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              className={`fund-preset${Number(amount) === preset ? " fund-preset--active" : ""}`}
+              onClick={() => setAmount(String(preset))}
+            >
+              ₹{preset.toLocaleString("en-IN")}
+            </button>
+          ))}
+        </div>
+
+        <label className="field" style={{ marginTop: 14 }}>
           <span>Anything else? (optional)</span>
           <Textarea
             rows={4}
@@ -145,6 +159,11 @@ export default function AddMoreFundsPage() {
             {submit.isPending ? "Submitting…" : "Submit request"}
           </Button>
         </div>
+
+        <p className="fund-note">
+          No payment is taken here — our team adds the funds to your workspace manually,
+          usually within one business day.
+        </p>
       </Card>
     </div>
   );
