@@ -265,6 +265,8 @@ export interface TeamMember {
   name: string;
   email: string;
   role: UserRole;
+  /** True for the workspace owner (earliest-created member) — owner-only controls. */
+  isOwner?: boolean;
 }
 
 export interface ServiceSettings {

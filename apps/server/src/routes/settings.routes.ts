@@ -16,6 +16,18 @@ export const settingsRoutes = Router();
 
 const WEBHOOK_EVENTS = ["call.completed", "call.failed", "rating.created"];
 
+// The workspace "owner" is the earliest-created member of the organization
+// (the founder). Only the owner may change member roles or remove members;
+// other admins can only add new users.
+async function getOrgOwnerId(organizationId: string): Promise<string | null> {
+  const owner = await prisma.user.findFirst({
+    where: { organizationId },
+    orderBy: { createdAt: "asc" },
+    select: { id: true }
+  });
+  return owner?.id ?? null;
+}
+
 function deriveActiveProvider() {
   if (env.PLIVO_AUTH_ID || env.PLIVO_AUTH_TOKEN) {
     return "plivo";
@@ -48,7 +60,7 @@ settingsRoutes.get(
   "/",
   asyncHandler(async (req, res) => {
     const orgId = req.auth!.organizationId;
-    const team = await prisma.user.findMany({
+    const teamRows = await prisma.user.findMany({
       where: {
         organizationId: orgId
       },
@@ -60,6 +72,8 @@ settingsRoutes.get(
       },
       orderBy: { createdAt: "asc" }
     });
+    // The earliest-created member is the workspace owner.
+    const team = teamRows.map((m, i) => ({ ...m, isOwner: i === 0 }));
 
     // Load the org's saved S3 config (DB) — fall back to env so first-time UX
     // isn't blank. Same logic the dedicated /storage GET uses, kept in sync
@@ -374,7 +388,8 @@ settingsRoutes.get(
       orderBy: { createdAt: "asc" }
     });
 
-    res.json(team);
+    // The earliest-created member is the workspace owner.
+    res.json(team.map((m, i) => ({ ...m, isOwner: i === 0 })));
   })
 );
 
@@ -521,9 +536,14 @@ settingsRoutes.patch(
       return;
     }
 
-    // Prevent admin from demoting themselves
-    if (userId === req.auth!.userId) {
-      res.status(400).json({ message: "You cannot change your own role." });
+    // Only the workspace owner can change member roles.
+    const ownerId = await getOrgOwnerId(req.auth!.organizationId);
+    if (req.auth!.userId !== ownerId) {
+      res.status(403).json({ message: "Only the workspace owner can change member roles." });
+      return;
+    }
+    if (userId === ownerId) {
+      res.status(400).json({ message: "The workspace owner's role cannot be changed." });
       return;
     }
 
@@ -560,8 +580,14 @@ settingsRoutes.delete(
       return;
     }
 
-    if (userId === req.auth!.userId) {
-      res.status(400).json({ message: "You cannot delete your own account." });
+    // Only the workspace owner can remove members, and the owner cannot be removed.
+    const ownerId = await getOrgOwnerId(req.auth!.organizationId);
+    if (req.auth!.userId !== ownerId) {
+      res.status(403).json({ message: "Only the workspace owner can remove members." });
+      return;
+    }
+    if (userId === ownerId) {
+      res.status(400).json({ message: "The workspace owner cannot be removed." });
       return;
     }
 

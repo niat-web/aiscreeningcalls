@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
+import { Modal } from "@/components/ui/Modal";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Select } from "@/components/ui/Select";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -246,6 +247,10 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
   }
 
   const pageMeta = SETTINGS_PAGE_META[tab];
+  // The workspace owner (earliest-created member) is the only one who can change
+  // roles or remove members; other admins can only add new users.
+  const ownerId = data?.team.find((m) => m.isOwner)?.id;
+  const iAmOwner = Boolean(currentUser?.id && currentUser.id === ownerId);
 
   return (
     <div className="settings-page">
@@ -283,8 +288,15 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
 
         <div className="settings-content">
           <div className="settings-content__header">
-            <h2 className="settings-content__title">{pageMeta.title}</h2>
-            <p className="settings-content__subtitle">{pageMeta.subtitle}</p>
+            <div>
+              <h2 className="settings-content__title">{pageMeta.title}</h2>
+              <p className="settings-content__subtitle">{pageMeta.subtitle}</p>
+            </div>
+            {tab === "team" ? (
+              <Button variant="primary" onClick={() => setShowUserForm(true)}>
+                <Plus size={14} /> Add User
+              </Button>
+            ) : null}
           </div>
           <div className="settings-content__body">
 
@@ -611,100 +623,104 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
       {/* ─── Team ──────────────────────────────────────────────────── */}
       {tab === "team" ? (
         <div className="tab-stack">
-          <Card className="form-card">
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-              <div className="section-title" style={{ marginBottom: 0 }}>Users & Roles</div>
-              <Button variant="primary" onClick={() => setShowUserForm(!showUserForm)}>
-                {showUserForm ? <><X size={14} /> Cancel</> : <><Plus size={14} /> Add User</>}
-              </Button>
-            </div>
-
-            {showUserForm && (
-              <div style={{ padding: 16, borderRadius: 12, background: "var(--slate-soft)", marginBottom: 16 }}>
-                <div className="form-grid form-grid--2">
-                  <label className="field"><span>Full Name *</span><Input placeholder="John Doe" value={newUserName} onChange={(e) => setNewUserName(e.target.value)} /></label>
-                  <label className="field"><span>Email *</span><Input placeholder="john@company.com" type="email" value={newUserEmail} onChange={(e) => setNewUserEmail(e.target.value)} /></label>
-                  <label className="field"><span>Password *</span><Input placeholder="Min 8 characters" type="password" value={newUserPassword} onChange={(e) => setNewUserPassword(e.target.value)} /></label>
-                  <label className="field"><span>Role</span>
-                    <Select value={newUserRole} onChange={(e) => setNewUserRole(e.target.value)}>
-                      <option value="admin">Admin</option>
-                      <option value="manager">Manager</option>
-                      <option value="recruiter">Recruiter</option>
-                      <option value="viewer">Viewer</option>
-                    </Select>
-                  </label>
+          {data?.team.length ? (
+            <Card className="form-card" style={{ padding: 0 }}>
+              <div className="data-table data-table--team">
+                <div className="data-table__head data-table__head--team">
+                  <span>User</span>
+                  <span>Email</span>
+                  <span>Role</span>
+                  <span style={{ textAlign: "right" }}>Actions</span>
                 </div>
-                <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}>
-                  <Button variant="primary" onClick={handleAddUser} disabled={createTeamMember.isPending}>
-                    {createTeamMember.isPending ? "Creating..." : "Create User"}
-                  </Button>
-                </div>
-              </div>
-            )}
-
-            {data?.team.length ? (
-              <div style={{ display: "grid", gap: 8 }}>
                 {data.team.map((member) => {
                   const isMe = member.id === currentUser?.id;
+                  // Only the owner can change/remove other (non-owner) members.
+                  const canManage = iAmOwner && !member.isOwner;
                   return (
-                    <div
-                      key={member.id}
-                      style={{
-                        display: "grid",
-                        gridTemplateColumns: "minmax(180px, 1.2fr) minmax(200px, 1.5fr) 140px auto",
-                        alignItems: "center",
-                        gap: 16,
-                        padding: "12px 14px",
-                        borderRadius: 10,
-                        border: "1px solid var(--card-border)",
-                        background: isMe ? "var(--blue-soft)" : "var(--card-bg)"
-                      }}
-                    >
-                      {/* Column 1: Name (with avatar + You badge) */}
-                      <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-                        <div style={{ width: 36, height: 36, borderRadius: 10, background: isMe ? "var(--blue)" : "var(--slate-soft)", color: isMe ? "white" : "var(--text-secondary)", display: "grid", placeItems: "center", fontWeight: 700, fontSize: 14, flexShrink: 0 }}>
-                          {member.name.charAt(0).toUpperCase()}
-                        </div>
-                        <div style={{ minWidth: 0, display: "flex", alignItems: "center", gap: 8 }}>
-                          <strong style={{ fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{member.name}</strong>
-                          {isMe && <StatusBadge tone="info">You</StatusBadge>}
-                        </div>
-                      </div>
+                    <div key={member.id} className="data-table__row data-table__row--team">
+                      <span className="team-cell-user">
+                        <span className="team-cell-user__avatar">{member.name.charAt(0).toUpperCase()}</span>
+                        <span className="team-cell-user__name">{member.name}</span>
+                        {member.isOwner ? <StatusBadge tone="success">Owner</StatusBadge> : null}
+                        {isMe && !member.isOwner ? <StatusBadge tone="info">You</StatusBadge> : null}
+                      </span>
 
-                      {/* Column 2: Email */}
-                      <div style={{ fontSize: 13, color: "var(--text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
-                        {member.email}
-                      </div>
+                      <span className="team-cell-email">{member.email}</span>
 
-                      {/* Column 3: Role */}
-                      <Select
-                        value={member.role}
-                        disabled={isMe}
-                        onChange={(e) => updateTeamMember.mutate({ userId: member.id, payload: { role: e.target.value } }, { onSuccess: () => toast.success(`Role updated to ${e.target.value}.`) })}
-                        style={{ width: "100%", fontSize: 13 }}
-                      >
-                        <option value="admin">Admin</option>
-                        <option value="manager">Manager</option>
-                        <option value="recruiter">Recruiter</option>
-                        <option value="viewer">Viewer</option>
-                      </Select>
+                      <span>
+                        {canManage ? (
+                          <Select
+                            value={member.role}
+                            onChange={(e) => updateTeamMember.mutate(
+                              { userId: member.id, payload: { role: e.target.value } },
+                              {
+                                onSuccess: () => toast.success(`Role updated to ${e.target.value}.`),
+                                onError: (err) => toast.error((err as unknown as { response?: { data?: { message?: string } } })?.response?.data?.message || "Failed to update role.")
+                              }
+                            )}
+                            style={{ width: "100%", fontSize: 13 }}
+                          >
+                            <option value="admin">Admin</option>
+                            <option value="manager">Manager</option>
+                            <option value="recruiter">Recruiter</option>
+                            <option value="viewer">Viewer</option>
+                          </Select>
+                        ) : (
+                          <span className="team-cell-role">{member.role.charAt(0).toUpperCase() + member.role.slice(1)}</span>
+                        )}
+                      </span>
 
-                      {/* Delete button — only for non-self rows; placeholder cell so columns align when hidden */}
-                      {!isMe ? (
-                        <Button onClick={() => { if (window.confirm(`Delete ${member.name}?`)) deleteTeamMember.mutate(member.id, { onSuccess: () => toast.success("User deleted.") }); }} disabled={deleteTeamMember.isPending}>
-                          <Trash2 size={13} />
-                        </Button>
-                      ) : (
-                        <span aria-hidden="true" />
-                      )}
+                      <span style={{ textAlign: "right" }}>
+                        {canManage ? (
+                          <Button
+                            onClick={() => { if (window.confirm(`Delete ${member.name}?`)) deleteTeamMember.mutate(member.id, {
+                              onSuccess: () => toast.success("User deleted."),
+                              onError: (err) => toast.error((err as unknown as { response?: { data?: { message?: string } } })?.response?.data?.message || "Failed to delete user.")
+                            }); }}
+                            disabled={deleteTeamMember.isPending}
+                          >
+                            <Trash2 size={13} />
+                          </Button>
+                        ) : null}
+                      </span>
                     </div>
                   );
                 })}
               </div>
-            ) : (
-              <EmptyState compact title="No users yet" description="Add team members to collaborate on screening operations." />
-            )}
-          </Card>
+            </Card>
+          ) : (
+            <EmptyState compact title="No users yet" description="Add team members to collaborate on screening operations." />
+          )}
+
+          {/* Add User — opens in a modal instead of inline. */}
+          <Modal
+            open={showUserForm}
+            onClose={() => setShowUserForm(false)}
+            title="Add user"
+            subtitle="Create a new workspace member and assign their role."
+            footer={
+              <>
+                <Button onClick={() => setShowUserForm(false)}>Cancel</Button>
+                <Button variant="primary" onClick={handleAddUser} disabled={createTeamMember.isPending}>
+                  {createTeamMember.isPending ? "Creating…" : "Create user"}
+                </Button>
+              </>
+            }
+          >
+            <div className="form-grid form-grid--2">
+              <label className="field"><span>Full Name *</span><Input placeholder="John Doe" value={newUserName} onChange={(e) => setNewUserName(e.target.value)} /></label>
+              <label className="field"><span>Email *</span><Input placeholder="john@company.com" type="email" value={newUserEmail} onChange={(e) => setNewUserEmail(e.target.value)} /></label>
+              <label className="field"><span>Password *</span><Input placeholder="Min 8 characters" type="password" value={newUserPassword} onChange={(e) => setNewUserPassword(e.target.value)} /></label>
+              <label className="field"><span>Role</span>
+                <Select value={newUserRole} onChange={(e) => setNewUserRole(e.target.value)}>
+                  <option value="admin">Admin</option>
+                  <option value="manager">Manager</option>
+                  <option value="recruiter">Recruiter</option>
+                  <option value="viewer">Viewer</option>
+                </Select>
+              </label>
+            </div>
+          </Modal>
         </div>
       ) : null}
         </div>
