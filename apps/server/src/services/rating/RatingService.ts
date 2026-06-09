@@ -1,12 +1,16 @@
 import OpenAI from "openai";
 import { env } from "../../config/env.js";
 import { prisma } from "../../db/prisma.js";
-import { resolveGroqCredential } from "../credentials/CredentialResolver.js";
+import { resolveGeminiCredential } from "../credentials/CredentialResolver.js";
 import { getPlatformOrgId } from "../credentials/EnvCredentialSeeder.js";
 import { publishNotification } from "../../websocket/NotificationHub.js";
 
-const GROQ_BASE_URL = "https://api.groq.com/openai/v1";
-const RATING_MODEL_DEFAULT = "llama-3.3-70b-versatile";
+// Gemini exposes an OpenAI-compatible endpoint, so the OpenAI SDK below works
+// unchanged — only the base URL, key and model differ from the old Groq setup.
+// Switched off Groq's llama-3.3-70b-versatile because its per-day token cap
+// (TPD) was rate-limiting (429) the rating worker.
+const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/";
+const RATING_MODEL_DEFAULT = "gemini-2.5-flash";
 
 // ─── Stage 2: header-based dynamic rating ────────────────────────────────
 // A "cell" is the LLM's value for one column header. The LLM picks the kind
@@ -174,15 +178,17 @@ export function extractSkillsFromPrompt(systemPrompt: string): string[] {
 }
 
 export class RatingService {
-  // Rating generation uses Groq — fast, free-tier friendly, and reliable
-  // JSON output for structured ratings.
+  // Rating generation uses Gemini (gemini-2.5-flash) via its OpenAI-compatible
+  // endpoint — same structured-JSON prompts as before, with far higher rate
+  // limits than Groq's per-day token cap. Reuses the org's existing Gemini
+  // credential (the same one calls use), falling back to env.GEMINI_API_KEY.
   private async getClient(organizationId: string): Promise<{ client: OpenAI; model: string }> {
-    const cred = await resolveGroqCredential(organizationId, null);
-    const apiKey = cred.apiKey || env.GROQ_API_KEY;
-    if (!apiKey) throw new Error("GROQ_API_KEY not configured for rating generation");
+    const cred = await resolveGeminiCredential(organizationId, null);
+    const apiKey = cred.apiKey || env.GEMINI_API_KEY;
+    if (!apiKey) throw new Error("GEMINI_API_KEY not configured for rating generation");
 
     return {
-      client: new OpenAI({ apiKey, baseURL: GROQ_BASE_URL }),
+      client: new OpenAI({ apiKey, baseURL: GEMINI_BASE_URL }),
       model: RATING_MODEL_DEFAULT
     };
   }
@@ -190,7 +196,7 @@ export class RatingService {
   /**
    * Generate a structured rating for a completed call.
    * Returns parsed rating + the model name used.
-   * Rating always uses Groq llama-3.3-70b (independent of the agent's LLM provider).
+   * Rating always uses Gemini gemini-2.5-flash (independent of the agent's LLM provider).
    */
   async generate(
     organizationId: string,
