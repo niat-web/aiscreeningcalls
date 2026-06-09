@@ -3,7 +3,7 @@ import { WebSocketServer, WebSocket } from "ws";
 import { CallSessionStore } from "./CallSessionStore.js";
 import { DeepgramService } from "../services/stt/DeepgramService.js";
 import { CartesiaSttService } from "../services/stt/CartesiaSttService.js";
-import { SarvamSttService, SarvamNoiseGate } from "../services/stt/SarvamSttService.js";
+import { SarvamSttService } from "../services/stt/SarvamSttService.js";
 import { OpenAIService } from "../services/llm/OpenAIService.js";
 import { GroqService } from "../services/llm/GroqService.js";
 import { CerebrasService } from "../services/llm/CerebrasService.js";
@@ -34,12 +34,6 @@ import { CallRecorder } from "../services/recording/CallRecorder.js";
 //   - Sarvam VAD waits ~500ms; bridge adds 100-450ms grace before firing the LLM turn.
 
 const BRIDGE_VERBOSE = process.env.MEDIABRIDGE_VERBOSE !== "0";
-// Opt-in inbound noise gate for Sarvam (default OFF). When "1", steady
-// background noise (fan/AC/room hum) is stripped from the candidate's audio
-// before it reaches Sarvam, so it can't trip Sarvam's VAD into false
-// "still-speaking" turn-holds or be hallucinated into words. Speech is
-// forwarded byte-identical, so clean calls are unaffected. See SarvamNoiseGate.
-const SARVAM_INPUT_NOISE_GATE = process.env.MEDIABRIDGE_SARVAM_INPUT_NOISE_GATE === "1";
 const log: (...args: unknown[]) => void = BRIDGE_VERBOSE
   ? console.log.bind(console)
   : () => {};
@@ -499,16 +493,6 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
   let checkInTimer: ReturnType<typeof setTimeout> | null = null;
   let sttWs: WebSocket | null = null;
   let isClosed = false;
-
-  // Per-call inbound noise gate (Sarvam only, opt-in via env). One instance per
-  // call so the adaptive noise-floor estimate is per-room and resets each call.
-  // null = disabled → gateSarvamAudio is a no-op pass-through (byte-identical to
-  // today). Speech is never gated; only steady sub-floor background frames are
-  // replaced with equal-length μ-law silence before being sent to Sarvam.
-  const sarvamInputGate =
-    SARVAM_INPUT_NOISE_GATE && agent.sttProvider === "sarvam" ? new SarvamNoiseGate() : null;
-  const gateSarvamAudio = (buf: Buffer): Buffer =>
-    sarvamInputGate ? sarvamInputGate.process(buf, Date.now()) : buf;
   let isTerminating = false;
   let streamSid = "";
   let welcomeSent = false;
@@ -568,23 +552,6 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
   // they are speaking again, hold the turn — capped so a stuck speech-start
   // (noise with no following transcript) cannot freeze the turn forever.
   const SARVAM_SPEAKING_HOLD_CAP_MS = 12000;
-  // A single VAD speech-start fires on coughs, clicks and background chatter, so
-  // aborting the agent on it cuts him off mid-sentence (see call logs: phantom
-  // "Hmm" / "Lagoon Noise" barges). Require the speech to PERSIST this long
-  // before barging in — a brief noise blip ends first (UtteranceEnd) and is
-  // ignored. Tune via MEDIABRIDGE_SARVAM_BARGE_DEBOUNCE_MS (0 = old behaviour).
-  const SARVAM_BARGE_DEBOUNCE_MS = Number.isFinite(
-    Number(process.env.MEDIABRIDGE_SARVAM_BARGE_DEBOUNCE_MS)
-  )
-    ? Number(process.env.MEDIABRIDGE_SARVAM_BARGE_DEBOUNCE_MS)
-    : 500;
-  let sarvamBargeTimer: ReturnType<typeof setTimeout> | null = null;
-  function cancelSarvamBargeTimer(): void {
-    if (sarvamBargeTimer) {
-      clearTimeout(sarvamBargeTimer);
-      sarvamBargeTimer = null;
-    }
-  }
 
   const recentAgentSpeech: Array<{ normalized: string; at: number }> = [];
 
@@ -1770,13 +1737,6 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
   function handleUtteranceEnd(): void {
     if (isClosed || isTerminating) return;
     candidateSpeaking = false;
-    // Speech ended → if a Sarvam barge-in was pending confirmation, it was a
-    // short noise blip (cough/click/background), not a real interruption. Drop
-    // it so the agent keeps speaking.
-    if (sarvamBargeTimer) {
-      cancelSarvamBargeTimer();
-      log(`[MediaBridge] Sarvam barge-in debounce cancelled — speech ended quickly (transient noise)`);
-    }
     if (!pendingUtterance.trim() || phase !== "listening" || activeResponse) return;
     // Deepgram VAD confirms real silence. fireTurnIfReady still verifies the
     // full END_OF_TURN_SILENCE_MS window against lastVoiceAt before firing, so
@@ -1824,38 +1784,13 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
         const elapsed = activeResponse.firstAudioSentAt > 0
           ? Date.now() - activeResponse.firstAudioSentAt
           : 0;
-        if (elapsed <= SARVAM_BARGE_PROTECT_MS) {
-          log(`[MediaBridge] Sarvam speech-start ignored — within ${SARVAM_BARGE_PROTECT_MS}ms echo-protection window (elapsed=${elapsed}ms)`);
-          return;
-        }
-        // Don't abort on a single VAD speech-start — that fires on coughs,
-        // clicks and background noise, cutting the agent off mid-sentence.
-        // Require the speech to be SUSTAINED: wait SARVAM_BARGE_DEBOUNCE_MS and
-        // only barge in if the candidate is still talking (no UtteranceEnd has
-        // cancelled this timer). A brief noise blip ends first and is ignored.
-        if (sarvamBargeTimer) return; // a confirmation is already pending
-        const target = activeResponse;
-        if (SARVAM_BARGE_DEBOUNCE_MS <= 0) {
+        if (elapsed > SARVAM_BARGE_PROTECT_MS) {
           log(`[MediaBridge] Sarvam VAD barge-in: speech-start +${elapsed}ms after first audio`);
           convo(`[STT] SARVAM BARGE-IN via VAD speech-start (+${elapsed}ms after first audio)`);
           bargeInCurrentResponse(`Sarvam VAD speech-start +${elapsed}ms`);
-          return;
+        } else {
+          log(`[MediaBridge] Sarvam speech-start ignored — within ${SARVAM_BARGE_PROTECT_MS}ms echo-protection window (elapsed=${elapsed}ms)`);
         }
-        log(`[MediaBridge] Sarvam speech-start +${elapsed}ms — confirming sustained speech for ${SARVAM_BARGE_DEBOUNCE_MS}ms before barging`);
-        sarvamBargeTimer = setTimeout(() => {
-          sarvamBargeTimer = null;
-          if (isClosed || isTerminating) return;
-          // Only barge the same in-flight response we observed, and only if it
-          // is still speaking and the candidate is still talking.
-          if (phase !== "speaking" || !activeResponse || activeResponse !== target || activeResponse.aborted) return;
-          if (!candidateSpeaking) return; // utterance already ended → was a blip
-          const el = activeResponse.firstAudioSentAt > 0
-            ? Date.now() - activeResponse.firstAudioSentAt
-            : 0;
-          log(`[MediaBridge] Sarvam VAD barge-in: sustained speech +${el}ms after first audio`);
-          convo(`[STT] SARVAM BARGE-IN via sustained VAD speech (+${el}ms after first audio)`);
-          bargeInCurrentResponse(`Sarvam sustained VAD speech +${el}ms`);
-        }, SARVAM_BARGE_DEBOUNCE_MS);
         return;
       }
       log(`[MediaBridge] Speech-start during speaking — informational only (Deepgram barge-in requires a confirmed transcript)`);
@@ -2114,7 +2049,7 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
         const buf = raw as Buffer;
         sttBytesForwarded += buf.length;
         if (agent.sttProvider === "cartesia") cartesiaSttService.sendAudio(sttWs, buf);
-        else if (agent.sttProvider === "sarvam") sarvamSttService.sendAudio(sttWs, gateSarvamAudio(buf));
+        else if (agent.sttProvider === "sarvam") sarvamSttService.sendAudio(sttWs, buf);
         else deepgramService.sendAudio(sttWs, buf);
       }
       return;
@@ -2159,7 +2094,7 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
             if (sttWs) {
               sttBytesForwarded += audioChunk.length;
               if (agent.sttProvider === "cartesia") cartesiaSttService.sendAudio(sttWs, audioChunk);
-              else if (agent.sttProvider === "sarvam") sarvamSttService.sendAudio(sttWs, gateSarvamAudio(audioChunk));
+              else if (agent.sttProvider === "sarvam") sarvamSttService.sendAudio(sttWs, audioChunk);
               else deepgramService.sendAudio(sttWs, audioChunk);
             }
           }
