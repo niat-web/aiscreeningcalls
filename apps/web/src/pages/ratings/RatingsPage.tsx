@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { Download, RefreshCw, Search, Star, X, FileText, AlertCircle, History } from "lucide-react";
+import { ChevronDown, Download, RefreshCw, Search, Star, X, FileText, AlertCircle, History } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -14,9 +14,34 @@ import { useRatingDetail, useRatings, useRatingsByPhone, useRegenerateRating, us
 import { useRatingTemplates } from "@/hooks/useRatingTemplates";
 import { Pagination } from "@/components/ui/Pagination";
 import { RecordingPlayer } from "@/components/ui/RecordingPlayer";
+import { api } from "@/lib/api";
 import type { RatingCellValue, RatingRow } from "@/types";
 
 const AUTO_REFRESH_MS = 5 * 60 * 1000;
+
+// Self-contained HTML painted into the NEW TAB while the sheet is being created
+// on the backend (the tab would otherwise sit on blank white for 5–10s). When
+// the sheet URL is ready we navigate the tab to it; on failure we swap in the
+// error page. Inline styles because it's a separate document (no app CSS).
+const SHEET_EXPORT_LOADING_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>Exporting to Google Sheets…</title><style>
+:root{color-scheme:light}
+body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f7f9fc;color:#101828}
+.card{text-align:center;max-width:380px;padding:32px}
+.ico{width:60px;height:60px;margin:0 auto 20px;border-radius:15px;background:#16a34a;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 26px rgba(22,163,74,.32)}
+h1{font-size:19px;margin:0 0 8px;font-weight:700}
+p{font-size:13.5px;line-height:1.5;color:#667085;margin:0 0 22px}
+.bar{height:6px;border-radius:999px;background:#e6eaf0;overflow:hidden}
+.fill{height:100%;width:38%;border-radius:999px;background:#16a34a;animation:sl 1.15s ease-in-out infinite}
+@keyframes sl{0%{transform:translateX(-110%)}100%{transform:translateX(380%)}}
+</style></head><body><div class="card"><div class="ico"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg></div><h1>Exporting to Google Sheets…</h1><p>Creating your sheet — this usually takes 5–10 seconds. This tab will open it automatically when it's ready.</p><div class="bar"><div class="fill"></div></div></div></body></html>`;
+
+const SHEET_EXPORT_ERROR_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>Export failed</title><style>
+:root{color-scheme:light}
+body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f7f9fc;color:#101828}
+.card{text-align:center;max-width:380px;padding:32px}
+h1{font-size:19px;margin:0 0 8px;font-weight:700;color:#dc2626}
+p{font-size:13.5px;line-height:1.5;color:#667085;margin:0}
+</style></head><body><div class="card"><h1>Couldn't export to Sheet</h1><p>The export didn't complete. Please close this tab and try again.</p></div></body></html>`;
 
 function formatCountdown(ms: number) {
   const total = Math.max(0, Math.floor(ms / 1000));
@@ -191,8 +216,27 @@ export default function RatingsPage() {
     }
   }
 
-  function handleExport() {
-    if (rows.length === 0) return;
+  // Export menu (CSV | Google Sheet) open/loading state + click-outside close.
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportingSheet, setExportingSheet] = useState(false);
+  const exportRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!exportOpen) return;
+    function onDocMouseDown(e: MouseEvent) {
+      if (exportRef.current && !exportRef.current.contains(e.target as Node)) {
+        setExportOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onDocMouseDown);
+    return () => document.removeEventListener("mousedown", onDocMouseDown);
+  }, [exportOpen]);
+
+  // Build the export grid ONCE (row 0 = headers, then data rows). Both CSV and
+  // Sheet export use this, so they always produce identical columns/rows and
+  // respect the active agent filter (the table's `columns` collapse to that
+  // agent's headers when one is selected).
+  function buildExportGrid(): string[][] {
     const headers = [
       "date",
       "candidate",
@@ -204,10 +248,7 @@ export default function RatingsPage() {
       ...columns,
       "overall"
     ];
-    // Quote/escape EVERY field (header AND data) per RFC-4180 so a column name
-    // or value containing a comma/quote/newline can't shift the columns.
-    const csvCell = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const csv = [headers.map(csvCell).join(",")];
+    const grid: string[][] = [headers];
     for (const r of rows) {
       const dynCells = columns.map((h) => r.cells?.[h]?.value ?? "");
       const cells = [
@@ -221,15 +262,59 @@ export default function RatingsPage() {
         ...dynCells,
         r.overallRating?.toFixed(2) ?? ""
       ];
-      csv.push(cells.map(csvCell).join(","));
+      grid.push(cells.map((v) => String(v ?? "")));
     }
-    const blob = new Blob([csv.join("\n")], { type: "text/csv" });
+    return grid;
+  }
+
+  function handleExportCsv() {
+    if (rows.length === 0) return;
+    // Quote/escape EVERY field per RFC-4180 so a value containing a
+    // comma/quote/newline can't shift the columns.
+    const csvCell = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const csv = buildExportGrid()
+      .map((row) => row.map(csvCell).join(","))
+      .join("\n");
+    const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
     a.download = `ratings-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  async function handleExportSheet() {
+    if (rows.length === 0 || exportingSheet) return;
+    // Open the new tab synchronously inside the click handler so the popup
+    // blocker allows it; we point it at the sheet once the backend returns.
+    const win = window.open("", "_blank");
+    // Paint a loading screen INTO the new tab so it doesn't sit on blank white
+    // for 5–10s while the sheet is created on the backend.
+    if (win) {
+      win.document.write(SHEET_EXPORT_LOADING_HTML);
+      win.document.close();
+    }
+    setExportingSheet(true);
+    try {
+      const title = `Ratings ${new Date().toISOString().slice(0, 10)}`;
+      const res = await api.post<{ url: string }>("/ratings/export-sheet", {
+        title,
+        values: buildExportGrid()
+      });
+      if (win) win.location.href = res.data.url; // swap loading screen → the sheet
+      else window.open(res.data.url, "_blank"); // popup was blocked; open now
+    } catch {
+      if (win) {
+        win.document.open();
+        win.document.write(SHEET_EXPORT_ERROR_HTML);
+        win.document.close();
+      } else {
+        window.alert("Couldn't export to Google Sheets. Please try again.");
+      }
+    } finally {
+      setExportingSheet(false);
+    }
   }
 
   function handleRowClick(row: RatingRow) {
@@ -252,10 +337,40 @@ export default function RatingsPage() {
             <RefreshCw size={14} className={reload.isPending ? "spin" : ""} />
             <span>{reload.isPending ? "Reloading…" : "Reload"}</span>
           </Button>
-          <Button onClick={handleExport}>
-            <Download size={14} />
-            <span>Export CSV</span>
-          </Button>
+          <div className="export-wrap" ref={exportRef}>
+            <Button onClick={() => setExportOpen((v) => !v)}>
+              <Download size={14} />
+              <span>Export</span>
+              <ChevronDown size={14} />
+            </Button>
+            {exportOpen ? (
+              <div className="export-menu" role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setExportOpen(false);
+                    handleExportCsv();
+                  }}
+                >
+                  <Download size={14} />
+                  <span>Export CSV</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={exportingSheet}
+                  onClick={() => {
+                    setExportOpen(false);
+                    void handleExportSheet();
+                  }}
+                >
+                  <FileText size={14} />
+                  <span>Export to Sheet</span>
+                </button>
+              </div>
+            ) : null}
+          </div>
         </div>
       </div>
 

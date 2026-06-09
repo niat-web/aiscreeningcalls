@@ -5,8 +5,39 @@ import { mapRatedCall, type RatedCallEntity } from "../utils/viewModels.js";
 import { ratingQueue } from "../queues/ratingQueue.js";
 import { enqueuePendingRatings } from "../workers/ratingWorker.js";
 import { ratingService } from "../services/rating/RatingService.js";
+import { googleSheetsService } from "../services/google/GoogleSheetsService.js";
 
 export const ratingRoutes = Router();
+
+/**
+ * POST /api/ratings/export-sheet
+ * Creates a Google Sheet from a pre-built grid (same columns/rows the front-end
+ * uses for "Export CSV") and returns its shareable URL. The grid is built
+ * client-side so the sheet matches the CSV export exactly, including the
+ * active agent filter.
+ * Body: { title?: string, values: string[][] }  (values[0] = header row)
+ */
+ratingRoutes.post(
+  "/export-sheet",
+  asyncHandler(async (req, res) => {
+    const body = req.body as { title?: unknown; values?: unknown };
+    if (!Array.isArray(body.values) || body.values.length === 0) {
+      res.status(400).json({ message: "No data to export." });
+      return;
+    }
+    // Normalise to string[][] — never trust client types for the Sheets payload.
+    const grid: string[][] = (body.values as unknown[]).map((row) =>
+      Array.isArray(row) ? (row as unknown[]).map((c) => (c == null ? "" : String(c))) : []
+    );
+    const title =
+      typeof body.title === "string" && body.title.trim()
+        ? body.title.trim().slice(0, 120)
+        : "Ratings export";
+
+    const { url } = await googleSheetsService.createSheetWithData(title, grid);
+    res.json({ url });
+  })
+);
 
 /**
  * GET /api/ratings

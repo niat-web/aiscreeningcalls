@@ -47,7 +47,15 @@ const envSchema = z.object({
   AWS_BUCKET_PREFIX: z.string().optional(),
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_MODEL: z.string().optional(),
-  GEMINI_VOICE: z.string().optional()
+  GEMINI_VOICE: z.string().optional(),
+  // Google service-account JSON (Sheets + Drive API enabled) used to create the
+  // "Export to Sheet" spreadsheets from the Ratings page.
+  GOOGLE_SERVICE_ACCOUNT_JSON: z.string().optional(),
+  // Shared Drive ID the exported sheets are created in (the service account
+  // must be a member). Service accounts can't create files in "My Drive".
+  // Defaults to the Veytrix ratings-exports Shared Drive; override via env if
+  // you ever move it.
+  GOOGLE_SHEETS_SHARED_DRIVE_ID: z.string().default("0AB-aqhxZ51IjUk9PVA")
 });
 
 export const env = envSchema.parse(process.env);
