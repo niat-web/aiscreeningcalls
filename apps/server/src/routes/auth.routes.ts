@@ -1,12 +1,13 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { prisma } from "../db/prisma.js";
-import { authMiddleware } from "../middleware/auth.middleware.js";
+import { authMiddleware, invalidateUserCache } from "../middleware/auth.middleware.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { signAuthToken } from "../utils/auth.js";
 import { normalizeRole } from "../utils/roles.js";
 import { env } from "../config/env.js";
 import { getPlatformConfig } from "../utils/platformConfig.js";
+import { isLoginLocked, recordFailedLogin, resetFailedLogins } from "../utils/loginThrottle.js";
 import { z } from "zod";
 
 export const authRoutes = Router();
@@ -58,6 +59,7 @@ function selectUserWithOrganization() {
     role: true,
     isActive: true,
     isPlatformAdmin: true,
+    tokenVersion: true,
     theme: true,
     organizationId: true,
     organization: {
@@ -139,7 +141,8 @@ authRoutes.post(
     const token = signAuthToken({
       userId: user.id,
       organizationId: user.organizationId,
-      role: normalizeRole(user.role)
+      role: normalizeRole(user.role),
+      tv: user.tokenVersion
     });
 
     res.status(201).json({
@@ -158,6 +161,16 @@ authRoutes.post(
     const payload = loginSchema.parse(req.body);
     const email = payload.email.toLowerCase();
 
+    // Account lockout: after 5 failed attempts in 15 minutes, refuse further
+    // tries for this email until the window expires. Blunts credential
+    // stuffing / brute force on top of the per-IP rate limiter.
+    if (await isLoginLocked(email)) {
+      res.status(429).json({
+        message: "Too many failed login attempts. Please try again in 15 minutes."
+      });
+      return;
+    }
+
     // Single query that also pulls passwordHash, so there is no second
     // round-trip and no early return before the bcrypt step.
     const user = await prisma.user.findUnique({
@@ -172,14 +185,19 @@ authRoutes.post(
     const passwordMatches = await bcrypt.compare(payload.password, hashToCompare);
 
     if (!user || !user.isActive || !user.passwordHash || !passwordMatches) {
+      await recordFailedLogin(email);
       res.status(401).json({ message: "Invalid email or password." });
       return;
     }
 
+    // Successful login — clear any accumulated failure counter.
+    await resetFailedLogins(email);
+
     const token = signAuthToken({
       userId: user.id,
       organizationId: user.organizationId,
-      role: normalizeRole(user.role)
+      role: normalizeRole(user.role),
+      tv: user.tokenVersion
     });
 
     // Never return the password hash to the client.
@@ -203,12 +221,24 @@ authRoutes.post(
   "/logout",
   authMiddleware,
   asyncHandler(async (req, res) => {
+    const userId = req.auth?.userId;
     const jti = req.auth?.tokenJti;
     const exp = req.auth?.tokenExp ?? 0;
     if (jti) {
       const ttlSeconds = Math.max(60, exp - Math.floor(Date.now() / 1000));
       const { addToBlacklist } = await import("../utils/tokenBlacklist.js");
       await addToBlacklist(jti, ttlSeconds);
+    }
+    // Revocation that survives a Redis outage: bump tokenVersion so EVERY
+    // outstanding token for this user fails the auth-middleware tv check, even
+    // if the blacklist write above was a no-op because Redis was unreachable.
+    // Invalidate the cached user record so the bump takes effect immediately.
+    if (userId) {
+      await prisma.user.update({
+        where: { id: userId },
+        data: { tokenVersion: { increment: 1 } }
+      });
+      invalidateUserCache(userId);
     }
     res.status(204).send();
   })

@@ -9,6 +9,11 @@ export interface AuthTokenPayload {
   role: UserRole;
   // Set by authMiddleware from the DB row, not carried in the JWT.
   isPlatformAdmin?: boolean;
+  // Token version — must match the user's current tokenVersion. Bumping the
+  // user's tokenVersion (logout-all / password change / deactivation) makes
+  // every previously-issued token fail validation. Optional in the type so
+  // callers don't have to pass it; signAuthToken fills it in.
+  tv?: number;
 }
 
 // Decoded token includes the standard JWT claims we now rely on for the
@@ -23,7 +28,9 @@ export function signAuthToken(payload: AuthTokenPayload) {
   // token without invalidating every token the user has.
   const jti = crypto.randomUUID();
   return jwt.sign(payload, env.JWT_SECRET, {
-    expiresIn: "30d",
+    // Shorter window than the previous 30d so a leaked token has a smaller
+    // blast radius. tokenVersion (tv) gives us immediate revocation regardless.
+    expiresIn: "7d",
     jwtid: jti
   });
 }
@@ -39,6 +46,10 @@ export function verifyAuthToken(token: string): VerifiedAuthToken {
     organizationId: String(decoded.organizationId ?? ""),
     role: decoded.role as UserRole,
     isPlatformAdmin: decoded.isPlatformAdmin,
+    // tv (token version) — absent on tokens signed before this change. Treat a
+    // missing claim as 0 so those existing sessions keep working until the
+    // owning user's tokenVersion is bumped.
+    tv: typeof decoded.tv === "number" ? decoded.tv : 0,
     jti: typeof decoded.jti === "string" ? decoded.jti : "",
     exp: typeof decoded.exp === "number" ? decoded.exp : 0
   };

@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type UseQueryOptions } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import type { CallRecord, CampaignRecord, StudentRecord } from "@/types";
 
@@ -9,11 +9,23 @@ export interface CampaignListParams {
   status?: string;
 }
 
+// Org-wide aggregates the server attaches alongside the paginated rows.
+// Optional + loosely named so the UI degrades gracefully against older API
+// responses that don't include it yet.
+export interface CampaignListStats {
+  successCount?: number;
+  completedStudents?: number;
+  failedCount?: number;
+  failedStudents?: number;
+  totalStudents?: number;
+}
+
 export interface CampaignListResponse {
   rows: CampaignRecord[];
   total: number;
   page: number;
   limit: number;
+  stats?: CampaignListStats;
 }
 
 export function useCampaigns(params: CampaignListParams = {}) {
@@ -37,10 +49,21 @@ export function useCampaigns(params: CampaignListParams = {}) {
   });
 }
 
-export function useCampaign(campaignId?: string) {
+export interface CampaignQueryOptions {
+  /**
+   * Forwarded to React Query — lets the detail page poll while the campaign
+   * is actively dialing (e.g. 5000) and stop once it's terminal (false).
+   * Accepts the function form so the interval can be derived from the
+   * fetched status.
+   */
+  refetchInterval?: UseQueryOptions<CampaignRecord>["refetchInterval"];
+}
+
+export function useCampaign(campaignId?: string, options: CampaignQueryOptions = {}) {
   return useQuery({
     queryKey: ["campaigns", campaignId],
     enabled: Boolean(campaignId),
+    refetchInterval: options.refetchInterval,
     queryFn: async () => {
       const response = await api.get<CampaignRecord>(`/campaigns/${campaignId}`);
       return response.data;
@@ -52,7 +75,15 @@ export function useCreateCampaign() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (payload: { name: string; agentId: string; telephonyProvider: string; fromNumber: string }) => {
+    mutationFn: async (payload: {
+      name: string;
+      agentId: string;
+      telephonyProvider: string;
+      fromNumber: string;
+      // Optional ISO datetime to schedule the campaign's start. Only sent when
+      // the user picks a "Schedule start" time on the create form.
+      scheduledStartAt?: string;
+    }) => {
       const response = await api.post<CampaignRecord>("/campaigns", payload);
       return response.data;
     },

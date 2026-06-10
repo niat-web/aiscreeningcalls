@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Copy, Mic, Pause, Play, Search } from "lucide-react";
+import { Copy, Download, Mic, Pause, Play, Search } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
@@ -194,6 +194,31 @@ function RecordingRowItem({ row }: { row: RecordingRow }) {
         >
           <Copy size={13} />
         </button>
+        {row.recordingUrl ? (
+          <a
+            href={row.recordingUrl}
+            download
+            target="_blank"
+            rel="noreferrer"
+            title="Download recording"
+            aria-label="Download recording"
+            style={{
+              width: 30,
+              height: 30,
+              borderRadius: 999,
+              border: "1px solid var(--border-subtle, #e2e8f0)",
+              background: "#f8fafc",
+              color: "#0f172a",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              cursor: "pointer",
+              padding: 0
+            }}
+          >
+            <Download size={13} />
+          </a>
+        ) : null}
       </span>
     </div>
   );

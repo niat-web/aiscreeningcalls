@@ -65,8 +65,13 @@ export interface OrgUpdatePayload {
   monthlyBudget?: number;
   // Super-admin revenue flag — whether the org has settled its bill.
   revenuePaid?: boolean;
-  // Prepaid wallet (₹) — set when fulfilling an "Add more funds" request.
+  // Prepaid wallet (₹) — absolute SET of the balance (legacy / back-compat).
   walletCredits?: number;
+  // Prepaid wallet (₹) — additive TOP-UP. The safe way to fulfil an "Add more
+  // funds" request: the server increments the balance and writes a ledger row,
+  // so concurrent top-ups can't clobber each other. Takes precedence over
+  // walletCredits when both are sent.
+  addWalletCredits?: number;
 }
 
 export function usePlatformOrganizations() {

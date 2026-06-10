@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { EmbeddedRatingsTable } from "@/components/ratings/EmbeddedRatingsTable";
 import { Input } from "@/components/ui/Input";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { QueryState } from "@/components/ui/QueryState";
 import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -138,7 +139,11 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
   const { batchId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const role = useAuthStore((s) => s.role);
-  const { data: batch, isLoading } = useBatch(batchId);
+  const { data: batch, isLoading, isError, refetch } = useBatch(batchId, {
+    // Live header stats: poll every 5s while the batch is actively dialing;
+    // stop once it's draft/paused/completed.
+    refetchInterval: (query) => (statusKey(query.state.data?.status) === "active" ? 5000 : false)
+  });
   const { data: items = [], isLoading: itemsLoading } = useBatchItems(
     batchId,
     statusKey(batch?.status) === "active"
@@ -291,6 +296,20 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
       <div className="page-stack page-compact">
         <PageHeader title="Batch" subtitle="Loading batch details" />
         <Card className="form-card">Loading batch...</Card>
+      </div>
+    );
+  }
+
+  // Fetch failure ≠ "not found" — show a retry card instead of the misleading
+  // not-found state. (If a background poll fails while stale data is still
+  // cached, we keep rendering the page from that data.)
+  if (isError && !batch) {
+    return (
+      <div className="page-stack page-compact">
+        <PageHeader title="Batch" subtitle="Batch details" />
+        <QueryState isLoading={false} isError onRetry={() => refetch()}>
+          {null}
+        </QueryState>
       </div>
     );
   }

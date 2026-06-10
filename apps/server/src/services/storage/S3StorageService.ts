@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { prisma } from "../../db/prisma.js";
 import { decryptJson } from "../../utils/crypto.js";
@@ -79,6 +79,22 @@ export class S3StorageService {
     const buffer = Buffer.from(await response.arrayBuffer());
     const contentType = response.headers.get("content-type") ?? "audio/mpeg";
     return this.uploadBuffer(subKey, buffer, contentType);
+  }
+
+  /**
+   * Cheap HEAD check for whether an object already exists at `subKey`.
+   * Returns its bucket URL when present, or null when missing (or on any
+   * access error) — callers treat null as "generate it". Used to skip
+   * re-rendering immutable blobs such as past-month invoice PDFs.
+   */
+  async objectExists(subKey: string): Promise<string | null> {
+    const key = this.buildKey(subKey);
+    try {
+      await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }));
+      return this.buildUrl(key);
+    } catch {
+      return null;
+    }
   }
 
   async uploadRecording(callId: string, buffer: Buffer): Promise<string> {

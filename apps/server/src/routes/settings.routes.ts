@@ -10,7 +10,7 @@ import { maskSecret } from "../utils/viewModels.js";
 import { getOrgUsage, checkQuota } from "../utils/quota.js";
 import { encryptJson, decryptJson } from "../utils/crypto.js";
 import { S3StorageService } from "../services/storage/S3StorageService.js";
-import { INVOICE_RATE_PER_MIN, istRangeForPeriod, type UsagePeriod } from "../utils/billing.js";
+import { INVOICE_RATE_PER_MIN, istRangeForPeriod, minutesFromSeconds, type UsagePeriod } from "../utils/billing.js";
 
 export const settingsRoutes = Router();
 
@@ -33,6 +33,17 @@ function deriveActiveProvider() {
     return "plivo";
   }
   return "";
+}
+
+// Webhook signing secrets are shown in FULL only once — in the POST create
+// response. Every later read (GET list / PATCH) returns a masked form
+// (first 6 chars + '…' + last 4) so the secret can't be re-harvested from the
+// settings page while still being recognizable. Kept a string so the frontend
+// type doesn't change.
+function maskWebhookSecret(secret: string): string {
+  if (!secret) return "";
+  if (secret.length <= 10) return "…";
+  return `${secret.slice(0, 6)}…${secret.slice(-4)}`;
 }
 
 // Helper to safely update env values at runtime
@@ -475,8 +486,12 @@ settingsRoutes.get(
       .sort((a, b) => b.totalMinutes - a.totalMinutes);
 
     const totalCalls = rows.reduce((s, r) => s + r.calls, 0);
-    const totalMinutes = rows.reduce((s, r) => s + r.totalMinutes, 0);
-    const totalAmount = rows.reduce((s, r) => s + r.amount, 0);
+    // Billed total: convert the summed SECONDS once (the single rounding
+    // policy) instead of summing per-agent rounded minutes — per-agent rows
+    // stay display values, but the total matches the invoices/wallet exactly.
+    const totalSeconds = rows.reduce((s, r) => s + r.totalSeconds, 0);
+    const totalMinutes = minutesFromSeconds(totalSeconds);
+    const totalAmount = totalMinutes * INVOICE_RATE_PER_MIN;
 
     res.json({ rows, totalCalls, totalMinutes, totalAmount, ...meta });
   })
@@ -550,12 +565,20 @@ settingsRoutes.patch(
     const { role, name, isActive } = req.body as Record<string, unknown>;
     const validRoles = ["admin", "manager", "recruiter", "viewer"];
 
+    const roleChange = typeof role === "string" && validRoles.includes(role);
+    const activeChange = typeof isActive === "boolean";
+
     const updated = await prisma.user.update({
       where: { id: userId },
       data: {
         ...(typeof name === "string" && name.trim() ? { name: name.trim() } : {}),
-        ...(typeof role === "string" && validRoles.includes(role) ? { role } : {}),
-        ...(typeof isActive === "boolean" ? { isActive } : {})
+        ...(roleChange ? { role: role as string } : {}),
+        ...(activeChange ? { isActive: isActive as boolean } : {}),
+        // A role change or (de)activation is security-sensitive — bump
+        // tokenVersion so every outstanding JWT for this member is invalidated
+        // (forces re-auth with the new privileges / deactivated state). A pure
+        // rename leaves existing sessions intact.
+        ...(roleChange || activeChange ? { tokenVersion: { increment: 1 } } : {})
       },
       select: { id: true, name: true, email: true, role: true, isActive: true }
     });
@@ -836,7 +859,8 @@ settingsRoutes.get(
         url: h.url,
         events: h.events,
         isActive: h.isActive,
-        secret: h.secret,
+        // Masked — the full secret is only ever returned from POST create.
+        secret: maskWebhookSecret(h.secret),
         createdAt: h.createdAt.toISOString()
       }))
     );
@@ -920,7 +944,8 @@ settingsRoutes.patch(
       url: updated.url,
       events: updated.events,
       isActive: updated.isActive,
-      secret: updated.secret,
+      // Masked — the full secret is only ever returned from POST create.
+      secret: maskWebhookSecret(updated.secret),
       createdAt: updated.createdAt.toISOString()
     });
   })

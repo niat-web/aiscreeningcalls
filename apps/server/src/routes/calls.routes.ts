@@ -3,7 +3,8 @@ import { requireRoles } from "../middleware/auth.middleware.js";
 import { prisma } from "../db/prisma.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { mapCall, summarizeTranscript } from "../utils/viewModels.js";
-import { callQueue } from "../queues/callQueue.js";
+import { enqueueCallJob } from "../queues/callQueue.js";
+import { removeCallJob, hangupCall } from "../utils/callControl.js";
 import { checkQuota } from "../utils/quota.js";
 import { resolveS3Service } from "../services/storage/S3StorageService.js";
 import type { CallJobData } from "../workers/callWorker.js";
@@ -65,17 +66,25 @@ callRoutes.get(
     // candidate-name search is post-filtered after mapCall because Student
     // joins make it expensive to query inline.
     if (search) {
-      where.OR = [
+      const or: Record<string, unknown>[] = [
         { id: { startsWith: search } },
         { providerCallId: { contains: search, mode: "insensitive" } },
         { targetPhone: { contains: search } },
-        { targetName: { contains: search, mode: "insensitive" } },
-        // F3: also search the call's transcript and summary text, so a
-        // recruiter can find "everyone who mentioned Kubernetes" rather than
-        // only by name/phone.
-        { transcriptText: { contains: search, mode: "insensitive" } },
-        { summaryText: { contains: search, mode: "insensitive" } }
+        { targetName: { contains: search, mode: "insensitive" } }
       ];
+      // F3: also search the call's transcript and summary text, so a recruiter
+      // can find "everyone who mentioned Kubernetes" rather than only by
+      // name/phone. Gate these on a search term of >= 3 chars: a 1-2 char term
+      // (e.g. "a", "hi") matches nearly every transcript, returning the whole
+      // table and forcing a slow full-text scan. Short terms stay on the cheap
+      // name/phone/id fields only.
+      if (search.length >= 3) {
+        or.push(
+          { transcriptText: { contains: search, mode: "insensitive" } },
+          { summaryText: { contains: search, mode: "insensitive" } }
+        );
+      }
+      where.OR = or;
     }
 
     // Run rows + counts in parallel so the stat cards (Total / Completed /
@@ -275,12 +284,89 @@ callRoutes.post(
       provider: call.telephonyProvider
     };
 
-    await callQueue.add(jobData, {
+    // Use the deterministic-id enqueue so re-delivering twice (or overlapping a
+    // batch/campaign retry for the same call) can't stack two dial jobs.
+    await enqueueCallJob(jobData, {
       attempts: 1,
       removeOnComplete: 100,
       removeOnFail: 200
     });
 
     res.json({ message: `Call ${callId} re-queued successfully.` });
+  })
+);
+
+// ─── Cancel a single call ─────────────────────────────────────────────────────
+// Per-call kill switch:
+//   - queued / pending / paused → drop its Bull job so it never dials, mark it
+//     "canceled".
+//   - ringing / in-progress with a providerCallId → hang up the live PSTN leg
+//     via the provider and mark subStatus "cancel-requested" (the status
+//     webhook finalizes the call's status). This is the first caller of
+//     PlivoProvider.hangupCall, which previously had no callers — agent-ended
+//     and queued calls could keep a phone line up / billing.
+callRoutes.post(
+  "/:callId/cancel",
+  requireRoles(["admin", "manager"]),
+  asyncHandler(async (req, res) => {
+    const callId = String(req.params.callId);
+
+    const call = await prisma.call.findUnique({
+      where: { id: callId },
+      select: {
+        organizationId: true,
+        agentId: true,
+        status: true,
+        telephonyProvider: true,
+        providerCallId: true
+      }
+    });
+
+    if (!call || call.organizationId !== req.auth!.organizationId) {
+      res.status(404).json({ message: "Call not found." });
+      return;
+    }
+
+    // Already-settled calls have nothing to cancel.
+    if (["completed", "failed", "no-answer", "busy", "canceled", "silence-timeout", "timeout"].includes(call.status)) {
+      res.status(400).json({ message: `Call is already '${call.status}' — nothing to cancel.` });
+      return;
+    }
+
+    // Not-yet-dialed → drop the job and mark canceled.
+    if (["queued", "pending", "paused"].includes(call.status)) {
+      await removeCallJob(callId);
+      await prisma.call.update({
+        where: { id: callId },
+        data: { status: "canceled", endedAt: new Date() }
+      });
+      res.json({ message: "Call canceled.", action: "dequeued" });
+      return;
+    }
+
+    // Live (ringing / in-progress) → hang up the PSTN leg. The status webhook
+    // finalizes the call; we just flag the intent so the UI shows it.
+    if (call.providerCallId) {
+      await prisma.call.update({
+        where: { id: callId },
+        data: { subStatus: "cancel-requested" }
+      });
+      await hangupCall({
+        organizationId: call.organizationId,
+        agentId: call.agentId,
+        provider: call.telephonyProvider,
+        providerCallId: call.providerCallId
+      });
+      res.json({ message: "Hangup requested.", action: "hangup" });
+      return;
+    }
+
+    // Ringing/in-progress but no providerCallId yet — best we can do is flag it;
+    // the worker's idempotency guard / webhook will settle it.
+    await prisma.call.update({
+      where: { id: callId },
+      data: { subStatus: "cancel-requested" }
+    });
+    res.json({ message: "Cancel requested.", action: "flagged" });
   })
 );

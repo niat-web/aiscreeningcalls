@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "../db/prisma.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { getOrgUsage } from "../utils/quota.js";
-import { COST_PER_MINUTE, istMonthStart } from "../utils/billing.js";
+import { COST_PER_MINUTE, computeOrgBalance, istMonthStart } from "../utils/billing.js";
 
 export const walletRoutes = Router();
 
@@ -36,21 +36,22 @@ walletRoutes.get(
     const rate = WALLET_RATE_PER_MIN;
     const minutesLimit = org?.monthlyMinuteLimit ?? 0;
     const walletCredits = org?.walletCredits ?? 0;
-    const minutesUsed = usage.monthMinutes;
 
-    // The plan's minute allowance is what the org has paid for; any wallet
-    // top-ups credited by a super-admin add on top of that.
-    const amountPaid = minutesLimit * rate + walletCredits;
-    const spent = minutesUsed * rate;
+    // Single source of truth shared with the quota gate, so the balance shown
+    // here can never drift from what dialing is actually gated on.
+    const { amountPaid, spentMinutes, spent, balance } = computeOrgBalance(
+      { monthlyMinuteLimit: minutesLimit, walletCredits },
+      usage.monthSeconds
+    );
 
     res.json({
       walletCredits,
       amountPaid,
-      minutesUsed,
+      minutesUsed: spentMinutes,
       minutesLimit,
       ratePerMin: rate,
       spent,
-      balance: amountPaid - spent,
+      balance,
       currency: "INR"
     });
   })
@@ -89,10 +90,11 @@ walletRoutes.get(
 
     const minutesLimit = org?.monthlyMinuteLimit ?? 0;
     const walletCredits = org?.walletCredits ?? 0;
-    const minutesUsed = usage.monthMinutes;
-    const amountPaid = minutesLimit * rate + walletCredits;
-    const spent = minutesUsed * rate;
-    const balance = amountPaid - spent;
+    // Same shared computation as the quota gate — no drift.
+    const { amountPaid, spentMinutes: minutesUsed, spent, balance } = computeOrgBalance(
+      { monthlyMinuteLimit: minutesLimit, walletCredits },
+      usage.monthSeconds
+    );
 
     const agentIds = byAgentGroups.map((g) => g.agentId).filter((id): id is string => !!id);
     const campaignIds = byCampaignGroups.map((g) => g.campaignId).filter((id): id is string => !!id);

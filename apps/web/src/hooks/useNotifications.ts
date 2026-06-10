@@ -55,6 +55,11 @@ function renderToast(event: NotificationEvent, _navigate: (path: string) => void
       toast.success(`Campaign "${event.campaignName}" completed.`);
       break;
     }
+    case "quota.threshold": {
+      const pct = Math.round(event.pct);
+      toast.error(`Workspace has used ${pct}% of its monthly minutes`);
+      break;
+    }
     default: {
       const exhaustive: never = event;
       void exhaustive;
@@ -152,6 +157,12 @@ function buildOptions(event: NotificationEvent): NotificationOptions & { title: 
         body: `${event.candidateName ?? "Candidate"} · ${event.status}`,
         tag: `call:${event.callId}`
       };
+    case "quota.threshold":
+      return {
+        title: "Minute quota warning",
+        body: `Workspace has used ${Math.round(event.pct)}% of its monthly minutes`,
+        tag: `quota:${event.orgId}`
+      };
   }
 }
 
@@ -161,5 +172,6 @@ function linkForEvent(event: NotificationEvent): string {
     case "call.terminal": return `/calls/${event.callId}`;
     case "batch.completed": return `/batches/${event.batchId}/overview`;
     case "campaign.completed": return `/campaigns/${event.campaignId}/overview`;
+    case "quota.threshold": return "/settings/usage";
   }
 }

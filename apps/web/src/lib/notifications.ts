@@ -50,11 +50,21 @@ export interface CampaignCompletedEvent {
   at: string;
 }
 
+// Emitted when the workspace crosses a monthly-minutes usage threshold (e.g.
+// 80% / 100%). `pct` is the percentage of the monthly minute quota consumed.
+export interface QuotaThresholdEvent {
+  type: "quota.threshold";
+  orgId: string;
+  pct: number;
+  at: string;
+}
+
 export type NotificationEvent =
   | RatingCreatedEvent
   | CallTerminalEvent
   | BatchCompletedEvent
-  | CampaignCompletedEvent;
+  | CampaignCompletedEvent
+  | QuotaThresholdEvent;
 
 type Listener = (event: NotificationEvent) => void;
 

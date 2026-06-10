@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { NavLink, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Download, FileText, Pause, Pencil, Play, RefreshCw, Rocket, Trash2, Upload, X } from "lucide-react";
+import { ArrowLeft, Clock, Download, FileText, Pause, Pencil, Play, RefreshCw, Rocket, Trash2, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -10,6 +10,7 @@ import { EmbeddedRatingsTable } from "@/components/ratings/EmbeddedRatingsTable"
 import { formatTime12h } from "@/lib/utils";
 import { Input } from "@/components/ui/Input";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { QueryState } from "@/components/ui/QueryState";
 import { Select } from "@/components/ui/Select";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import {
@@ -76,7 +77,11 @@ export default function CampaignDetailPage({ tab }: CampaignDetailPageProps) {
   const navigate = useNavigate();
   const { campaignId } = useParams();
   const role = useAuthStore((s) => s.role);
-  const { data: campaign, isLoading } = useCampaign(campaignId);
+  const { data: campaign, isLoading, isError, refetch } = useCampaign(campaignId, {
+    // Live header stats: poll every 5s while the campaign is actively
+    // dialing; stop once it's draft/paused/completed.
+    refetchInterval: (query) => (statusKey(query.state.data?.status) === "active" ? 5000 : false)
+  });
   const { data: calls = [] } = useCampaignCalls(campaignId);
   const { data: students = [] } = useCampaignStudents(campaignId);
 
@@ -201,6 +206,20 @@ export default function CampaignDetailPage({ tab }: CampaignDetailPageProps) {
     );
   }
 
+  // Fetch failure ≠ "not found" — show a retry card instead of the misleading
+  // not-found state. (If a background poll fails while stale data is still
+  // cached, we keep rendering the page from that data.)
+  if (isError && !campaign) {
+    return (
+      <div className="page-stack page-compact">
+        <PageHeader title="Campaign" subtitle="Campaign details" />
+        <QueryState isLoading={false} isError onRetry={() => refetch()}>
+          {null}
+        </QueryState>
+      </div>
+    );
+  }
+
   if (!campaign) {
     return (
       <div className="page-stack page-compact">
@@ -227,6 +246,15 @@ export default function CampaignDetailPage({ tab }: CampaignDetailPageProps) {
         <PageHeader title={campaign.name} subtitle={subtitle} />
         <div className="batch-detail__actions">
           <StatusBadge tone={batchBadgeTone(campaign.status)}>{campaign.status}</StatusBadge>
+          {campaign.scheduledStartAt ? (
+            <span
+              className="campaign-scheduled-chip"
+              title={`Scheduled to start ${new Date(campaign.scheduledStartAt).toLocaleString()}`}
+            >
+              <Clock size={11} />
+              Scheduled · {new Date(campaign.scheduledStartAt).toLocaleString()}
+            </span>
+          ) : null}
 
           {canStart(role, campaign.status) ? (
             <Button

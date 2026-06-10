@@ -46,9 +46,9 @@ export function DocsIntro() {
       <Title eyebrow="Get started">Introduction</Title>
       <Lead>
         Veytrix AI places real phone calls to your contacts, runs a natural voice conversation with an
-        AI agent, and returns transcripts, summaries and skill ratings — so your team reviews results
-        instead of dialing. It's built for high-volume candidate screening, lead qualification, surveys,
-        reminders and support.
+        AI agent, and returns transcripts, summaries, ratings, recordings, and exports so your team
+        reviews outcomes instead of manually dialing. It is built for candidate screening, lead
+        qualification, reminders, feedback calls, and high-volume outreach.
       </Lead>
 
       <h2>How it works</h2>
@@ -74,6 +74,52 @@ export function DocsIntro() {
         </table>
       </div>
 
+      <h2>Dashboard at a glance</h2>
+      <p>
+        The Dashboard is the operating view for the workspace. Use it to understand volume, spend,
+        health, and current activity before opening the deeper pages.
+      </p>
+      <div className="docs2__table-wrap">
+        <table className="docs2__table">
+          <thead><tr><th>Dashboard section</th><th>What to watch</th></tr></thead>
+          <tbody>
+            <tr><td>Monthly minutes</td><td>Used minutes, plan limit, and remaining allowance.</td></tr>
+            <tr><td>Call activity</td><td>Total calls, completion rate, average duration, and calls in the rolling 7-day window.</td></tr>
+            <tr><td>Workspace health</td><td>Minutes used, agents, team seats, and recent issues.</td></tr>
+            <tr><td>Weekly call volume</td><td>Daily call throughput and peak day.</td></tr>
+            <tr><td>Cost overview</td><td>Total spend, average cost per call, total minutes, and outcome breakdown.</td></tr>
+            <tr><td>Screening funnel</td><td>Placed, connected, completed, and rated counts.</td></tr>
+            <tr><td>Recent call log</td><td>Latest call outcomes across campaigns and tests.</td></tr>
+            <tr><td>Active campaigns</td><td>Campaigns currently running or paused.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>Product areas</h2>
+      <p>
+        The application is organized around the full calling workflow: configure the workspace,
+        create an agent, load contacts, launch calls, then review results.
+      </p>
+      <div className="docs2__table-wrap">
+        <table className="docs2__table">
+          <thead><tr><th>Area</th><th>What you do there</th><th>Who usually uses it</th></tr></thead>
+          <tbody>
+            <tr><td>Dashboard</td><td>Track monthly minutes, total calls, completion rate, cost, funnel health, active campaigns, and recent calls.</td><td>Admins, managers, recruiters</td></tr>
+            <tr><td>Agent Setup</td><td>Create the voice agent, prompt, LLM, speech settings, call behavior, rating template, and inbound number assignment.</td><td>Admins, managers</td></tr>
+            <tr><td>My Numbers</td><td>Add Plivo numbers, set a default outbound caller ID, activate/deactivate numbers, and assign inbound numbers to agents.</td><td>Admins, managers</td></tr>
+            <tr><td>Campaigns</td><td>Create reusable outreach campaigns, upload students, launch inside calling hours, pause/resume, retry, and monitor results.</td><td>Admins, managers, recruiters</td></tr>
+            <tr><td>Batches</td><td>Run one-off CSV-driven calling jobs that can start immediately, then review items and batch ratings.</td><td>Admins, managers, recruiters</td></tr>
+            <tr><td>Knowledge Base</td><td>Add reference documents that agents can use while answering caller questions.</td><td>Admins, managers</td></tr>
+            <tr><td>Templates</td><td>Create rating rubrics and dynamic columns for the Ratings page.</td><td>Admins, managers</td></tr>
+            <tr><td>WhatsApp</td><td>Send approved WhatsApp templates to CSV recipients and map template variables to CSV columns.</td><td>Admins, managers, recruiters</td></tr>
+            <tr><td>Call History</td><td>Search calls, inspect transcript and summary, filter by status/provider, and export the current page.</td><td>All workspace roles</td></tr>
+            <tr><td>Ratings</td><td>Review AI scoring, regenerate ratings, inspect candidate history, and export to CSV or Google Sheets.</td><td>All workspace roles</td></tr>
+            <tr><td>Recordings</td><td>Play, copy, or download S3-backed recordings when platform and agent recording switches are enabled.</td><td>All workspace roles</td></tr>
+            <tr><td>Settings</td><td>Configure providers, AI credentials, storage, team members, usage, invoices, API keys, and webhooks.</td><td>Admins</td></tr>
+          </tbody>
+        </table>
+      </div>
+
       <h2>Explore the docs</h2>
       <CardGrid>
         <DocCard to="/documentation/getting-started" icon={<Rocket size={20} />} title="Getting started">
@@ -82,8 +128,17 @@ export function DocsIntro() {
         <DocCard to="/documentation/agents" icon={<Bot size={20} />} title="Agents">
           Build the AI persona — prompt, voice, LLM / STT / TTS, behavior.
         </DocCard>
-        <DocCard to="/documentation/developer" icon={<Webhook size={20} />} title="API &amp; Webhooks">
-          Integrate Veytrix with your ATS or CRM via keys and signed webhooks.
+        <DocCard to="/documentation/campaigns" icon={<Rocket size={20} />} title="Campaigns">
+          Build reusable calling workflows with CSV uploads, calling windows, retries, and progress tracking.
+        </DocCard>
+        <DocCard to="/documentation/batches" icon={<Rocket size={20} />} title="Batches">
+          Launch one-off CSV calling jobs, validate rows, watch items, and review batch outcomes.
+        </DocCard>
+        <DocCard to="/documentation/calls" icon={<Bot size={20} />} title="Call History">
+          Review call statuses, transcripts, summaries, recordings, and exports.
+        </DocCard>
+        <DocCard to="/documentation/api-keys" icon={<Webhook size={20} />} title="API Keys">
+          Create workspace keys for secure integrations with your ATS or CRM.
         </DocCard>
         <DocCard to="/documentation/pricing" icon={<IndianRupee size={20} />} title="Pricing">
           Simple ₹4 / minute, all-inclusive — track spend and runway.
@@ -105,30 +160,78 @@ export function DocsGettingStarted() {
   return (
     <>
       <Title eyebrow="Get started">Getting started</Title>
-      <Lead>From zero to your first screened call in five steps.</Lead>
+      <Lead>From zero to your first screened call, then your first CSV launch.</Lead>
 
       <h2>1. Create your workspace</h2>
-      <p>Sign in (or register, if public registration is enabled). You become the workspace admin and can invite teammates later under <strong>Settings → Users &amp; Roles</strong>.</p>
+      <p>
+        Sign in or register. The first user becomes the workspace admin. Admins can later invite
+        teammates from <strong>Settings &gt; Team</strong> and control provider credentials, usage,
+        storage, developer access, and billing-related settings.
+      </p>
 
-      <h2>2. Add a phone number</h2>
-      <p>Go to <strong>My Numbers</strong>. Your workspace is provisioned with a Plivo number; mark one as the default outbound dialer. This is the number candidates see.</p>
+      <h2>2. Configure providers</h2>
+      <p>Before calling, make sure these settings are ready:</p>
+      <ul>
+        <li><strong>Settings &gt; Providers</strong> - add or verify the Plivo account used for dialing.</li>
+        <li><strong>Settings &gt; AI Services</strong> - add credentials for the LLM, STT, and TTS providers your agents use.</li>
+        <li><strong>Settings &gt; Storage</strong> - configure S3 if you plan to store call recordings.</li>
+        <li><strong>Settings &gt; Usage</strong> - check monthly minute allowance and wallet balance before large runs.</li>
+      </ul>
 
-      <h2>3. Build an agent</h2>
-      <p>Open <strong>Agent Setup → New agent</strong> and configure:</p>
+      <h2>3. Add a phone number</h2>
+      <p>
+        Go to <strong>My Numbers</strong>. Add a Plivo number, keep it active, and mark one number
+        as the default outbound caller ID. This is the number candidates see when campaigns or
+        batches call them. For inbound calling, edit a number and assign it to exactly one agent.
+      </p>
+
+      <h2>4. Build an agent</h2>
+      <p>Open <strong>Agent Setup &gt; New agent</strong> and configure:</p>
       <ul>
         <li><strong>Welcome message</strong> — the first line the candidate hears (pre-synthesized for instant playback).</li>
         <li><strong>System prompt</strong> — the agent's instructions and the questions it should ask.</li>
-        <li><strong>Voice &amp; language</strong>, and the <strong>LLM / STT / TTS</strong> providers (see <Link to="/documentation/agents">Agents</Link>).</li>
+        <li><strong>LLM</strong> - model, API credential, tokens, temperature, and linked knowledge bases.</li>
+        <li><strong>Audio</strong> - language, STT provider/model, TTS provider/model, voice, speed, and credentials.</li>
+        <li><strong>Engine</strong> - Pipeline for modular STT + LLM + TTS, or Gemini Live for speech-to-speech.</li>
+        <li><strong>Call</strong> - Plivo account, ambient noise, voicemail detection, recording, silence timeout, and call timeout.</li>
+        <li><strong>Analytics</strong> - rating template, webhook URL, summarization, and extraction prompt.</li>
       </ul>
 
-      <h2>4. Test it</h2>
-      <p>In the agent builder, enter your phone number under <strong>Test call</strong> and click <em>Get call from agent</em>. Your phone rings; the agent runs the conversation live.</p>
+      <h2>5. Test it</h2>
+      <p>
+        In the agent builder action rail, enter your phone number and request a test call. Your
+        phone rings and the agent runs the live conversation. Check whether the greeting, question
+        order, language, interruptions, and final message feel correct before scaling.
+      </p>
 
-      <h2>5. Run at scale &amp; review</h2>
-      <p>Create a <Link to="/documentation/campaigns">Campaign or Batch</Link>, upload a CSV of contacts, and launch. As calls complete, open <strong>Call History</strong> and <strong>Ratings</strong> to read transcripts and scores.</p>
+      <h2>6. Prepare contacts</h2>
+      <p>Use a CSV with at least <code>name</code> and <code>phone</code>. Keep phone numbers in E.164 format.</p>
+      <Code>{`name,phone,email
+Asha Rao,+919876543210,asha@example.com
+Vikram S,+918765432109,`}</Code>
+
+      <h2>7. Choose campaign or batch</h2>
+      <div className="docs2__table-wrap">
+        <table className="docs2__table">
+          <thead><tr><th>Use this</th><th>When</th><th>Behavior</th></tr></thead>
+          <tbody>
+            <tr><td>Campaign</td><td>Reusable outreach workflow, hiring drive, lead campaign, or scheduled calling window.</td><td>Create draft first, upload students, launch from overview, calls run during 9 AM - 9 PM IST, retries about 30 minutes apart.</td></tr>
+            <tr><td>Batch</td><td>One-off CSV run, quick validation list, urgent calling job, or admin/recruiter ad-hoc task.</td><td>Create draft or launch immediately, rows appear as batch items, retries about 5 minutes apart.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>8. Review results</h2>
+      <ul>
+        <li><strong>Call History</strong> - search by call ID, phone, candidate, status, or provider; open a call to read transcript and summary.</li>
+        <li><strong>Ratings</strong> - review template-based scoring, regenerate a rating, inspect candidate history, and export.</li>
+        <li><strong>Recordings</strong> - play or download audio if recordings are enabled at platform and agent level.</li>
+        <li><strong>Dashboard</strong> - monitor call volume, cost, completion rate, funnel progress, and active campaigns.</li>
+      </ul>
 
       <Note>
-        Each call is billed per minute. Watch your balance and per-agent spend under <strong>Settings → Usage</strong>.
+        Each answered call is billed per minute. Watch your allowance under <strong>Settings &gt; Usage</strong>{" "}
+        and add funds before a large campaign or batch.
         See <Link to="/documentation/pricing">Pricing</Link>.
       </Note>
     </>
@@ -142,7 +245,35 @@ export function DocsAgents() {
   return (
     <>
       <Title eyebrow="Build">Agents</Title>
-      <Lead>An agent is the AI persona that runs each conversation. Everything about how a call sounds and behaves is configured on the agent.</Lead>
+      <Lead>
+        An agent is the AI persona that runs each conversation. Configure the script, language,
+        voice, models, call behavior, analytics, and inbound phone assignment from one builder.
+      </Lead>
+
+      <h2>Create an agent</h2>
+      <ol className="docs2__steps">
+        <li>Open <strong>Agent Setup</strong> from the sidebar.</li>
+        <li>Click <strong>New agent</strong>. The app creates a draft agent with safe defaults.</li>
+        <li>Rename the agent from the summary header so it is easy to select later in campaigns and batches.</li>
+        <li>Fill the Agent, LLM, Audio, Engine, Call, Analytics, and Inbound tabs.</li>
+        <li>Click <strong>Save</strong> from the action rail before using the agent at scale.</li>
+      </ol>
+
+      <h2>Agent tab</h2>
+      <p>This tab controls the conversation purpose.</p>
+      <ul>
+        <li><strong>Agent type</strong> - choose Real conversation for two-way AI calls, or Announcement for one-way calls that play the welcome message and hang up.</li>
+        <li><strong>Welcome message</strong> - the first line spoken to the caller. You can include variables such as <code>{`{name}`}</code>.</li>
+        <li><strong>Agent prompt</strong> - the core instruction set: goal, tone, required questions, disqualification rules, and closing behavior.</li>
+      </ul>
+      <Code>{`You are a screening agent for a Java Full Stack role.
+Greet the candidate by name.
+Confirm availability for the role and location.
+Ask about Java, Spring Boot, React, SQL, and project experience.
+Ask one follow-up when an answer is unclear.
+Keep each response under two sentences.
+If the candidate asks a policy question, answer only from the linked knowledge base.
+End politely after all required questions are complete.`}</Code>
 
       <h2>The conversation pipeline</h2>
       <p>Veytrix streams call audio through three pluggable providers, each chosen per agent:</p>
@@ -157,11 +288,72 @@ export function DocsAgents() {
         </table>
       </div>
 
+      <h2>LLM tab</h2>
+      <ul>
+        <li><strong>Provider and model</strong> - choose OpenAI, Groq, Cerebras, or Gemini, then select a supported model.</li>
+        <li><strong>API credential</strong> - select the workspace credential from <strong>Settings &gt; AI Services</strong>.</li>
+        <li><strong>Tokens</strong> - maximum generated tokens for each response. Higher values allow longer replies but can slow the call.</li>
+        <li><strong>Temperature</strong> - lower values are more consistent; higher values are more varied.</li>
+        <li><strong>Knowledge bases</strong> - multi-select reference documents that the agent can use during the call.</li>
+      </ul>
+
+      <h2>Audio tab</h2>
+      <ul>
+        <li><strong>Language</strong> - currently configured from the app language list, such as English, Telugu, and Hindi.</li>
+        <li><strong>Speech-to-text</strong> - choose Sarvam, Deepgram, or Cartesia and select the transcription model.</li>
+        <li><strong>Keywords</strong> - add important names, skills, products, or acronyms to improve recognition.</li>
+        <li><strong>Text-to-speech</strong> - choose Cartesia, Sarvam, or ElevenLabs, then select model, voice, speed, and credential.</li>
+        <li><strong>Voice quality</strong> - for Sarvam, choose telephony, standard, or high-quality sample rate based on the model.</li>
+      </ul>
+
       <h2>Conversation engines</h2>
       <ul>
         <li><strong>Pipeline</strong> (default) — the modular STT → LLM → TTS chain above. Maximum control; ~0.8–2s response.</li>
         <li><strong>Gemini-Live</strong> — Google's speech-to-speech model; lowest latency, fewer knobs.</li>
       </ul>
+
+      <h2>Engine tab</h2>
+      <ul>
+        <li><strong>Pipeline</strong> uses separate STT, LLM, and TTS settings. Use it when you need provider control, knowledge bases, and detailed tuning.</li>
+        <li><strong>Gemini Live</strong> uses one speech-to-speech model. Use it when low latency is more important than separate provider control.</li>
+        <li><strong>Interrupt after words</strong> controls how quickly the agent can interrupt after the caller starts speaking.</li>
+        <li><strong>Endpointing</strong> controls how quickly the system treats caller speech as complete.</li>
+        <li><strong>Response rate</strong> lets you trade speed against smoother delivery.</li>
+      </ul>
+
+      <h2>Call tab</h2>
+      <p>Use this tab to control telephony and call safety behavior.</p>
+      <div className="docs2__table-wrap">
+        <table className="docs2__table">
+          <thead><tr><th>Field</th><th>What it does</th></tr></thead>
+          <tbody>
+            <tr><td>Telephony provider</td><td>Currently Plivo.</td></tr>
+            <tr><td>Account / Number</td><td>Uses the default Plivo account or a selected credential/number.</td></tr>
+            <tr><td>Ambient noise</td><td>Adds optional office/cafe/street-style background noise.</td></tr>
+            <tr><td>Noise cancellation</td><td>Attempts to reduce caller-side background noise.</td></tr>
+            <tr><td>Voicemail detection</td><td>Helps identify voicemail instead of a live candidate.</td></tr>
+            <tr><td>Record calls</td><td>Records only when the platform recording switch and agent toggle are both enabled.</td></tr>
+            <tr><td>Final call message</td><td>What the agent says before ending the call.</td></tr>
+            <tr><td>Hangup on user silence</td><td>Ends the call when the caller stays silent longer than the configured seconds.</td></tr>
+            <tr><td>Total call timeout</td><td>Maximum total call length.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>Analytics tab</h2>
+      <ul>
+        <li><strong>Call rating template</strong> decides which rubric and columns are used on the Ratings page.</li>
+        <li><strong>Analytics webhook URL</strong> sends execution data to your own endpoint.</li>
+        <li><strong>Summarization</strong> creates a post-call summary.</li>
+        <li><strong>Extraction</strong> captures custom structured fields from the transcript.</li>
+      </ul>
+
+      <h2>Inbound tab</h2>
+      <p>
+        Assign an inbound-capable number to the agent. One inbound number can ring exactly one
+        agent, and numbers already assigned to other agents are hidden. Manage the full number list
+        from <strong>My Numbers</strong>.
+      </p>
 
       <h2>Key settings</h2>
       <div className="docs2__table-wrap">
@@ -178,6 +370,16 @@ export function DocsAgents() {
         </table>
       </div>
 
+      <h2>Test and publish</h2>
+      <ol className="docs2__steps">
+        <li>Save the agent.</li>
+        <li>Use the test-call action with your own phone number.</li>
+        <li>Check greeting, pronunciation, language, interruption timing, and final message.</li>
+        <li>Open <strong>Call History</strong> to inspect transcript and summary.</li>
+        <li>Open <strong>Ratings</strong> to confirm the selected rating template produces the expected columns.</li>
+        <li>After validation, select this agent when creating a campaign or batch.</li>
+      </ol>
+
       <Note type="tip">
         Link a <Link to="/documentation/knowledge-base">Knowledge Base</Link> to an agent so it answers
         candidate questions from your facts instead of guessing.
@@ -187,60 +389,498 @@ export function DocsAgents() {
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// Campaigns & Batches
+// Campaigns
 // ════════════════════════════════════════════════════════════════════════════
+export function DocsAnnouncementAgent() {
+  return (
+    <>
+      <Title eyebrow="After Build">Announcement Calls</Title>
+      <Lead>
+        Announcement calls are one-way voice calls. The agent dials the contact, plays the prepared
+        welcome or announcement message, and then ends the call. Use this when you do not need the
+        candidate or customer to answer questions.
+      </Lead>
+
+      <h2>How announcement calls work</h2>
+      <ol className="docs2__steps">
+        <li>Create an agent and choose <strong>Announcement</strong> as the agent type.</li>
+        <li>Write the message that should be played after the recipient answers.</li>
+        <li>Select the voice, language, provider credential, and Plivo calling number.</li>
+        <li>Launch from a campaign, batch, or test call.</li>
+        <li>Veytrix plays the message and hangs up after the announcement is complete.</li>
+      </ol>
+
+      <h2>Best use cases</h2>
+      <div className="docs2__table-wrap">
+        <table className="docs2__table">
+          <thead><tr><th>Use case</th><th>Example</th></tr></thead>
+          <tbody>
+            <tr><td>Interview reminders</td><td>Your interview is scheduled tomorrow at 10 AM.</td></tr>
+            <tr><td>Payment reminders</td><td>Your payment is due today. Please complete it before 6 PM.</td></tr>
+            <tr><td>Event alerts</td><td>Your webinar starts in 30 minutes.</td></tr>
+            <tr><td>Operational updates</td><td>Your slot has been confirmed. No action is needed.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>Mandatory tabs</h2>
+      <div className="docs2__table-wrap">
+        <table className="docs2__table">
+          <thead><tr><th>Tab</th><th>Required?</th><th>What to fill</th></tr></thead>
+          <tbody>
+            <tr><td>Agent</td><td>Required</td><td>Agent type, name, and announcement message.</td></tr>
+            <tr><td>Audio</td><td>Required</td><td>TTS provider, voice, model, speed, language, and credential.</td></tr>
+            <tr><td>Call</td><td>Required</td><td>Plivo account/number, timeout, voicemail detection, and recording if needed.</td></tr>
+            <tr><td>LLM</td><td>Usually not required</td><td>Only needed if your announcement is generated by prompt logic.</td></tr>
+            <tr><td>Engine</td><td>Usually not required</td><td>Announcement calls do not need live endpointing or interruption tuning.</td></tr>
+            <tr><td>Analytics</td><td>Optional</td><td>Use for webhooks, summaries, extraction, or audit workflows.</td></tr>
+            <tr><td>Inbound</td><td>Optional</td><td>Use only if this agent should answer inbound calls.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>Agent tab setup</h2>
+      <ol className="docs2__steps">
+        <li>Open <strong>Agent Setup</strong> and create or edit an agent.</li>
+        <li>Select <strong>Announcement</strong> as the agent type.</li>
+        <li>Give the agent a clear name, such as <em>Interview Reminder Announcement</em>.</li>
+        <li>Write the announcement in the welcome message field.</li>
+        <li>Use variables such as <code>{`{name}`}</code> only when the campaign or batch CSV has matching columns.</li>
+      </ol>
+      <Code>{`Hello {name}. This is a reminder from the placement team.
+Your technical interview is scheduled tomorrow at 10 AM.
+Please keep your phone available and join from the link shared on email.
+Thank you.`}</Code>
+
+      <h2>Audio tab setup</h2>
+      <ul>
+        <li><strong>Language</strong> - select the language used in the announcement text.</li>
+        <li><strong>TTS provider</strong> - choose Cartesia, Sarvam, or ElevenLabs.</li>
+        <li><strong>Voice</strong> - select a voice that matches the tone of the message.</li>
+        <li><strong>Speed</strong> - keep it close to normal speed for clear phone delivery.</li>
+        <li><strong>Credential</strong> - select the matching provider key from <strong>Settings &gt; AI Services</strong>.</li>
+      </ul>
+
+      <h2>Call tab setup</h2>
+      <ul>
+        <li>Select the Plivo account or outbound number used for dialing.</li>
+        <li>Keep call timeout short because there is no conversation after the message.</li>
+        <li>Enable recording only if your policy requires proof that the message was played.</li>
+        <li>Use voicemail detection if announcements should not be counted as successful when voicemail answers.</li>
+      </ul>
+
+      <h2>CSV requirements</h2>
+      <p>
+        Announcement campaigns and batches use the same CSV flow as other calls. At minimum include
+        <code>name</code> and <code>phone</code>. Add extra columns only when your announcement uses
+        matching variables.
+      </p>
+      <Code>{`name,phone,interview_time
+Asha Rao,+919876543210,10 AM
+Vikram S,+918765432109,2 PM`}</Code>
+
+      <h2>Test before launch</h2>
+      <ol className="docs2__steps">
+        <li>Save the agent.</li>
+        <li>Place a test call to your own number.</li>
+        <li>Confirm pronunciation, speed, silence, and hangup timing.</li>
+        <li>Check Call History to confirm the call status and duration.</li>
+        <li>Launch through campaign or batch only after the message sounds correct.</li>
+      </ol>
+
+      <Note type="tip">
+        If the recipient must answer questions, use{" "}
+        <Link to="/documentation/agent-types/conversation">Two-way Conversation</Link> instead.
+      </Note>
+    </>
+  );
+}
+
+export function DocsConversationAgent() {
+  return (
+    <>
+      <Title eyebrow="After Build">Two-way Conversation</Title>
+      <Lead>
+        Two-way conversation agents run real-time AI phone calls. The agent listens, understands,
+        asks follow-up questions, and produces transcripts, summaries, ratings, recordings, and
+        exports after the call.
+      </Lead>
+
+      <h2>How two-way calls work</h2>
+      <ol className="docs2__steps">
+        <li>The call connects through Plivo.</li>
+        <li>STT transcribes the caller in real time.</li>
+        <li>The LLM decides the next response using the prompt and linked knowledge bases.</li>
+        <li>TTS speaks the response back to the caller.</li>
+        <li>The call continues until the script is complete, silence timeout triggers, or total timeout is reached.</li>
+        <li>After the call, Veytrix stores transcript, summary, rating, recording, and webhook events based on settings.</li>
+      </ol>
+
+      <h2>Best use cases</h2>
+      <div className="docs2__table-wrap">
+        <table className="docs2__table">
+          <thead><tr><th>Use case</th><th>What the agent does</th></tr></thead>
+          <tbody>
+            <tr><td>Candidate screening</td><td>Asks eligibility, experience, skills, salary, location, and availability questions.</td></tr>
+            <tr><td>Lead qualification</td><td>Checks interest, budget, timeline, requirements, and next-step readiness.</td></tr>
+            <tr><td>Feedback calls</td><td>Collects structured feedback and asks follow-up questions when answers are unclear.</td></tr>
+            <tr><td>Support triage</td><td>Understands the issue, asks clarifying questions, and records structured details.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>Mandatory tabs</h2>
+      <div className="docs2__table-wrap">
+        <table className="docs2__table">
+          <thead><tr><th>Tab</th><th>Required?</th><th>What to fill</th></tr></thead>
+          <tbody>
+            <tr><td>Agent</td><td>Required</td><td>Agent type, welcome message, prompt, tone, required questions, and closing behavior.</td></tr>
+            <tr><td>LLM</td><td>Required</td><td>Provider, model, credential, max tokens, temperature, and knowledge bases.</td></tr>
+            <tr><td>Audio</td><td>Required</td><td>Language, STT provider/model, TTS provider/model, voice, speed, and credentials.</td></tr>
+            <tr><td>Engine</td><td>Required</td><td>Pipeline or Gemini Live, interruption, endpointing, and response timing settings.</td></tr>
+            <tr><td>Call</td><td>Required</td><td>Plivo account/number, silence timeout, call timeout, recording, voicemail detection, final message.</td></tr>
+            <tr><td>Analytics</td><td>Recommended</td><td>Rating template, summary, extraction prompt, and webhook URL.</td></tr>
+            <tr><td>Inbound</td><td>Optional</td><td>Assign a phone number if this agent should receive inbound calls.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>Agent tab setup</h2>
+      <ol className="docs2__steps">
+        <li>Select <strong>Real conversation</strong> as the agent type.</li>
+        <li>Write a short welcome message that explains who is calling and why.</li>
+        <li>Write the system prompt with objective, question order, follow-up rules, allowed knowledge, and closing message.</li>
+        <li>Keep responses short so the call feels natural.</li>
+      </ol>
+      <Code>{`You are an AI screening agent for a Java Full Stack role.
+Greet the candidate by name and confirm if they can speak now.
+Ask about Java, Spring Boot, React, SQL, and project experience.
+Ask one follow-up when the answer is vague.
+If the candidate asks job details, answer only from the linked knowledge base.
+Collect availability, expected salary, and current location.
+End politely after all required questions are complete.`}</Code>
+
+      <h2>LLM tab setup</h2>
+      <ul>
+        <li><strong>Provider</strong> - choose OpenAI, Gemini, Groq, or Cerebras based on your configured keys.</li>
+        <li><strong>Model</strong> - select the model your workspace uses for real-time calls.</li>
+        <li><strong>Credential</strong> - select the API key from <strong>Settings &gt; AI Services</strong>.</li>
+        <li><strong>Max tokens</strong> - keep responses controlled; too high can make the agent speak too long.</li>
+        <li><strong>Temperature</strong> - use lower values for consistent screening and higher values only for flexible conversations.</li>
+        <li><strong>Knowledge bases</strong> - attach FAQs, role details, policy notes, or product information.</li>
+      </ul>
+
+      <h2>Audio tab setup</h2>
+      <ul>
+        <li><strong>Language</strong> - choose the speaking language expected for the call.</li>
+        <li><strong>STT</strong> - choose Sarvam, Deepgram, or Cartesia and select a transcription model.</li>
+        <li><strong>Keywords</strong> - add names, role titles, course names, or technical words that must be recognized correctly.</li>
+        <li><strong>TTS</strong> - choose Cartesia, Sarvam, or ElevenLabs for the agent voice.</li>
+        <li><strong>Voice and speed</strong> - test speed on phone audio; faster voices can reduce clarity.</li>
+      </ul>
+
+      <h2>Engine tab setup</h2>
+      <ul>
+        <li><strong>Pipeline</strong> - separate STT, LLM, and TTS providers. Best for provider control and knowledge bases.</li>
+        <li><strong>Gemini Live</strong> - speech-to-speech for lower latency when separate provider control is less important.</li>
+        <li><strong>Interrupt settings</strong> - tune how quickly the agent stops speaking when the caller interrupts.</li>
+        <li><strong>Endpointing</strong> - tune how long the system waits before treating caller speech as complete.</li>
+      </ul>
+
+      <h2>Call tab setup</h2>
+      <ul>
+        <li>Select the Plivo account or outbound number.</li>
+        <li>Set <strong>Hangup on user silence</strong> so silent calls end automatically.</li>
+        <li>Set <strong>Total call timeout</strong> to protect usage and avoid very long calls.</li>
+        <li>Enable voicemail detection when campaign quality depends on live answers.</li>
+        <li>Enable recording only when your workspace policy allows it and S3 storage is configured.</li>
+        <li>Write a final call message the agent can say before ending.</li>
+      </ul>
+
+      <h2>Analytics tab setup</h2>
+      <ul>
+        <li>Select a <strong>rating template</strong> so completed calls appear with the correct score columns.</li>
+        <li>Enable <strong>summarization</strong> for quick review from Call History.</li>
+        <li>Use <strong>extraction</strong> to capture fields such as notice period, salary, city, or interest level.</li>
+        <li>Add a webhook URL if another system needs call or rating results automatically.</li>
+      </ul>
+
+      <h2>Inbound tab setup</h2>
+      <p>
+        Use this only when callers should call a number and reach this agent. Assign one available
+        number from My Numbers. If the number is already assigned to another agent, remove that
+        assignment first.
+      </p>
+
+      <h2>Test checklist</h2>
+      <ol className="docs2__steps">
+        <li>Run a test call to your own phone number.</li>
+        <li>Interrupt the agent once to confirm barge-in behavior.</li>
+        <li>Answer vaguely and confirm the agent asks a useful follow-up.</li>
+        <li>Ask a knowledge-base question and confirm it answers from your document.</li>
+        <li>Check Call History transcript and summary.</li>
+        <li>Check Ratings to confirm the expected rubric columns are generated.</li>
+      </ol>
+
+      <Note type="warn">
+        Two-way conversation calls consume voice minutes for answered talk time. Check usage and
+        remaining minutes before launching large campaigns or batches.
+      </Note>
+    </>
+  );
+}
+
 export function DocsCampaigns() {
   return (
     <>
-      <Title eyebrow="Build">Campaigns &amp; Batches</Title>
-      <Lead>Both place many calls from a CSV. Campaigns add a calling window, retries and student tracking; batches are a simpler ad-hoc run.</Lead>
+      <Title eyebrow="Build">Campaigns</Title>
+      <Lead>
+        Campaigns are reusable outreach workflows for candidate screening or lead calling. Create
+        a draft, upload contacts, launch during calling hours, monitor progress, pause/resume, and
+        retry missed contacts.
+      </Lead>
 
-      <h2>Run a campaign</h2>
-      <ol className="docs2__steps">
-        <li>Create a campaign — choose an agent, from-number, calling window and timezone.</li>
-        <li>Upload a CSV with <code>name</code> and <code>phone</code> columns (email optional).</li>
-        <li>Click <strong>Start</strong>. Calls are dialed sequentially with a 15-second gap.</li>
-      </ol>
+      <h2>When to use campaigns</h2>
+      <div className="docs2__table-wrap">
+        <table className="docs2__table">
+          <thead><tr><th>Use campaign when</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td>Hiring drives</td><td>You need one reusable campaign record with students, calls, and ratings.</td></tr>
+            <tr><td>Scheduled outreach</td><td>Calls should respect the 9 AM - 9 PM IST campaign calling window.</td></tr>
+            <tr><td>Recruiter operations</td><td>Recruiters need pause/resume/retry controls and campaign-level monitoring.</td></tr>
+            <tr><td>Reporting</td><td>You want campaign-specific review in Call History and Ratings.</td></tr>
+          </tbody>
+        </table>
+      </div>
 
-      <h2>Calling window &amp; retries</h2>
-      <ul>
-        <li><strong>Window</strong> — calls only dial between your start/end times (e.g. 09:00–21:00 IST). Outside the window, jobs wait until it opens.</li>
-        <li><strong>Auto-retry</strong> — failed / no-answer / busy / timed-out calls get one automatic retry pass after the first run; you can also retry manually anytime.</li>
-        <li><strong>Pause / Resume</strong> — pause stops new dials; resume re-queues the remaining contacts.</li>
-      </ul>
-
-      <Note type="warn">
-        Calling stops automatically when your monthly minute allowance is used up — top up or upgrade to continue.
-      </Note>
-
-      <h2>CSV format</h2>
+      <h2>Prepare your CSV</h2>
+      <p>
+        Use the template available from the campaign upload card. The required columns are
+        <code>name</code> and <code>phone</code>; <code>email</code> is optional. Keep headers lowercase
+        and avoid merged cells or extra title rows.
+      </p>
       <Code>{`name,phone,email
 Asha Rao,+919876543210,asha@example.com
-Vikram S,+918765432109,`}</Code>
-      <p>Phone numbers must be E.164 (a leading <code>+</code> and country code).</p>
+Vikram S,+918765432109,
+Priya K,+917654321098,priya@example.com`}</Code>
+      <ul>
+        <li><strong>Phone format</strong> - use E.164 format with country code, for example <code>+919876543210</code>.</li>
+        <li><strong>Duplicates</strong> - remove duplicate phone numbers unless you intentionally want repeat attempts as separate rows.</li>
+        <li><strong>Names</strong> - keep names readable because agents can use them in the greeting.</li>
+        <li><strong>Encoding</strong> - save as CSV, not XLSX. If Excel is used, export/download as comma-separated CSV.</li>
+      </ul>
+
+      <h2>Create a campaign</h2>
+      <ol className="docs2__steps">
+        <li>Open <strong>Campaigns</strong> and click <strong>New Campaign</strong>.</li>
+        <li>Enter a clear campaign name, such as <em>June Java Screening - Hyderabad</em>.</li>
+        <li>Select the agent. This decides the prompt, voice, rating template, and call behavior.</li>
+        <li>Select <strong>Plivo</strong> as telephony provider.</li>
+        <li>Select the from number. This is the caller ID candidates see.</li>
+        <li>Click <strong>Save Campaign</strong> or <strong>Create Draft</strong>. No calls are placed yet.</li>
+      </ol>
+
+      <h2>Upload and launch a campaign</h2>
+      <ol className="docs2__steps">
+        <li>After saving, open the campaign overview.</li>
+        <li>Upload your CSV using the upload card.</li>
+        <li>Review the imported students before launch.</li>
+        <li>Click <strong>Launch</strong> from the campaign overview.</li>
+        <li>Monitor totals, completed calls, failed calls, and retryable contacts from the campaign pages.</li>
+      </ol>
+
+      <h2>Campaign calling behavior</h2>
+      <ul>
+        <li><strong>Calling hours</strong> - calls are placed between 9 AM and 9 PM IST. If launched outside the window, calls wait until the next open window.</li>
+        <li><strong>Automatic retries</strong> - no answer, busy, or failed calls are retried up to 3 times about 30 minutes apart.</li>
+        <li><strong>Completed calls</strong> - completed calls are not redialed automatically.</li>
+        <li><strong>Pause</strong> - stops new dials while keeping campaign progress.</li>
+        <li><strong>Resume</strong> - continues the remaining queued contacts.</li>
+        <li><strong>Retry</strong> - manually retries unreachable students when retryable rows exist.</li>
+      </ul>
+
+      <h2>Monitor campaign results</h2>
+      <ul>
+        <li><strong>Campaign overview</strong> - see total contacts, processed calls, success count, failed count, and current status.</li>
+        <li><strong>Students tab</strong> - check imported contacts and per-student status.</li>
+        <li><strong>Calls tab</strong> - review campaign calls in context.</li>
+        <li><strong>Call History</strong> - inspect transcript, summary, provider, status, and recording.</li>
+        <li><strong>Ratings</strong> - review post-call rubric output for completed calls.</li>
+      </ul>
+
+      <h2>Troubleshooting campaigns</h2>
+      <div className="docs2__table-wrap">
+        <table className="docs2__table">
+          <thead><tr><th>Problem</th><th>Fix</th></tr></thead>
+          <tbody>
+            <tr><td>CSV upload says missing columns</td><td>Make sure the first row contains <code>name</code> and <code>phone</code>.</td></tr>
+            <tr><td>Phone numbers fail</td><td>Use country code with plus sign. Example: <code>+919876543210</code>.</td></tr>
+            <tr><td>Calls are not starting</td><td>Check monthly minutes, wallet balance, provider credentials, from number, and whether the campaign is outside calling hours.</td></tr>
+            <tr><td>Wrong agent selected</td><td>Create a new campaign with the correct agent, or edit before launch if the status allows it.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <Note type="warn">
+        Calling pauses when monthly minute allowance is exhausted. Add funds or update the plan before
+        launching a large CSV.
+      </Note>
     </>
   );
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// Knowledge Base & Templates
+// Batches
+// ════════════════════════════════════════════════════════════════════════════
+export function DocsBatches() {
+  return (
+    <>
+      <Title eyebrow="Build">Batches</Title>
+      <Lead>
+        Batches are one-off CSV-driven calling jobs. Use them when you want to upload contacts,
+        select an agent and from number, then create a draft or launch immediately.
+      </Lead>
+
+      <h2>When to use batches</h2>
+      <ul>
+        <li>Use a batch for an urgent calling list that does not need campaign scheduling.</li>
+        <li>Use a batch for quick validation runs before creating a full campaign.</li>
+        <li>Use a batch when an admin or recruiter needs a simple CSV launch and item-level progress.</li>
+      </ul>
+
+      <h2>Prepare your CSV</h2>
+      <p>
+        Download the batch CSV template from the create or overview page. Required columns are
+        <code>name</code> and <code>phone</code>; <code>email</code> is optional.
+      </p>
+      <Code>{`name,phone,email
+Asha Rao,+919876543210,asha@example.com
+Vikram S,+918765432109,
+Priya K,+917654321098,priya@example.com`}</Code>
+
+      <h2>Create a batch</h2>
+      <ol className="docs2__steps">
+        <li>Open <strong>Batches</strong> and click <strong>Create Batch</strong>.</li>
+        <li>Enter a batch name.</li>
+        <li>Select the agent that should run every call in the batch.</li>
+        <li>Select <strong>Plivo</strong> and choose the from number.</li>
+        <li>Upload a CSV with <code>name</code>, <code>phone</code>, and optional <code>email</code>.</li>
+        <li>Click <strong>Create Draft</strong> to save rows as pending items, or <strong>Launch Batch</strong> to create and start dialing immediately.</li>
+      </ol>
+
+      <h2>Launch an existing batch</h2>
+      <p>
+        From a draft batch overview, upload a CSV. Rows are saved as <strong>Pending</strong> items and
+        appear on the Items tab. Click <strong>Launch Batch</strong> to enqueue all pending rows.
+      </p>
+
+      <h2>Batch calling behavior</h2>
+      <ul>
+        <li><strong>Immediate launch</strong> - batches do not wait for the campaign calling-hour window.</li>
+        <li><strong>Automatic retries</strong> - no answer, busy, and failed calls retry up to 3 attempts about 5 minutes apart.</li>
+        <li><strong>Pause/resume</strong> - pause a running batch to stop queued calls, then resume when ready.</li>
+        <li><strong>Manual retry</strong> - retry unreachable candidates from the batch detail page when retryable rows exist.</li>
+        <li><strong>Items tab</strong> - shows name, phone, email, status, duration, started time, and call ID.</li>
+        <li><strong>Ratings</strong> - completed batch calls are rated automatically and shown inside the batch and on the global Ratings page.</li>
+      </ul>
+
+      <h2>Review batch results</h2>
+      <ul>
+        <li><strong>Overview</strong> - see total, processed, success, failed, and total duration.</li>
+        <li><strong>Items tab</strong> - inspect each row with name, phone, email, status, duration, started time, and call ID.</li>
+        <li><strong>Embedded ratings</strong> - review ratings for calls from this batch.</li>
+        <li><strong>Export CSV</strong> - download batch items from the Items tab.</li>
+      </ul>
+
+      <h2>CSV troubleshooting</h2>
+      <div className="docs2__table-wrap">
+        <table className="docs2__table">
+          <thead><tr><th>Problem</th><th>Fix</th></tr></thead>
+          <tbody>
+            <tr><td>CSV upload says missing columns</td><td>Make sure the first row contains <code>name</code> and <code>phone</code>.</td></tr>
+            <tr><td>Phone numbers fail</td><td>Use country code with plus sign. Example: <code>+919876543210</code>.</td></tr>
+            <tr><td>Wrong agent selected</td><td>Create a new batch with the correct agent, or edit before launching if the status allows it.</td></tr>
+            <tr><td>Launch button disabled</td><td>Upload a CSV first and wait for rows to appear as pending items.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <Note type="warn">
+        Calling pauses when monthly minute allowance is exhausted. Add funds or update the plan before
+        launching a large CSV.
+      </Note>
+    </>
+  );
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Knowledge Base
 // ════════════════════════════════════════════════════════════════════════════
 export function DocsKnowledge() {
   return (
     <>
-      <Title eyebrow="Build">Knowledge Base &amp; Templates</Title>
-      <Lead>Two ways to shape what the agent knows and how it scores.</Lead>
+      <Title eyebrow="Build">Knowledge Base</Title>
+      <Lead>
+        Knowledge bases control what the agent can answer during the call. Use them for FAQs,
+        policies, job details, course information, support instructions, and eligibility rules.
+      </Lead>
 
       <h2>Knowledge Base</h2>
-      <p>A knowledge base is a document of reference text (FAQs, policies, course/company info). Link one or more to an agent and that content is injected into the agent's prompt at call time, so it answers from your facts and says "I'm not sure, the team will follow up" instead of inventing answers.</p>
-      <ul>
-        <li>Create documents under <strong>Knowledge Base</strong> (paste text).</li>
-        <li>Attach them to an agent in the agent builder.</li>
-        <li>Keep each document focused — large content slows the first response slightly.</li>
-      </ul>
+      <p>
+        A knowledge base is reference text such as FAQs, job details, course information, company
+        policy, pricing, eligibility rules, or support instructions. Link one or more knowledge bases
+        to an agent from the LLM tab. The content is provided to the agent during calls so it can
+        answer from your facts.
+      </p>
 
+      <h2>Create a knowledge base</h2>
+      <ol className="docs2__steps">
+        <li>Open <strong>Knowledge Base</strong> from the sidebar.</li>
+        <li>Click <strong>New Knowledge Base</strong>.</li>
+        <li>Enter a name that describes the content, such as <em>Java Full Stack FAQ</em>.</li>
+        <li>Add an optional description for search and team clarity.</li>
+        <li>Paste content or import a <code>.txt</code> / <code>.md</code> file.</li>
+        <li>Keep content under the 60,000 character limit shown in the drawer.</li>
+        <li>Click <strong>Create Knowledge Base</strong>.</li>
+      </ol>
+
+      <h2>Attach a knowledge base to an agent</h2>
+      <ol className="docs2__steps">
+        <li>Open <strong>Agent Setup</strong> and select the agent.</li>
+        <li>Open the <strong>LLM</strong> tab.</li>
+        <li>Under <strong>Add knowledge base</strong>, tick the documents this agent should use.</li>
+        <li>Save the agent.</li>
+        <li>Run a test call and ask a question that should be answered from the document.</li>
+      </ol>
+
+      <h2>Knowledge base writing tips</h2>
+      <ul>
+        <li>Keep one document focused on one topic, such as one job role, one course, or one policy area.</li>
+        <li>Use direct Q/A pairs where possible. Example: <code>Q: What is the stipend?</code></li>
+        <li>Write exact rules for eligibility, salary, location, dates, and next steps.</li>
+        <li>Tell the agent in the prompt what to do when the answer is not in the knowledge base.</li>
+        <li>Large documents can slow the first response slightly, so avoid dumping unrelated content.</li>
+      </ul>
+    </>
+  );
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Rating Templates
+// ════════════════════════════════════════════════════════════════════════════
+export function DocsTemplates() {
+  return (
+    <>
+      <Title eyebrow="Build">Rating Templates</Title>
+      <Lead>
+        Rating templates define how completed calls are evaluated. Each template has a prompt and
+        column headers; each header becomes a column on the Ratings page.
+      </Lead>
       <h2>Rating Templates</h2>
-      <p>A rating template is the rubric the post-call evaluator uses. Veytrix ships five starters; you can create your own with custom column headers.</p>
+      <p>
+        A rating template is the rubric the post-call evaluator uses. Each column header becomes one
+        dynamic column on the Ratings page. Agents choose a template from the Analytics tab.
+      </p>
       <div className="docs2__table-wrap">
         <table className="docs2__table">
           <thead><tr><th>Template</th><th>Use</th></tr></thead>
@@ -253,7 +893,47 @@ export function DocsKnowledge() {
           </tbody>
         </table>
       </div>
-      <p>An agent binds to a template by slug. Ratings appear on the <strong>Ratings</strong> page with one column per rubric header.</p>
+
+      <h2>Create a rating template</h2>
+      <ol className="docs2__steps">
+        <li>Open <strong>Templates</strong>.</li>
+        <li>Click <strong>New Template</strong>.</li>
+        <li>Enter a template name and optional description.</li>
+        <li>Write the rating prompt. This tells the evaluator how to score the transcript.</li>
+        <li>Add one column header per line. At least one column is required.</li>
+        <li>Click <strong>Create template</strong>.</li>
+      </ol>
+
+      <h2>Example rating template</h2>
+      <Code>{`Prompt:
+Evaluate the screening call for a Java Full Stack role.
+Use only the transcript.
+Give short reasons under 25 words.
+If evidence is missing, mark the column as unclear.
+
+Column headers:
+Self Intro
+Communication
+Java
+Spring Boot
+ReactJS
+SQL
+Project Experience
+Overall Fit`}</Code>
+
+      <h2>Use a rating template in an agent</h2>
+      <ol className="docs2__steps">
+        <li>Open the agent in <strong>Agent Setup</strong>.</li>
+        <li>Go to <strong>Analytics</strong>.</li>
+        <li>Select the template under <strong>Call Rating Template</strong>.</li>
+        <li>Save the agent.</li>
+        <li>Run a test call and open <strong>Ratings</strong> to confirm the columns and output.</li>
+      </ol>
+
+      <Note type="tip">
+        Templates already used by agents may be protected from deletion. Create a new template when
+        you need a different rubric for future calls.
+      </Note>
     </>
   );
 }
@@ -265,63 +945,212 @@ export function DocsWhatsapp() {
   return (
     <>
       <Title eyebrow="Build">WhatsApp</Title>
-      <Lead>Send approved WhatsApp template messages to a list — reminders, confirmations, follow-ups — separately from voice calls.</Lead>
+      <Lead>
+        Send approved WhatsApp template messages to a CSV list for reminders, confirmations,
+        follow-ups, and outreach outside the voice-call flow.
+      </Lead>
 
       <h2>Before you start</h2>
       <ul>
-        <li>Your template must be <strong>approved by Meta</strong> in the Plivo dashboard.</li>
-        <li>Your org needs a WhatsApp-registered Plivo number (set as the WhatsApp source).</li>
+        <li>Your message template must be approved by Meta in the Plivo dashboard.</li>
+        <li>Your workspace needs a WhatsApp-registered Plivo number.</li>
+        <li>Use utility templates for operational messages such as reminders and confirmations.</li>
+        <li>Prepare a CSV with <code>name</code>, <code>phone</code>, and any fields required by template variables.</li>
       </ul>
 
-      <h2>Send a campaign</h2>
+      <h2>Create a WhatsApp campaign</h2>
       <ol className="docs2__steps">
-        <li>Go to <strong>WhatsApp → New</strong>, pick the approved template and language.</li>
-        <li>Map each template variable <code>{`{{1}}`}</code>, <code>{`{{2}}`}</code>… to a CSV column.</li>
-        <li>Upload recipients and launch — delivery status (sent / delivered / read / failed) updates from Plivo webhooks.</li>
+        <li>Open <strong>WhatsApp</strong> and click <strong>New</strong>.</li>
+        <li>Enter a campaign name.</li>
+        <li>Pick an approved template from the list. If the template list is unavailable, enter the approved template name manually.</li>
+        <li>Confirm the language code, such as <code>en</code>.</li>
+        <li>Upload your CSV.</li>
+        <li>Map every template variable to a CSV column.</li>
+        <li>Preview the rendered messages when a template body is available.</li>
+        <li>Click <strong>Send messages</strong>.</li>
       </ol>
 
-      <Note>Quick one-off message? Use <strong>WhatsApp → Quick send</strong>.</Note>
-    </>
-  );
-}
+      <h2>CSV format</h2>
+      <p>
+        The app reads CSV headers and lets you map those columns to variables like
+        <code>{`{{1}}`}</code> and <code>{`{{2}}`}</code>. Extra columns are allowed.
+      </p>
+      <Code>{`name,phone,interview_date,interview_time,role
+Asha Rao,+919876543210,2026-06-18,10:30 AM,Java Full Stack
+Vikram S,+918765432109,2026-06-18,11:00 AM,React Developer`}</Code>
 
-// ════════════════════════════════════════════════════════════════════════════
-// Calls, Ratings & Recordings
-// ════════════════════════════════════════════════════════════════════════════
-export function DocsCalls() {
-  return (
-    <>
-      <Title eyebrow="Results">Calls, Ratings &amp; Recordings</Title>
-      <Lead>Every call produces a transcript, a summary and a score — reviewable without listening to a single recording.</Lead>
+      <h2>Variable mapping example</h2>
+      <div className="docs2__table-wrap">
+        <table className="docs2__table">
+          <thead><tr><th>Template variable</th><th>CSV column</th><th>Rendered value for Asha</th></tr></thead>
+          <tbody>
+            <tr><td><code>{`{{1}}`}</code></td><td><code>name</code></td><td>Asha Rao</td></tr>
+            <tr><td><code>{`{{2}}`}</code></td><td><code>interview_date</code></td><td>2026-06-18</td></tr>
+            <tr><td><code>{`{{3}}`}</code></td><td><code>interview_time</code></td><td>10:30 AM</td></tr>
+            <tr><td><code>{`{{4}}`}</code></td><td><code>role</code></td><td>Java Full Stack</td></tr>
+          </tbody>
+        </table>
+      </div>
 
-      <h2>Call History</h2>
-      <p>The <strong>Call History</strong> page lists every call with status, duration and outcome. Search matches candidate, phone, agent — and the transcript &amp; summary text, so you can find "everyone who mentioned Kubernetes". Open a call for its full turn-by-turn transcript.</p>
+      <h2>Track delivery</h2>
+      <p>
+        After launch, open the WhatsApp campaign detail page to review recipients and delivery
+        status. Plivo webhooks update statuses such as sent, delivered, read, and failed. Failed
+        recipients can be retried from the campaign detail page when retryable rows exist.
+      </p>
 
-      <h2>Ratings</h2>
-      <p>Each completed call is graded against the agent's rating template within a few minutes. The <strong>Ratings</strong> page shows one row per call with a column per rubric header, plus the overall score. You can re-generate a rating, filter by agent / source, and export to CSV.</p>
+      <h2>Quick send</h2>
+      <p>
+        Use <strong>WhatsApp &gt; Quick send</strong> for a one-off template message that does not need
+        a full CSV campaign.
+      </p>
 
-      <h2>Recordings</h2>
-      <p>If recording is enabled (platform switch <em>and</em> the agent's toggle), the call audio is captured as a stereo file (candidate on one channel, agent on the other) and stored in your S3 bucket. Play it from the <strong>Recordings</strong> page — playback uses a short-lived signed URL, so your bucket stays private.</p>
       <Note type="tip">
-        Configure your S3 bucket under <strong>Settings → Storage</strong> and click <em>Test Connection</em> to validate it.
+        Keep WhatsApp CSV columns human-readable. Clear headers make variable mapping safer before
+        sending to real recipients.
       </Note>
     </>
   );
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// Developer — API Keys & Webhooks  (the detailed page)
+// Call History
 // ════════════════════════════════════════════════════════════════════════════
-export function DocsDeveloper() {
+export function DocsCalls() {
   return (
     <>
-      <Title eyebrow="Developer">API Keys &amp; Webhooks</Title>
+      <Title eyebrow="Results">Call History</Title>
       <Lead>
-        Integrate Veytrix AI with your own systems — your ATS, CRM, Slack, or no-code tools like
-        Zapier and Make. <strong>API keys</strong> authenticate programmatic access to your workspace;
-        <strong> webhooks</strong> push events to you the moment they happen.
+        Call History is the operational record of every voice call. Use it to confirm whether a
+        call was placed, inspect call status, read transcripts, review summaries, and export rows.
       </Lead>
-      <p>Both are managed under <strong>Settings → Developer</strong>.</p>
+
+      <h2>Call History</h2>
+      <p>
+        The <strong>Call History</strong> page lists all calls with status, phone number, provider,
+        agent, duration, started time, summary, and transcript. It is the first place to check when
+        a candidate says they did not receive a call or when a campaign/batch row looks unexpected.
+      </p>
+
+      <h2>Find a call</h2>
+      <ul>
+        <li>Search by call ID, phone number, or candidate name.</li>
+        <li>Filter by provider, currently Plivo.</li>
+        <li>Filter by status such as Completed, Failed, No Answer, Candidate Went Silent, Time Limit Reached, Busy, Running, or Ringing.</li>
+        <li>Use pagination and page size controls for large workspaces.</li>
+        <li>Click a call to open the detail panel with metadata, AI summary, recording, and transcript turns.</li>
+      </ul>
+
+      <h2>Call status meanings</h2>
+      <div className="docs2__table-wrap">
+        <table className="docs2__table">
+          <thead><tr><th>Status</th><th>Meaning</th><th>Next action</th></tr></thead>
+          <tbody>
+            <tr><td>Completed</td><td>The call connected and finished normally.</td><td>Review transcript, summary, rating, and recording if enabled.</td></tr>
+            <tr><td>No Answer</td><td>The candidate did not answer.</td><td>Wait for automatic retry or manually retry from the campaign/batch page.</td></tr>
+            <tr><td>Busy</td><td>The candidate line was busy.</td><td>Retry later.</td></tr>
+            <tr><td>Failed</td><td>The provider or call flow failed.</td><td>Check provider credentials, phone format, and retry.</td></tr>
+            <tr><td>Candidate Went Silent</td><td>The user stayed silent beyond the configured silence timeout.</td><td>Check the agent's silence settings and transcript.</td></tr>
+            <tr><td>Time Limit Reached</td><td>The call hit the total timeout configured on the agent.</td><td>Shorten the prompt or increase timeout if appropriate.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>Export call history</h2>
+      <p>
+        Use <strong>Export CSV</strong> to download the current visible page. If you need more rows,
+        increase the page size or filter to the exact subset before exporting.
+      </p>
+    </>
+  );
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Ratings
+// ════════════════════════════════════════════════════════════════════════════
+export function DocsRatings() {
+  return (
+    <>
+      <Title eyebrow="Results">Ratings</Title>
+      <Lead>
+        Ratings are generated from completed call transcripts using the rating template selected on
+        the agent. Use this page to review scores, reasons, summaries, and exports.
+      </Lead>
+      <h2>Ratings</h2>
+      <p>
+        Each completed call is graded against the agent's rating template. The <strong>Ratings</strong>
+        page shows one row per call with dynamic columns based on the selected template, plus overall
+        rating, remarks, end reason, source, duration, and candidate details.
+      </p>
+
+      <h2>Use the Ratings page</h2>
+      <ul>
+        <li>Filter by agent to see only that agent's rubric columns.</li>
+        <li>Filter by source to separate test calls from campaign calls.</li>
+        <li>Search by candidate name or phone number.</li>
+        <li>Click a row to open the rating drawer with transcript, summary, column reasons, and overall score.</li>
+        <li>Use <strong>Reload</strong> to enqueue rating generation for calls that are still pending.</li>
+        <li>Use the regenerate action on a row when the rubric or rating output needs to be refreshed.</li>
+        <li>Use candidate history to see all rated attempts for the same phone number.</li>
+      </ul>
+
+      <h2>Export ratings</h2>
+      <p>
+        Export ratings to CSV or Google Sheets. Exports respect the current filters, so apply agent,
+        source, and search filters before exporting when you want a focused file.
+      </p>
+    </>
+  );
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Recordings
+// ════════════════════════════════════════════════════════════════════════════
+export function DocsRecordings() {
+  return (
+    <>
+      <Title eyebrow="Results">Recordings</Title>
+      <Lead>
+        Recordings let your team listen back to completed calls when recording is enabled before the
+        call starts. Audio is stored in your configured S3 bucket.
+      </Lead>
+      <h2>Recordings</h2>
+      <p>
+        Recordings appear only when both switches are enabled: the platform-level recording switch
+        and the agent-level <strong>Record Calls</strong> toggle. Audio is stored in your S3 bucket.
+        From the <strong>Recordings</strong> page you can search by candidate, phone, agent, or call ID,
+        then play, copy URL, or download the recording.
+      </p>
+
+      <h2>Enable recordings</h2>
+      <ol className="docs2__steps">
+        <li>Configure S3 under <strong>Settings &gt; Storage</strong>.</li>
+        <li>Enable the platform recording switch if your role has access.</li>
+        <li>Open the agent's <strong>Call</strong> tab.</li>
+        <li>Enable <strong>Record Calls</strong>.</li>
+        <li>Place a new call. Existing calls are not retroactively recorded.</li>
+      </ol>
+
+      <Note type="tip">
+        If a recording is missing, check whether S3 was configured, platform recording was enabled,
+        and the agent's Record Calls toggle was on before the call started.
+      </Note>
+    </>
+  );
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// API Keys
+// ════════════════════════════════════════════════════════════════════════════
+export function DocsApiKeys() {
+  return (
+    <>
+      <Title eyebrow="Developer">API Keys</Title>
+      <Lead>
+        API keys authenticate programmatic access to your Veytrix workspace. Use them when your ATS,
+        CRM, admin panel, or automation service needs to call backend APIs securely.
+      </Lead>
+      <p>API keys are managed under <strong>Settings → Developer → API keys</strong>.</p>
 
       {/* ── API keys ─────────────────────────────────────────────────────── */}
       <h2 id="api-keys">API keys</h2>
@@ -350,13 +1179,23 @@ export function DocsDeveloper() {
         leaks, revoke it from <strong>Settings → Developer</strong> and create a new one. Revocation is
         immediate.
       </Note>
+    </>
+  );
+}
 
-      {/* ── Webhooks ─────────────────────────────────────────────────────── */}
-      <h2 id="webhooks">Webhooks</h2>
+// Webhooks
+export function DocsWebhooks() {
+  return (
+    <>
+      <Title eyebrow="Developer">Webhooks</Title>
+      <Lead>
+        Webhooks push Veytrix events to your URL in real time. Use them to update an ATS, notify a
+        team channel, start an automation, or store completed call and rating results in another system.
+      </Lead>
       <p>
-        A webhook lets Veytrix <strong>push events to your URL</strong> in real time, so you don't have
-        to poll. The instant a call finishes or a rating is ready, we send an HTTP <code>POST</code> with
-        a JSON body to the endpoint you register.
+        Webhooks are managed under <strong>Settings → Developer → Webhooks</strong>. The instant a call
+        finishes or a rating is ready, Veytrix sends an HTTP <code>POST</code> with a JSON body to the
+        endpoint you register.
       </p>
 
       <h3>Events</h3>
@@ -457,6 +1296,23 @@ export function DocsPricing() {
       <h2>Per-minute rate</h2>
       <p>Every plan is billed at <strong>₹4 per call-minute</strong> with a bundled monthly minute allowance. Billing counts answered talk time (from pickup), not ring time.</p>
 
+      <h2>WhatsApp pricing</h2>
+      <p>
+        WhatsApp outbound template messages are billed separately from voice minutes at{" "}
+        <strong>&#8377;0.13 per delivered outbound message</strong>. In Plivo logs this appears as a
+        carrier surcharge of <strong>&#8377;0.13 / unit</strong>, with total amount{" "}
+        <strong>&#8377;0.13</strong> for a one-unit outbound utility message.
+      </p>
+      <div className="docs2__table-wrap">
+        <table className="docs2__table">
+          <thead><tr><th>Channel</th><th>What is billed</th><th>Rate</th><th>Example</th></tr></thead>
+          <tbody>
+            <tr><td>Voice calls</td><td>Answered call talk time</td><td>&#8377;4 / minute</td><td>A 2-minute answered call = &#8377;8</td></tr>
+            <tr><td>WhatsApp</td><td>Outbound delivered template message</td><td>&#8377;0.13 / message</td><td>1 delivered message = &#8377;0.13</td></tr>
+          </tbody>
+        </table>
+      </div>
+
       <h2>Plans</h2>
       <div className="docs2__table-wrap">
         <table className="docs2__table">
@@ -472,6 +1328,23 @@ export function DocsPricing() {
 
       <h2>Tracking spend</h2>
       <p>See your wallet balance, this-month minutes, spend per agent / campaign and a projected runway under <strong>Settings → Usage</strong>. Calling pauses automatically when the monthly allowance is exhausted; top up via <strong>Add more funds</strong>.</p>
+
+      <h2>Add more funds</h2>
+      <p>
+        Use <strong>Add Funds</strong> from the Dashboard or <strong>Add more funds</strong> from usage
+        areas to submit a funding request. The form captures contact name, work email, optional
+        phone, requested amount, and an optional message about expected volume. No payment is taken
+        inside the form; the team follows up and adds funds manually.
+      </p>
+
+      <h2>Before large launches</h2>
+      <ul>
+        <li>Check remaining monthly minutes on the Dashboard.</li>
+        <li>Check wallet balance and current usage under <strong>Settings &gt; Usage</strong>.</li>
+        <li>Confirm the right agent, from number, and CSV before launching a campaign or batch.</li>
+        <li>For WhatsApp campaigns, estimate message cost as recipient count x &#8377;0.13.</li>
+        <li>Remember that answered talk time is what consumes minutes.</li>
+      </ul>
 
       <Note>Bring your own provider keys (Plivo, Gemini, Sarvam, Cartesia, …) under <strong>Settings</strong> to run on your own accounts.</Note>
     </>

@@ -10,12 +10,50 @@ export const COST_PER_MINUTE = 4; // ₹ per minute — single canonical selling
 // invoices. Unified with COST_PER_MINUTE so every surface bills the same rate.
 export const INVOICE_RATE_PER_MIN = COST_PER_MINUTE;
 
+// Per-minute telephony billing rounds every started minute UP (25s = 1 min,
+// 90s = 2 min) — the single rounding policy for the quota gate, wallet,
+// invoices and dashboards so no surface ever disagrees on billed minutes.
 export function minutesFromSeconds(seconds: number | null | undefined): number {
-  return Math.round((seconds ?? 0) / 60);
+  return Math.ceil((seconds ?? 0) / 60);
 }
 
 export function costFromSeconds(seconds: number | null | undefined): number {
   return minutesFromSeconds(seconds) * COST_PER_MINUTE;
+}
+
+export interface OrgBalance {
+  amountPaid: number;
+  spentMinutes: number;
+  spent: number;
+  balance: number;
+  effectiveMinuteAllowance: number;
+}
+
+/**
+ * Single source of truth for an org's prepaid balance — used by the quota
+ * gate, the wallet endpoints and the platform views so they can never drift.
+ *
+ *   amountPaid = plan minutes × rate + wallet top-ups
+ *   spent      = billed minutes this month × rate
+ *   balance    = amountPaid − spent
+ *
+ * `effectiveMinuteAllowance` is the dialing cap the quota gate enforces: the
+ * plan's minutes plus whatever extra full minutes the wallet can buy. A
+ * monthlyMinuteLimit of 0 keeps its existing "unlimited" semantics (returns 0).
+ */
+export function computeOrgBalance(
+  org: { monthlyMinuteLimit: number; walletCredits?: number | null },
+  monthSeconds: number
+): OrgBalance {
+  const walletCredits = org.walletCredits ?? 0;
+  const amountPaid = org.monthlyMinuteLimit * COST_PER_MINUTE + walletCredits;
+  const spentMinutes = minutesFromSeconds(monthSeconds);
+  const spent = spentMinutes * COST_PER_MINUTE;
+  const effectiveMinuteAllowance =
+    org.monthlyMinuteLimit === 0
+      ? 0
+      : org.monthlyMinuteLimit + Math.floor(walletCredits / COST_PER_MINUTE);
+  return { amountPaid, spentMinutes, spent, balance: amountPaid - spent, effectiveMinuteAllowance };
 }
 
 // India Standard Time is a fixed UTC+5:30 offset (no daylight saving), so a
@@ -111,6 +149,12 @@ export function parseYearMonth(ym: string): { year: number; month: number } | nu
 /** Zero-padded "YYYY-MM" key for an IST calendar month. */
 export function yearMonthKey(year: number, month: number): string {
   return `${year}-${String(month + 1).padStart(2, "0")}`;
+}
+
+/** "YYYY-MM" key for the IST month containing `ref` (defaults to now). */
+export function currentIstMonthKey(ref: Date = new Date()): string {
+  const ist = new Date(ref.getTime() + IST_OFFSET_MS);
+  return yearMonthKey(ist.getUTCFullYear(), ist.getUTCMonth());
 }
 
 /**

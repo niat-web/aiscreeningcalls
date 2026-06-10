@@ -1,6 +1,19 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
-import { Menu, Search, X } from "lucide-react";
+import {
+  Activity,
+  BookOpen,
+  Bot,
+  Code2,
+  Flag,
+  IndianRupee,
+  Menu,
+  Plug,
+  Search,
+  Sparkles,
+  Terminal,
+  X
+} from "lucide-react";
 import { BarsLogo } from "@/components/brand/BarsLogo";
 
 // Documentation navigation. Each item is its OWN route/page (multi-page docs,
@@ -18,24 +31,63 @@ export const DOCS_NAV: Array<{ section: string; items: Array<{ to: string; label
     section: "Build",
     items: [
       { to: "/documentation/agents", label: "Agents" },
-      { to: "/documentation/campaigns", label: "Campaigns & Batches" },
-      { to: "/documentation/knowledge-base", label: "Knowledge Base & Templates" },
+      { to: "/documentation/campaigns", label: "Campaigns" },
+      { to: "/documentation/batches", label: "Batches" },
+      { to: "/documentation/knowledge-base", label: "Knowledge Base" },
+      { to: "/documentation/templates", label: "Rating Templates" },
       { to: "/documentation/whatsapp", label: "WhatsApp" }
     ]
   },
   {
+    section: "After Build",
+    items: [
+      { to: "/documentation/agent-types/announcement", label: "Announcement Calls" },
+      { to: "/documentation/agent-types/conversation", label: "Two-way Conversation" }
+    ]
+  },
+  {
     section: "Results",
-    items: [{ to: "/documentation/calls-ratings", label: "Calls, Ratings & Recordings" }]
+    items: [
+      { to: "/documentation/calls", label: "Call History" },
+      { to: "/documentation/ratings", label: "Ratings" },
+      { to: "/documentation/recordings", label: "Recordings" }
+    ]
   },
   {
     section: "Developer",
-    items: [{ to: "/documentation/developer", label: "API Keys & Webhooks" }]
+    items: [
+      { to: "/documentation/api-keys", label: "API Keys" },
+      { to: "/documentation/webhooks", label: "Webhooks" }
+    ]
   },
   {
     section: "Reference",
     items: [{ to: "/documentation/pricing", label: "Pricing" }]
   }
 ];
+
+const DOCS_TOP_NAV = [
+  { to: "/documentation", label: "Documentation", icon: BookOpen, end: true },
+  { to: "/documentation/api-keys", label: "API Reference", icon: Terminal },
+  { to: "/documentation/getting-started", label: "Quickstart", icon: Sparkles },
+  { to: "/documentation/knowledge-base", label: "Knowledge Base", icon: Plug }
+];
+
+const DOCS_UTILITY_LINKS = [
+  { to: "/documentation/api-keys", label: "API Keys", icon: Code2 },
+  { to: "/documentation/calls", label: "Call Status", icon: Activity },
+  { to: "/documentation/pricing", label: "Pricing", icon: IndianRupee },
+  { to: "/agents-readme/documentation", label: "Agent Build Doc", icon: Bot }
+];
+
+const DOCS_SECTION_ICONS: Record<string, typeof BookOpen> = {
+  "Get started": Sparkles,
+  Build: Bot,
+  "After Build": Flag,
+  Results: Activity,
+  Developer: Code2,
+  Reference: IndianRupee
+};
 
 function slugify(text: string): string {
   return text
@@ -80,7 +132,7 @@ export function DocsLayout() {
     : DOCS_NAV;
 
   return (
-    <div className={`docs2${navOpen ? " docs2--nav-open" : ""}`}>
+    <div className={`docs2 docs2--public${navOpen ? " docs2--nav-open" : ""}`}>
       {/* ── Top bar ─────────────────────────────────────────────────────── */}
       <header className="docs2__topbar">
         <button
@@ -110,11 +162,33 @@ export function DocsLayout() {
           <kbd className="docs2__search-kbd">/</kbd>
         </div>
 
+        <div className="docs2__utility-links" aria-label="Documentation shortcuts">
+          {DOCS_UTILITY_LINKS.map(({ to, label, icon: Icon }) => (
+            <Link key={to} to={to} className="docs2__utility-link">
+              <Icon size={16} />
+              <span>{label}</span>
+            </Link>
+          ))}
+        </div>
+
         <div className="docs2__topbar-actions">
-          <Link to="/login" className="docs2__topbar-link">Sign in</Link>
-          <Link to="/register" className="docs2__topbar-cta">Get started</Link>
+          <Link to="/login" className="docs2__topbar-cta">Sign in</Link>
         </div>
       </header>
+
+      <nav className="docs2__tabs" aria-label="Documentation sections">
+        {DOCS_TOP_NAV.map(({ to, label, icon: Icon, end }) => (
+          <NavLink
+            key={to}
+            to={to}
+            end={end}
+            className={({ isActive }) => `docs2__tab${isActive ? " docs2__tab--active" : ""}`}
+          >
+            <Icon size={16} />
+            <span>{label}</span>
+          </NavLink>
+        ))}
+      </nav>
 
       {/* Backdrop for the mobile drawer */}
       <div className="docs2__backdrop" onClick={() => setNavOpen(false)} aria-hidden="true" />
@@ -128,7 +202,13 @@ export function DocsLayout() {
             ) : (
               filteredNav.map((group) => (
                 <div key={group.section} className="docs2__group">
-                  <div className="docs2__group-label">{group.section}</div>
+                  <div className="docs2__group-label">
+                    {(() => {
+                      const SectionIcon = DOCS_SECTION_ICONS[group.section] ?? BookOpen;
+                      return <SectionIcon size={14} aria-hidden="true" />;
+                    })()}
+                    <span>{group.section}</span>
+                  </div>
                   {group.items.map((item) => (
                     <NavLink
                       key={item.to}

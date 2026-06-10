@@ -135,11 +135,15 @@ export default function BatchesPage() {
   const batchOptions = batches.map((b) => ({ value: b.id, label: b.name }));
   const visibleBatches = batchFilter ? batches.filter((b) => b.id === batchFilter) : batches;
 
-  // Stat aggregates are computed over the visible page only. The total card
-  // shows the full filtered count from the server.
-  const successCount = batches.reduce((s, b) => s + b.successCount, 0);
-  const failedCount = batches.reduce((s, b) => s + b.failedCount, 0);
-  const totalItems = batches.reduce((s, b) => s + b.totalItems, 0);
+  // Stat aggregates: org-wide numbers from the server when available;
+  // otherwise sum the visible page (older API responses) and keep the
+  // "(page)" label so the cards aren't misread as org-wide. The total card
+  // always shows the full filtered count from the server.
+  const orgStats = data?.stats;
+  const successCount = orgStats?.successCount ?? batches.reduce((s, b) => s + b.successCount, 0);
+  const failedCount = orgStats?.failedCount ?? batches.reduce((s, b) => s + b.failedCount, 0);
+  const totalItems = orgStats?.totalItems ?? batches.reduce((s, b) => s + b.totalItems, 0);
+  const pageSuffix = orgStats ? "" : " (page)";
 
   function handlePause(batchId: string) {
     pauseBatch.mutate(batchId, {
@@ -182,15 +186,15 @@ export default function BatchesPage() {
         </div>
         <div className="ch-stat">
           <div className="ch-stat__icon ch-stat__icon--green"><CheckCircle size={16} /></div>
-          <div><div className="ch-stat__value">{successCount}</div><div className="ch-stat__label">Successful (page)</div></div>
+          <div><div className="ch-stat__value">{successCount}</div><div className="ch-stat__label">{`Successful${pageSuffix}`}</div></div>
         </div>
         <div className="ch-stat">
           <div className="ch-stat__icon ch-stat__icon--red"><XCircle size={16} /></div>
-          <div><div className="ch-stat__value">{failedCount}</div><div className="ch-stat__label">Failed (page)</div></div>
+          <div><div className="ch-stat__value">{failedCount}</div><div className="ch-stat__label">{`Failed${pageSuffix}`}</div></div>
         </div>
         <div className="ch-stat">
           <div className="ch-stat__icon ch-stat__icon--amber"><Loader size={16} /></div>
-          <div><div className="ch-stat__value">{totalItems}</div><div className="ch-stat__label">Contacts (page)</div></div>
+          <div><div className="ch-stat__value">{totalItems}</div><div className="ch-stat__label">{`Contacts${pageSuffix}`}</div></div>
         </div>
       </div>
 

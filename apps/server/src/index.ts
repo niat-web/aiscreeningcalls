@@ -10,10 +10,14 @@ import { prisma } from "./db/prisma.js";
 import { ensurePlatformAiCredentials, getPlatformOrgId } from "./services/credentials/EnvCredentialSeeder.js";
 import { ensureSystemRatingTemplates } from "./services/ratingTemplate/RatingTemplateSeeder.js";
 import { correctMisclassifiedSilenceTimeouts } from "./workers/ratingWorker.js";
+import { startCampaignScheduler } from "./workers/campaignScheduler.js";
 import { syncOrgOutboundNumber } from "./services/telephony/numberSync.js";
 import { decryptJson } from "./utils/crypto.js";
 import { mapPool } from "./utils/pool.js";
 import type { CredentialConfig } from "./routes/aiCredentials.routes.js";
+import { callQueue } from "./queues/callQueue.js";
+import { ratingQueue } from "./queues/ratingQueue.js";
+import { whatsappQueue } from "./queues/whatsappQueue.js";
 import "./workers/callWorker.js";
 import "./workers/ratingWorker.js";
 import "./workers/whatsappWorker.js";
@@ -23,16 +27,33 @@ import "./workers/whatsappWorker.js";
 // connections by several seconds before falling back.
 dns.setDefaultResultOrder("ipv4first");
 
+// ─── Process-level safety nets ───────────────────────────────────────────────
+// This is a single process that runs LIVE calls. A crash mid-call drops every
+// in-flight conversation and loses its transcript/rating, so we deliberately
+// log loudly and stay up rather than exiting. An error monitor (e.g. Sentry)
+// should hook these handlers to capture the reason/stack for triage.
+process.on("unhandledRejection", (reason) => {
+  console.error("[fatal] Unhandled rejection:", reason);
+  // Sentry.captureException(reason) — wire up an error monitor here.
+});
+process.on("uncaughtException", (err) => {
+  console.error("[fatal] Uncaught exception:", err);
+  // Sentry.captureException(err) — wire up an error monitor here.
+  // Intentionally NOT calling process.exit(): this single process is serving
+  // live calls, and exiting would drop all of them. Log and soldier on.
+});
+
 const groqService = new GroqService();
 const geminiService = new GeminiService();
 
 const app = createApp();
 const server = createServer(app);
 
-createMediaBridgeServer(server);
+// Hold the WebSocketServer instances so graceful shutdown can close them.
+const mediaBridgeWss = createMediaBridgeServer(server);
 // Mount the app-level notification hub on the same HTTP server. Each WS
 // upgrade handler claims its own URL prefix so they coexist cleanly.
-mountNotificationHub(server);
+const notificationWss = mountNotificationHub(server);
 
 // Last-resort upgrade guard. The media-bridge and notification handlers each
 // early-return (WITHOUT closing the socket) for paths they don't own, so an
@@ -266,6 +287,67 @@ server.listen(env.PORT, async () => {
   // Re-prune daily so a long-running process keeps the audit log bounded.
   setInterval(() => void pruneOldAuditEvents(), 24 * 60 * 60 * 1000).unref();
   startKeepAlive();
+  // Poll every 60s for campaigns with a due scheduledStartAt and auto-launch
+  // them via the same start logic the POST /:id/start route uses.
+  startCampaignScheduler();
   await seedDefaultNumbers().catch((err) => console.error("Seed error:", err.message));
   await backfillOutboundNumbers();
 });
+
+// ─── Graceful shutdown ───────────────────────────────────────────────────────
+// On SIGTERM/SIGINT (Fly redeploy, scale-down, or local Ctrl-C) we stop
+// accepting NEW work and drain cleanly: close the HTTP listener, pause the Bull
+// queues so no new jobs start, close the WebSocket servers, then disconnect
+// Prisma and exit 0. Fly's kill_timeout (see fly.toml) gives us ~60s; we add a
+// 30s self-imposed force-exit so a wedged dependency can't hang the box.
+let shuttingDown = false;
+async function gracefulShutdown(signal: string): Promise<void> {
+  if (shuttingDown) return; // ignore a second signal mid-drain
+  shuttingDown = true;
+  console.log(`[shutdown] Received ${signal} — draining…`);
+
+  // Hard backstop: if any of the steps below wedge, force-exit so the platform
+  // doesn't SIGKILL us at an arbitrary point. unref'd so it never keeps the
+  // loop alive on its own.
+  const forceExit = setTimeout(() => {
+    console.error("[shutdown] Force-exit after 30s drain timeout");
+    process.exit(1);
+  }, 30_000);
+  forceExit.unref();
+
+  try {
+    // 1) Stop accepting new HTTP connections (existing ones finish).
+    await new Promise<void>((resolve) => {
+      server.close(() => resolve());
+    });
+
+    // 2) Pause the Bull queues so no new jobs are picked up. pause(true) is
+    //    local-only (this worker stops processing) — exactly what we want
+    //    during a rolling redeploy where another machine keeps serving.
+    await Promise.allSettled([
+      callQueue.pause(true).catch((err) => console.warn(`[shutdown] callQueue pause failed: ${err.message}`)),
+      ratingQueue.pause(true).catch((err) => console.warn(`[shutdown] ratingQueue pause failed: ${err.message}`)),
+      whatsappQueue.pause(true).catch((err) => console.warn(`[shutdown] whatsappQueue pause failed: ${err.message}`))
+    ]);
+
+    // 3) Close the WebSocket servers (media bridge + notification hub).
+    await Promise.allSettled([
+      new Promise<void>((resolve) => mediaBridgeWss.close(() => resolve())),
+      new Promise<void>((resolve) => notificationWss.close(() => resolve()))
+    ]);
+
+    // 4) Disconnect Prisma last so the steps above can still touch the DB.
+    await prisma.$disconnect();
+
+    console.log("[shutdown] Drain complete — exiting cleanly");
+    clearTimeout(forceExit);
+    process.exit(0);
+  } catch (err) {
+    console.error(`[shutdown] Error during drain: ${(err as Error).message}`);
+    clearTimeout(forceExit);
+    process.exit(1);
+  }
+}
+
+process.on("SIGTERM", () => void gracefulShutdown("SIGTERM"));
+process.on("SIGINT", () => void gracefulShutdown("SIGINT"));

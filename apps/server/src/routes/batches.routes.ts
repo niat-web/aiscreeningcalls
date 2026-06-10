@@ -1,11 +1,13 @@
 import { Router } from "express";
+import crypto from "node:crypto";
 import multer from "multer";
 import { requireRoles } from "../middleware/auth.middleware.js";
 import { prisma } from "../db/prisma.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { mapBatch, mapCall } from "../utils/viewModels.js";
 import { parseContactCsv } from "../utils/csv.js";
-import { callQueue } from "../queues/callQueue.js";
+import { callQueue, callJobId, enqueueCallJobsBulk } from "../queues/callQueue.js";
+import { stopCallsForParent } from "../utils/callControl.js";
 import { checkQuota } from "../utils/quota.js";
 import type { CallJobData } from "../workers/callWorker.js";
 
@@ -65,6 +67,30 @@ async function computeOneBatchCounts(batchId: string): Promise<BatchCounts> {
   return counts;
 }
 
+// Org-wide aggregate stats across all batch calls, for the list page's stat
+// cards (mirrors how Call History returns data.stats). successCount /
+// failedCount / totalItems are derived from the Call table in one groupBy so
+// the cards reflect the whole org's batches, not just the visible page.
+async function computeBatchOrgStats(
+  organizationId: string
+): Promise<{ totalItems: number; successCount: number; failedCount: number }> {
+  const grouped = await prisma.call.groupBy({
+    by: ["status"],
+    where: { organizationId, batchId: { not: null } },
+    _count: { _all: true }
+  });
+  let totalItems = 0;
+  let successCount = 0;
+  let failedCount = 0;
+  for (const row of grouped) {
+    const n = row._count._all;
+    totalItems += n;
+    if (row.status === "completed") successCount += n;
+    else if (["failed", "no-answer", "busy"].includes(row.status)) failedCount += n;
+  }
+  return { totalItems, successCount, failedCount };
+}
+
 // ─── List batches ─────────────────────────────────────────────────────────────
 batchRoutes.get(
   "/",
@@ -109,7 +135,10 @@ batchRoutes.get(
       res.json(rows);
       return;
     }
-    res.json({ rows, total, page, limit });
+    // ADD an org-wide aggregate stats object for the list page's stat cards.
+    // Existing fields are untouched.
+    const stats = await computeBatchOrgStats(orgId);
+    res.json({ rows, total, page, limit, stats });
   })
 );
 
@@ -226,7 +255,38 @@ batchRoutes.delete(
       return;
     }
 
+    // Cascade-delete the batch's calls and their child records, mirroring the
+    // campaign DELETE. Call.batchId is a plain field (no Prisma relation), so
+    // deleting the batch alone would orphan every Call/CallTurn/CallRating that
+    // referenced it. callIds lists can be large (10k+ on a big batch), so chunk
+    // the child deleteManys by 500 to stay under Mongo's query-size limits.
+    const callIds = (
+      await prisma.call.findMany({ where: { batchId }, select: { id: true } })
+    ).map((c) => c.id);
+
+    const CHUNK = 500;
+    for (let i = 0; i < callIds.length; i += CHUNK) {
+      const ids = callIds.slice(i, i + CHUNK);
+      await prisma.callRating.deleteMany({ where: { callId: { in: ids } } });
+      await prisma.callTurn.deleteMany({ where: { callId: { in: ids } } });
+    }
+    await prisma.call.deleteMany({ where: { batchId } });
     await prisma.batch.delete({ where: { id: batchId } });
+
+    // Best-effort: drop any still-queued/delayed/paused dial jobs for these
+    // calls so a deleted batch never fires a call after the fact. Deterministic
+    // job ids let us remove them precisely by id.
+    void Promise.allSettled(
+      callIds.map(async (id) => {
+        try {
+          const job = await callQueue.getJob(callJobId(id));
+          if (job) await job.remove();
+        } catch {
+          /* best-effort */
+        }
+      })
+    );
+
     res.status(204).send();
   })
 );
@@ -288,20 +348,20 @@ batchRoutes.post(
       where: { batchId, status: "pending" }
     });
 
-    for (const item of items) {
-      await prisma.call.create({
-        data: {
-          organizationId: req.auth!.organizationId,
-          agentId: batch.agentId,
-          batchId: batch.id,
-          targetName: item.name,
-          targetPhone: item.phone,
-          targetEmail: item.email ?? null,
-          telephonyProvider: batch.telephonyProvider,
-          status: "pending"
-        }
-      });
-    }
+    // Bulk-insert the pending rows in one round-trip instead of N awaited
+    // creates (which blocked the request for seconds on large uploads).
+    await prisma.call.createMany({
+      data: items.map((item) => ({
+        organizationId: req.auth!.organizationId,
+        agentId: batch.agentId,
+        batchId: batch.id,
+        targetName: item.name,
+        targetPhone: item.phone,
+        targetEmail: item.email ?? null,
+        telephonyProvider: batch.telephonyProvider,
+        status: "pending"
+      }))
+    });
 
     await prisma.batch.update({
       where: { id: batchId },
@@ -370,44 +430,50 @@ batchRoutes.post(
       // don't double-dial the same phones.
       await prisma.call.deleteMany({ where: { batchId, status: "pending" } });
 
+      // Reset the final-retry flag so a fresh run can sweep unreachable
+      // candidates again after it completes.
       await prisma.batch.update({
         where: { id: batchId },
-        data: { status: "active", totalItems: items.length }
+        data: { status: "active", totalItems: items.length, finalRetryDone: false }
       });
 
-      let queued = 0;
-      for (const item of items) {
-        const call = await prisma.call.create({
+      // Create all Call rows + enqueue all jobs in BULK. Pre-generate ids so
+      // createMany + the bulk enqueue need no re-fetch, and the deterministic
+      // job id ("call:<id>") de-dupes against any leftover job.
+      const orgId = req.auth!.organizationId;
+      const callRows = items.map((item) => ({
+        id: crypto.randomUUID(),
+        organizationId: orgId,
+        agentId: batch.agentId,
+        batchId: batch.id,
+        targetName: item.name,
+        targetPhone: item.phone,
+        targetEmail: item.email ?? null,
+        telephonyProvider: batch.telephonyProvider,
+        status: "queued",
+        startedAt: new Date()
+      }));
+      await prisma.call.createMany({ data: callRows });
+
+      await enqueueCallJobsBulk(
+        callRows.map((row) => ({
           data: {
-            organizationId: req.auth!.organizationId,
+            callId: row.id,
+            organizationId: orgId,
             agentId: batch.agentId,
-            batchId: batch.id,
-            targetName: item.name,
-            targetPhone: item.phone,
-            targetEmail: item.email ?? null,
-            telephonyProvider: batch.telephonyProvider,
-            status: "queued",
-            startedAt: new Date()
+            to: row.targetPhone,
+            from: batch.fromNumber,
+            provider: batch.telephonyProvider
+          } satisfies CallJobData,
+          opts: {
+            attempts: 3,
+            backoff: { type: "fixed" as const, delay: 5 * 60 * 1000 },
+            removeOnComplete: 100,
+            removeOnFail: 200
           }
-        });
-
-        const jobData: CallJobData = {
-          callId: call.id,
-          organizationId: req.auth!.organizationId,
-          agentId: batch.agentId,
-          to: item.phone,
-          from: batch.fromNumber,
-          provider: batch.telephonyProvider
-        };
-
-        await callQueue.add(jobData, {
-          attempts: 3,
-          backoff: { type: "fixed", delay: 5 * 60 * 1000 },
-          removeOnComplete: 100,
-          removeOnFail: 200
-        });
-        queued++;
-      }
+        }))
+      );
+      const queued = callRows.length;
 
       res.json({ message: `Batch started. ${queued} call(s) queued.`, queued });
       return;
@@ -427,39 +493,38 @@ batchRoutes.post(
       return;
     }
 
+    // Reset the final-retry flag so this fresh run can sweep again on completion.
     await prisma.batch.update({
       where: { id: batchId },
-      data: { status: "active", totalItems: pending.length }
+      data: { status: "active", totalItems: pending.length, finalRetryDone: false }
     });
 
-    let queued = 0;
-    for (const call of pending) {
-      const targetPhone = call.targetPhone;
-      const agentId = call.agentId ?? batch.agentId;
-      if (!targetPhone || !agentId) continue;
-
-      await prisma.call.update({
-        where: { id: call.id },
+    const launchable = pending.filter((c) => c.targetPhone && (c.agentId ?? batch.agentId));
+    if (launchable.length > 0) {
+      await prisma.call.updateMany({
+        where: { id: { in: launchable.map((c) => c.id) } },
         data: { status: "queued", startedAt: new Date() }
       });
-
-      const jobData: CallJobData = {
-        callId: call.id,
-        organizationId: call.organizationId,
-        agentId,
-        to: targetPhone,
-        from: batch.fromNumber,
-        provider: batch.telephonyProvider
-      };
-
-      await callQueue.add(jobData, {
-        attempts: 3,
-        backoff: { type: "fixed", delay: 5 * 60 * 1000 },
-        removeOnComplete: 100,
-        removeOnFail: 200
-      });
-      queued++;
+      await enqueueCallJobsBulk(
+        launchable.map((call) => ({
+          data: {
+            callId: call.id,
+            organizationId: call.organizationId,
+            agentId: call.agentId ?? batch.agentId,
+            to: call.targetPhone as string,
+            from: batch.fromNumber,
+            provider: batch.telephonyProvider
+          } satisfies CallJobData,
+          opts: {
+            attempts: 3,
+            backoff: { type: "fixed" as const, delay: 5 * 60 * 1000 },
+            removeOnComplete: 100,
+            removeOnFail: 200
+          }
+        }))
+      );
     }
+    const queued = launchable.length;
 
     res.json({ message: `Batch started. ${queued} call(s) queued.`, queued });
   })
@@ -492,6 +557,35 @@ batchRoutes.post(
   })
 );
 
+// ─── Stop batch NOW ───────────────────────────────────────────────────────────
+// Hard stop, stronger than pause: drop every still-queued/delayed dial job,
+// mark all pending/queued/paused calls "canceled", AND hang up any call that's
+// already ringing / in-progress via its providerCallId. The parent is left
+// "paused" so the dashboard reflects that it was intentionally halted. Plain
+// pause only flips the DB flag — in-flight calls keep billing until they end
+// on their own; this endpoint cuts them immediately.
+batchRoutes.post(
+  "/:batchId/stop",
+  requireRoles(["admin", "manager"]),
+  asyncHandler(async (req, res) => {
+    const batchId = String(req.params.batchId);
+    const batch = await prisma.batch.findUnique({ where: { id: batchId } });
+
+    if (!batch || batch.organizationId !== req.auth!.organizationId) {
+      res.status(404).json({ message: "Batch not found." });
+      return;
+    }
+
+    const result = await stopCallsForParent({ batchId });
+    await prisma.batch.update({ where: { id: batchId }, data: { status: "paused" } });
+
+    res.json({
+      message: `Batch stopped. ${result.canceled} pending call(s) canceled, ${result.hungUp} live call(s) hung up.`,
+      ...result
+    });
+  })
+);
+
 // ─── Resume batch ─────────────────────────────────────────────────────────────
 // Resuming re-queues any calls that were marked "paused" by the worker while
 // the batch was paused. Bull will pick them up sequentially as usual.
@@ -519,35 +613,43 @@ batchRoutes.post(
       return;
     }
 
-    await prisma.batch.update({ where: { id: batchId }, data: { status: "active" } });
+    // Reset the final-retry flag so the post-resume completion can sweep again.
+    await prisma.batch.update({
+      where: { id: batchId },
+      data: { status: "active", finalRetryDone: false }
+    });
 
     // Re-queue all calls that were skipped while this batch was paused.
     const skipped = await prisma.call.findMany({
       where: { batchId, status: "paused" }
     });
-    let requeued = 0;
-    for (const call of skipped) {
-      const targetPhone = call.targetPhone;
-      const agentId = call.agentId ?? batch.agentId;
-      if (!targetPhone || !agentId) continue;
-      const jobData: CallJobData = {
-        callId: call.id,
-        organizationId: call.organizationId,
-        studentId: call.studentId ?? undefined,
-        agentId,
-        to: targetPhone,
-        from: batch.fromNumber,
-        provider: batch.telephonyProvider
-      };
-      await prisma.call.update({ where: { id: call.id }, data: { status: "queued" } });
-      await callQueue.add(jobData, {
-        attempts: 3,
-        backoff: { type: "fixed", delay: 5 * 60 * 1000 },
-        removeOnComplete: 100,
-        removeOnFail: 200
+    const resumable = skipped.filter((c) => c.targetPhone && (c.agentId ?? batch.agentId));
+    if (resumable.length > 0) {
+      await prisma.call.updateMany({
+        where: { id: { in: resumable.map((c) => c.id) } },
+        data: { status: "queued" }
       });
-      requeued++;
+      await enqueueCallJobsBulk(
+        resumable.map((call) => ({
+          data: {
+            callId: call.id,
+            organizationId: call.organizationId,
+            studentId: call.studentId ?? undefined,
+            agentId: call.agentId ?? batch.agentId,
+            to: call.targetPhone as string,
+            from: batch.fromNumber,
+            provider: batch.telephonyProvider
+          } satisfies CallJobData,
+          opts: {
+            attempts: 3,
+            backoff: { type: "fixed" as const, delay: 5 * 60 * 1000 },
+            removeOnComplete: 100,
+            removeOnFail: 200
+          }
+        }))
+      );
     }
+    const requeued = resumable.length;
 
     res.json({ message: `Batch resumed. ${requeued} call(s) re-queued.` });
   })
@@ -603,52 +705,48 @@ batchRoutes.post(
     }
 
     // Flip the batch back to "active" so the worker doesn't skip these calls
-    // when they fire. (After they all settle, the auto-completion check will
-    // mark it Completed again.)
-    if (batch.status !== "active") {
-      await prisma.batch.update({ where: { id: batchId }, data: { status: "active" } });
+    // when they fire, and reset the final-retry flag so the auto-pass can sweep
+    // again after these manual retries settle. (After they all settle, the
+    // auto-completion check marks it Completed again.)
+    if (batch.status !== "active" || batch.finalRetryDone) {
+      await prisma.batch.update({
+        where: { id: batchId },
+        data: { status: "active", finalRetryDone: false }
+      });
     }
 
-    let requeued = 0;
-    for (const call of retryable) {
-      const targetPhone = call.targetPhone;
-      const agentId = call.agentId ?? batch.agentId;
-      if (!targetPhone || !agentId) continue;
-
-      // Reset to "queued" + clear the final-retry marker so this becomes a
-      // fresh manual attempt (and the auto pass guard doesn't refuse to run
-      // again later if needed). Also clear any prior error message.
-      await prisma.call.update({
-        where: { id: call.id },
-        data: {
-          status: "queued",
-          subStatus: null,
-          startedAt: new Date(),
-          endedAt: null,
-          errorMessage: null
-        }
+    const eligible = retryable.filter((c) => c.targetPhone && (c.agentId ?? batch.agentId));
+    if (eligible.length > 0) {
+      // Reset to "queued" + clear the final-retry marker so these become fresh
+      // manual attempts (and the auto pass guard doesn't refuse to run again
+      // later). Also clear any prior error message.
+      await prisma.call.updateMany({
+        where: { id: { in: eligible.map((c) => c.id) } },
+        data: { status: "queued", subStatus: null, startedAt: new Date(), endedAt: null, errorMessage: null }
       });
-
-      const jobData: CallJobData = {
-        callId: call.id,
-        organizationId: call.organizationId,
-        studentId: call.studentId ?? undefined,
-        agentId,
-        to: targetPhone,
-        from: batch.fromNumber,
-        provider: batch.telephonyProvider
-      };
-
-      // attempts: 3 with 5-min backoff — matches the original /start flow so
-      // a retried call gets Bull-level retries too if a transient dial fails.
-      await callQueue.add(jobData, {
-        attempts: 3,
-        backoff: { type: "fixed", delay: 5 * 60 * 1000 },
-        removeOnComplete: 100,
-        removeOnFail: 200
-      });
-      requeued++;
+      await enqueueCallJobsBulk(
+        eligible.map((call) => ({
+          data: {
+            callId: call.id,
+            organizationId: call.organizationId,
+            studentId: call.studentId ?? undefined,
+            agentId: call.agentId ?? batch.agentId,
+            to: call.targetPhone as string,
+            from: batch.fromNumber,
+            provider: batch.telephonyProvider
+          } satisfies CallJobData,
+          // attempts: 3 with 5-min backoff — matches the original /start flow so
+          // a retried call gets Bull-level retries too if a transient dial fails.
+          opts: {
+            attempts: 3,
+            backoff: { type: "fixed" as const, delay: 5 * 60 * 1000 },
+            removeOnComplete: 100,
+            removeOnFail: 200
+          }
+        }))
+      );
     }
+    const requeued = eligible.length;
 
     res.json({ message: `Retrying ${requeued} call(s).`, requeued });
   })

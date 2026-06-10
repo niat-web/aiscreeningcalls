@@ -23,6 +23,9 @@ export default function CampaignCreatePage() {
   const [agentId, setAgentId] = useState("");
   const [telephonyProvider, setTelephonyProvider] = useState("plivo");
   const [fromNumberPhone, setFromNumberPhone] = useState(numbers[0]?.phoneNumber ?? "");
+  // Optional scheduled start. Held as the raw datetime-local string ("" = none)
+  // and converted to ISO only when sending.
+  const [scheduledStartAt, setScheduledStartAt] = useState("");
 
   // Update defaults when data loads
   // Default the from-number to the first available once it loads. The agent is
@@ -39,12 +42,20 @@ export default function CampaignCreatePage() {
       return;
     }
 
+    // datetime-local gives a local-time string with no zone; converting via the
+    // Date constructor yields the correct absolute ISO instant. Only sent when set.
+    const scheduledIso =
+      scheduledStartAt && !Number.isNaN(new Date(scheduledStartAt).getTime())
+        ? new Date(scheduledStartAt).toISOString()
+        : undefined;
+
     createCampaign.mutate(
       {
         name: name.trim(),
         agentId,
         telephonyProvider,
-        fromNumber: fromNumberPhone
+        fromNumber: fromNumberPhone,
+        ...(scheduledIso ? { scheduledStartAt: scheduledIso } : {})
       },
       {
         onSuccess: (campaign) => {
@@ -94,6 +105,17 @@ export default function CampaignCreatePage() {
                 </option>
               ))}
             </Select>
+          </label>
+          <label className="field">
+            <span>Schedule start (optional)</span>
+            <Input
+              type="datetime-local"
+              value={scheduledStartAt}
+              onChange={(e) => setScheduledStartAt(e.target.value)}
+            />
+            <span style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>
+              Leave empty to launch manually after saving.
+            </span>
           </label>
         </div>
         <div className="actions-inline actions-inline--split">

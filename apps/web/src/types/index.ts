@@ -148,6 +148,10 @@ export interface CampaignRecord {
   failedStudents: number;
   pendingStudents: number;
   createdAt: string;
+  // Optional scheduled start (ISO). Set when the campaign was created with a
+  // "Schedule start" time. Defensive (`?`) so the UI degrades gracefully
+  // against API responses that don't include it.
+  scheduledStartAt?: string | null;
 }
 
 export interface BatchRecord {

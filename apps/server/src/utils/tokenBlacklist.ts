@@ -83,7 +83,16 @@ function getClient(): Redis {
 export async function addToBlacklist(jti: string, ttlSeconds: number): Promise<void> {
   if (!jti) return;
   const c = getClient();
-  if (!isReady) return;
+  if (!isReady) {
+    // Don't silently swallow the revocation. The caller (logout / password
+    // change) also bumps the user's tokenVersion, which invalidates the token
+    // regardless, but ops should still see that the blacklist couldn't record
+    // it so a Redis outage is visible.
+    console.warn(
+      `[tokenBlacklist] Redis not ready — skipped blacklisting jti=${jti}. Token is still revoked via tokenVersion bump.`
+    );
+    return;
+  }
   const ttl = Math.max(60, Math.floor(ttlSeconds));
   try {
     await c.set(`${KEY_PREFIX}${jti}`, "1", "EX", ttl);

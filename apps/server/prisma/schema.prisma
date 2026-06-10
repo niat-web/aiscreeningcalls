@@ -25,6 +25,11 @@ model Organization {
   // request is fulfilled. Optional so pre-existing org documents read cleanly;
   // code treats a missing value as 0.
   walletCredits      Float?    @default(0)
+  // Quota-alert dedupe: the highest usage threshold (e.g. 80, 100) already
+  // alerted for, and which IST month ("YYYY-MM") it applies to — resets when
+  // the month rolls over.
+  lastQuotaAlertPct   Int      @default(0)
+  lastQuotaAlertMonth String?
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
   users          User[]
@@ -104,6 +109,9 @@ model User {
   role            String       @default("admin")
   isActive        Boolean      @default(true)
   isPlatformAdmin Boolean      @default(false) // cross-org super-admin
+  // Bumped to invalidate every outstanding JWT for this account (logout
+  // everywhere / forced re-auth after a security-sensitive change).
+  tokenVersion    Int          @default(0)
   // Per-account UI theme preference, applied on every login. "light" | "dark".
   theme           String       @default("light")
   createdAt       DateTime     @default(now())
@@ -292,6 +300,9 @@ model Campaign {
   // Optional future start — when set, /start delays every job until this
   // instant (scheduled campaign launch).
   scheduledStartAt  DateTime?
+  // True once the end-of-window final retry sweep has run for this campaign,
+  // so it never fires twice.
+  finalRetryDone    Boolean      @default(false)
   // A/B testing: optional second agent + the percentage of students routed to
   // it (0 = no split / single agent).
   variantAgentId    String?
@@ -336,6 +347,9 @@ model Batch {
   processedItems    Int          @default(0)
   successCount      Int          @default(0)
   failedCount       Int          @default(0)
+  // True once the end-of-window final retry sweep has run for this batch,
+  // so it never fires twice.
+  finalRetryDone    Boolean      @default(false)
   createdAt         DateTime     @default(now())
   updatedAt         DateTime     @updatedAt
 }
@@ -375,6 +389,9 @@ model Call {
   errorCode         String?
   errorMessage      String?
   ratingStatus      String       @default("pending") // pending | rated | failed | skipped
+  // How many times the rating worker has attempted this call — lets the
+  // worker stop retrying permanently-failing transcripts.
+  ratingAttempts    Int          @default(0)
   createdAt         DateTime     @default(now())
   updatedAt         DateTime     @updatedAt
   turns             CallTurn[]
@@ -396,6 +413,10 @@ model Call {
   // campaign workflows) — "any pending call in this batch/campaign?".
   @@index([batchId, status])
   @@index([campaignId, status])
+  // Covers org-scoped per-agent usage/invoice aggregations over a date range.
+  @@index([organizationId, agentId, startedAt])
+  // Covers org-scoped batch progress queries filtered by status.
+  @@index([organizationId, batchId, status])
 }
 
 model CallRating {
@@ -460,6 +481,22 @@ model Voice {
   isDefault      Boolean      @default(false)
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
+}
+
+// Append-only ledger of wallet credit movements (super-admin top-ups and
+// absolute adjustments) so every balance change is auditable. `balanceAfter`
+// snapshots Organization.walletCredits right after the write.
+model WalletTransaction {
+  id             String   @id @default(uuid()) @map("_id")
+  organizationId String
+  type           String   // topup | adjustment
+  amount         Float
+  balanceAfter   Float?
+  note           String?
+  createdById    String?
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, createdAt])
 }
 
 model AuditEvent {

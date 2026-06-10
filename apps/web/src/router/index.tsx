@@ -2,13 +2,34 @@ import { lazy } from "react";
 import { Navigate, createBrowserRouter } from "react-router-dom";
 import { ProtectedRoutes } from "./protected-routes";
 import { RoleGuard } from "./role-guard";
+import { DocsLayout } from "@/pages/documentation/DocsLayout";
+import {
+  DocsAgents,
+  DocsAnnouncementAgent,
+  DocsApiKeys,
+  DocsBatches,
+  DocsCalls,
+  DocsCampaigns,
+  DocsConversationAgent,
+  DocsGettingStarted,
+  DocsIntro,
+  DocsKnowledge,
+  DocsPricing,
+  DocsRatings,
+  DocsRecordings,
+  DocsTemplates,
+  DocsWebhooks,
+  DocsWhatsapp
+} from "@/pages/documentation/DocsContent";
 
-// All page components are lazy-loaded so each route ships as its own chunk.
+// Most page components are lazy-loaded so each route ships as its own chunk.
 // The browser only downloads the code for the route the user actually visits
 // (previously the entire app — every page, including the heavy public landing
 // page — shipped in a single bundle on first paint). Suspense boundaries live
 // in App.tsx (catch-all for public routes) and AppLayout (keeps the sidebar
 // persistent while an authenticated page chunk loads).
+// Documentation is imported eagerly so docs navigation swaps content inside the
+// mounted docs shell without a first-click Suspense flash.
 const LandingPage = lazy(() => import("@/pages/LandingPage"));
 const LoginPage = lazy(() => import("@/pages/auth/LoginPage"));
 const RegisterPage = lazy(() => import("@/pages/auth/RegisterPage"));
@@ -42,40 +63,6 @@ const AddMoreFundsPage = lazy(() => import("@/pages/funds/AddMoreFundsPage"));
 const SettingsPage = lazy(() => import("@/pages/settings/SettingsPage"));
 const NotFoundPage = lazy(() => import("@/pages/NotFoundPage"));
 
-// Documentation is a multi-page section sharing one DocsLayout + DocsContent
-// module. Named exports are adapted to the default-export shape React.lazy
-// expects. They resolve to a single shared "docs" chunk.
-const DocsLayout = lazy(() =>
-  import("@/pages/documentation/DocsLayout").then((m) => ({ default: m.DocsLayout }))
-);
-const DocsIntro = lazy(() =>
-  import("@/pages/documentation/DocsContent").then((m) => ({ default: m.DocsIntro }))
-);
-const DocsGettingStarted = lazy(() =>
-  import("@/pages/documentation/DocsContent").then((m) => ({ default: m.DocsGettingStarted }))
-);
-const DocsAgents = lazy(() =>
-  import("@/pages/documentation/DocsContent").then((m) => ({ default: m.DocsAgents }))
-);
-const DocsCampaigns = lazy(() =>
-  import("@/pages/documentation/DocsContent").then((m) => ({ default: m.DocsCampaigns }))
-);
-const DocsKnowledge = lazy(() =>
-  import("@/pages/documentation/DocsContent").then((m) => ({ default: m.DocsKnowledge }))
-);
-const DocsWhatsapp = lazy(() =>
-  import("@/pages/documentation/DocsContent").then((m) => ({ default: m.DocsWhatsapp }))
-);
-const DocsCalls = lazy(() =>
-  import("@/pages/documentation/DocsContent").then((m) => ({ default: m.DocsCalls }))
-);
-const DocsDeveloper = lazy(() =>
-  import("@/pages/documentation/DocsContent").then((m) => ({ default: m.DocsDeveloper }))
-);
-const DocsPricing = lazy(() =>
-  import("@/pages/documentation/DocsContent").then((m) => ({ default: m.DocsPricing }))
-);
-
 export const router = createBrowserRouter([
   {
     path: "/",
@@ -88,6 +75,10 @@ export const router = createBrowserRouter([
   {
     path: "/register",
     element: <RegisterPage />
+  },
+  {
+    path: "/agents-readme/documentation",
+    element: <AgentsReadmePage />
   },
   {
     element: <ProtectedRoutes />,
@@ -164,20 +155,23 @@ export const router = createBrowserRouter([
       { index: true, element: <DocsIntro /> },
       { path: "getting-started", element: <DocsGettingStarted /> },
       { path: "agents", element: <DocsAgents /> },
+      { path: "agent-types/announcement", element: <DocsAnnouncementAgent /> },
+      { path: "agent-types/conversation", element: <DocsConversationAgent /> },
       { path: "campaigns", element: <DocsCampaigns /> },
+      { path: "batches", element: <DocsBatches /> },
       { path: "knowledge-base", element: <DocsKnowledge /> },
+      { path: "templates", element: <DocsTemplates /> },
       { path: "whatsapp", element: <DocsWhatsapp /> },
-      { path: "calls-ratings", element: <DocsCalls /> },
-      { path: "developer", element: <DocsDeveloper /> },
+      { path: "calls", element: <DocsCalls /> },
+      { path: "ratings", element: <DocsRatings /> },
+      { path: "recordings", element: <DocsRecordings /> },
+      { path: "api-keys", element: <DocsApiKeys /> },
+      { path: "webhooks", element: <DocsWebhooks /> },
+      { path: "calls-ratings", element: <Navigate to="/documentation/calls" replace /> },
+      { path: "developer", element: <Navigate to="/documentation/api-keys" replace /> },
       { path: "pricing", element: <DocsPricing /> },
       // Legacy link target kept working → new pricing page.
       { path: "pricing-cost", element: <Navigate to="/documentation/pricing" replace /> }
-    ]
-  },
-  {
-    element: <ProtectedRoutes withLayout={false} />,
-    children: [
-      { path: "/agents-readme/documentation", element: <AgentsReadmePage /> }
     ]
   },
   {

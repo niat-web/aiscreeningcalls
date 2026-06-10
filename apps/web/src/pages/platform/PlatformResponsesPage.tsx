@@ -65,11 +65,13 @@ export default function PlatformResponsesPage() {
       return;
     }
     const { orgId, orgLabel } = fundsModal;
+    // Additive top-up — the server increments the existing balance and records
+    // a wallet-transaction ledger row (no lost concurrent updates).
     updateOrg.mutate(
-      { orgId, payload: { walletCredits: amount } },
+      { orgId, payload: { addWalletCredits: amount } },
       {
         onSuccess: () => {
-          toast.success(`Wallet set to ${inr(amount)} for ${orgLabel}.`);
+          toast.success(`Added ${inr(amount)} to ${orgLabel}'s wallet.`);
           setFundsModal(null);
         },
         onError: () => toast.error("Failed to update the wallet.")
@@ -189,16 +191,19 @@ export default function PlatformResponsesPage() {
         title="Add funds to wallet"
         description={
           fundsModal
-            ? `Set the wallet balance (₹) for "${fundsModal.orgLabel}". This becomes the organization's available funds.`
+            ? `Top up the wallet for "${fundsModal.orgLabel}". This amount is ADDED to the organization's current balance.`
             : undefined
         }
-        confirmLabel="Save balance"
+        confirmLabel="Add funds"
         isLoading={updateOrg.isPending}
         onConfirm={confirmFunds}
         onCancel={() => setFundsModal(null)}
       >
         <label className="field" style={{ marginTop: 4 }}>
-          <span>Wallet balance (₹)</span>
+          {/* The org's current balance isn't available on the lead row, so the
+              field is labelled as an additive top-up to avoid ambiguity with
+              the old "set absolute balance" behaviour. */}
+          <span>Amount to ADD (₹)</span>
           <Input
             type="number"
             min={0}

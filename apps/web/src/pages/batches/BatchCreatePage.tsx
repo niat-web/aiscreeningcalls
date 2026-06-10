@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { Download, FileText, X, Upload, Rocket, Zap, RotateCcw, PauseCircle, Star, Info } from "lucide-react";
+import { Download, ExternalLink, FileText, X, Upload, Rocket, Zap, RotateCcw, PauseCircle, Star, Info } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
@@ -11,6 +11,9 @@ import { useAgents } from "@/hooks/useAgents";
 import { useNumbers } from "@/hooks/useNumbers";
 import { useCreateBatch, useStartBatch, useUploadBatchItems } from "@/hooks/useBatches";
 import { toast } from "@/components/ui/Toast";
+
+const BATCH_PREP_SHEET_URL =
+  "https://docs.google.com/spreadsheets/d/1LqE2BFFbX0QynGE-4QntNlzgp3MxbOgx1mx76ov_x_g/edit?gid=1488838885#gid=1488838885";
 
 export default function BatchCreatePage() {
   const navigate = useNavigate();
@@ -219,15 +222,27 @@ export default function BatchCreatePage() {
         </Card>
         <div className="template-hint">
           <span>New here? Use this template to format your CSV correctly.</span>
-          <a
-            href="/batch-template.csv"
-            download="batch-template.csv"
-            className="template-hint__link"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <Download size={13} />
-            <span>Download CSV template</span>
-          </a>
+          <div className="template-hint__actions">
+            <a
+              href={BATCH_PREP_SHEET_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="template-hint__link"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <ExternalLink size={13} />
+              <span>Open sheet to prepare</span>
+            </a>
+            <a
+              href="/batch-template.csv"
+              download="batch-template.csv"
+              className="template-hint__link"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <Download size={13} />
+              <span>Download CSV template</span>
+            </a>
+          </div>
         </div>
         <div className="actions-inline actions-inline--split">
           <Button onClick={() => navigate("/batches")} disabled={isWorking}>

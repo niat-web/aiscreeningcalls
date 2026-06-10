@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Plus, Trash2, BookText, Pencil, X, Upload } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Input } from "@/components/ui/Input";
 import { ListSearch } from "@/components/ui/ListSearch";
 import { Textarea } from "@/components/ui/Textarea";
@@ -32,6 +33,9 @@ export default function KnowledgeBasePage() {
   const [content, setContent] = useState("");
   const [sourceFileName, setSourceFileName] = useState("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Delete-confirmation state (in-app ConfirmDialog instead of window.confirm).
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
 
   // Client-side search across name + description. Knowledge bases stay small
   // (typically <30 per org) so in-memory filter is the right tool.
@@ -145,11 +149,17 @@ export default function KnowledgeBasePage() {
     }
   }
 
-  function handleDelete(id: string, kbName: string) {
-    if (!window.confirm(`Delete "${kbName}"? It will be unlinked from any agents using it.`)) return;
-    deleteKb.mutate(id, {
-      onSuccess: () => toast.success("Knowledge base deleted."),
-      onError: () => toast.error("Failed to delete knowledge base.")
+  function handleConfirmDelete() {
+    if (!pendingDelete) return;
+    deleteKb.mutate(pendingDelete.id, {
+      onSuccess: () => {
+        setPendingDelete(null);
+        toast.success("Knowledge base deleted.");
+      },
+      onError: () => {
+        setPendingDelete(null);
+        toast.error("Failed to delete knowledge base.");
+      }
     });
   }
 
@@ -253,7 +263,7 @@ export default function KnowledgeBasePage() {
                       <button
                         type="button"
                         title="Delete knowledge base"
-                        onClick={() => handleDelete(kb.id, kb.name)}
+                        onClick={() => setPendingDelete({ id: kb.id, name: kb.name })}
                         disabled={deleteKb.isPending}
                         style={{ ...iconBtnStyle, marginLeft: 6, color: "#b91c1c" }}
                       >
@@ -267,6 +277,18 @@ export default function KnowledgeBasePage() {
           </div>
         </Card>
       ) : null}
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        tone="danger"
+        title={`Delete "${pendingDelete?.name ?? "this knowledge base"}"?`}
+        description="It will be unlinked from any agents using it. This cannot be undone."
+        confirmLabel="Delete knowledge base"
+        cancelLabel="Cancel"
+        isLoading={deleteKb.isPending}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setPendingDelete(null)}
+      />
 
       {/* Right-side drawer for create / edit (opens when a row is clicked) */}
       {showForm

@@ -3,6 +3,13 @@ import { prisma } from "../db/prisma.js";
 import { ratingService } from "../services/rating/RatingService.js";
 
 const BATCH_SIZE = 20;
+// How many calls a single tick will enqueue at most — drain bigger backlogs in
+// pages of BATCH_SIZE up to this cap so one tick can clear a sizeable queue
+// without holding Redis hostage with an unbounded scan.
+const MAX_PER_TICK = 200;
+// Failed calls are auto-retried up to this many attempts before being left
+// alone (matches the "give up on permanently-failing transcripts" policy).
+const MAX_RATING_ATTEMPTS = 3;
 
 // Process up to 3 rating jobs concurrently (OpenAI rate-limit friendly)
 ratingQueue.process(3, async (job) => {
@@ -85,19 +92,26 @@ ratingQueue.on("stalled", (job) => {
  * Returns the number of jobs enqueued.
  */
 export async function enqueuePendingRatings(organizationId?: string): Promise<number> {
-  const pending = await prisma.call.findMany({
-    where: {
-      ...(organizationId ? { organizationId } : {}),
-      ratingStatus: "pending",
-      status: { in: ["completed", "timeout", "silence-timeout"] },
-      transcriptText: { not: null }
-    },
-    select: { id: true },
-    take: BATCH_SIZE,
-    orderBy: { endedAt: "desc" }
-  });
+  const eligibleStatus = { in: ["completed", "timeout", "silence-timeout"] };
 
-  if (pending.length === 0) return 0;
+  // Auto-retry: resurrect failed calls that still have attempts left by flipping
+  // them back to "pending" up front, so the normal pending selection below picks
+  // them up. The rateCall catch path bumps ratingAttempts, so this naturally
+  // stops once a transcript has exhausted its retries.
+  await prisma.call
+    .updateMany({
+      where: {
+        ...(organizationId ? { organizationId } : {}),
+        ratingStatus: "failed",
+        ratingAttempts: { lt: MAX_RATING_ATTEMPTS },
+        status: eligibleStatus,
+        transcriptText: { not: null }
+      },
+      data: { ratingStatus: "pending" }
+    })
+    .catch((err) =>
+      console.error("[ratingWorker] failed-retry reset error:", (err as Error).message)
+    );
 
   // Hoist the queue scan OUT of the loop — it used to run one full getJobs()
   // Redis fetch per pending call (O(n·m)). Fetch the in-flight set once.
@@ -106,24 +120,48 @@ export async function enqueuePendingRatings(organizationId?: string): Promise<nu
     existing.map((j) => j.data?.callId).filter((id): id is string => typeof id === "string")
   );
 
+  // Drain the backlog in pages (oldest first → FIFO) up to MAX_PER_TICK so one
+  // tick can clear a sizeable queue instead of nibbling 20 at a time.
   let enqueued = 0;
-  for (const call of pending) {
-    if (queuedCallIds.has(call.id)) continue;
-    // Deterministic jobId → Bull atomically rejects a duplicate add even when
-    // two ticks (auto-tick + manual /reload) race, closing the TOCTOU window.
-    await ratingQueue.add(
-      { callId: call.id },
-      {
-        jobId: `rating:${call.id}`,
-        attempts: 2,
-        backoff: { type: "fixed", delay: 30_000 },
-        removeOnComplete: 100,
-        removeOnFail: 200,
-        timeout: 60_000 // 60s hard timeout per rating job
-      }
-    );
-    queuedCallIds.add(call.id);
-    enqueued++;
+  let skip = 0;
+  while (enqueued < MAX_PER_TICK) {
+    const pending = await prisma.call.findMany({
+      where: {
+        ...(organizationId ? { organizationId } : {}),
+        ratingStatus: "pending",
+        status: eligibleStatus,
+        transcriptText: { not: null }
+      },
+      select: { id: true },
+      take: BATCH_SIZE,
+      skip,
+      orderBy: { endedAt: "asc" } // FIFO — grade the oldest pending calls first
+    });
+    if (pending.length === 0) break;
+    skip += pending.length;
+
+    for (const call of pending) {
+      if (enqueued >= MAX_PER_TICK) break;
+      if (queuedCallIds.has(call.id)) continue;
+      // Deterministic jobId → Bull atomically rejects a duplicate add even when
+      // two ticks (auto-tick + manual /reload) race, closing the TOCTOU window.
+      await ratingQueue.add(
+        { callId: call.id },
+        {
+          jobId: `rating:${call.id}`,
+          attempts: 2,
+          backoff: { type: "fixed", delay: 30_000 },
+          removeOnComplete: 100,
+          removeOnFail: 200,
+          timeout: 60_000 // 60s hard timeout per rating job
+        }
+      );
+      queuedCallIds.add(call.id);
+      enqueued++;
+    }
+
+    // Fewer rows than a full page means we've reached the end of the backlog.
+    if (pending.length < BATCH_SIZE) break;
   }
   return enqueued;
 }

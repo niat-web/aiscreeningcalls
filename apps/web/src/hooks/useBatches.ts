@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type UseQueryOptions } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import type { BatchRecord, CallRecord } from "@/types";
 
@@ -9,11 +9,20 @@ export interface BatchListParams {
   status?: string;
 }
 
+// Org-wide aggregates the server attaches alongside the paginated rows.
+// Optional so the UI degrades gracefully against older API responses.
+export interface BatchListStats {
+  successCount?: number;
+  failedCount?: number;
+  totalItems?: number;
+}
+
 export interface BatchListResponse {
   rows: BatchRecord[];
   total: number;
   page: number;
   limit: number;
+  stats?: BatchListStats;
 }
 
 /**
@@ -46,10 +55,21 @@ export function useBatches(params: BatchListParams = {}) {
   });
 }
 
-export function useBatch(batchId?: string) {
+export interface BatchQueryOptions {
+  /**
+   * Forwarded to React Query — lets the detail page poll while the batch is
+   * actively dialing (e.g. 5000) and stop once it's terminal (false).
+   * Accepts the function form so the interval can be derived from the
+   * fetched status.
+   */
+  refetchInterval?: UseQueryOptions<BatchRecord>["refetchInterval"];
+}
+
+export function useBatch(batchId?: string, options: BatchQueryOptions = {}) {
   return useQuery({
     queryKey: ["batches", batchId],
     enabled: Boolean(batchId),
+    refetchInterval: options.refetchInterval,
     queryFn: async () => {
       const response = await api.get<BatchRecord>(`/batches/${batchId}`);
       return response.data;

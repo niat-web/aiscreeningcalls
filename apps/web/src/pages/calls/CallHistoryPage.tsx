@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Pagination } from "@/components/ui/Pagination";
+import { QueryState } from "@/components/ui/QueryState";
 import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -62,7 +63,7 @@ export default function CallHistoryPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchInput]);
 
-  const { data, isLoading } = useCalls({
+  const { data, isLoading, isError, refetch } = useCalls({
     page,
     limit: pageSize,
     search: searchQuery || undefined,
@@ -228,12 +229,15 @@ export default function CallHistoryPage() {
         </Select>
       </div>
 
-      {/* Main content: call list + transcript */}
-      <div className="ch-body">
-        {/* Call list */}
-        <div className="ch-list">
-          {isLoading ? (
-            <>
+      {/* Main content: call list + transcript. While loading, show skeleton
+          cards + the transcript placeholder; on error, a retry card. */}
+      <QueryState
+        isLoading={isLoading}
+        isError={isError && !data}
+        onRetry={() => refetch()}
+        loading={
+          <div className="ch-body">
+            <div className="ch-list">
               {Array.from({ length: 6 }).map((_, i) => (
                 <div key={i} className="ch-call-card ch-call-card--skeleton" aria-hidden="true">
                   <div className="ch-call-card__top">
@@ -251,8 +255,20 @@ export default function CallHistoryPage() {
                   </div>
                 </div>
               ))}
-            </>
-          ) : calls.length === 0 ? (
+            </div>
+            <div className="ch-transcript">
+              <div className="ch-transcript__placeholder">
+                <Phone size={32} />
+                <p>Select a call to view its transcript and details</p>
+              </div>
+            </div>
+          </div>
+        }
+      >
+      <div className="ch-body">
+        {/* Call list */}
+        <div className="ch-list">
+          {calls.length === 0 ? (
             <Card className="ch-list__empty">
               <EmptyState
                 compact
@@ -297,7 +313,7 @@ export default function CallHistoryPage() {
               </div>
             ))
           )}
-          {!isLoading && total > 0 ? (
+          {total > 0 ? (
             <Pagination
               page={page}
               pageSize={pageSize}
@@ -398,6 +414,7 @@ export default function CallHistoryPage() {
           )}
         </div>
       </div>
+      </QueryState>
     </div>
   );
 }

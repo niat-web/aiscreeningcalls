@@ -26,6 +26,7 @@ import {
   LogOut,
 } from "lucide-react";
 import { MinutesAlert } from "@/components/ui/MinutesAlert";
+import { QueryState } from "@/components/ui/QueryState";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { useDashboard } from "@/hooks/useDashboard";
 import { useAnalytics } from "@/hooks/useAnalytics";
@@ -291,7 +292,7 @@ function DashSkeleton() {
 
 export default function DashboardPage() {
   const navigate = useNavigate();
-  const { data, isLoading } = useDashboard();
+  const { data, isLoading, isError, refetch } = useDashboard();
   const { data: currentUser } = useCurrentUser();
 
   const now = new Date();
@@ -318,6 +319,14 @@ export default function DashboardPage() {
         <DashTopbar userName={currentUser?.name || ""} userEmail={currentUser?.email || ""} isAdmin={Boolean(currentUser?.isPlatformAdmin)} />
       </header>
 
+      {/* Loading / error / content switch — shows a retry card instead of a
+          silently empty dashboard when the overview fetch fails. */}
+      <QueryState
+        isLoading={isLoading && !data}
+        isError={isError && !data}
+        onRetry={() => refetch()}
+        loading={<DashSkeleton />}
+      >
       {data ? (
         <MinutesAlert
           monthMinutes={data.usage.monthMinutes}
@@ -325,8 +334,6 @@ export default function DashboardPage() {
           plan={data.plan}
         />
       ) : null}
-
-      {isLoading && !data ? <DashSkeleton /> : null}
 
       {/* ── KPI stat cards ───────────────────────────────────────────── */}
       {data ? (
@@ -632,6 +639,7 @@ export default function DashboardPage() {
           </div>
         </div>
       ) : null}
+      </QueryState>
     </div>
   );
 }

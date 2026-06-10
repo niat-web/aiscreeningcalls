@@ -1,7 +1,7 @@
 import PDFDocument from "pdfkit";
 import { prisma } from "../../db/prisma.js";
 import { resolveS3Service } from "../storage/S3StorageService.js";
-import { INVOICE_RATE_PER_MIN, istMonthRange, monthLabel, yearMonthKey } from "../../utils/billing.js";
+import { INVOICE_RATE_PER_MIN, istMonthRange, minutesFromSeconds, monthLabel, yearMonthKey } from "../../utils/billing.js";
 
 // Server-side monthly invoice generation. Builds a per-organization usage
 // statement for one calendar month, renders it to a PDF with pdfkit, and stores
@@ -102,8 +102,13 @@ export async function buildInvoiceData(orgId: string, year: number, month: numbe
     .sort((a, b) => b.minutes - a.minutes);
 
   const totalCalls = items.reduce((s, i) => s + i.calls, 0);
-  const totalMinutes = items.reduce((s, i) => s + i.minutes, 0);
-  const totalAmount = items.reduce((s, i) => s + i.amount, 0);
+  // Billed total: convert the summed SECONDS once (the single rounding policy)
+  // instead of summing per-agent rounded minutes — per-agent rows stay display
+  // values, but the total line never drifts from what the wallet charges.
+  let totalSeconds = 0;
+  for (const u of byAgent.values()) totalSeconds += u.durationSeconds;
+  const totalMinutes = minutesFromSeconds(totalSeconds);
+  const totalAmount = totalMinutes * INVOICE_RATE_PER_MIN;
 
   const slugUpper = org.slug.replace(/[^a-z0-9]/gi, "").toUpperCase().slice(0, 10) || "ORG";
   const invoiceNumber = `INV-${slugUpper}-${year}${String(month + 1).padStart(2, "0")}`;
@@ -252,9 +257,11 @@ export function renderInvoicePdf(data: InvoiceData): Promise<Buffer> {
 
 /**
  * Build + render the invoice for one org/month and store it as a blob in S3 at
- * `invoices/{orgId}/{YYYY-MM}.pdf`. Regenerated on every call (cheap, always
- * fresh). Returns the stored bucket URL plus a download filename + the data.
- * Throws InvoiceS3NotConfiguredError when the org has no S3 storage.
+ * `invoices/{orgId}/{YYYY-MM}.pdf`. A CLOSED (fully past) month is immutable,
+ * so an already-stored PDF is reused instead of re-rendering + re-uploading on
+ * every view; the current in-progress month always regenerates so it reflects
+ * live usage. Returns the stored bucket URL plus a download filename + the
+ * data. Throws InvoiceS3NotConfiguredError when the org has no S3 storage.
  */
 export async function ensureInvoicePdf(
   orgId: string,
@@ -265,8 +272,16 @@ export async function ensureInvoicePdf(
   if (!s3) throw new InvoiceS3NotConfiguredError();
 
   const data = await buildInvoiceData(orgId, year, month);
-  const buffer = await renderInvoicePdf(data);
-  const url = await s3.uploadBuffer(`invoices/${orgId}/${data.month}.pdf`, buffer, "application/pdf");
   const filename = `invoice-${data.orgSlug}-${data.month}.pdf`;
+  const subKey = `invoices/${orgId}/${data.month}.pdf`;
+
+  const monthIsClosed = istMonthRange(year, month).end.getTime() <= Date.now();
+  if (monthIsClosed) {
+    const existingUrl = await s3.objectExists(subKey);
+    if (existingUrl) return { url: existingUrl, filename, data };
+  }
+
+  const buffer = await renderInvoicePdf(data);
+  const url = await s3.uploadBuffer(subKey, buffer, "application/pdf");
   return { url, filename, data };
 }

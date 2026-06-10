@@ -7,6 +7,9 @@ import {
   XCircle,
   Clock,
   Eye,
+  Rocket,
+  Pause,
+  Play,
   Pencil,
   Trash2
 } from "lucide-react";
@@ -22,7 +25,13 @@ import { Pagination } from "@/components/ui/Pagination";
 import { Select } from "@/components/ui/Select";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { useCampaigns, useDeleteCampaign } from "@/hooks/useCampaigns";
+import {
+  useCampaigns,
+  useDeleteCampaign,
+  usePauseCampaign,
+  useResumeCampaign,
+  useStartCampaign
+} from "@/hooks/useCampaigns";
 import { useAuthStore } from "@/stores/authStore";
 import { toast } from "@/components/ui/Toast";
 import type { CampaignRecord, UserRole } from "@/types";
@@ -47,6 +56,29 @@ function statusTone(status: string): "success" | "info" | "warning" | "neutral" 
 // Admin-only CRUD for campaigns. Manager / recruiter / viewer = read-only.
 function isAdmin(role: UserRole): boolean {
   return role === "admin";
+}
+
+// Start / pause / resume mirror campaigns.routes.ts (and the detail page):
+// admin / manager / recruiter can run them; viewer is read-only.
+function canManage(role: UserRole): boolean {
+  return role === "admin" || role === "manager" || role === "recruiter";
+}
+function canLaunch(role: UserRole, status: string): boolean {
+  if (!canManage(role)) return false;
+  const k = statusKey(status);
+  return k === "draft" || k === "paused";
+}
+function canPause(role: UserRole, status: string): boolean {
+  return canManage(role) && statusKey(status) === "active";
+}
+function canResume(role: UserRole, status: string): boolean {
+  return canManage(role) && statusKey(status) === "paused";
+}
+
+function apiMessage(err: unknown, fallback: string) {
+  return (
+    (err as { response?: { data?: { message?: string } } })?.response?.data?.message ?? fallback
+  );
 }
 
 export default function CampaignsPage() {
@@ -90,6 +122,9 @@ export default function CampaignsPage() {
   const campaigns = data?.rows ?? [];
   const total = data?.total ?? 0;
 
+  const startCampaign = useStartCampaign();
+  const pauseCampaign = usePauseCampaign();
+  const resumeCampaign = useResumeCampaign();
   const deleteCampaign = useDeleteCampaign();
 
   const [pendingDelete, setPendingDelete] = useState<CampaignRecord | null>(null);
@@ -103,10 +138,41 @@ export default function CampaignsPage() {
     ? campaigns.filter((c) => c.id === campaignFilter)
     : campaigns;
 
-  // Stat aggregates over the visible page.
-  const totalStudents = campaigns.reduce((s, c) => s + c.totalStudents, 0);
-  const completedStudents = campaigns.reduce((s, c) => s + c.completedStudents, 0);
-  const failedStudents = campaigns.reduce((s, c) => s + c.failedStudents, 0);
+  // Stat aggregates: org-wide numbers from the server when available;
+  // otherwise sum the visible page (older API responses) and keep the
+  // "(page)" label so the cards aren't misread as org-wide.
+  const orgStats = data?.stats;
+  const totalStudents =
+    orgStats?.totalStudents ?? campaigns.reduce((s, c) => s + c.totalStudents, 0);
+  const completedStudents =
+    orgStats?.successCount ??
+    orgStats?.completedStudents ??
+    campaigns.reduce((s, c) => s + c.completedStudents, 0);
+  const failedStudents =
+    orgStats?.failedCount ??
+    orgStats?.failedStudents ??
+    campaigns.reduce((s, c) => s + c.failedStudents, 0);
+  const pageSuffix = orgStats ? "" : " (page)";
+
+  function handleLaunch(campaignId: string) {
+    startCampaign.mutate(campaignId, {
+      onSuccess: (r) => toast.success(r.message),
+      onError: (err) =>
+        toast.error(apiMessage(err, "Failed to start campaign. Upload pending students first."))
+    });
+  }
+
+  function handlePause(campaignId: string) {
+    pauseCampaign.mutate(campaignId, {
+      onError: () => toast.error("Failed to pause campaign.")
+    });
+  }
+
+  function handleResume(campaignId: string) {
+    resumeCampaign.mutate(campaignId, {
+      onError: (err) => toast.error(apiMessage(err, "Failed to resume campaign."))
+    });
+  }
 
   function openDeleteFor(campaign: CampaignRecord) {
     setPendingDelete(campaign);
@@ -151,15 +217,15 @@ export default function CampaignsPage() {
         </div>
         <div className="ch-stat">
           <div className="ch-stat__icon ch-stat__icon--green"><CheckCircle size={16} /></div>
-          <div><div className="ch-stat__value">{completedStudents}</div><div className="ch-stat__label">Completed (page)</div></div>
+          <div><div className="ch-stat__value">{completedStudents}</div><div className="ch-stat__label">{`Completed${pageSuffix}`}</div></div>
         </div>
         <div className="ch-stat">
           <div className="ch-stat__icon ch-stat__icon--red"><XCircle size={16} /></div>
-          <div><div className="ch-stat__value">{failedStudents}</div><div className="ch-stat__label">Failed (page)</div></div>
+          <div><div className="ch-stat__value">{failedStudents}</div><div className="ch-stat__label">{`Failed${pageSuffix}`}</div></div>
         </div>
         <div className="ch-stat">
           <div className="ch-stat__icon ch-stat__icon--amber"><Clock size={16} /></div>
-          <div><div className="ch-stat__value">{totalStudents}</div><div className="ch-stat__label">Students (page)</div></div>
+          <div><div className="ch-stat__value">{totalStudents}</div><div className="ch-stat__label">{`Students${pageSuffix}`}</div></div>
         </div>
       </div>
 
@@ -236,6 +302,36 @@ export default function CampaignsPage() {
                   icon: <Eye size={13} />,
                   onSelect: () => navigate(`/campaigns/${campaign.id}/overview`)
                 },
+                ...(canLaunch(role, campaign.status) && key === "draft"
+                  ? [
+                      {
+                        label: "Launch",
+                        icon: <Rocket size={13} />,
+                        onSelect: () => handleLaunch(campaign.id),
+                        disabled: startCampaign.isPending
+                      }
+                    ]
+                  : []),
+                ...(canPause(role, campaign.status)
+                  ? [
+                      {
+                        label: "Pause",
+                        icon: <Pause size={13} />,
+                        onSelect: () => handlePause(campaign.id),
+                        disabled: pauseCampaign.isPending
+                      }
+                    ]
+                  : []),
+                ...(canResume(role, campaign.status)
+                  ? [
+                      {
+                        label: "Resume",
+                        icon: <Play size={13} />,
+                        onSelect: () => handleResume(campaign.id),
+                        disabled: resumeCampaign.isPending
+                      }
+                    ]
+                  : []),
                 ...(canEditCampaign
                   ? [
                       {
@@ -281,6 +377,12 @@ export default function CampaignsPage() {
 
                   <span>
                     <StatusBadge tone={statusTone(campaign.status)}>{campaign.status}</StatusBadge>
+                    {campaign.scheduledStartAt ? (
+                      <span className="campaign-scheduled-chip" title={`Scheduled to start ${formatAbsoluteDateTime(campaign.scheduledStartAt)}`}>
+                        <Clock size={11} />
+                        Scheduled · {formatAbsoluteDateTime(campaign.scheduledStartAt)}
+                      </span>
+                    ) : null}
                   </span>
 
                   <div className="batch-row__progress-cell">

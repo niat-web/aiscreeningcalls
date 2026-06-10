@@ -1,5 +1,4 @@
 import { Router } from "express";
-import crypto from "node:crypto";
 import multer from "multer";
 import { requireRoles } from "../middleware/auth.middleware.js";
 import { prisma } from "../db/prisma.js";
@@ -13,7 +12,9 @@ import {
 } from "../utils/viewModels.js";
 import { parseContactCsv, csvSafeCell } from "../utils/csv.js";
 import { computeCallWindowDelay } from "../utils/callWindow.js";
-import { callQueue } from "../queues/callQueue.js";
+import { enqueueCallJobsBulk } from "../queues/callQueue.js";
+import { stopCallsForParent } from "../utils/callControl.js";
+import { startCampaignCore } from "../services/campaigns/campaignStarter.js";
 import { checkQuota } from "../utils/quota.js";
 import type { CallJobData } from "../workers/callWorker.js";
 
@@ -21,6 +22,17 @@ export const campaignRoutes = Router();
 
 // In-memory CSV upload (max 5 MB)
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
+
+// Parse an optional scheduledStartAt body value (ISO 8601 string) into a Date.
+// Returns: a Date when valid, null when explicitly cleared (null / "" passed),
+// or undefined when the field was absent (so it's left untouched on update).
+function parseScheduledStartAt(raw: unknown): Date | null | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === null || raw === "") return null;
+  const d = new Date(String(raw));
+  if (Number.isNaN(d.getTime())) return undefined;
+  return d;
+}
 
 // ─── List campaigns ───────────────────────────────────────────────────────────
 campaignRoutes.get(
@@ -100,7 +112,27 @@ campaignRoutes.get(
       res.json(rows);
       return;
     }
-    res.json({ rows, total, page, limit });
+
+    // ADD org-wide aggregate stats for the list page's stat cards (mirrors how
+    // Call History returns data.stats). Computed over ALL the org's students in
+    // one groupBy so the cards reflect the whole org, not just the visible page.
+    // Existing response fields are untouched.
+    const orgGrouped = await prisma.student.groupBy({
+      by: ["latestStatus"],
+      where: { campaign: { organizationId: orgId } },
+      _count: { _all: true }
+    });
+    let totalStudents = 0;
+    let successCount = 0;
+    let failedCount = 0;
+    for (const row of orgGrouped) {
+      const n = row._count._all;
+      totalStudents += n;
+      if (row.latestStatus === "completed") successCount += n;
+      else if (["failed", "no-answer", "busy"].includes(row.latestStatus)) failedCount += n;
+    }
+    const stats = { totalStudents, successCount, failedCount };
+    res.json({ rows, total, page, limit, stats });
   })
 );
 
@@ -109,7 +141,7 @@ campaignRoutes.post(
   "/",
   requireRoles(["admin"]),
   asyncHandler(async (req, res) => {
-    const { name, agentId, telephonyProvider, fromNumber, maxRetries, retryDelayMinutes, callWindowStart, callWindowEnd, timezone } = req.body as Record<string, unknown>;
+    const { name, agentId, telephonyProvider, fromNumber, maxRetries, retryDelayMinutes, callWindowStart, callWindowEnd, timezone, scheduledStartAt } = req.body as Record<string, unknown>;
 
     if (!name || !agentId || !telephonyProvider || !fromNumber) {
       res.status(400).json({ message: "name, agentId, telephonyProvider, and fromNumber are required." });
@@ -124,6 +156,8 @@ campaignRoutes.post(
       return;
     }
 
+    const scheduled = parseScheduledStartAt(scheduledStartAt);
+
     const campaign = await prisma.campaign.create({
       data: {
         organizationId: req.auth!.organizationId,
@@ -136,6 +170,7 @@ campaignRoutes.post(
         callWindowStart: String(callWindowStart ?? "09:00"),
         callWindowEnd: String(callWindowEnd ?? "21:00"),
         timezone: String(timezone ?? "Asia/Kolkata"),
+        ...(scheduled !== undefined ? { scheduledStartAt: scheduled } : {}),
         status: "draft"
       },
       include: { agent: true, students: true }
@@ -182,7 +217,9 @@ campaignRoutes.patch(
       return;
     }
 
-    const { name, telephonyProvider, fromNumber, maxRetries, retryDelayMinutes, callWindowStart, callWindowEnd, timezone } = req.body as Record<string, unknown>;
+    const { name, telephonyProvider, fromNumber, maxRetries, retryDelayMinutes, callWindowStart, callWindowEnd, timezone, scheduledStartAt } = req.body as Record<string, unknown>;
+
+    const scheduled = parseScheduledStartAt(scheduledStartAt);
 
     const updated = await prisma.campaign.update({
       where: { id: campaignId },
@@ -194,7 +231,8 @@ campaignRoutes.patch(
         ...(retryDelayMinutes !== undefined ? { retryDelayMinutes: Number(retryDelayMinutes) } : {}),
         ...(callWindowStart ? { callWindowStart: String(callWindowStart) } : {}),
         ...(callWindowEnd ? { callWindowEnd: String(callWindowEnd) } : {}),
-        ...(timezone ? { timezone: String(timezone) } : {})
+        ...(timezone ? { timezone: String(timezone) } : {}),
+        ...(scheduled !== undefined ? { scheduledStartAt: scheduled } : {})
       },
       include: { agent: true, students: true }
     });
@@ -251,93 +289,33 @@ campaignRoutes.post(
   asyncHandler(async (req, res) => {
     const campaignId = String(req.params.campaignId);
 
-    const campaign = await prisma.campaign.findUnique({
+    // Org-scope check before touching the campaign (the shared core skips this
+    // since the scheduler trusts its own query).
+    const owned = await prisma.campaign.findUnique({
       where: { id: campaignId },
-      include: { students: true }
+      select: { organizationId: true }
     });
-
-    if (!campaign || campaign.organizationId !== req.auth!.organizationId) {
+    if (!owned || owned.organizationId !== req.auth!.organizationId) {
       res.status(404).json({ message: "Campaign not found." });
       return;
     }
 
-    if (!["draft", "paused"].includes(campaign.status)) {
-      res.status(400).json({ message: `Campaign cannot be started from '${campaign.status}' status.` });
+    const result = await startCampaignCore(campaignId);
+    if (!result.ok) {
+      // not-startable / no-students → 400; quota → 403.
+      res.status(result.code === "quota" ? 403 : 400).json({ message: result.message });
       return;
     }
 
-    const pendingStudents = campaign.students.filter((s) => s.latestStatus === "pending");
+    const message = result.insideWindow
+      ? `Campaign started. ${result.queued} call(s) queued.`
+      : `Campaign started. ${result.queued} call(s) scheduled — dialing begins at ${result.opensAt} ${result.timezone}.`;
 
-    if (pendingStudents.length === 0) {
-      res.status(400).json({ message: "No pending students to call. Upload students first." });
-      return;
-    }
-
-    // Hard stop: no campaign calls once the monthly minute allowance is used up.
-    const minuteQuota = await checkQuota(req.auth!.organizationId, "minutes");
-    if (!minuteQuota.ok) {
-      res.status(403).json({ message: minuteQuota.message });
-      return;
-    }
-
-    // Activate campaign
-    await prisma.campaign.update({ where: { id: campaignId }, data: { status: "active" } });
-
-    // Respect the campaign's daily calling window: if we're outside it, hold
-    // every job with a Bull delay until the window next opens.
-    const windowResult = computeCallWindowDelay(
-      campaign.callWindowStart,
-      campaign.callWindowEnd,
-      campaign.timezone
-    );
-
-    // Create all Call rows and enqueue all jobs in BULK, instead of N serial
-    // awaited round-trips (which blocked the HTTP request for minutes on large
-    // campaigns and could time out). Pre-generate ids so createMany + addBulk
-    // need no re-fetch.
-    const orgId = req.auth!.organizationId;
-    const callRows = pendingStudents.map((student) => ({
-      id: crypto.randomUUID(),
-      organizationId: orgId,
-      campaignId,
-      studentId: student.id,
-      agentId: campaign.agentId,
-      targetName: student.name,
-      targetPhone: student.phone,
-      telephonyProvider: campaign.telephonyProvider,
-      status: "queued",
-      startedAt: new Date()
-    }));
-    await prisma.call.createMany({ data: callRows });
-
-    await callQueue.addBulk(
-      callRows.map((row, i) => ({
-        data: {
-          callId: row.id,
-          organizationId: orgId,
-          campaignId,
-          studentId: pendingStudents[i].id,
-          agentId: campaign.agentId,
-          to: pendingStudents[i].phone,
-          from: campaign.fromNumber,
-          provider: campaign.telephonyProvider
-        } satisfies CallJobData,
-        opts: {
-          attempts: campaign.maxRetries,
-          backoff: { type: "fixed" as const, delay: campaign.retryDelayMinutes * 60 * 1000 },
-          ...(windowResult.delayMs > 0 ? { delay: windowResult.delayMs } : {}),
-          removeOnComplete: 100,
-          removeOnFail: 200
-        }
-      }))
-    );
-    const queued = callRows.length;
-
-    const message = windowResult.insideWindow
-      ? `Campaign started. ${queued} call(s) queued.`
-      : `Campaign started. ${queued} call(s) scheduled — dialing begins at ${windowResult.opensAt} ${campaign.timezone}.`;
-
-    res.json({ message, queued, scheduledFor: windowResult.insideWindow ? null : windowResult.opensAt });
+    res.json({
+      message,
+      queued: result.queued,
+      scheduledFor: result.insideWindow ? null : result.opensAt
+    });
   })
 );
 
@@ -365,6 +343,34 @@ campaignRoutes.post(
 
     await prisma.campaign.update({ where: { id: campaignId }, data: { status: "paused" } });
     res.json({ message: "Campaign paused." });
+  })
+);
+
+// ─── Stop campaign NOW ────────────────────────────────────────────────────────
+// Hard stop, stronger than pause: drop every still-queued/delayed dial job,
+// mark all pending/queued/paused calls "canceled", AND hang up any call already
+// ringing / in-progress via its providerCallId. The campaign is left "paused".
+// Plain pause only flips the DB flag — in-flight calls keep billing until they
+// end on their own; this cuts them immediately.
+campaignRoutes.post(
+  "/:campaignId/stop",
+  requireRoles(["admin", "manager"]),
+  asyncHandler(async (req, res) => {
+    const campaignId = String(req.params.campaignId);
+    const campaign = await prisma.campaign.findUnique({ where: { id: campaignId } });
+
+    if (!campaign || campaign.organizationId !== req.auth!.organizationId) {
+      res.status(404).json({ message: "Campaign not found." });
+      return;
+    }
+
+    const result = await stopCallsForParent({ campaignId });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { status: "paused" } });
+
+    res.json({
+      message: `Campaign stopped. ${result.canceled} pending call(s) canceled, ${result.hungUp} live call(s) hung up.`,
+      ...result
+    });
   })
 );
 
@@ -398,7 +404,11 @@ campaignRoutes.post(
       return;
     }
 
-    await prisma.campaign.update({ where: { id: campaignId }, data: { status: "active" } });
+    // Reset the final-retry flag so the post-resume completion can sweep again.
+    await prisma.campaign.update({
+      where: { id: campaignId },
+      data: { status: "active", finalRetryDone: false }
+    });
 
     // Re-queue calls that were skipped while this campaign was paused —
     // honoring the calling window just like a fresh start.
@@ -417,7 +427,7 @@ campaignRoutes.post(
         where: { id: { in: resumable.map((c) => c.id) } },
         data: { status: "queued" }
       });
-      await callQueue.addBulk(
+      await enqueueCallJobsBulk(
         resumable.map((call) => ({
           data: {
             callId: call.id,
@@ -495,8 +505,13 @@ campaignRoutes.post(
       return;
     }
 
-    if (campaign.status !== "active") {
-      await prisma.campaign.update({ where: { id: campaignId }, data: { status: "active" } });
+    // Flip back to active (if needed) and reset the final-retry flag so the
+    // auto-pass can sweep again after these manual retries settle.
+    if (campaign.status !== "active" || campaign.finalRetryDone) {
+      await prisma.campaign.update({
+        where: { id: campaignId },
+        data: { status: "active", finalRetryDone: false }
+      });
     }
 
     // Respect the calling window the same way /start does.
@@ -512,7 +527,7 @@ campaignRoutes.post(
         where: { id: { in: eligible.map((c) => c.id) } },
         data: { status: "queued", subStatus: null, startedAt: new Date(), endedAt: null, errorMessage: null }
       });
-      await callQueue.addBulk(
+      await enqueueCallJobsBulk(
         eligible.map((call) => ({
           data: {
             callId: call.id,

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Plus, Trash2, Phone, Wifi, X, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Input } from "@/components/ui/Input";
 import { ListSearch } from "@/components/ui/ListSearch";
 import { Select } from "@/components/ui/Select";
@@ -54,6 +55,9 @@ export default function NumbersPage() {
     });
   }, [numbers, searchQuery]);
 
+  // Delete-confirmation state (in-app ConfirmDialog instead of window.confirm).
+  const [pendingDelete, setPendingDelete] = useState<NumberRecord | null>(null);
+
   // Edit-modal state
   const [editing, setEditing] = useState<NumberRecord | null>(null);
   const [eLabel, setELabel] = useState("");
@@ -84,10 +88,14 @@ export default function NumbersPage() {
     );
   }
 
-  function handleDelete(numberId: string, num: string) {
-    if (!window.confirm(`Delete ${num}?`)) return;
-    deleteNumber.mutate(numberId, {
-      onError: (err) => toast.error(getErrorMessage(err, "Failed to delete number."))
+  function handleConfirmDelete() {
+    if (!pendingDelete) return;
+    deleteNumber.mutate(pendingDelete.id, {
+      onSuccess: () => setPendingDelete(null),
+      onError: (err) => {
+        setPendingDelete(null);
+        toast.error(getErrorMessage(err, "Failed to delete number."));
+      }
     });
   }
 
@@ -239,7 +247,7 @@ export default function NumbersPage() {
                   <button
                     type="button"
                     className="plat-row-btn plat-row-btn--red"
-                    onClick={() => handleDelete(number.id, number.phoneNumber)}
+                    onClick={() => setPendingDelete(number)}
                     disabled={deleteNumber.isPending}
                     title="Delete number"
                   >
@@ -252,6 +260,18 @@ export default function NumbersPage() {
           </div>
         </Card>
       ) : null}
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        tone="danger"
+        title={`Delete ${pendingDelete?.phoneNumber ?? "this number"}?`}
+        description="This removes the number from your outbound caller IDs. This cannot be undone."
+        confirmLabel="Delete number"
+        cancelLabel="Cancel"
+        isLoading={deleteNumber.isPending}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setPendingDelete(null)}
+      />
 
       {/* Edit modal */}
       {editing ? (
@@ -334,7 +354,7 @@ const modalOverlayStyle: React.CSSProperties = {
 const modalCardStyle: React.CSSProperties = {
   width: 480,
   maxWidth: "100%",
-  background: "#fff",
+  background: "var(--card-bg)",
   borderRadius: 10,
   boxShadow: "0 12px 40px rgba(0,0,0,0.18)",
   overflow: "hidden",
@@ -347,7 +367,7 @@ const modalHeaderStyle: React.CSSProperties = {
   justifyContent: "space-between",
   alignItems: "center",
   padding: "14px 16px",
-  borderBottom: "1px solid #e5e7eb"
+  borderBottom: "1px solid var(--card-border)"
 };
 
 const modalFooterStyle: React.CSSProperties = {
@@ -355,8 +375,8 @@ const modalFooterStyle: React.CSSProperties = {
   justifyContent: "flex-end",
   gap: 8,
   padding: "12px 16px",
-  borderTop: "1px solid #e5e7eb",
-  background: "#fafafa"
+  borderTop: "1px solid var(--card-border)",
+  background: "var(--slate-soft)"
 };
 
 const closeBtnStyle: React.CSSProperties = {
@@ -366,9 +386,9 @@ const closeBtnStyle: React.CSSProperties = {
   width: 28,
   height: 28,
   padding: 0,
-  border: "1px solid #e5e7eb",
+  border: "1px solid var(--card-border)",
   borderRadius: 6,
-  background: "#fff",
+  background: "var(--card-bg)",
   cursor: "pointer",
-  color: "#4b5563"
+  color: "var(--text-secondary)"
 };

@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "../db/prisma.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
-import { getPlatformConfig } from "../utils/platformConfig.js";
+import { getPlatformConfig, invalidatePlatformConfigCache } from "../utils/platformConfig.js";
 import { seedTelephonyCredentialsForOrganization } from "../services/credentials/EnvCredentialSeeder.js";
 import { syncOrgOutboundNumber } from "../services/telephony/numberSync.js";
 import {
@@ -16,10 +16,37 @@ import {
 
 export const platformRoutes = Router();
 
+// ─── Tiny in-memory TTL cache (60s) for the heavy super-admin list views ─────
+// GET /organizations and GET /org-stats aggregate calls across EVERY org; the
+// platform dashboard polls them. A short TTL collapses repeat hits — staleness
+// of up to a minute is fine for these read-only overviews (no invalidation
+// needed, entries simply expire).
+const PLATFORM_CACHE_TTL_MS = 60_000;
+const platformCache = new Map<string, { at: number; payload: unknown }>();
+
+function cacheGet<T>(key: string): T | null {
+  const hit = platformCache.get(key);
+  if (!hit || Date.now() - hit.at > PLATFORM_CACHE_TTL_MS) {
+    platformCache.delete(key);
+    return null;
+  }
+  return hit.payload as T;
+}
+
+function cacheSet(key: string, payload: unknown): void {
+  platformCache.set(key, { at: Date.now(), payload });
+}
+
 // ─── List every organization with usage stats ────────────────────────────────
 platformRoutes.get(
   "/organizations",
   asyncHandler(async (_req, res) => {
+    const cached = cacheGet<unknown[]>("organizations");
+    if (cached) {
+      res.json(cached);
+      return;
+    }
+
     const monthStart = istMonthStart();
 
     const [orgs, usage, admins] = await Promise.all([
@@ -57,29 +84,29 @@ platformRoutes.get(
       }
     }
 
-    res.json(
-      orgs.map((org) => ({
-        id: org.id,
-        name: org.name,
-        slug: org.slug,
-        plan: org.plan,
-        status: org.status,
-        revenuePaid: org.revenuePaid ?? false,
-        primaryAdmin: primaryAdminByOrg.get(org.id) ?? null,
-        createdAt: org.createdAt.toISOString(),
-        limits: {
-          maxAgents: org.maxAgents,
-          maxSeats: org.maxSeats,
-          monthlyMinuteLimit: org.monthlyMinuteLimit,
-          maxConcurrentCalls: org.maxConcurrentCalls
-        },
-        usage: {
-          seats: org._count.users,
-          agents: org._count.agents,
-          monthMinutes: Math.round((minutesByOrg.get(org.id) ?? 0) / 60)
-        }
-      }))
-    );
+    const payload = orgs.map((org) => ({
+      id: org.id,
+      name: org.name,
+      slug: org.slug,
+      plan: org.plan,
+      status: org.status,
+      revenuePaid: org.revenuePaid ?? false,
+      primaryAdmin: primaryAdminByOrg.get(org.id) ?? null,
+      createdAt: org.createdAt.toISOString(),
+      limits: {
+        maxAgents: org.maxAgents,
+        maxSeats: org.maxSeats,
+        monthlyMinuteLimit: org.monthlyMinuteLimit,
+        maxConcurrentCalls: org.maxConcurrentCalls
+      },
+      usage: {
+        seats: org._count.users,
+        agents: org._count.agents,
+        monthMinutes: Math.round((minutesByOrg.get(org.id) ?? 0) / 60)
+      }
+    }));
+    cacheSet("organizations", payload);
+    res.json(payload);
   })
 );
 
@@ -97,6 +124,13 @@ platformRoutes.get(
     const rangeParam = String(req.query.range ?? "this_month");
     const startQ = req.query.start ? String(req.query.start) : undefined;
     const endQ = req.query.end ? String(req.query.end) : undefined;
+
+    const cacheKey = `org-stats:${rangeParam}:${startQ ?? ""}:${endQ ?? ""}`;
+    const cached = cacheGet<unknown[]>(cacheKey);
+    if (cached) {
+      res.json(cached);
+      return;
+    }
 
     // "all_time" isn't a UsagePeriod — handle it explicitly; everything else
     // reuses the shared IST range helper. Window is half-open [start, end).
@@ -210,6 +244,7 @@ platformRoutes.get(
       };
     });
 
+    cacheSet(cacheKey, rows);
     res.json(rows);
   })
 );
@@ -260,8 +295,12 @@ platformRoutes.patch(
     if (typeof body.revenuePaid === "boolean") {
       data.revenuePaid = body.revenuePaid;
     }
-    // Prepaid wallet (₹) — set when fulfilling an "Add more funds" request.
-    if (body.walletCredits !== undefined) {
+    // Prepaid wallet (₹) — additive top-up, the safe way to fulfil an "Add
+    // more funds" request (no lost concurrent updates, full ledger trail).
+    const addWalletCredits =
+      body.addWalletCredits !== undefined ? Math.max(0, Number(body.addWalletCredits) || 0) : null;
+    // Absolute wallet set kept for back-compat; ignored when a top-up is sent.
+    if (body.walletCredits !== undefined && addWalletCredits === null) {
       data.walletCredits = Math.max(0, Number(body.walletCredits) || 0);
     }
 
@@ -283,12 +322,44 @@ platformRoutes.patch(
       }
     }
 
-    if (Object.keys(data).length === 0) {
+    if (Object.keys(data).length === 0 && !addWalletCredits) {
       res.status(400).json({ message: "No valid fields to update." });
       return;
     }
 
-    const updated = await prisma.organization.update({ where: { id: orgId }, data });
+    // Wallet changes write an append-only WalletTransaction ledger row inside
+    // the same transaction as the balance change, so the audit trail can never
+    // miss a movement.
+    const updated = await prisma.$transaction(async (tx) => {
+      const row = await tx.organization.update({
+        where: { id: orgId },
+        data: addWalletCredits ? { ...data, walletCredits: { increment: addWalletCredits } } : data
+      });
+      if (addWalletCredits) {
+        await tx.walletTransaction.create({
+          data: {
+            organizationId: orgId,
+            type: "topup",
+            amount: addWalletCredits,
+            balanceAfter: row.walletCredits ?? null,
+            note: "fund request fulfillment",
+            createdById: req.auth?.userId ?? null
+          }
+        });
+      } else if (data.walletCredits !== undefined) {
+        await tx.walletTransaction.create({
+          data: {
+            organizationId: orgId,
+            type: "adjustment",
+            amount: (data.walletCredits as number) - (org.walletCredits ?? 0),
+            balanceAfter: row.walletCredits ?? null,
+            note: "absolute wallet set",
+            createdById: req.auth?.userId ?? null
+          }
+        });
+      }
+      return row;
+    });
 
     res.json({
       id: updated.id,
@@ -321,8 +392,9 @@ platformRoutes.get(
       return;
     }
 
-    const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    // IST month boundary — matches the quota gate and analytics (the server
+    // runs in UTC, the orgs operate in IST).
+    const monthStart = istMonthStart();
 
     const [
       users,
@@ -334,7 +406,7 @@ platformRoutes.get(
       numbers,
       voices,
       recentCalls,
-      monthCalls,
+      monthDurationAgg,
       totalCalls,
       ratingCount,
       recentRatings
@@ -348,9 +420,11 @@ platformRoutes.get(
       prisma.phoneNumber.findMany({ where: { organizationId: orgId }, orderBy: { createdAt: "asc" } }),
       prisma.voice.findMany({ where: { organizationId: orgId }, orderBy: { createdAt: "asc" } }),
       prisma.call.findMany({ where: { organizationId: orgId }, orderBy: { startedAt: "desc" }, take: 60 }),
-      prisma.call.findMany({
+      // DB-side aggregate — avoids shipping every call row of the month to
+      // Node just to sum durations.
+      prisma.call.aggregate({
         where: { organizationId: orgId, startedAt: { gte: monthStart } },
-        select: { durationSeconds: true }
+        _sum: { durationSeconds: true }
       }),
       prisma.call.count({ where: { organizationId: orgId } }),
       prisma.callRating.count({ where: { organizationId: orgId } }),
@@ -358,9 +432,7 @@ platformRoutes.get(
     ]);
 
     const agentName = new Map(agents.map((a) => [a.id, a.name]));
-    const monthMinutes = Math.round(
-      monthCalls.reduce((s, c) => s + (c.durationSeconds ?? 0), 0) / 60
-    );
+    const monthMinutes = minutesFromSeconds(monthDurationAgg._sum.durationSeconds);
 
     res.json({
       id: org.id,
@@ -611,6 +683,10 @@ platformRoutes.patch(
       return;
     }
     const updated = await prisma.platformConfig.update({ where: { id: config.id }, data });
+
+    // Drop the cached config so the maintenance guard (and every other reader)
+    // sees the new flags immediately instead of waiting out the cache TTL.
+    invalidatePlatformConfigCache();
 
     // If the rating-worker tick settings changed, re-arm the BullMQ
     // repeatable job to honor the new state without a server restart.

@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
@@ -118,6 +119,8 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
   const [vDefault, setVDefault] = useState(false);
   // When set, the form is in EDIT mode for this voice id; otherwise CREATE mode.
   const [editingVoiceId, setEditingVoiceId] = useState<string | null>(null);
+  // Delete-confirmation state (in-app ConfirmDialog instead of window.confirm).
+  const [pendingVoiceDelete, setPendingVoiceDelete] = useState<VoiceRecord | null>(null);
 
   // Voice Library filter tabs
   const [voiceTab, setVoiceTab] = useState<"sarvam" | "cartesia" | "elevenlabs">("sarvam");
@@ -133,6 +136,33 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
   const createTeamMember = useCreateTeamMember();
   const updateTeamMember = useUpdateTeamMember();
   const deleteTeamMember = useDeleteTeamMember();
+  // Delete-confirmation state for team members.
+  const [pendingMemberDelete, setPendingMemberDelete] = useState<{ id: string; name: string } | null>(null);
+
+  function handleConfirmVoiceDelete() {
+    if (!pendingVoiceDelete) return;
+    deleteVoice.mutate(pendingVoiceDelete.id, {
+      onSuccess: () => setPendingVoiceDelete(null),
+      onError: () => {
+        setPendingVoiceDelete(null);
+        toast.error("Failed to delete voice.");
+      }
+    });
+  }
+
+  function handleConfirmMemberDelete() {
+    if (!pendingMemberDelete) return;
+    deleteTeamMember.mutate(pendingMemberDelete.id, {
+      onSuccess: () => {
+        setPendingMemberDelete(null);
+        toast.success("User deleted.");
+      },
+      onError: (err) => {
+        setPendingMemberDelete(null);
+        toast.error((err as unknown as { response?: { data?: { message?: string } } })?.response?.data?.message || "Failed to delete user.");
+      }
+    });
+  }
 
   function handleAddUser() {
     if (!newUserName.trim() || !newUserEmail.trim() || !newUserPassword.trim()) {
@@ -584,7 +614,8 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
                               <Edit2 size={13} />
                             </Button>
                             <Button
-                              onClick={() => { if (window.confirm(`Delete "${v.name}"?`)) deleteVoice.mutate(v.id); }}
+                              onClick={() => setPendingVoiceDelete(v)}
+                              disabled={deleteVoice.isPending}
                               title="Delete voice"
                             >
                               <Trash2 size={13} />
@@ -673,10 +704,7 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
                       <span style={{ textAlign: "right" }}>
                         {canManage ? (
                           <Button
-                            onClick={() => { if (window.confirm(`Delete ${member.name}?`)) deleteTeamMember.mutate(member.id, {
-                              onSuccess: () => toast.success("User deleted."),
-                              onError: (err) => toast.error((err as unknown as { response?: { data?: { message?: string } } })?.response?.data?.message || "Failed to delete user.")
-                            }); }}
+                            onClick={() => setPendingMemberDelete({ id: member.id, name: member.name })}
                             disabled={deleteTeamMember.isPending}
                           >
                             <Trash2 size={13} />
@@ -723,6 +751,30 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
           </Modal>
         </div>
       ) : null}
+
+      {/* Delete confirmations — portal-rendered, replace window.confirm. */}
+      <ConfirmDialog
+        open={Boolean(pendingVoiceDelete)}
+        tone="danger"
+        title={`Delete "${pendingVoiceDelete?.name ?? "this voice"}"?`}
+        description="This removes the voice from your Voice Library. This cannot be undone."
+        confirmLabel="Delete voice"
+        cancelLabel="Cancel"
+        isLoading={deleteVoice.isPending}
+        onConfirm={handleConfirmVoiceDelete}
+        onCancel={() => setPendingVoiceDelete(null)}
+      />
+      <ConfirmDialog
+        open={Boolean(pendingMemberDelete)}
+        tone="danger"
+        title={`Delete ${pendingMemberDelete?.name ?? "this user"}?`}
+        description="This removes the member from your workspace. They will no longer be able to sign in."
+        confirmLabel="Delete user"
+        cancelLabel="Cancel"
+        isLoading={deleteTeamMember.isPending}
+        onConfirm={handleConfirmMemberDelete}
+        onCancel={() => setPendingMemberDelete(null)}
+      />
         </div>
       </div>
     </div>

@@ -30,6 +30,7 @@ interface CachedUser {
   isActive: boolean;
   isPlatformAdmin: boolean;
   email: string;
+  tokenVersion: number;
 }
 const USER_CACHE_TTL_MS = 30_000;
 const userCache = new Map<string, { user: CachedUser; expiresAt: number }>();
@@ -42,7 +43,7 @@ async function loadUser(userId: string): Promise<CachedUser | null> {
   }
   const fresh = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, organizationId: true, role: true, isActive: true, isPlatformAdmin: true, email: true }
+    select: { id: true, organizationId: true, role: true, isActive: true, isPlatformAdmin: true, email: true, tokenVersion: true }
   });
   if (!fresh) {
     userCache.delete(userId);
@@ -100,6 +101,16 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
       // Deactivated: don't keep a stale entry around.
       userCache.delete(payload.userId);
       res.status(401).json({ message: "Session no longer valid." });
+      return;
+    }
+
+    // Token-version gate. Bumping the user's tokenVersion (logout-all /
+    // password change / deactivation / role change) invalidates every
+    // previously-issued JWT. A missing tv claim counts as 0 so tokens signed
+    // before this change keep working until the user's version is bumped.
+    if ((payload.tv ?? 0) !== (user.tokenVersion ?? 0)) {
+      userCache.delete(payload.userId);
+      res.status(401).json({ message: "Session expired." });
       return;
     }
 

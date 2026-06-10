@@ -6,6 +6,12 @@
  * a Bull `delay` so it doesn't fire until the window next opens. The call
  * worker is never modified — Bull simply holds delayed jobs.
  *
+ * Overnight (wrap-past-midnight) windows are supported: when start >= end and
+ * the two differ (e.g. 21:00–06:00), the window is treated as spanning
+ * midnight — "inside" means now >= start OR now < end. A window where
+ * start === end (or either bound is unparseable / the timezone is unknown) is
+ * treated as always-open.
+ *
  * Limitation: this enforces "don't start before the window opens". It does
  * not abort calls that spill past the window's close — that would require a
  * per-dial check inside the worker.
@@ -59,11 +65,27 @@ export function computeCallWindowDelay(
   const end = parseHhMm(windowEnd);
   const nowMin = nowMinutesInZone(timeZone);
 
-  // Misconfigured / unparseable / unknown tz → don't block calling.
-  if (start === null || end === null || nowMin < 0 || start >= end) {
+  // Misconfigured / unparseable / unknown tz / start === end → always-open.
+  if (start === null || end === null || nowMin < 0 || start === end) {
     return { delayMs: 0, insideWindow: true, opensAt: null };
   }
 
+  // Overnight window (wraps past midnight, e.g. 21:00–06:00): inside the
+  // window means we're after the start OR before the end. The window only
+  // "opens" once a day, at `start`, so the wait is measured to the next start.
+  if (start > end) {
+    if (nowMin >= start || nowMin < end) {
+      return { delayMs: 0, insideWindow: true, opensAt: null };
+    }
+    const minutesUntilOpen = (start - nowMin + 1440) % 1440;
+    return {
+      delayMs: minutesUntilOpen * 60 * 1000,
+      insideWindow: false,
+      opensAt: windowStart
+    };
+  }
+
+  // Same-day window (start < end).
   if (nowMin >= start && nowMin < end) {
     return { delayMs: 0, insideWindow: true, opensAt: null };
   }

@@ -10,6 +10,8 @@ import { signMediaToken, verifyMediaToken } from "../utils/mediaToken.js";
 import { publishNotification } from "../websocket/NotificationHub.js";
 import { getCallContext } from "../services/telephony/callContextCache.js";
 import { getWelcomeWavForAgent } from "../websocket/MediaBridgeServer.js";
+import { getOrgUsage } from "../utils/quota.js";
+import { computeOrgBalance, currentIstMonthKey } from "../utils/billing.js";
 
 export const webhookRoutes = Router();
 
@@ -30,6 +32,23 @@ async function resolveAuthTokenForWebhook(providerCallId: string | undefined): P
         const cred = await resolveTelephonyCredential(call.organizationId, "plivo");
         if (cred.authToken) return cred.authToken;
       }
+    } catch {
+      // fall through to env fallback below
+    }
+  }
+  return env.PLIVO_AUTH_TOKEN;
+}
+
+/**
+ * Resolve the Plivo auth-token for a known organization — used by the WhatsApp
+ * delivery webhook, where we already know the org from the recipient row.
+ * Falls back to the platform env's auth-token.
+ */
+async function resolveAuthTokenForOrg(organizationId: string | undefined): Promise<string | undefined> {
+  if (organizationId) {
+    try {
+      const cred = await resolveTelephonyCredential(organizationId, "plivo");
+      if (cred.authToken) return cred.authToken;
     } catch {
       // fall through to env fallback below
     }
@@ -301,6 +320,16 @@ webhookRoutes.post(
               `[webhook/plivo/status] parent-completion check failed for call ${call.id}: ${(err as Error).message}`
             )
           );
+
+          // Low-balance / quota notifications: after a call finalizes, see if
+          // the org just crossed an 80/95/100% usage threshold. Cheap (only on
+          // terminal events) and best-effort (swallowed) so it can never break
+          // the webhook path.
+          await maybeNotifyQuotaThreshold(call.organizationId).catch((err) =>
+            console.error(
+              `[webhook/plivo/status] quota-threshold check failed for org ${call.organizationId}: ${(err as Error).message}`
+            )
+          );
         }
       } catch (err) {
         console.error(`[webhook/plivo/status] async update failed for provider call ${providerCallId}:`, (err as Error).message);
@@ -382,6 +411,66 @@ async function maybeNotifyParentCompletion(callId: string): Promise<void> {
       }
     }
   }
+}
+
+// Usage thresholds (percent of the effective minute allowance) at which the
+// org should be warned. Highest-first so we alert at the most severe band the
+// org has crossed.
+const QUOTA_ALERT_THRESHOLDS = [100, 95, 80];
+
+/**
+ * After a call finalizes, compute the org's month-to-date usage as a percent of
+ * its effective minute allowance and, if it just crossed a higher threshold
+ * (80 / 95 / 100) than it was last alerted for THIS IST month, record the new
+ * threshold and publish a `quota.threshold` notification.
+ *
+ * Dedupe lives on the Organization row: lastQuotaAlertPct (highest pct alerted)
+ * scoped to lastQuotaAlertMonth (IST "YYYY-MM"). When the month rolls over the
+ * baseline resets to 0 so the new month can alert again. Orgs on an "unlimited"
+ * plan (monthlyMinuteLimit 0) with no finite wallet balance have no meaningful
+ * percentage, so they're skipped.
+ */
+async function maybeNotifyQuotaThreshold(organizationId: string): Promise<void> {
+  const org = await prisma.organization.findUnique({
+    where: { id: organizationId },
+    select: {
+      id: true,
+      monthlyMinuteLimit: true,
+      walletCredits: true,
+      lastQuotaAlertPct: true,
+      lastQuotaAlertMonth: true
+    }
+  });
+  if (!org) return;
+
+  const usage = await getOrgUsage(organizationId);
+  const { effectiveMinuteAllowance } = computeOrgBalance(org, usage.monthSeconds);
+  // No finite allowance to measure against (truly unlimited plan, no wallet cap).
+  if (effectiveMinuteAllowance <= 0) return;
+
+  const pct = (usage.monthMinutes / effectiveMinuteAllowance) * 100;
+  const crossed = QUOTA_ALERT_THRESHOLDS.find((t) => pct >= t);
+  if (crossed === undefined) return;
+
+  // Reset the dedupe baseline when the IST month rolls over so each month can
+  // re-alert; otherwise carry the highest pct already alerted for this month.
+  const monthKey = currentIstMonthKey();
+  const baseline = org.lastQuotaAlertMonth === monthKey ? org.lastQuotaAlertPct : 0;
+  if (crossed <= baseline) return;
+
+  await prisma.organization.update({
+    where: { id: org.id },
+    data: { lastQuotaAlertPct: crossed, lastQuotaAlertMonth: monthKey }
+  });
+
+  publishNotification({
+    type: "quota.threshold",
+    orgId: org.id,
+    pct: crossed,
+    usedMinutes: usage.monthMinutes,
+    limitMinutes: effectiveMinuteAllowance,
+    at: new Date().toISOString()
+  });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -471,9 +560,23 @@ webhookRoutes.post(
       return;
     }
 
+    // Resolve the recipient (read-only) so we know which org's Plivo auth-token
+    // to verify the signature against, mirroring the status/recording handlers.
     const recipient = await prisma.whatsappRecipient.findFirst({
       where: { plivoMessageUuid: messageUuid }
     });
+
+    // Verify Plivo's HMAC BEFORE any DB write. We resolve the auth-token from
+    // the recipient's org (env fallback) — without this anyone could forge
+    // delivery callbacks and corrupt a campaign's per-status counters.
+    const authToken = await resolveAuthTokenForOrg(recipient?.organizationId);
+    const sig = verifyPlivoSignatureLenient(req, authToken);
+    if (!sig.ok) {
+      console.warn(`[webhook/plivo/whatsapp] Rejected — ${sig.reason}`);
+      res.status(401).json({ message: "Invalid signature" });
+      return;
+    }
+
     if (!recipient) {
       console.warn(`[webhook/plivo/whatsapp] No recipient for uuid=${messageUuid}`);
       res.status(200).json({ accepted: false, reason: "recipient not found" });

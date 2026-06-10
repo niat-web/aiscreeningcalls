@@ -1,4 +1,4 @@
-import { callQueue } from "../queues/callQueue.js";
+import { callQueue, enqueueCallJob } from "../queues/callQueue.js";
 import { prisma } from "../db/prisma.js";
 import { createTelephonyProviderFromCredential } from "../services/telephony/TelephonyFactory.js";
 import { env } from "../config/env.js";
@@ -7,6 +7,7 @@ import { prewarmWelcomeAudio } from "../websocket/MediaBridgeServer.js";
 import { waitForCallCompletion } from "./callCompletion.js";
 import { setCallContext } from "../services/telephony/callContextCache.js";
 import { checkQuota } from "../utils/quota.js";
+import { acquireOrgQuotaLock } from "../utils/redisLock.js";
 
 export interface CallJobData {
   callId: string;
@@ -54,9 +55,26 @@ async function triggerFinalRetryIfBatchDone(batchId: string): Promise<void> {
     where: { batchId, subStatus: "final-retry" }
   });
   if (alreadyRetried > 0) {
-    // Pass already ran — finalize the batch as completed.
+    // Pass already ran — finalize the batch as completed. Idempotent, so it's
+    // safe even if two settling calls reach here at once.
     await prisma.batch.update({ where: { id: batchId }, data: { status: "completed" } });
     console.log(`[callWorker] Batch ${batchId} marked completed (retry pass already done)`);
+    return;
+  }
+
+  // 2b. Atomically claim the retry pass. When the batch's last few calls settle
+  //     near-simultaneously, each worker can pass the inFlight/alreadyRetried
+  //     guards before any of them has marked calls "final-retry" — without this
+  //     gate they'd ALL enqueue the retry pass and double-dial. Flip
+  //     finalRetryDone false→true in one atomic updateMany; only the worker
+  //     that flips it (count === 1) proceeds. The flag is reset to false on
+  //     batch (re)start/resume/retry so a future run can sweep again.
+  const claim = await prisma.batch.updateMany({
+    where: { id: batchId, finalRetryDone: false },
+    data: { finalRetryDone: true }
+  });
+  if (claim.count !== 1) {
+    console.log(`[callWorker] Batch ${batchId} final-retry pass already claimed — skipping`);
     return;
   }
 
@@ -101,7 +119,7 @@ async function triggerFinalRetryIfBatchDone(batchId: string): Promise<void> {
         errorMessage: null
       }
     });
-    await callQueue.add(
+    await enqueueCallJob(
       {
         callId: c.id,
         organizationId: c.organizationId,
@@ -141,8 +159,21 @@ async function triggerFinalRetryIfCampaignDone(campaignId: string): Promise<void
     where: { campaignId, subStatus: "final-retry" }
   });
   if (alreadyRetried > 0) {
+    // Idempotent finalize — safe under concurrency.
     await prisma.campaign.update({ where: { id: campaignId }, data: { status: "completed" } });
     console.log(`[callWorker] Campaign ${campaignId} marked completed (retry pass already done)`);
+    return;
+  }
+
+  // Atomically claim the retry pass — same race guard as the batch path. Only
+  // the worker that flips finalRetryDone false→true proceeds to enqueue the
+  // retries; the flag is reset on campaign (re)start/resume/retry.
+  const claim = await prisma.campaign.updateMany({
+    where: { id: campaignId, finalRetryDone: false },
+    data: { finalRetryDone: true }
+  });
+  if (claim.count !== 1) {
+    console.log(`[callWorker] Campaign ${campaignId} final-retry pass already claimed — skipping`);
     return;
   }
 
@@ -176,7 +207,7 @@ async function triggerFinalRetryIfCampaignDone(campaignId: string): Promise<void
         errorMessage: null
       }
     });
-    await callQueue.add(
+    await enqueueCallJob(
       {
         callId: c.id,
         organizationId: c.organizationId,
@@ -206,6 +237,11 @@ callQueue.process(1, async (job) => {
 
   console.log(`[callWorker] Processing call ${callId} → ${to} via ${provider}`);
 
+  // Per-org dial-time quota lock release. Hoisted so the catch can release it
+  // too if the dial throws before the normal release. Defaults to a no-op until
+  // the lock is actually acquired below.
+  let releaseQuotaLockOnce: () => Promise<void> = async () => {};
+
   try {
     // Per-batch / per-campaign pause: if the parent batch or campaign is
     // paused, mark this call as "paused" and finish the job successfully so
@@ -213,7 +249,7 @@ callQueue.process(1, async (job) => {
     // re-enqueues these calls.
     const callRow = await prisma.call.findUnique({
       where: { id: callId },
-      select: { batchId: true, campaignId: true, status: true, answeredAt: true }
+      select: { batchId: true, campaignId: true, status: true, answeredAt: true, providerCallId: true }
     });
     if (callRow?.batchId) {
       const batch = await prisma.batch.findUnique({
@@ -243,10 +279,39 @@ callQueue.process(1, async (job) => {
     // retry or a re-enqueue from placing a second call to someone who was
     // already reached. (failed / no-answer / busy with no answeredAt remain
     // re-dialable — those are exactly what the retry passes target.)
-    if (callRow && (callRow.answeredAt || ["completed", "silence-timeout", "canceled"].includes(callRow.status))) {
+    //
+    // Also skip a call that's already mid-dial: status "ringing"/"in-progress"
+    // or a providerCallId already stamped means a dial for this call is in
+    // flight (a duplicate job slipped through, or a webhook arrived before this
+    // job ran). Re-dialing would place a second concurrent leg to the same
+    // candidate and double-bill.
+    const dialInFlight =
+      callRow &&
+      (["ringing", "in-progress"].includes(callRow.status) || Boolean(callRow.providerCallId));
+    if (
+      callRow &&
+      (callRow.answeredAt ||
+        ["completed", "silence-timeout", "canceled"].includes(callRow.status) ||
+        dialInFlight)
+    ) {
       console.log(`[callWorker] Call ${callId} already handled (status=${callRow.status}) — skipping re-dial`);
       return { success: true, skipped: "already_handled", status: callRow.status };
     }
+
+    // Serialize the dial-time quota gate per org with a short Redis lock so two
+    // workers (on different machines) can't both pass checkQuota for the same
+    // org before either has placed its call — that races past the monthly cap.
+    // Degrades to no-op (current behaviour) when Redis is unreachable. Held only
+    // across the quota check + dial, then released BEFORE the long
+    // waitForCallCompletion so it never blocks other dials for the same org. The
+    // release is idempotent and also fires from the outer catch.
+    const releaseQuotaLock = await acquireOrgQuotaLock(data.organizationId);
+    let quotaLockReleased = false;
+    releaseQuotaLockOnce = async () => {
+      if (quotaLockReleased) return;
+      quotaLockReleased = true;
+      await releaseQuotaLock();
+    };
 
     // Re-check the monthly-minute quota at dial time (NOT just at start/resume).
     // A campaign that was under quota when started can blow past the cap across
@@ -271,6 +336,7 @@ callQueue.process(1, async (job) => {
           data: { latestStatus: "failed", lastCalledAt: new Date() }
         });
       }
+      await releaseQuotaLockOnce();
       return { success: true, skipped: "quota_exceeded" };
     }
 
@@ -370,6 +436,11 @@ callQueue.process(1, async (job) => {
       data: { providerCallId: result.providerCallId }
     });
 
+    // Dial is placed and recorded — release the per-org quota lock now, BEFORE
+    // the (up to 10-minute) waitForCallCompletion below, so the next dial for
+    // this org isn't blocked on this call's whole lifetime.
+    await releaseQuotaLockOnce();
+
     console.log(`[callWorker] Call ${callId} dialed. Provider call ID: ${result.providerCallId}`);
 
     // True sequential batches: hold this job open until the call reaches a
@@ -420,6 +491,10 @@ callQueue.process(1, async (job) => {
   } catch (err) {
     const error = err as Error;
     console.error(`[callWorker] Call ${callId} failed:`, error.message);
+
+    // Release the per-org quota lock if the dial threw before its normal
+    // release (idempotent — no-op if already released or never acquired).
+    await releaseQuotaLockOnce();
 
     // Re-read the current state. If the call already reached a real outcome
     // (candidate answered, or a terminal status was set by the webhook/bridge),

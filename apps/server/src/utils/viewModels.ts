@@ -85,6 +85,7 @@ interface CampaignEntity {
   callWindowStart: string;
   callWindowEnd: string;
   timezone: string;
+  scheduledStartAt?: Date | null;
   createdAt: Date;
 }
 
@@ -387,6 +388,7 @@ export function mapCampaign(
     completedStudents,
     failedStudents,
     pendingStudents,
+    scheduledStartAt: campaign.scheduledStartAt ? campaign.scheduledStartAt.toISOString() : null,
     createdAt: campaign.createdAt.toISOString()
   };
 }
@@ -415,6 +417,7 @@ export function mapCampaignSummary(
     completedStudents: counts.completed,
     failedStudents: counts.failed,
     pendingStudents: counts.pending,
+    scheduledStartAt: campaign.scheduledStartAt ? campaign.scheduledStartAt.toISOString() : null,
     // ISO string — frontend renders absolute date+time in the browser's
     // locale + timezone.
     createdAt: campaign.createdAt.toISOString()

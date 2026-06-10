@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import type { RatingDetail, RatingsResponse } from "@/types";
 
@@ -15,6 +15,9 @@ export interface RatingsFilters {
 export function useRatings(filters: RatingsFilters = {}) {
   return useQuery({
     queryKey: ["ratings", filters],
+    // Keep showing the previous page/filter result while the next one loads
+    // so the table doesn't flash back to the skeleton on every keystroke.
+    placeholderData: keepPreviousData,
     queryFn: async () => {
       const params = new URLSearchParams();
       if (filters.source && filters.source !== "all") params.set("source", filters.source);
@@ -29,6 +32,30 @@ export function useRatings(filters: RatingsFilters = {}) {
       return response.data;
     },
     // Auto-refresh every 5 minutes, same cadence as the backend tick
+    refetchInterval: 5 * 60 * 1000,
+    refetchIntervalInBackground: false
+  });
+}
+
+// GET /api/ratings/stats — org-wide counts (not page-scoped). avgOverall is
+// optional: older servers don't send it, callers must fall back gracefully.
+export interface RatingsStats {
+  total: number;
+  rated: number;
+  pending: number;
+  failed: number;
+  skipped: number;
+  avgOverall?: number | null;
+}
+
+export function useRatingsStats() {
+  return useQuery({
+    queryKey: ["ratings", "stats"],
+    queryFn: async () => {
+      const res = await api.get<RatingsStats>("/ratings/stats");
+      return res.data;
+    },
+    // Same cadence as the ratings list so the stat cards stay in step.
     refetchInterval: 5 * 60 * 1000,
     refetchIntervalInBackground: false
   });
@@ -112,6 +139,38 @@ export function useRegenerateRating() {
     mutationFn: async (callId: string) => {
       const response = await api.post(`/ratings/${callId}/regenerate`);
       return response.data;
+    },
+    onSuccess: () => {
+      pollRatingsWhileJobRuns(queryClient);
+    }
+  });
+}
+
+/**
+ * Bulk re-rate: re-runs the rating for a set of calls. There is no dedicated
+ * bulk endpoint on the server, so we fan out the existing per-call
+ * `POST /ratings/:callId/regenerate` over the supplied ids (capped at 500 by
+ * the caller). Each enqueue is independent — one failing id doesn't abort the
+ * rest — and we report how many were successfully queued. After enqueueing we
+ * re-poll the ratings queries the same way a single regenerate does, so the
+ * fresh ratings appear as the background jobs complete.
+ */
+export function useBulkRegenerateRatings() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (callIds: string[]) => {
+      let enqueued = 0;
+      await Promise.all(
+        callIds.map(async (callId) => {
+          try {
+            await api.post(`/ratings/${callId}/regenerate`);
+            enqueued += 1;
+          } catch {
+            // Skip ids that fail to enqueue (e.g. deleted) — the rest proceed.
+          }
+        })
+      );
+      return { enqueued, total: callIds.length };
     },
     onSuccess: () => {
       pollRatingsWhileJobRuns(queryClient);

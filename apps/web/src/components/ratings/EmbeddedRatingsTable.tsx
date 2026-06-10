@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { Download, History, RefreshCw, Star } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, Download, FileText, History, RefreshCw, Star } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -8,7 +8,31 @@ import { RatingDetailDrawer } from "@/components/ratings/RatingDetailDrawer";
 import { RecordingPlayer } from "@/components/ui/RecordingPlayer";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useRatings, useReloadRatings, useRegenerateRating } from "@/hooks/useRatings";
+import { api } from "@/lib/api";
+import { toast } from "@/components/ui/Toast";
 import type { RatingCellValue, RatingRow } from "@/types";
+
+// Self-contained loading / error pages painted into the new tab while the
+// Google Sheet is created on the backend (same UX as the Ratings page).
+const SHEET_EXPORT_LOADING_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>Exporting to Google Sheets…</title><style>
+:root{color-scheme:light}
+body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f7f9fc;color:#101828}
+.card{text-align:center;max-width:380px;padding:32px}
+.ico{width:60px;height:60px;margin:0 auto 20px;border-radius:15px;background:#16a34a;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 26px rgba(22,163,74,.32)}
+h1{font-size:19px;margin:0 0 8px;font-weight:700}
+p{font-size:13.5px;line-height:1.5;color:#667085;margin:0 0 22px}
+.bar{height:6px;border-radius:999px;background:#e6eaf0;overflow:hidden}
+.fill{height:100%;width:38%;border-radius:999px;background:#16a34a;animation:sl 1.15s ease-in-out infinite}
+@keyframes sl{0%{transform:translateX(-110%)}100%{transform:translateX(380%)}}
+</style></head><body><div class="card"><div class="ico"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg></div><h1>Exporting to Google Sheets…</h1><p>Creating your sheet — this usually takes 5–10 seconds. This tab will open it automatically when it's ready.</p><div class="bar"><div class="fill"></div></div></div></body></html>`;
+
+const SHEET_EXPORT_ERROR_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>Export failed</title><style>
+:root{color-scheme:light}
+body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f7f9fc;color:#101828}
+.card{text-align:center;max-width:380px;padding:32px}
+h1{font-size:19px;margin:0 0 8px;font-weight:700;color:#dc2626}
+p{font-size:13.5px;line-height:1.5;color:#667085;margin:0}
+</style></head><body><div class="card"><h1>Couldn't export to Sheet</h1><p>The export didn't complete. Please close this tab and try again.</p></div></body></html>`;
 
 interface EmbeddedRatingsTableProps {
   batchId?: string;
@@ -35,6 +59,21 @@ export function EmbeddedRatingsTable({
   const [pageSize, setPageSize] = useState(50);
   // Selected call shown in the right-side detail drawer (no navigation away).
   const [detailCallId, setDetailCallId] = useState<string | null>(null);
+  // Export dropdown (CSV / Sheet), matching the standalone Ratings page.
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportingSheet, setExportingSheet] = useState(false);
+  const exportRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!exportOpen) return;
+    function onDocMouseDown(e: MouseEvent) {
+      if (exportRef.current && !exportRef.current.contains(e.target as Node)) {
+        setExportOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onDocMouseDown);
+    return () => document.removeEventListener("mousedown", onDocMouseDown);
+  }, [exportOpen]);
 
   const { data, isLoading } = useRatings({
     batchId,
@@ -65,8 +104,9 @@ export function EmbeddedRatingsTable({
     reload.mutate();
   }
 
-  function handleExport() {
-    if (rows.length === 0) return;
+  // Build the export grid ONCE (row 0 = headers, then data rows) so CSV and
+  // Sheet exports always produce identical columns/rows.
+  function buildExportGrid(): string[][] {
     const headers = [
       "date",
       "candidate",
@@ -78,10 +118,10 @@ export function EmbeddedRatingsTable({
       "overall",
       "remarks"
     ];
-    const csv = [headers.join(",")];
+    const grid: string[][] = [headers];
     for (const r of rows) {
       const dynCells = columns.map((h) => r.cells?.[h]?.value ?? "");
-      const cells = [
+      grid.push([
         r.startedAtIso,
         r.candidateName,
         r.phone,
@@ -91,10 +131,17 @@ export function EmbeddedRatingsTable({
         ...dynCells,
         r.overallRating?.toFixed(2) ?? "",
         r.remarks ?? ""
-      ];
-      csv.push(cells.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","));
+      ].map((v) => String(v ?? "")));
     }
-    const blob = new Blob([csv.join("\n")], { type: "text/csv" });
+    return grid;
+  }
+
+  function handleExportCsv() {
+    if (rows.length === 0) return;
+    const csv = buildExportGrid()
+      .map((row) => row.map((v) => `"${v.replace(/"/g, '""')}"`).join(","))
+      .join("\n");
+    const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     const slug = (contextLabel || "ratings").toLowerCase().replace(/[^a-z0-9]+/g, "-");
@@ -102,6 +149,37 @@ export function EmbeddedRatingsTable({
     a.download = `${slug}-ratings-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  async function handleExportSheet() {
+    if (rows.length === 0 || exportingSheet) return;
+    // Open the tab synchronously inside the click so the popup blocker allows
+    // it, then paint a loading screen while the backend creates the sheet.
+    const win = window.open("", "_blank");
+    if (win) {
+      win.document.write(SHEET_EXPORT_LOADING_HTML);
+      win.document.close();
+    }
+    setExportingSheet(true);
+    try {
+      const title = `${contextLabel || "Ratings"} ${new Date().toISOString().slice(0, 10)}`;
+      const res = await api.post<{ url: string }>("/ratings/export-sheet", {
+        title,
+        values: buildExportGrid()
+      });
+      if (win) win.location.href = res.data.url;
+      else window.open(res.data.url, "_blank");
+      toast.success("Sheet created");
+    } catch {
+      if (win) {
+        win.document.open();
+        win.document.write(SHEET_EXPORT_ERROR_HTML);
+        win.document.close();
+      }
+      toast.error("Couldn't export to Google Sheets. Please try again.");
+    } finally {
+      setExportingSheet(false);
+    }
   }
 
   return (
@@ -114,13 +192,13 @@ export function EmbeddedRatingsTable({
           alignItems: "center",
           justifyContent: "space-between",
           padding: "10px 14px",
-          borderBottom: "1px solid #e5e7eb",
-          background: "#fafbfc"
+          borderBottom: "1px solid var(--card-border)",
+          background: "var(--slate-soft)"
         }}
       >
-        <div style={{ fontSize: 13, color: "#374151" }}>
+        <div style={{ fontSize: 13, color: "var(--text-secondary)" }}>
           <strong style={{ fontSize: 14 }}>Ratings</strong>
-          <span style={{ color: "#6b7280", marginLeft: 8 }}>
+          <span style={{ color: "var(--text-muted)", marginLeft: 8 }}>
             {total} total{pendingCount > 0 ? ` · ${pendingCount} pending` : ""}
           </span>
         </div>
@@ -129,10 +207,40 @@ export function EmbeddedRatingsTable({
             <RefreshCw size={13} className={reload.isPending ? "spin" : ""} />
             <span>{reload.isPending ? "Reloading…" : "Reload"}</span>
           </Button>
-          <Button onClick={handleExport} disabled={rows.length === 0}>
-            <Download size={13} />
-            <span>Export CSV</span>
-          </Button>
+          <div className="export-wrap" ref={exportRef}>
+            <Button onClick={() => setExportOpen((v) => !v)} disabled={rows.length === 0}>
+              <Download size={13} />
+              <span>Export</span>
+              <ChevronDown size={13} />
+            </Button>
+            {exportOpen ? (
+              <div className="export-menu" role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setExportOpen(false);
+                    handleExportCsv();
+                  }}
+                >
+                  <Download size={14} />
+                  <span>Export CSV</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={exportingSheet}
+                  onClick={() => {
+                    setExportOpen(false);
+                    void handleExportSheet();
+                  }}
+                >
+                  <FileText size={14} />
+                  <span>Export to Sheet</span>
+                </button>
+              </div>
+            ) : null}
+          </div>
         </div>
       </div>
 
@@ -168,7 +276,7 @@ export function EmbeddedRatingsTable({
         ) : (
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
             <thead>
-              <tr style={{ background: "#f9fafb", textAlign: "left" }}>
+              <tr style={{ background: "var(--slate-soft)", textAlign: "left" }}>
                 <th style={thStyle}>Date</th>
                 <th style={thStyle}>Candidate</th>
                 <th style={thStyle}>Phone</th>
@@ -191,7 +299,7 @@ export function EmbeddedRatingsTable({
                   key={row.id}
                   onClick={() => setDetailCallId(row.id)}
                   style={{
-                    borderTop: "1px solid #e5e7eb",
+                    borderTop: "1px solid var(--card-border)",
                     cursor: "pointer",
                     background: detailCallId === row.id ? "#eff6ff" : "transparent"
                   }}
@@ -209,8 +317,8 @@ export function EmbeddedRatingsTable({
                         ...chipStyle,
                         background: row.endReason?.includes("Completed")
                           ? "#d1fae5"
-                          : "#f3f4f6",
-                        color: row.endReason?.includes("Completed") ? "#065f46" : "#374151"
+                          : "var(--card-border)",
+                        color: row.endReason?.includes("Completed") ? "#065f46" : "var(--text-secondary)"
                       }}
                     >
                       {row.endReason ?? row.callStatus}
@@ -245,7 +353,7 @@ export function EmbeddedRatingsTable({
                           overflow: "hidden",
                           fontSize: 12,
                           lineHeight: 1.4,
-                          color: "#4b5563"
+                          color: "var(--text-secondary)"
                         }}
                       >
                         {row.remarks}
@@ -322,11 +430,11 @@ function StarRating({ value }: { value: number }) {
           key={i}
           size={12}
           fill={i <= rounded ? "#f59e0b" : "none"}
-          color={i <= rounded ? "#f59e0b" : "#d1d5db"}
+          color={i <= rounded ? "#f59e0b" : "var(--card-border)"}
           strokeWidth={1.5}
         />
       ))}
-      <span style={{ fontSize: 11, color: "#6b7280", marginLeft: 4 }}>
+      <span style={{ fontSize: 11, color: "var(--text-muted)", marginLeft: 4 }}>
         {value.toFixed(1)}/5
       </span>
     </span>
@@ -352,8 +460,8 @@ function DynamicCell({ cell }: { cell?: RatingCellValue }) {
       );
     }
   }
-  let bg = "#f3f4f6";
-  let color = "#374151";
+  let bg = "var(--card-border)";
+  let color = "var(--text-secondary)";
   if (cell.kind === "boolean") {
     if (v === "Yes") {
       bg = "#d1fae5";
@@ -383,14 +491,14 @@ const thStyle: React.CSSProperties = {
   padding: "10px 12px",
   fontWeight: 600,
   fontSize: 12,
-  color: "#374151",
-  borderBottom: "1px solid #e5e7eb",
+  color: "var(--text-secondary)",
+  borderBottom: "1px solid var(--card-border)",
   whiteSpace: "nowrap",
   // Keep the header visible while the table body scrolls.
   position: "sticky",
   top: 0,
   zIndex: 1,
-  background: "#f9fafb"
+  background: "var(--slate-soft)"
 };
 
 const tdStyle: React.CSSProperties = {
@@ -399,7 +507,7 @@ const tdStyle: React.CSSProperties = {
   whiteSpace: "nowrap"
 };
 
-const mutedStyle: React.CSSProperties = { color: "#9ca3af", fontSize: 12 };
+const mutedStyle: React.CSSProperties = { color: "var(--text-muted)", fontSize: 12 };
 
 const chipStyle: React.CSSProperties = {
   display: "inline-block",
@@ -417,9 +525,9 @@ const iconBtnStyle: React.CSSProperties = {
   width: 26,
   height: 26,
   padding: 0,
-  border: "1px solid #e5e7eb",
+  border: "1px solid var(--card-border)",
   borderRadius: 6,
-  background: "#fff",
+  background: "var(--card-bg)",
   cursor: "pointer",
-  color: "#4b5563"
+  color: "var(--text-secondary)"
 };

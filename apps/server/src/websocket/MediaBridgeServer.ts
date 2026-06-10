@@ -26,6 +26,7 @@ import {
 import { verifyMediaToken } from "../utils/mediaToken.js";
 import { getCallContext } from "../services/telephony/callContextCache.js";
 import { CallRecorder } from "../services/recording/CallRecorder.js";
+import { hangupCall } from "../utils/callControl.js";
 
 // Real-time voice screening pipeline.
 // Load-bearing invariants:
@@ -33,7 +34,12 @@ import { CallRecorder } from "../services/recording/CallRecorder.js";
 //   - TTS is streamed chunk-by-chunk to Plivo; barge-in aborts LLM + TTS + clears Plivo audio.
 //   - Sarvam VAD waits ~500ms; bridge adds 100-450ms grace before firing the LLM turn.
 
-const BRIDGE_VERBOSE = process.env.MEDIABRIDGE_VERBOSE !== "0";
+// Verbose transcript/pipeline logging is OFF by default in production — it
+// floods logs and can leak candidate utterances. Opt in explicitly with
+// MEDIABRIDGE_VERBOSE='true', and keep it on automatically outside production
+// (dev/staging) where the noise is useful.
+const BRIDGE_VERBOSE =
+  process.env.MEDIABRIDGE_VERBOSE === "true" || process.env.NODE_ENV !== "production";
 const log: (...args: unknown[]) => void = BRIDGE_VERBOSE
   ? console.log.bind(console)
   : () => {};
@@ -2336,6 +2342,23 @@ async function finalizeCallRecord(callId: string, reason: string, agent: AgentCo
     });
 
     if (!call) return;
+
+    // Hang up the PSTN leg for AGENT-initiated endings. When the agent ends the
+    // call (silence-timeout, <<END_CALL>>/announcement → "completed", hard
+    // "timeout") the bridge only closes the media WS — Plivo keeps the phone
+    // line up (keepCallAlive), so the candidate hears dead air and we keep
+    // billing until ring_timeout/time_limit. A real provider hangup stops that.
+    // Skip reasons where Plivo/the candidate already tore the leg down
+    // ("disconnected"/"self-close"/"error" come from the WS already closing).
+    const AGENT_ENDED_REASONS = ["silence-timeout", "completed", "timeout"];
+    if (call.providerCallId && AGENT_ENDED_REASONS.includes(reason)) {
+      void hangupCall({
+        organizationId: call.organizationId,
+        agentId: call.agentId,
+        provider: call.telephonyProvider,
+        providerCallId: call.providerCallId
+      });
+    }
 
     const alreadyTerminal = ["completed", "failed", "no-answer", "busy"].includes(call.status);
 

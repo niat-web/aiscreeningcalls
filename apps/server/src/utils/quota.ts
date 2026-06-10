@@ -1,10 +1,11 @@
 import { prisma } from "../db/prisma.js";
-import { istMonthStart } from "./billing.js";
+import { computeOrgBalance, istMonthStart, minutesFromSeconds } from "./billing.js";
 
 export interface OrgUsage {
   agents: number;
   seats: number;
   monthMinutes: number;
+  monthSeconds: number;
 }
 
 // Current resource usage for an organization, used to enforce plan quotas.
@@ -26,9 +27,12 @@ export async function getOrgUsage(organizationId: string): Promise<OrgUsage> {
     })
   ]);
 
-  const monthMinutes = Math.round((durationAgg._sum.durationSeconds ?? 0) / 60);
+  const monthSeconds = durationAgg._sum.durationSeconds ?? 0;
+  // minutesFromSeconds = the single billing rounding policy (ceil) so the
+  // gate, wallet and invoices all agree on billed minutes.
+  const monthMinutes = minutesFromSeconds(monthSeconds);
 
-  return { agents, seats, monthMinutes };
+  return { agents, seats, monthMinutes, monthSeconds };
 }
 
 export interface QuotaCheck {
@@ -67,17 +71,30 @@ export async function checkQuota(
       message: `Team seat limit reached (${org.maxSeats} on the ${org.plan} plan). Upgrade to add more.`
     };
   }
-  if (
-    resource === "minutes" &&
-    org.monthlyMinuteLimit > 0 &&
-    usage.monthMinutes >= org.monthlyMinuteLimit
-  ) {
-    return {
-      ok: false,
-      message:
-        `You've used all ${org.monthlyMinuteLimit.toLocaleString("en-IN")} minutes on the ` +
-        `${org.plan} plan this month. Upgrade your plan or add more credits to continue placing calls.`
-    };
+  if (resource === "minutes") {
+    // Balance-aware gate: wallet top-ups extend the plan's minute allowance
+    // (effectiveMinuteAllowance), so paid-for credits are actually dialable.
+    const { amountPaid, spent, effectiveMinuteAllowance } = computeOrgBalance(org, usage.monthSeconds);
+
+    if (org.monthlyMinuteLimit === 0) {
+      // monthlyMinuteLimit === 0 keeps its "unlimited" semantics — EXCEPT for
+      // wallet-only orgs, whose finite prepaid balance must not overspend.
+      if ((org.walletCredits ?? 0) > 0 && spent >= amountPaid) {
+        return {
+          ok: false,
+          message:
+            "You've used your entire prepaid balance this month. " +
+            "Add more credits to continue placing calls."
+        };
+      }
+    } else if (usage.monthMinutes >= effectiveMinuteAllowance) {
+      return {
+        ok: false,
+        message:
+          `You've used all ${effectiveMinuteAllowance.toLocaleString("en-IN")} minutes on the ` +
+          `${org.plan} plan this month. Upgrade your plan or add more credits to continue placing calls.`
+      };
+    }
   }
 
   return { ok: true };

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
-import { ArrowLeft, Menu, X } from "lucide-react";
+import { Link, NavLink } from "react-router-dom";
+import { Activity, ArrowLeft, BookOpen, Bot, Code2, IndianRupee, Menu, Search, Sparkles, X } from "lucide-react";
 import { BarsLogo } from "@/components/brand/BarsLogo";
 
 /**
@@ -27,10 +27,21 @@ const CHAPTERS: { id: string; label: string }[] = [
   { id: "recipes", label: "10 · Use-case recipes" }
 ];
 
+function GuideImage({ src, alt, caption }: { src: string; alt: string; caption: string }) {
+  return (
+    <figure className="docs2__figure">
+      <img src={src} alt={alt} loading="lazy" />
+      <figcaption>{caption}</figcaption>
+    </figure>
+  );
+}
+
 export default function AgentsReadmePage() {
   const mainRef = useRef<HTMLElement | null>(null);
+  const searchRef = useRef<HTMLInputElement | null>(null);
   const [activeId, setActiveId] = useState<string>(CHAPTERS[0].id);
   const [navOpen, setNavOpen] = useState(false);
+  const [query, setQuery] = useState("");
 
   // Scroll-spy: highlight the chapter that's currently in view (root = the
   // docs2 main scroll container).
@@ -53,14 +64,30 @@ export default function AgentsReadmePage() {
     return () => observer.disconnect();
   }, []);
 
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== "/") return;
+      const el = document.activeElement;
+      const typing = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
+      if (typing) return;
+      e.preventDefault();
+      searchRef.current?.focus();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   function jump(e: React.MouseEvent, id: string) {
     e.preventDefault();
     setNavOpen(false);
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
+  const q = query.trim().toLowerCase();
+  const filteredChapters = q ? CHAPTERS.filter((c) => c.label.toLowerCase().includes(q)) : CHAPTERS;
+
   return (
-    <div className={`docs2${navOpen ? " docs2--nav-open" : ""}`}>
+    <div className={`docs2 docs2--public${navOpen ? " docs2--nav-open" : ""}`}>
       {/* ── Top bar (real brand lockup + back to app) ─────────────────────── */}
       <header className="docs2__topbar">
         <button
@@ -72,28 +99,78 @@ export default function AgentsReadmePage() {
           {navOpen ? <X size={18} /> : <Menu size={18} />}
         </button>
 
-        <Link to="/dashboard" className="lp-brand docs2__brand" aria-label="Veytrix AI home">
+        <Link to="/" className="lp-brand docs2__brand" aria-label="Veytrix AI home">
           <BarsLogo size="sm" />
           <span className="docs2__brand-tag">Guide</span>
         </Link>
-        <div className="docs2__topbar-actions">
-          <Link to="/agents" className="docs2__topbar-link" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-            <ArrowLeft size={14} /> Back to Agents
+
+        <div className="docs2__search">
+          <Search size={15} className="docs2__search-icon" />
+          <input
+            ref={searchRef}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search agent guide..."
+            aria-label="Search agent guide"
+          />
+          <kbd className="docs2__search-kbd">/</kbd>
+        </div>
+
+        <div className="docs2__utility-links" aria-label="Guide shortcuts">
+          <Link to="/agents" className="docs2__utility-link">
+            <ArrowLeft size={16} />
+            <span>Back to Agents</span>
           </Link>
+          <Link to="/documentation/agents" className="docs2__utility-link">
+            <Bot size={16} />
+            <span>Agents Docs</span>
+          </Link>
+          <Link to="/documentation/pricing" className="docs2__utility-link">
+            <IndianRupee size={16} />
+            <span>Pricing</span>
+          </Link>
+        </div>
+
+        <div className="docs2__topbar-actions">
           <Link to="/documentation" className="docs2__topbar-cta">Full docs</Link>
         </div>
       </header>
 
+      <nav className="docs2__tabs" aria-label="Guide sections">
+        <NavLink to="/documentation" className="docs2__tab">
+          <BookOpen size={16} />
+          <span>Documentation</span>
+        </NavLink>
+        <NavLink to="/agents-readme/documentation" className="docs2__tab docs2__tab--active">
+          <Sparkles size={16} />
+          <span>Agent Builder Guide</span>
+        </NavLink>
+        <NavLink to="/documentation/api-keys" className="docs2__tab">
+          <Code2 size={16} />
+          <span>API Reference</span>
+        </NavLink>
+        <NavLink to="/documentation/calls" className="docs2__tab">
+          <Activity size={16} />
+          <span>Call Status</span>
+        </NavLink>
+      </nav>
+
       {/* Backdrop for the mobile drawer */}
       <div className="docs2__backdrop" onClick={() => setNavOpen(false)} aria-hidden="true" />
 
-      <div className="docs2__body docs2__body--guide">
+      <div className="docs2__body">
         {/* ── Left: chapter navigation (scroll-spy) ───────────────────────── */}
         <aside className="docs2__sidebar">
           <nav className="docs2__nav">
             <div className="docs2__group">
-              <div className="docs2__group-label">Agent Builder Guide</div>
-              {CHAPTERS.map((c) => (
+              <div className="docs2__group-label">
+                <Bot size={14} aria-hidden="true" />
+                <span>Agent Builder Guide</span>
+              </div>
+              {filteredChapters.length === 0 ? (
+                <div className="docs2__nav-empty">No matches for "{query}".</div>
+              ) : null}
+              {filteredChapters.map((c) => (
                 <a
                   key={c.id}
                   href={`#${c.id}`}
@@ -138,6 +215,11 @@ export default function AgentsReadmePage() {
             </section>
 
             <section id="create">
+              <GuideImage
+                src="/docs/agents/agent-setup.webp.png"
+                alt="Agent Setup page showing the agents list and creation entry point"
+                caption="Agent Setup is where users create and manage all voice agents."
+              />
               <h2>1 · Creating an agent</h2>
               <ol className="docs2__steps">
                 <li>In the left sidebar, click <strong>Agent Setup</strong>.</li>
@@ -149,10 +231,20 @@ export default function AgentsReadmePage() {
               <div className="docs2__note docs2__note--tip">
                 <p>Rename the agent at the top of the builder (e.g. "Telugu Support Line"). A clear name helps when you have many agents.</p>
               </div>
+              <GuideImage
+                src="/docs/agents/agent-builder-tabs.webp.png"
+                alt="Agent Builder showing the available configuration tabs"
+                caption="The builder is organized into tabs. Complete each required tab before using the agent in campaigns, batches, or inbound calls."
+              />
             </section>
 
             <section id="agent-tab">
               <h2>2 · Agent tab — identity &amp; brain</h2>
+              <GuideImage
+                src="/docs/agents/agent-tab.webp.png"
+                alt="Agent tab showing agent type, welcome message, and prompt settings"
+                caption="Use the Agent tab to define what kind of agent this is, what it says first, and how it should behave."
+              />
               <h3>Agent type</h3>
               <p>Choose how the agent runs. <strong>Real conversation — two-way AI call</strong> is the normal setting: the caller and the agent talk back and forth.</p>
               <h3>Agent Welcome Message</h3>
@@ -183,6 +275,11 @@ export default function AgentsReadmePage() {
 
             <section id="llm-tab">
               <h2>3 · LLM tab — the thinking model</h2>
+              <GuideImage
+                src="/docs/agents/llm-tab.webp.png"
+                alt="LLM tab showing provider, model, credential, temperature, tokens, and knowledge base settings"
+                caption="The LLM tab controls the model that decides the agent's next response."
+              />
               <p>The LLM decides what the agent says on each turn.</p>
               <h3>Provider &amp; Model</h3>
               <ul>
@@ -204,6 +301,11 @@ export default function AgentsReadmePage() {
 
             <section id="audio-tab">
               <h2>4 · Audio tab — language &amp; voice</h2>
+              <GuideImage
+                src="/docs/agents/audio-tab.webp.png"
+                alt="Audio tab showing language, speech-to-text, and text-to-speech settings"
+                caption="The Audio tab connects language, transcription, and voice. These settings must match for natural calls."
+              />
               <div className="docs2__note docs2__note--warn">
                 <p>This tab is where most language problems are fixed. The three settings — Language, Speech-to-Text, Text-to-Speech — must all agree.</p>
               </div>
@@ -230,6 +332,11 @@ export default function AgentsReadmePage() {
 
             <section id="engine-tab">
               <h2>5 · Engine tab — conversation timing</h2>
+              <GuideImage
+                src="/docs/agents/engine-tab.webp.png"
+                alt="Engine tab showing conversation timing and endpointing controls"
+                caption="The Engine tab controls response timing, interruption behavior, and online detection."
+              />
               <ul>
                 <li><strong>Generate precise transcript</strong> — higher-accuracy transcript (slightly more processing).</li>
                 <li><strong>Words to wait before interrupting</strong> — how many words the caller must say before the agent stops talking and listens (barge-in). Higher = the agent is harder to interrupt.</li>
@@ -245,6 +352,11 @@ export default function AgentsReadmePage() {
 
             <section id="call-tab">
               <h2>6 · Call tab — telephony &amp; call behaviour</h2>
+              <GuideImage
+                src="/docs/agents/call-tab.webp.png"
+                alt="Call tab showing telephony provider, caller number, and call behavior options"
+                caption="The Call tab controls the phone provider, caller ID, timeout, recording, and call behavior."
+              />
               <ul>
                 <li><strong>Telephony Provider</strong> — Plivo.</li>
                 <li><strong>Account / Number</strong> — the phone number shown as the caller ID on outbound calls.</li>
@@ -257,6 +369,11 @@ export default function AgentsReadmePage() {
 
             <section id="analytics-tab">
               <h2>7 · Analytics tab — rating, summary &amp; extraction</h2>
+              <GuideImage
+                src="/docs/agents/analytics-tab.webp.png"
+                alt="Analytics tab showing rating, summarization, extraction, and webhook settings"
+                caption="The Analytics tab decides what is generated after each call: ratings, summaries, extractions, and webhook events."
+              />
               <h3>Call Rating Template</h3>
               <p>Decides what the automatic post-call rating evaluates and which columns appear on the <strong>Ratings</strong> page for this agent. Pick the one that matches the agent's job:</p>
               <div className="docs2__table-wrap">
@@ -291,12 +408,22 @@ export default function AgentsReadmePage() {
 
             <section id="inbound-tab">
               <h2>8 · Inbound tab — receiving calls</h2>
+              <GuideImage
+                src="/docs/agents/inbound-tab.webp.png"
+                alt="Inbound tab showing phone number assignment for inbound calls"
+                caption="Use the Inbound tab when callers should dial a number and reach this agent."
+              />
               <p>To let people <strong>call the agent</strong>, assign a phone number here. Open the Inbound tab, find the number, and click <strong>Assign</strong>. When someone dials that number, this agent answers.</p>
               <p>An agent can do both: place outbound calls (via campaigns/test calls) <em>and</em> answer inbound calls on its assigned number — they don't conflict.</p>
             </section>
 
             <section id="save-test">
               <h2>9 · Save &amp; test the agent</h2>
+              <GuideImage
+                src="/docs/agents/test-call.webp.png"
+                alt="Test call panel for placing a test call from the agent"
+                caption="Use a test call before launching. Confirm the greeting, voice, latency, interruption behavior, and closing message."
+              />
               <ul>
                 <li><strong>Save agent</strong> — saves all tabs. Always save after changes.</li>
                 <li><strong>Test Call → Get call from agent</strong> — enter your number; the agent calls you so you can hear it live.</li>
@@ -345,6 +472,22 @@ export default function AgentsReadmePage() {
             </section>
           </div>
         </main>
+
+        <aside className="docs2__toc" aria-label="On this page">
+          <div className="docs2__toc-label">On this page</div>
+          <nav className="docs2__toc-nav">
+            {CHAPTERS.map((c) => (
+              <a
+                key={c.id}
+                href={`#${c.id}`}
+                onClick={(e) => jump(e, c.id)}
+                className={`docs2__toc-link${activeId === c.id ? " docs2__toc-link--active" : ""}`}
+              >
+                {c.label}
+              </a>
+            ))}
+          </nav>
+        </aside>
       </div>
     </div>
   );

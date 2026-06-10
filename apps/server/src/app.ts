@@ -1,7 +1,10 @@
 import cors from "cors";
 import express from "express";
+import helmet from "helmet";
+import rateLimit from "express-rate-limit";
 import { authMiddleware, requireRoles, requirePlatformAdmin } from "./middleware/auth.middleware.js";
 import { auditMiddleware } from "./middleware/audit.middleware.js";
+import { maintenanceGuard } from "./middleware/maintenance.middleware.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { requestLogger } from "./middleware/requestLogger.js";
 import { authRoutes } from "./routes/auth.routes.js";
@@ -27,6 +30,8 @@ import { platformRoutes } from "./routes/platform.routes.js";
 import { whatsappRoutes } from "./routes/whatsapp.routes.js";
 import { recordingsRoutes } from "./routes/recordings.routes.js";
 import { env } from "./config/env.js";
+import { prisma } from "./db/prisma.js";
+import { callQueue } from "./queues/callQueue.js";
 
 export function createApp() {
   const app = express();
@@ -48,6 +53,11 @@ export function createApp() {
       })
       .filter((u): u is string => !!u)
   );
+
+  // Security headers. This API serves JSON + WebSocket upgrades only (no HTML
+  // pages), so helmet's defaults are safe. We leave contentSecurityPolicy on
+  // (the default) because nothing here renders markup a CSP could break.
+  app.use(helmet());
 
   app.use(
     cors({
@@ -78,35 +88,117 @@ export function createApp() {
       (req as unknown as { rawBody?: string }).rawBody = buf.toString("utf8");
     }
   };
-  app.use(express.json({ verify: captureRawBody }));
-  app.use(express.urlencoded({ extended: true, verify: captureRawBody }));
+  // Explicit body-size cap so a single oversized request can't exhaust memory.
+  // 1mb comfortably covers our largest JSON payloads (rating grids, CSV-derived
+  // recipient lists) while rejecting abuse.
+  app.use(express.json({ limit: "1mb", verify: captureRawBody }));
+  app.use(express.urlencoded({ extended: true, limit: "1mb", verify: captureRawBody }));
   app.use(requestLogger);
 
-  app.get("/health", (_req, res) => {
-    res.json({ status: "ok" });
+  // ─── Rate limiting ─────────────────────────────────────────────────────────
+  // standardHeaders surfaces the RateLimit-* headers so clients can back off.
+  // Auth endpoints are the most-attacked surface (credential stuffing), so they
+  // get the strictest limiter; lead capture is moderate; everything else falls
+  // under a generous global ceiling that only trips on clearly abusive traffic.
+  const authLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: "Too many attempts. Please try again later." }
   });
+  const leadsLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 30,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: "Too many submissions. Please try again later." }
+  });
+  const globalApiLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 600,
+    standardHeaders: true,
+    legacyHeaders: false,
+    // Provider webhooks (Plivo) all originate from a small set of provider IPs
+    // and can legitimately burst past a per-IP ceiling on a busy campaign.
+    // Throttling them would drop call-status / recording / delivery callbacks,
+    // so they are exempt from the global limiter (they're signature-verified
+    // instead).
+    skip: (req) => req.path.startsWith("/webhooks/") || req.path.startsWith("/inbound/"),
+    message: { message: "Too many requests. Please slow down." }
+  });
+
+  // Global ceiling across the whole API. Mounted before the routes so every
+  // /api/* path is covered; the tighter per-path limiters below run first.
+  app.use("/api", globalApiLimiter);
+
+  // Real readiness probe. Fly's health check (and any external monitor) hits
+  // this; it must reflect whether we can actually serve traffic, not just that
+  // the process is up. We ping Mongo and check the Bull/Redis client state, but
+  // cap the whole thing at ~3s so a hung dependency can't make the probe hang
+  // (which would itself look like a healthy-but-slow node to the load balancer).
+  app.get("/health", async (_req, res) => {
+    const HEALTH_TIMEOUT_MS = 3000;
+
+    // Mongo: a cheap ping command. Race it against a timeout so a stalled
+    // connection surfaces as "degraded" rather than blocking the handler.
+    const mongoOk = await Promise.race([
+      prisma
+        .$runCommandRaw({ ping: 1 })
+        .then(() => true)
+        .catch(() => false),
+      new Promise<boolean>((resolve) => setTimeout(() => resolve(false), HEALTH_TIMEOUT_MS))
+    ]);
+
+    // Redis: the Bull queue holds a long-lived ioredis client. "ready" means it
+    // has connected and finished its handshake; anything else (connecting,
+    // reconnecting, end) means we can't enqueue work.
+    let redisOk = false;
+    try {
+      redisOk = callQueue.client.status === "ready";
+    } catch {
+      redisOk = false;
+    }
+
+    const healthy = mongoOk && redisOk;
+    res.status(healthy ? 200 : 503).json({
+      status: healthy ? "ok" : "degraded",
+      mongo: mongoOk ? "up" : "down",
+      redis: redisOk ? "up" : "down"
+    });
+  });
+
+  // Strict per-IP limiters on the credential + lead-capture endpoints. Mounted
+  // on the exact sub-paths before the auth router so only these handlers are
+  // throttled — /me, /logout, /theme stay on the global limiter.
+  app.use("/api/auth/login", authLimiter);
+  app.use("/api/auth/register", authLimiter);
+  app.use("/api/auth/leads", leadsLimiter);
 
   app.use("/api/auth", authRoutes);
   app.use("/api/webhooks", webhookRoutes);
   app.use("/api/inbound", inboundRoutes);
-  app.use("/api/dashboard", authMiddleware, dashboardRoutes);
-  app.use("/api/agents", authMiddleware, auditMiddleware, agentRoutes);
-  app.use("/api/campaigns", authMiddleware, auditMiddleware, campaignRoutes);
-  app.use("/api/batches", authMiddleware, auditMiddleware, batchRoutes);
-  app.use("/api/calls", authMiddleware, auditMiddleware, callRoutes);
-  app.use("/api/whatsapp", authMiddleware, auditMiddleware, whatsappRoutes);
-  app.use("/api/recordings", authMiddleware, auditMiddleware, recordingsRoutes);
-  app.use("/api/ratings", authMiddleware, ratingRoutes);
-  app.use("/api/numbers", authMiddleware, auditMiddleware, numberRoutes);
-  app.use("/api/knowledge-base", authMiddleware, auditMiddleware, knowledgeBaseRoutes);
-  app.use("/api/rating-templates", authMiddleware, auditMiddleware, ratingTemplateRoutes);
-  app.use("/api/wallet", authMiddleware, walletRoutes);
-  app.use("/api/invoices", authMiddleware, requireRoles(["admin"]), invoiceRoutes);
-  app.use("/api/voices", authMiddleware, auditMiddleware, voiceRoutes);
-  app.use("/api/ai-credentials", authMiddleware, requireRoles(["admin", "manager"]), auditMiddleware, aiCredentialRoutes);
-  app.use("/api/telephony-credentials", authMiddleware, requireRoles(["admin", "manager"]), auditMiddleware, telephonyCredentialRoutes);
-  app.use("/api/settings", authMiddleware, requireRoles(["admin"]), auditMiddleware, settingsRoutes);
-  app.use("/api/balances", authMiddleware, balanceRoutes);
+  app.use("/api/dashboard", authMiddleware, maintenanceGuard, dashboardRoutes);
+  app.use("/api/agents", authMiddleware, maintenanceGuard, auditMiddleware, agentRoutes);
+  app.use("/api/campaigns", authMiddleware, maintenanceGuard, auditMiddleware, campaignRoutes);
+  app.use("/api/batches", authMiddleware, maintenanceGuard, auditMiddleware, batchRoutes);
+  app.use("/api/calls", authMiddleware, maintenanceGuard, auditMiddleware, callRoutes);
+  app.use("/api/whatsapp", authMiddleware, maintenanceGuard, auditMiddleware, whatsappRoutes);
+  app.use("/api/recordings", authMiddleware, maintenanceGuard, auditMiddleware, recordingsRoutes);
+  // auditMiddleware added to match the other audited org-facing mounts.
+  app.use("/api/ratings", authMiddleware, maintenanceGuard, auditMiddleware, ratingRoutes);
+  app.use("/api/numbers", authMiddleware, maintenanceGuard, auditMiddleware, numberRoutes);
+  app.use("/api/knowledge-base", authMiddleware, maintenanceGuard, auditMiddleware, knowledgeBaseRoutes);
+  app.use("/api/rating-templates", authMiddleware, maintenanceGuard, auditMiddleware, ratingTemplateRoutes);
+  app.use("/api/wallet", authMiddleware, maintenanceGuard, walletRoutes);
+  app.use("/api/invoices", authMiddleware, maintenanceGuard, requireRoles(["admin"]), invoiceRoutes);
+  app.use("/api/voices", authMiddleware, maintenanceGuard, auditMiddleware, voiceRoutes);
+  app.use("/api/ai-credentials", authMiddleware, maintenanceGuard, requireRoles(["admin", "manager"]), auditMiddleware, aiCredentialRoutes);
+  app.use("/api/telephony-credentials", authMiddleware, maintenanceGuard, requireRoles(["admin", "manager"]), auditMiddleware, telephonyCredentialRoutes);
+  app.use("/api/settings", authMiddleware, maintenanceGuard, requireRoles(["admin"]), auditMiddleware, settingsRoutes);
+  app.use("/api/balances", authMiddleware, maintenanceGuard, balanceRoutes);
+  // Platform admins bypass the maintenance guard (it short-circuits for them),
+  // so they retain full access to run the platform during maintenance.
   app.use("/api/platform", authMiddleware, requirePlatformAdmin, auditMiddleware, platformRoutes);
 
   app.use(errorHandler);

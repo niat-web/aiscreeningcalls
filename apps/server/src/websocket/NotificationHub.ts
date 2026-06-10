@@ -2,6 +2,7 @@ import type { Server } from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
 import { verifyAuthToken } from "../utils/auth.js";
 import { isBlacklisted } from "../utils/tokenBlacklist.js";
+import { prisma } from "../db/prisma.js";
 
 /**
  * Real-time notification fan-out for in-app events (ratings finished, batches
@@ -52,6 +53,16 @@ export type NotificationEvent =
       orgId: string;
       campaignId: string;
       campaignName: string;
+      at: string;
+    }
+  | {
+      type: "quota.threshold";
+      orgId: string;
+      // Usage percentage threshold just crossed (80, 95 or 100).
+      pct: number;
+      // Billed minutes used / the effective minute allowance for this IST month.
+      usedMinutes: number;
+      limitMinutes: number;
       at: string;
     };
 
@@ -145,11 +156,35 @@ export function mountNotificationHub(server: Server): WebSocketServer {
       return;
     }
 
+    // Authoritative check against the DB: a long-lived socket must be tied to a
+    // user who is still active and whose tokenVersion still matches the token.
+    // We also take organizationId from the DB row (not the token claim) so the
+    // socket joins the room it's actually entitled to.
+    let dbUser;
+    try {
+      dbUser = await prisma.user.findUnique({
+        where: { id: payload.userId },
+        select: { id: true, isActive: true, organizationId: true, tokenVersion: true }
+      });
+    } catch {
+      socket.write("HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+
+    if (!dbUser || !dbUser.isActive || (payload.tv ?? 0) !== (dbUser.tokenVersion ?? 0)) {
+      socket.write("HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+
     wss.handleUpgrade(request, socket, head, (ws) => {
       const sub: Subscription = {
         socket: ws,
-        orgId: payload!.organizationId,
-        userId: payload!.userId
+        // Room membership comes from the DB row, never the (possibly stale)
+        // token claim.
+        orgId: dbUser!.organizationId,
+        userId: dbUser!.id
       };
       addSub(sub);
 

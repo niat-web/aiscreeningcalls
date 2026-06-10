@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ChevronDown, Download, RefreshCw, Search, Star, X, FileText, AlertCircle, History } from "lucide-react";
+import { ChevronDown, Download, RefreshCw, Search, Star, X, FileText, AlertCircle, History, Table, BarChart3 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { QueryState } from "@/components/ui/QueryState";
 import { Select } from "@/components/ui/Select";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { toast } from "@/components/ui/Toast";
 import { useAgents } from "@/hooks/useAgents";
-import { useRatingDetail, useRatings, useRatingsByPhone, useRegenerateRating, useReloadRatings } from "@/hooks/useRatings";
+import { useRatingDetail, useRatings, useRatingsAnalytics, useRatingsByPhone, useRatingsStats, useRegenerateRating, useReloadRatings, type RatingsAnalytics } from "@/hooks/useRatings";
 import { useRatingTemplates } from "@/hooks/useRatingTemplates";
 import { Pagination } from "@/components/ui/Pagination";
 import { RecordingPlayer } from "@/components/ui/RecordingPlayer";
@@ -120,21 +122,37 @@ export default function RatingsPage() {
   // Initial agentId comes from ?agentId= so deep-links from the agent-builder
   // "View all ratings" link land with the filter already applied.
   const [agentId, setAgentId] = useState<string>(() => searchParams.get("agentId") ?? "");
+  const [searchInput, setSearchInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [countdown, setCountdown] = useState(AUTO_REFRESH_MS);
   const [historyPhone, setHistoryPhone] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
+  // Table ⇄ Insights toggle. "table" is the existing ratings grid; "insights"
+  // swaps in the org-wide agent leaderboard + score distribution.
+  const [view, setView] = useState<"table" | "insights">("table");
+
+  // Debounce the search input so typing doesn't fire a request per keystroke
+  // (same 300ms pattern as CallHistoryPage).
+  useEffect(() => {
+    const id = setTimeout(() => setSearchQuery(searchInput), 300);
+    return () => clearTimeout(id);
+  }, [searchInput]);
 
   const { data: agents = [] } = useAgents();
   const { data: templates = [] } = useRatingTemplates();
-  const { data, isLoading, dataUpdatedAt } = useRatings({
+  const { data, isLoading, isError, refetch, dataUpdatedAt } = useRatings({
     source,
     agentId: agentId || undefined,
     search: searchQuery || undefined,
     page,
     limit: pageSize
   });
+  // Org-wide aggregates for the stat cards — page sums understate the truth.
+  const { data: ratingStats } = useRatingsStats();
+  // Org-wide ratings intelligence — only fetched (enabled by default) and shown
+  // in the Insights view; cheap and cached for 60s.
+  const { data: analytics, isLoading: analyticsLoading } = useRatingsAnalytics();
   const { data: detail, isLoading: detailLoading, isError: detailError } = useRatingDetail(callId);
   const { data: historyData } = useRatingsByPhone(historyPhone ?? undefined);
   const reload = useReloadRatings();
@@ -195,6 +213,8 @@ export default function RatingsPage() {
     return Array.from(seen);
   }, [dynamicColumns, rows]);
 
+  // Page-scoped fallback for the stat cards — only used when the org-wide
+  // /ratings/stats response (or one of its fields) isn't available.
   const stats = useMemo(() => {
     const rated = rows.filter((r) => r.ratingStatus === "rated").length;
     const numericOverall = rows.filter((r) => typeof r.overallRating === "number");
@@ -205,15 +225,32 @@ export default function RatingsPage() {
     return { rated, avg };
   }, [rows]);
 
+  const totalCalls = ratingStats?.total ?? total;
+  const ratedCount = ratingStats?.rated ?? stats.rated;
+  const avgScore = ratingStats?.avgOverall ?? (stats.avg > 0 ? stats.avg : null);
+
+  function apiMessage(err: unknown, fallback: string) {
+    return (
+      (err as { response?: { data?: { message?: string } } })?.response?.data?.message ?? fallback
+    );
+  }
+
   async function handleReload() {
     try {
       const res = await reload.mutateAsync();
       if (res.enqueued === 0) {
         // No-op visually — React Query will refetch.
       }
-    } catch {
-      // ignore — toast system can be added later
+    } catch (err) {
+      toast.error(apiMessage(err, "Failed to reload ratings."));
     }
+  }
+
+  function handleRegenerate(rowId: string) {
+    regenerate.mutate(rowId, {
+      onSuccess: () => toast("Re-rating started"),
+      onError: (err) => toast.error(apiMessage(err, "Failed to regenerate rating."))
+    });
   }
 
   // Export menu (CSV | Google Sheet) open/loading state + click-outside close.
@@ -234,9 +271,9 @@ export default function RatingsPage() {
 
   // Build the export grid ONCE (row 0 = headers, then data rows). Both CSV and
   // Sheet export use this, so they always produce identical columns/rows and
-  // respect the active agent filter (the table's `columns` collapse to that
+  // respect the active agent filter (the `exportColumns` collapse to that
   // agent's headers when one is selected).
-  function buildExportGrid(): string[][] {
+  function buildExportGrid(exportRows: RatingRow[], exportColumns: string[]): string[][] {
     const headers = [
       "date",
       "candidate",
@@ -245,13 +282,13 @@ export default function RatingsPage() {
       "agent",
       "duration",
       "end_reason",
-      ...columns,
+      ...exportColumns,
       "overall",
       "remarks"
     ];
     const grid: string[][] = [headers];
-    for (const r of rows) {
-      const dynCells = columns.map((h) => r.cells?.[h]?.value ?? "");
+    for (const r of exportRows) {
+      const dynCells = exportColumns.map((h) => r.cells?.[h]?.value ?? "");
       const cells = [
         r.startedAtIso,
         r.candidateName,
@@ -269,12 +306,36 @@ export default function RatingsPage() {
     return grid;
   }
 
-  function handleExportCsv() {
+  // Fetch the FULL filtered set (no pagination) for exports. Falls back to
+  // the rows/columns currently on screen if the endpoint isn't available.
+  async function fetchAllExportRows(): Promise<{ rows: RatingRow[]; columns: string[] }> {
+    try {
+      const params = new URLSearchParams();
+      if (source !== "all") params.set("source", source);
+      if (agentId) params.set("agentId", agentId);
+      if (searchQuery) params.set("search", searchQuery);
+      const qs = params.toString();
+      const res = await api.get<{ rows: RatingRow[]; columnHeaders?: string[] }>(
+        `/ratings/export-all${qs ? `?${qs}` : ""}`
+      );
+      const allRows = res.data.rows ?? [];
+      const allColumns =
+        res.data.columnHeaders && res.data.columnHeaders.length > 0
+          ? res.data.columnHeaders
+          : columns;
+      return { rows: allRows, columns: allColumns };
+    } catch {
+      return { rows, columns };
+    }
+  }
+
+  async function handleExportCsv() {
     if (rows.length === 0) return;
+    const full = await fetchAllExportRows();
     // Quote/escape EVERY field per RFC-4180 so a value containing a
     // comma/quote/newline can't shift the columns.
     const csvCell = (v: string) => `"${v.replace(/"/g, '""')}"`;
-    const csv = buildExportGrid()
+    const csv = buildExportGrid(full.rows, full.columns)
       .map((row) => row.map(csvCell).join(","))
       .join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
@@ -299,21 +360,22 @@ export default function RatingsPage() {
     }
     setExportingSheet(true);
     try {
+      const full = await fetchAllExportRows();
       const title = `Ratings ${new Date().toISOString().slice(0, 10)}`;
       const res = await api.post<{ url: string }>("/ratings/export-sheet", {
         title,
-        values: buildExportGrid()
+        values: buildExportGrid(full.rows, full.columns)
       });
       if (win) win.location.href = res.data.url; // swap loading screen → the sheet
       else window.open(res.data.url, "_blank"); // popup was blocked; open now
+      toast.success("Sheet created");
     } catch {
       if (win) {
         win.document.open();
         win.document.write(SHEET_EXPORT_ERROR_HTML);
         win.document.close();
-      } else {
-        window.alert("Couldn't export to Google Sheets. Please try again.");
       }
+      toast.error("Couldn't export to Google Sheets. Please try again.");
     } finally {
       setExportingSheet(false);
     }
@@ -352,7 +414,7 @@ export default function RatingsPage() {
                   role="menuitem"
                   onClick={() => {
                     setExportOpen(false);
-                    handleExportCsv();
+                    void handleExportCsv();
                   }}
                 >
                   <Download size={14} />
@@ -376,19 +438,20 @@ export default function RatingsPage() {
         </div>
       </div>
 
-      {/* Stats */}
+      {/* Stats — org-wide aggregates from /ratings/stats, with page-scoped
+          fallbacks when the endpoint (or a field) isn't available. */}
       <div className="ch-stats">
         <div className="ch-stat">
           <div className="ch-stat__icon ch-stat__icon--blue"><FileText size={16} /></div>
           <div>
-            <div className="ch-stat__value">{rows.length}</div>
+            <div className="ch-stat__value">{totalCalls}</div>
             <div className="ch-stat__label">Total Calls</div>
           </div>
         </div>
         <div className="ch-stat">
           <div className="ch-stat__icon ch-stat__icon--green"><Star size={16} /></div>
           <div>
-            <div className="ch-stat__value">{stats.rated}</div>
+            <div className="ch-stat__value">{ratedCount}</div>
             <div className="ch-stat__label">Rated</div>
           </div>
         </div>
@@ -402,60 +465,107 @@ export default function RatingsPage() {
         <div className="ch-stat">
           <div className="ch-stat__icon ch-stat__icon--blue"><Star size={16} /></div>
           <div>
-            <div className="ch-stat__value">{stats.avg > 0 ? `${stats.avg.toFixed(2)}/5` : "—"}</div>
+            <div className="ch-stat__value">{avgScore != null && avgScore > 0 ? `${avgScore.toFixed(2)}/5` : "—"}</div>
             <div className="ch-stat__label">Avg Score</div>
           </div>
         </div>
       </div>
 
-      {/* Filters — Agents (left), Sources (middle), Search (right) */}
-      <div className="ch-filters" style={{ gridTemplateColumns: "220px 180px 1fr" }}>
-        <SearchableSelect
-          value={agentId}
-          onChange={setAgentId}
-          allLabel="All Agents"
-          placeholder="Search agents..."
-          visibleRows={5}
-          options={agents.map((a) => ({ value: a.id, label: a.name }))}
-        />
-        <Select value={source} onChange={(e) => setSource(e.target.value as "all" | "test" | "campaign")}>
-          <option value="all">All Sources</option>
-          <option value="test">Test Calls</option>
-          <option value="campaign">Campaigns</option>
-        </Select>
-        <div className="ch-search">
-          <Search size={15} className="ch-search__icon" />
-          <Input
-            placeholder="Search by candidate name or phone..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
+      {/* Filters — Table/Insights toggle (left), Agents, Sources, Search.
+          The search box collapses out in Insights mode (nothing to search). */}
+      <div
+        className="ch-filters"
+        style={{ gridTemplateColumns: view === "insights" ? "auto 1fr" : "auto 220px 180px 1fr" }}
+      >
+        <div className="rt-segmented" role="tablist" aria-label="Ratings view">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={view === "table"}
+            className={`rt-segmented__btn${view === "table" ? " is-active" : ""}`}
+            onClick={() => setView("table")}
+          >
+            <Table size={14} />
+            <span>Table</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={view === "insights"}
+            className={`rt-segmented__btn${view === "insights" ? " is-active" : ""}`}
+            onClick={() => setView("insights")}
+          >
+            <BarChart3 size={14} />
+            <span>Insights</span>
+          </button>
         </div>
+        {view === "table" ? (
+          <>
+            <SearchableSelect
+              value={agentId}
+              onChange={setAgentId}
+              allLabel="All Agents"
+              placeholder="Search agents..."
+              visibleRows={5}
+              options={agents.map((a) => ({ value: a.id, label: a.name }))}
+            />
+            <Select value={source} onChange={(e) => setSource(e.target.value as "all" | "test" | "campaign")}>
+              <option value="all">All Sources</option>
+              <option value="test">Test Calls</option>
+              <option value="campaign">Campaigns</option>
+            </Select>
+            <div className="ch-search">
+              <Search size={15} className="ch-search__icon" />
+              <Input
+                placeholder="Search by candidate name or phone..."
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+              />
+            </div>
+          </>
+        ) : (
+          <div />
+        )}
       </div>
 
+      {/* Insights view — org-wide agent leaderboard + 1-5 score distribution. */}
+      {view === "insights" ? (
+        <RatingsInsights data={analytics} isLoading={analyticsLoading} />
+      ) : (
+      <>
       {/* Table + pagination — one card that fills the remaining page height.
           The table body scrolls inside; the pagination stays pinned to the
           bottom with no gap above or below it. */}
+      <QueryState
+        isLoading={isLoading}
+        isError={isError && !data}
+        onRetry={() => refetch()}
+        loading={
+          <Card style={{ overflow: "hidden", padding: 0, flex: 1, display: "flex", flexDirection: "column", minHeight: 0 }}>
+            <div style={{ overflow: "auto", flex: 1, minHeight: 0 }}>
+              <div style={{ padding: "12px 16px" }}>
+                <div className="skeleton-stack">
+                  {Array.from({ length: 8 }).map((_, rowIdx) => {
+                    // 10 fixed columns (Date, Candidate, Phone, Source, Agent,
+                    // Duration, End Reason, Overall, Remarks, Actions) + N dynamic.
+                    const colCount = 10 + columns.length;
+                    return (
+                      <div key={rowIdx} className="skeleton-row" style={{ paddingBlock: 6 }}>
+                        {Array.from({ length: colCount }).map((__, colIdx) => (
+                          <Skeleton key={colIdx} height={12} width={colIdx === 1 ? 110 : colIdx === 0 ? 90 : 56} />
+                        ))}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </Card>
+        }
+      >
       <Card style={{ overflow: "hidden", padding: 0, flex: 1, display: "flex", flexDirection: "column", minHeight: 0 }}>
         <div style={{ overflow: "auto", flex: 1, minHeight: 0 }}>
-        {isLoading ? (
-          <div style={{ padding: "12px 16px" }}>
-            <div className="skeleton-stack">
-              {Array.from({ length: 8 }).map((_, rowIdx) => {
-                // 10 fixed columns (Date, Candidate, Phone, Source, Agent,
-                // Duration, End Reason, Overall, Remarks, Actions) + N dynamic.
-                const colCount = 10 + columns.length;
-                return (
-                  <div key={rowIdx} className="skeleton-row" style={{ paddingBlock: 6 }}>
-                    {Array.from({ length: colCount }).map((__, colIdx) => (
-                      <Skeleton key={colIdx} height={12} width={colIdx === 1 ? 110 : colIdx === 0 ? 90 : 56} />
-                    ))}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        ) : rows.length === 0 ? (
+        {rows.length === 0 ? (
           <EmptyState
             compact
             title="No rated calls yet"
@@ -570,7 +680,7 @@ export default function RatingsPage() {
                       <button
                         type="button"
                         title="Regenerate rating"
-                        onClick={() => regenerate.mutate(row.id)}
+                        onClick={() => handleRegenerate(row.id)}
                         style={iconBtnStyle}
                       >
                         <RefreshCw size={13} />
@@ -585,7 +695,7 @@ export default function RatingsPage() {
         </div>
 
         {/* Shared pagination — flush against the table bottom */}
-        {!isLoading && rows.length > 0 ? (
+        {rows.length > 0 ? (
           <Pagination
             page={page}
             pageSize={pageSize}
@@ -597,6 +707,9 @@ export default function RatingsPage() {
           />
         ) : null}
       </Card>
+      </QueryState>
+      </>
+      )}
 
       {/* Phone history drawer */}
       {historyPhone && historyData ? (
@@ -767,6 +880,111 @@ export default function RatingsPage() {
           </div>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+// Insights view: org-wide agent leaderboard (avg overall + rated count) and a
+// 1-5 score distribution rendered as horizontal bars. Reads the cached
+// /ratings/analytics response. Compact, page-compact friendly.
+function RatingsInsights({ data, isLoading }: { data?: RatingsAnalytics; isLoading: boolean }) {
+  if (isLoading && !data) {
+    return (
+      <div className="rt-insights">
+        {[0, 1].map((i) => (
+          <div key={i} className="rt-insights__panel">
+            <div className="rt-insights__title">
+              <Skeleton height={12} width={140} />
+            </div>
+            <div style={{ padding: 14 }}>
+              <div className="skeleton-stack">
+                {Array.from({ length: 5 }).map((_, r) => (
+                  <div key={r} className="skeleton-row" style={{ paddingBlock: 8 }}>
+                    <Skeleton height={12} width={120} />
+                    <Skeleton height={12} width={80} />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  const leaderboard = data?.leaderboard ?? [];
+  const distribution = data?.distribution ?? [];
+  // Scale the bars against the largest bucket so the widest bar fills the track.
+  const maxBucket = distribution.reduce((m, d) => Math.max(m, d.count), 0);
+
+  return (
+    <div className="rt-insights">
+      <div className="rt-insights__panel">
+        <div className="rt-insights__title">Agent leaderboard</div>
+        <div className="rt-insights__body">
+          {leaderboard.length === 0 ? (
+            <div className="rt-insights__empty">No rated calls yet.</div>
+          ) : (
+            <table className="rt-lead-table">
+              <thead>
+                <tr>
+                  <th>Agent</th>
+                  <th style={{ textAlign: "right" }}>Rated</th>
+                  <th>Avg rating</th>
+                </tr>
+              </thead>
+              <tbody>
+                {leaderboard.map((row) => (
+                  <tr key={row.agentId ?? row.agentName}>
+                    <td>
+                      <strong>{row.agentName}</strong>
+                    </td>
+                    <td style={{ textAlign: "right" }}>{row.ratedCount}</td>
+                    <td>
+                      <StarRating value={row.avgRating} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </div>
+
+      <div className="rt-insights__panel">
+        <div className="rt-insights__title">
+          Score distribution
+          {data?.totalRated ? (
+            <span style={{ float: "right", fontWeight: 600, color: "var(--text-secondary)", textTransform: "none", letterSpacing: 0 }}>
+              {data.avgOverall != null ? `avg ${data.avgOverall.toFixed(2)}/5 · ` : ""}
+              {data.totalRated} rated
+            </span>
+          ) : null}
+        </div>
+        <div className="rt-insights__body">
+          {maxBucket === 0 ? (
+            <div className="rt-insights__empty">No rated calls yet.</div>
+          ) : (
+            <div className="rt-dist">
+              {distribution.map((d) => (
+                <div key={d.bucket} className="rt-dist__row">
+                  <span className="rt-dist__label">
+                    <Star size={12} fill="#f59e0b" color="#f59e0b" />
+                    {d.bucket}
+                  </span>
+                  <span className="rt-dist__track">
+                    <span
+                      className="rt-dist__fill"
+                      style={{ width: `${maxBucket > 0 ? (d.count / maxBucket) * 100 : 0}%` }}
+                    />
+                  </span>
+                  <span className="rt-dist__count">{d.count}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { prisma } from "../db/prisma.js";
+import { requireRoles } from "../middleware/auth.middleware.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { mapRatedCall, type RatedCallEntity } from "../utils/viewModels.js";
 import { ratingQueue } from "../queues/ratingQueue.js";
@@ -19,10 +20,26 @@ export const ratingRoutes = Router();
  */
 ratingRoutes.post(
   "/export-sheet",
+  requireRoles(["admin", "manager"]),
   asyncHandler(async (req, res) => {
     const body = req.body as { title?: unknown; values?: unknown };
     if (!Array.isArray(body.values) || body.values.length === 0) {
       res.status(400).json({ message: "No data to export." });
+      return;
+    }
+    // Server-side size cap — reject obviously abusive payloads before we hand
+    // anything to the Sheets API. (Client builds these from the visible grid;
+    // a real export is well under these bounds.)
+    if (body.values.length > 5000) {
+      res.status(400).json({ message: "Too many rows to export (limit 5000)." });
+      return;
+    }
+    const maxCols = (body.values as unknown[]).reduce<number>(
+      (max, row) => (Array.isArray(row) ? Math.max(max, row.length) : max),
+      0
+    );
+    if (maxCols > 120) {
+      res.status(400).json({ message: "Too many columns to export (limit 120)." });
       return;
     }
     // Normalise to string[][] — never trust client types for the Sheets payload.
@@ -143,14 +160,22 @@ ratingRoutes.get(
   "/stats",
   asyncHandler(async (req, res) => {
     const orgId = req.auth!.organizationId;
-    const [total, rated, pending, failed, skipped] = await Promise.all([
+    const [total, rated, pending, failed, skipped, avgAgg] = await Promise.all([
       prisma.call.count({ where: { organizationId: orgId, status: { in: ["completed", "timeout", "silence-timeout"] } } }),
       prisma.call.count({ where: { organizationId: orgId, ratingStatus: "rated" } }),
       prisma.call.count({ where: { organizationId: orgId, ratingStatus: "pending", status: { in: ["completed", "timeout", "silence-timeout"] } } }),
       prisma.call.count({ where: { organizationId: orgId, ratingStatus: "failed" } }),
-      prisma.call.count({ where: { organizationId: orgId, ratingStatus: "skipped" } })
+      prisma.call.count({ where: { organizationId: orgId, ratingStatus: "skipped" } }),
+      // Full-dataset mean overall rating (org-wide), so the stat card matches
+      // the analytics avg without paging through every row.
+      prisma.callRating.aggregate({
+        where: { organizationId: orgId, status: "rated", overallRating: { not: null } },
+        _avg: { overallRating: true }
+      })
     ]);
-    res.json({ total, rated, pending, failed, skipped });
+    const avgOverall =
+      avgAgg._avg.overallRating != null ? Math.round(avgAgg._avg.overallRating * 100) / 100 : null;
+    res.json({ total, rated, pending, failed, skipped, avgOverall });
   })
 );
 
@@ -217,6 +242,133 @@ ratingRoutes.post(
   asyncHandler(async (req, res) => {
     const enqueued = await enqueuePendingRatings(req.auth!.organizationId);
     res.json({ enqueued });
+  })
+);
+
+/**
+ * POST /api/ratings/bulk-regenerate { callIds: string[] }
+ * Reset each call back to pending (clearing the attempt counter) and enqueue it,
+ * so admins/managers can re-run a selection of ratings in one shot. Capped at
+ * 500 calls per request; only calls in the caller's org are touched.
+ */
+ratingRoutes.post(
+  "/bulk-regenerate",
+  requireRoles(["admin", "manager"]),
+  asyncHandler(async (req, res) => {
+    const orgId = req.auth!.organizationId;
+    const body = req.body as { callIds?: unknown };
+    const callIds = Array.isArray(body.callIds)
+      ? Array.from(new Set(body.callIds.filter((id): id is string => typeof id === "string" && id.length > 0)))
+      : [];
+    if (callIds.length === 0) {
+      res.status(400).json({ message: "No callIds provided." });
+      return;
+    }
+    if (callIds.length > 500) {
+      res.status(400).json({ message: "Too many calls to regenerate (limit 500)." });
+      return;
+    }
+
+    // Only operate on calls that actually belong to this org — never trust the
+    // client-supplied id list to be in-scope.
+    const owned = await prisma.call.findMany({
+      where: { id: { in: callIds }, organizationId: orgId },
+      select: { id: true }
+    });
+    const ownedIds = owned.map((c) => c.id);
+    if (ownedIds.length === 0) {
+      res.status(404).json({ message: "No matching calls found." });
+      return;
+    }
+
+    // Reset status + attempts so the worker treats them as fresh, then enqueue
+    // each via the rating queue (same options as the single-call regenerate).
+    await prisma.call.updateMany({
+      where: { id: { in: ownedIds }, organizationId: orgId },
+      data: { ratingStatus: "pending", ratingAttempts: 0 }
+    });
+    for (const callId of ownedIds) {
+      await ratingQueue.add(
+        { callId },
+        { jobId: `rating:${callId}`, attempts: 2, removeOnComplete: 100, removeOnFail: 200 }
+      );
+    }
+
+    res.json({ queued: ownedIds.length });
+  })
+);
+
+/**
+ * GET /api/ratings/export-all
+ * Same filters as the list endpoint (agentId, source, campaignId, batchId,
+ * search) but with NO pagination cap — returns the full filtered set shaped
+ * exactly like the list response ({ rows, columnHeaders }) so the client can
+ * build the same export grid. Collected internally in pages of 500 with a hard
+ * 20000-row ceiling so a runaway export can't exhaust memory.
+ * Declared BEFORE /:callId so the literal path wins over the param.
+ */
+ratingRoutes.get(
+  "/export-all",
+  asyncHandler(async (req, res) => {
+    const orgId = req.auth!.organizationId;
+    const source = String(req.query.source ?? "all");
+    const agentId = req.query.agentId ? String(req.query.agentId) : undefined;
+    const campaignId = req.query.campaignId ? String(req.query.campaignId) : undefined;
+    const batchId = req.query.batchId ? String(req.query.batchId) : undefined;
+    const search = req.query.search ? String(req.query.search).trim() : "";
+
+    // Mirror the list endpoint's filter construction exactly so the export set
+    // matches what the user sees in the table.
+    const where: Record<string, unknown> = {
+      organizationId: orgId,
+      status: { in: ["completed", "timeout", "silence-timeout"] }
+    };
+    if (agentId) where.agentId = agentId;
+    if (source === "campaign") where.campaignId = { not: null };
+    if (source === "test") where.campaignId = null;
+    if (campaignId) where.campaignId = campaignId;
+    if (batchId) where.batchId = batchId;
+    if (search) {
+      where.OR = [
+        { targetName: { contains: search, mode: "insensitive" } },
+        { targetPhone: { contains: search } },
+        { student: { is: { OR: [
+          { name: { contains: search, mode: "insensitive" } },
+          { phone: { contains: search } }
+        ] } } },
+        { agent: { is: { name: { contains: search, mode: "insensitive" } } } }
+      ];
+    }
+
+    const PAGE = 500;
+    const HARD_CAP = 20_000;
+    const mapped: ReturnType<typeof mapRatedCall>[] = [];
+    let skip = 0;
+    while (mapped.length < HARD_CAP) {
+      const calls = await prisma.call.findMany({
+        where,
+        include: { student: true, campaign: true, agent: true, rating: true },
+        orderBy: { startedAt: "desc" },
+        skip,
+        take: PAGE
+      });
+      if (calls.length === 0) break;
+      for (const c of calls) {
+        if (mapped.length >= HARD_CAP) break;
+        mapped.push(mapRatedCall(c as unknown as RatedCallEntity));
+      }
+      skip += calls.length;
+      if (calls.length < PAGE) break;
+    }
+
+    // Union of column headers across all exported rows — same logic as the list
+    // endpoint so the client builds an identical export grid.
+    const columnHeadersSet = new Set<string>();
+    for (const row of mapped) {
+      for (const h of row.columnHeaders) columnHeadersSet.add(h);
+    }
+
+    res.json({ rows: mapped, columnHeaders: Array.from(columnHeadersSet) });
   })
 );
 
