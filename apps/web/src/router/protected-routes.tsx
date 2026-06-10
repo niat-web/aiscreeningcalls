@@ -55,7 +55,13 @@ export function ProtectedRoutes({ withLayout = true }: ProtectedRoutesProps) {
   const shouldWaitForSession = token ? !isReady || isLoading : !isReady;
 
   if (shouldWaitForSession) {
-    return <div className="auth-shell">Authenticating session...</div>;
+    return (
+      <div className="auth-shell">
+        <div className="auth-shell__loader" role="status" aria-label="Loading">
+          <div className="auth-shell__loader-bar" />
+        </div>
+      </div>
+    );
   }
 
   if (!token || !isAuthenticated) {

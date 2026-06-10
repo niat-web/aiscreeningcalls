@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Navigate } from "react-router-dom";
-import { ShieldCheck, UserPlus, Server, Code2, Wrench, Star, Mic } from "lucide-react";
+import { Link, Navigate } from "react-router-dom";
+import { ArrowLeft, ShieldCheck, UserPlus, Server, Code2, Wrench, Star, Mic } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
@@ -124,7 +124,11 @@ export default function PlatformConfigPage() {
     intervalInput !== String(config.ratingsAutoRefreshIntervalMinutes);
 
   return (
-    <div className="page-stack">
+    <div className="page-stack page-compact plat-config-page">
+      <Link to="/platform" className="back-link">
+        <ArrowLeft size={15} />
+        <span>Back to Platform</span>
+      </Link>
       <div className="page-header-row page-header-row--toolbar-safe">
         <PageHeader title="Platform Config" subtitle="Platform-wide governance controls" />
         <span className="plat-superadmin-tag">
@@ -174,14 +178,14 @@ export default function PlatformConfigPage() {
                 ) : null}
               </p>
             </div>
-            <div style={{ display: "flex", gap: 8, alignItems: "center", flexShrink: 0 }}>
+            <div className="plat-config-control">
               <Input
                 value={intervalInput}
                 onChange={(e) => setIntervalInput(e.target.value)}
-                style={{ width: 80, textAlign: "right" }}
+                style={{ width: 64, textAlign: "right" }}
                 aria-label="Rating auto-refresh interval in minutes"
               />
-              <span style={{ color: "var(--text-muted)", fontSize: 13 }}>min</span>
+              <span style={{ color: "var(--text-muted)", fontSize: 12 }}>min</span>
               <Button
                 variant="primary"
                 onClick={handleIntervalSave}

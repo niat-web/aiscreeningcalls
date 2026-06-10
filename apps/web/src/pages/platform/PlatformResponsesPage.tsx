@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Navigate } from "react-router-dom";
-import { ShieldCheck, CheckCircle2, Clock, Wallet } from "lucide-react";
+import { Link, Navigate } from "react-router-dom";
+import { ArrowLeft, ShieldCheck, CheckCircle2, Clock, Wallet } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -78,7 +78,11 @@ export default function PlatformResponsesPage() {
   }
 
   return (
-    <div className="page-stack">
+    <div className="page-stack page-compact">
+      <Link to="/platform" className="back-link">
+        <ArrowLeft size={15} />
+        <span>Back to Platform</span>
+      </Link>
       <div className="page-header-row page-header-row--toolbar-safe">
         <PageHeader
           title="Responses"

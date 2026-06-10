@@ -690,6 +690,35 @@ platformRoutes.get(
   })
 );
 
+// List all promotable users (everyone who is NOT already a super-admin) for
+// the "Promote existing user" picker. Super-admin only (router-guarded).
+platformRoutes.get(
+  "/users",
+  asyncHandler(async (_req, res) => {
+    const users = await prisma.user.findMany({
+      where: { isPlatformAdmin: false },
+      select: { id: true, name: true, email: true, organizationId: true },
+      orderBy: { createdAt: "asc" }
+    });
+
+    const orgIds = [...new Set(users.map((u) => u.organizationId))];
+    const orgs = await prisma.organization.findMany({
+      where: { id: { in: orgIds } },
+      select: { id: true, name: true }
+    });
+    const orgName = new Map(orgs.map((o) => [o.id, o.name]));
+
+    res.json(
+      users.map((u) => ({
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        organizationName: orgName.get(u.organizationId) ?? "—"
+      }))
+    );
+  })
+);
+
 platformRoutes.post(
   "/admins",
   asyncHandler(async (req, res) => {

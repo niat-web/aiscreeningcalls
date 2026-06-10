@@ -353,6 +353,7 @@ model Call {
   agent             Agent?       @relation(fields: [agentId], references: [id])
   targetName        String?
   targetPhone       String?
+  targetEmail       String?
   telephonyProvider String
   providerCallId    String?
   providerSessionId String?

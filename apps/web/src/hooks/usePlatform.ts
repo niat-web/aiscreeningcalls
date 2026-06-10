@@ -83,6 +83,25 @@ export function usePlatformAdmins() {
   });
 }
 
+export interface PlatformUser {
+  id: string;
+  name: string;
+  email: string;
+  organizationName: string;
+}
+
+/** All promotable users (non-super-admins) for the "promote existing user" picker. */
+export function usePlatformUsers(enabled = true) {
+  return useQuery({
+    queryKey: ["platform", "users"],
+    enabled,
+    queryFn: async () => {
+      const res = await api.get<PlatformUser[]>("/platform/users");
+      return res.data;
+    }
+  });
+}
+
 export function useGrantPlatformAdmin() {
   const qc = useQueryClient();
   return useMutation({

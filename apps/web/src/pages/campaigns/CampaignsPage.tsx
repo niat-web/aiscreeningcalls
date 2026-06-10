@@ -20,6 +20,7 @@ import { ListSearch } from "@/components/ui/ListSearch";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Pagination } from "@/components/ui/Pagination";
 import { Select } from "@/components/ui/Select";
+import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { useCampaigns, useDeleteCampaign } from "@/hooks/useCampaigns";
 import { useAuthStore } from "@/stores/authStore";
@@ -93,7 +94,14 @@ export default function CampaignsPage() {
 
   const [pendingDelete, setPendingDelete] = useState<CampaignRecord | null>(null);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  // Quick "filter to one campaign" selector (searchable, scrollable).
+  const [campaignFilter, setCampaignFilter] = useState("");
   const navigate = useNavigate();
+
+  const campaignOptions = campaigns.map((c) => ({ value: c.id, label: c.name }));
+  const visibleCampaigns = campaignFilter
+    ? campaigns.filter((c) => c.id === campaignFilter)
+    : campaigns;
 
   // Stat aggregates over the visible page.
   const totalStudents = campaigns.reduce((s, c) => s + c.totalStudents, 0);
@@ -155,15 +163,29 @@ export default function CampaignsPage() {
         </div>
       </div>
 
-      <div style={{ display: "flex", gap: 12 }}>
-        <ListSearch
-          value={searchInput}
-          onChange={setSearchInput}
-          placeholder="Search campaigns by name or from-number..."
-        />
+      <div className="ch-filters" style={{ display: "flex", gap: 12, alignItems: "center" }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <ListSearch
+            value={searchInput}
+            onChange={setSearchInput}
+            placeholder="Search campaigns by name or from-number..."
+          />
+        </div>
+        <div style={{ flexShrink: 0 }}>
+          <SearchableSelect
+            value={campaignFilter}
+            onChange={setCampaignFilter}
+            options={campaignOptions}
+            allLabel="All campaigns"
+            placeholder="Search campaigns…"
+            visibleRows={6}
+            width={360}
+          />
+        </div>
         <Select
           value={statusFilter}
           onChange={(e) => updateParams({ status: e.target.value, page: 1 })}
+          style={{ width: 140, flexShrink: 0 }}
         >
           <option value="">All status</option>
           <option value="draft">Draft</option>
@@ -174,9 +196,9 @@ export default function CampaignsPage() {
       </div>
 
       {isLoading ? <Card className="form-card">Loading campaigns...</Card> : null}
-      {!isLoading && campaigns.length === 0 ? (
+      {!isLoading && visibleCampaigns.length === 0 ? (
         <EmptyState
-          title={searchQuery || statusFilter ? "No campaigns match" : "No campaigns yet"}
+          title={searchQuery || statusFilter || campaignFilter ? "No campaigns match" : "No campaigns yet"}
           description={
             searchQuery || statusFilter
               ? "Try a different search or status filter."
@@ -185,7 +207,7 @@ export default function CampaignsPage() {
         />
       ) : null}
 
-      {!isLoading && campaigns.length > 0 ? (
+      {!isLoading && visibleCampaigns.length > 0 ? (
         <Card className="form-card table-card">
           <div className="data-table data-table--campaigns">
             <div className="data-table__head">
@@ -199,7 +221,7 @@ export default function CampaignsPage() {
               <span>Created</span>
               <span style={{ textAlign: "right" }}>Actions</span>
             </div>
-            {campaigns.map((campaign) => {
+            {visibleCampaigns.map((campaign) => {
               const key = statusKey(campaign.status);
               const processed = campaign.completedStudents + campaign.failedStudents;
               const pct = campaign.totalStudents > 0

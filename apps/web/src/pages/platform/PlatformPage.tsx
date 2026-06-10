@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { Navigate, useNavigate } from "react-router-dom";
-import { Building2, ChevronRight, PauseCircle, PlayCircle, Pencil, Plus, ShieldCheck, Trash2, X } from "lucide-react";
+import { NavLink, Navigate, useNavigate } from "react-router-dom";
+import { Building2, ChevronRight, Inbox, PauseCircle, PlayCircle, Pencil, Plus, ShieldCheck, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -18,6 +18,7 @@ import {
   useGrantPlatformAdmin,
   usePlatformAdmins,
   usePlatformOrganizations,
+  usePlatformUsers,
   useRevokePlatformAdmin,
   useUpdateOrganization,
   type OrgUpdatePayload,
@@ -131,7 +132,7 @@ export default function PlatformPage() {
   }
 
   return (
-    <div className="settings-page plat-page">
+    <div className="settings-page plat-page plat-page--compact">
       <aside className="settings-nav">
         <div className="settings-nav__header">
           <h1 className="settings-nav__title">Platform</h1>
@@ -159,6 +160,20 @@ export default function PlatformPage() {
             <ShieldCheck size={16} />
             <span>Super-admins</span>
           </button>
+          <NavLink
+            to="/platform/responses"
+            className={({ isActive }) => `settings-nav__item ${isActive ? "settings-nav__item--active" : ""}`}
+          >
+            <Inbox size={16} />
+            <span>Responses</span>
+          </NavLink>
+          <NavLink
+            to="/platform/config"
+            className={({ isActive }) => `settings-nav__item ${isActive ? "settings-nav__item--active" : ""}`}
+          >
+            <SlidersHorizontal size={16} />
+            <span>Config</span>
+          </NavLink>
         </nav>
       </aside>
 
@@ -737,19 +752,30 @@ function EditOrgModal({ org, isSaving, onCancel, onSave }: EditOrgModalProps) {
 function AddSuperAdminModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const grantAdmin = useGrantPlatformAdmin();
   const createAdmin = useCreatePlatformAdmin();
+  const { data: allUsers = [], isLoading: usersLoading } = usePlatformUsers(open);
   const [mode, setMode] = useState<"promote" | "create">("promote");
   const [email, setEmail] = useState("");
+  const [userSearch, setUserSearch] = useState("");
   const [name, setName] = useState("");
   const [createEmail, setCreateEmail] = useState("");
   const [password, setPassword] = useState("");
 
   const busy = grantAdmin.isPending || createAdmin.isPending;
 
+  const filteredUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    if (!q) return allUsers;
+    return allUsers.filter(
+      (u) => u.email.toLowerCase().includes(q) || u.name.toLowerCase().includes(q)
+    );
+  }, [allUsers, userSearch]);
+
   // Reset the form each time the modal opens, and lock background scroll.
   useEffect(() => {
     if (!open) return;
     setMode("promote");
     setEmail("");
+    setUserSearch("");
     setName("");
     setCreateEmail("");
     setPassword("");
@@ -849,15 +875,35 @@ function AddSuperAdminModal({ open, onClose }: { open: boolean; onClose: () => v
 
         <div className="batch-edit-dialog__form">
           {mode === "promote" ? (
-            <label className="field">
-              <span>User email</span>
+            <div className="field">
+              <span>Select a user to promote</span>
               <Input
-                type="email"
-                placeholder="user@company.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Search by name or email…"
+                value={userSearch}
+                onChange={(e) => setUserSearch(e.target.value)}
               />
-            </label>
+              <div className="promote-user-list">
+                {usersLoading ? (
+                  <div className="promote-user-empty">Loading users…</div>
+                ) : filteredUsers.length === 0 ? (
+                  <div className="promote-user-empty">
+                    {allUsers.length === 0 ? "No users available." : "No users match your search."}
+                  </div>
+                ) : (
+                  filteredUsers.map((u) => (
+                    <button
+                      type="button"
+                      key={u.id}
+                      className={`promote-user-option ${email === u.email ? "is-active" : ""}`}
+                      onClick={() => setEmail(u.email)}
+                    >
+                      <span className="promote-user-option__email">{u.email}</span>
+                      <span className="promote-user-option__meta">{u.name} · {u.organizationName}</span>
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
           ) : (
             <>
               <label className="field">

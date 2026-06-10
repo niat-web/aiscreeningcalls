@@ -119,7 +119,7 @@ export default function NumbersPage() {
   }
 
   return (
-    <div className="page-stack">
+    <div className="page-stack page-compact">
       <div className="page-header-row page-header-row--toolbar-safe">
         <PageHeader title="Phone Numbers" subtitle="Manage your outbound caller IDs" />
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>

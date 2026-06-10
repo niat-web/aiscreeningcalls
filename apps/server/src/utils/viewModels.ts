@@ -117,6 +117,7 @@ interface CallEntity {
   summaryText: string | null;
   targetName: string | null;
   targetPhone: string | null;
+  targetEmail: string | null;
   student: StudentEntity | null;
   campaign: CampaignEntity | null;
   agent: AgentEntity | null;
@@ -336,6 +337,7 @@ export function mapCall(call: CallEntity) {
     id: call.id,
     studentName: call.student?.name ?? call.targetName ?? "Unknown student",
     phone: call.student?.phone ?? call.targetPhone ?? "--",
+    email: call.student?.email ?? call.targetEmail ?? null,
     campaignName: call.campaign?.name ?? "--",
     agentName: call.agent?.name ?? "--",
     duration: formatDuration(call.durationSeconds),

@@ -29,7 +29,7 @@ export default function RecordingsPage() {
   const total = data?.total ?? 0;
 
   return (
-    <div className="page-stack">
+    <div className="page-stack page-compact">
       <div className="page-header-row page-header-row--toolbar-safe">
         <PageHeader
           title="Recordings"

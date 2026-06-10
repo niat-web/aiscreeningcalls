@@ -17,6 +17,12 @@ interface SearchableSelectProps {
   visibleRows?: number;
   /** Fixed width for the trigger. Defaults to fluid. */
   width?: number | string;
+  /**
+   * Whether to pin the "all" (empty-value) option at the top. Default true.
+   * Set false for required single-selects (e.g. picking an agent) where an
+   * empty/clear choice doesn't make sense.
+   */
+  includeAll?: boolean;
 }
 
 const ROW_HEIGHT = 34;
@@ -33,7 +39,8 @@ export function SearchableSelect({
   allLabel = "All",
   placeholder = "Search...",
   visibleRows = 5,
-  width
+  width,
+  includeAll = true
 }: SearchableSelectProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -109,17 +116,20 @@ export function SearchableSelect({
             />
           </div>
           <div className="ss-list" style={{ maxHeight: visibleRows * ROW_HEIGHT }}>
-            {/* "All" is always present at the top, regardless of search query. */}
-            <button
-              type="button"
-              role="option"
-              aria-selected={value === ""}
-              className={`ss-option ${value === "" ? "ss-option--active" : ""}`}
-              onClick={() => pick("")}
-            >
-              <span>{allLabel}</span>
-              {value === "" ? <Check size={13} /> : null}
-            </button>
+            {/* "All" is pinned at the top (regardless of search) — unless this
+                is a required select where an empty choice is not offered. */}
+            {includeAll ? (
+              <button
+                type="button"
+                role="option"
+                aria-selected={value === ""}
+                className={`ss-option ${value === "" ? "ss-option--active" : ""}`}
+                onClick={() => pick("")}
+              >
+                <span>{allLabel}</span>
+                {value === "" ? <Check size={13} /> : null}
+              </button>
+            ) : null}
             {filtered.length === 0 ? (
               <div className="ss-empty">No matches</div>
             ) : (

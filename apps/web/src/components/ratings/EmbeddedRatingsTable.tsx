@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { Download, History, RefreshCw, Star } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Pagination } from "@/components/ui/Pagination";
+import { RatingDetailDrawer } from "@/components/ratings/RatingDetailDrawer";
 import { RecordingPlayer } from "@/components/ui/RecordingPlayer";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useRatings, useReloadRatings, useRegenerateRating } from "@/hooks/useRatings";
@@ -31,9 +31,10 @@ export function EmbeddedRatingsTable({
   campaignId,
   contextLabel
 }: EmbeddedRatingsTableProps) {
-  const navigate = useNavigate();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
+  // Selected call shown in the right-side detail drawer (no navigation away).
+  const [detailCallId, setDetailCallId] = useState<string | null>(null);
 
   const { data, isLoading } = useRatings({
     batchId,
@@ -104,6 +105,7 @@ export function EmbeddedRatingsTable({
   }
 
   return (
+    <>
     <Card className="form-card" style={{ padding: 0, overflow: "hidden" }}>
       {/* Toolbar */}
       <div
@@ -187,8 +189,12 @@ export function EmbeddedRatingsTable({
               {rows.map((row) => (
                 <tr
                   key={row.id}
-                  onClick={() => navigate(`/ratings/${row.id}`)}
-                  style={{ borderTop: "1px solid #e5e7eb", cursor: "pointer" }}
+                  onClick={() => setDetailCallId(row.id)}
+                  style={{
+                    borderTop: "1px solid #e5e7eb",
+                    cursor: "pointer",
+                    background: detailCallId === row.id ? "#eff6ff" : "transparent"
+                  }}
                 >
                   <td style={tdStyle}>{row.startedAt}</td>
                   <td style={tdStyle}>
@@ -256,8 +262,8 @@ export function EmbeddedRatingsTable({
                       {row.candidatePhone ? (
                         <button
                           type="button"
-                          title="View all attempts for this phone"
-                          onClick={() => navigate(`/ratings/${row.id}`)}
+                          title="View call details"
+                          onClick={() => setDetailCallId(row.id)}
                           style={iconBtnStyle}
                         >
                           <History size={13} />
@@ -296,6 +302,11 @@ export function EmbeddedRatingsTable({
         />
       ) : null}
     </Card>
+
+    {/* Right-side call/rating detail — same panel as the Ratings page,
+        opened in place instead of navigating away. */}
+    <RatingDetailDrawer callId={detailCallId} onClose={() => setDetailCallId(null)} />
+    </>
   );
 }
 
@@ -374,7 +385,12 @@ const thStyle: React.CSSProperties = {
   fontSize: 12,
   color: "#374151",
   borderBottom: "1px solid #e5e7eb",
-  whiteSpace: "nowrap"
+  whiteSpace: "nowrap",
+  // Keep the header visible while the table body scrolls.
+  position: "sticky",
+  top: 0,
+  zIndex: 1,
+  background: "#f9fafb"
 };
 
 const tdStyle: React.CSSProperties = {

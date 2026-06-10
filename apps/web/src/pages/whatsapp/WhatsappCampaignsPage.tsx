@@ -32,7 +32,7 @@ export default function WhatsappCampaignsPage() {
   const totalFailed = campaigns.reduce((s, c) => s + c.failedCount, 0);
 
   return (
-    <div className="page-stack">
+    <div className="page-stack page-compact">
       <div className="page-header-row page-header-row--toolbar-safe">
         <PageHeader
           title="WhatsApp"

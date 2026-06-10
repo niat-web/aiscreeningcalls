@@ -498,10 +498,11 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
               </span>
               <Button
                 onClick={() => {
-                  const headers = ["Name", "Phone", "Status", "Duration", "Started", "Call ID"];
+                  const headers = ["Name", "Phone", "Email", "Status", "Duration", "Started", "Call ID"];
                   const rows = items.map((item) => [
                     csvCell(item.studentName),
                     csvCell(item.phone),
+                    csvCell(item.email || ""),
                     csvCell(item.status),
                     csvCell(item.duration || ""),
                     csvCell(item.startedAt),
@@ -551,6 +552,7 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
               <div className="batch-items__head">
                 <span>Name</span>
                 <span>Phone</span>
+                <span>Email</span>
                 <span>Status</span>
                 <span>Duration</span>
                 <span>Started</span>
@@ -560,6 +562,7 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
                 <div key={item.id} className="batch-items__row">
                   <span className="batch-items__name">{item.studentName}</span>
                   <span className="batch-items__phone">{item.phone}</span>
+                  <span className="batch-items__email" title={item.email ?? ""}>{item.email || "—"}</span>
                   <span>
                     <StatusBadge tone={statusBadgeTone(item.status)}>{item.status}</StatusBadge>
                   </span>

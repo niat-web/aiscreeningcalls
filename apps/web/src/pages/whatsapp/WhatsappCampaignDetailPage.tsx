@@ -65,14 +65,14 @@ export default function WhatsappCampaignDetailPage() {
 
   if (isLoading) {
     return (
-      <div className="page-stack">
+      <div className="page-stack page-compact">
         <PageHeader title="Campaign" subtitle="Loading…" />
       </div>
     );
   }
   if (!campaign) {
     return (
-      <div className="page-stack">
+      <div className="page-stack page-compact">
         <PageHeader title="Campaign" subtitle="WhatsApp campaign" />
         <EmptyState title="Campaign not found" description="This WhatsApp campaign is not available." />
       </div>
@@ -80,7 +80,7 @@ export default function WhatsappCampaignDetailPage() {
   }
 
   return (
-    <div className="page-stack">
+    <div className="page-stack page-compact">
       <button
         type="button"
         className="batch-detail__back"

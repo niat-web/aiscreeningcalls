@@ -120,6 +120,7 @@ export interface CallRecord {
   id: string;
   studentName: string;
   phone: string;
+  email: string | null;
   campaignName: string;
   agentName: string;
   duration: string;

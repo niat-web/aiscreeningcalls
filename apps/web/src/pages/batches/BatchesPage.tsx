@@ -23,6 +23,7 @@ import { ListSearch } from "@/components/ui/ListSearch";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Pagination } from "@/components/ui/Pagination";
 import { Select } from "@/components/ui/Select";
+import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import {
   useBatches,
@@ -127,7 +128,12 @@ export default function BatchesPage() {
   const resumeBatch = useResumeBatch();
   const deleteBatch = useDeleteBatch();
   const [pendingDelete, setPendingDelete] = useState<BatchRecord | null>(null);
+  // Quick "filter to one batch" selector (searchable, scrollable).
+  const [batchFilter, setBatchFilter] = useState("");
   const navigate = useNavigate();
+
+  const batchOptions = batches.map((b) => ({ value: b.id, label: b.name }));
+  const visibleBatches = batchFilter ? batches.filter((b) => b.id === batchFilter) : batches;
 
   // Stat aggregates are computed over the visible page only. The total card
   // shows the full filtered count from the server.
@@ -188,15 +194,29 @@ export default function BatchesPage() {
         </div>
       </div>
 
-      <div style={{ display: "flex", gap: 12 }}>
-        <ListSearch
-          value={searchInput}
-          onChange={setSearchInput}
-          placeholder="Search batches by name or from-number..."
-        />
+      <div className="ch-filters" style={{ display: "flex", gap: 12, alignItems: "center" }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <ListSearch
+            value={searchInput}
+            onChange={setSearchInput}
+            placeholder="Search batches by name or from-number..."
+          />
+        </div>
+        <div style={{ flexShrink: 0 }}>
+          <SearchableSelect
+            value={batchFilter}
+            onChange={setBatchFilter}
+            options={batchOptions}
+            allLabel="All batches"
+            placeholder="Search batches…"
+            visibleRows={6}
+            width={360}
+          />
+        </div>
         <Select
           value={statusFilter}
           onChange={(e) => updateParams({ status: e.target.value, page: 1 })}
+          style={{ width: 140, flexShrink: 0 }}
         >
           <option value="">All status</option>
           <option value="draft">Draft</option>
@@ -207,18 +227,18 @@ export default function BatchesPage() {
       </div>
 
       {isLoading ? <Card className="form-card">Loading batches...</Card> : null}
-      {!isLoading && batches.length === 0 ? (
+      {!isLoading && visibleBatches.length === 0 ? (
         <EmptyState
-          title={searchQuery || statusFilter ? "No batches match" : "No batches yet"}
+          title={searchQuery || statusFilter || batchFilter ? "No batches match" : "No batches yet"}
           description={
-            searchQuery || statusFilter
+            searchQuery || statusFilter || batchFilter
               ? "Try a different search query or status filter."
               : "Upload a CSV batch to start bulk screening calls."
           }
         />
       ) : null}
 
-      {!isLoading && batches.length > 0 ? (
+      {!isLoading && visibleBatches.length > 0 ? (
         <Card className="form-card table-card">
           <div className="data-table data-table--batches">
             <div className="data-table__head">
@@ -230,7 +250,7 @@ export default function BatchesPage() {
               <span>Created</span>
               <span style={{ textAlign: "right" }}>Actions</span>
             </div>
-            {batches.map((batch) => {
+            {visibleBatches.map((batch) => {
               const key = statusKey(batch.status);
               const pct = batch.totalItems > 0
                 ? Math.round((batch.processedItems / batch.totalItems) * 100)

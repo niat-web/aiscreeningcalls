@@ -5,7 +5,6 @@ import {
   ChevronDown,
   FileText,
   Hash,
-  Inbox,
   LayoutDashboard,
   Library,
   LogOut,
@@ -14,7 +13,6 @@ import {
   PhoneCall,
   PhoneForwarded,
   ShieldCheck,
-  SlidersHorizontal,
   Star,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -124,7 +122,7 @@ export function SidebarNav() {
   const displayName = currentUser?.name || userName || "Workspace Admin";
   const displayEmail = currentUser?.email || email || "No email configured";
   const displayWorkspace = currentUser?.organization?.name || workspaceName || "Workspace";
-  const workspaceSlug = currentUser?.organization?.slug || "workspace";
+  const roleLabel = normalizedRole.charAt(0).toUpperCase() + normalizedRole.slice(1);
   const visibleNavItems = useMemo(
     () => navItems.filter((item) => item.roles.includes(normalizedRole as UserRole)),
     [normalizedRole]
@@ -163,34 +161,23 @@ export function SidebarNav() {
           <strong>{displayName}</strong>
           <span>{displayEmail}</span>
         </div>
+        <span className="sidebar__account-role">{roleLabel}</span>
       </div>
 
       {canViewWorkspaceSettings ? (
         <NavLink to="/settings/workspace" className="sidebar__account-action">
-          <Building2 size={17} />
+          <Building2 size={16} />
           <span>Workspace account</span>
         </NavLink>
       ) : null}
       {canViewNumbers ? (
         <NavLink to="/numbers" className="sidebar__account-action">
-          <Hash size={17} />
-          <span>Verified numbers</span>
-        </NavLink>
-      ) : null}
-      {currentUser?.isPlatformAdmin ? (
-        <NavLink to="/platform/responses" className="sidebar__account-action">
-          <Inbox size={17} />
-          <span>Responses</span>
-        </NavLink>
-      ) : null}
-      {currentUser?.isPlatformAdmin ? (
-        <NavLink to="/platform/config" className="sidebar__account-action">
-          <SlidersHorizontal size={17} />
-          <span>Config</span>
+          <Hash size={16} />
+          <span>Phone numbers</span>
         </NavLink>
       ) : null}
       <button type="button" className="sidebar__account-action sidebar__account-action--logout" onClick={handleLogout}>
-        <LogOut size={17} />
+        <LogOut size={16} />
         <span>Log out</span>
       </button>
     </div>
@@ -253,9 +240,9 @@ export function SidebarNav() {
             <div className="sidebar__avatar">{avatarLabel}</div>
             <div className="sidebar__profile-copy">
               <strong>{displayName}</strong>
-              <span>{workspaceSlug}</span>
+              <span>{roleLabel} · {displayWorkspace}</span>
             </div>
-            <ChevronDown size={16} />
+            <ChevronDown size={15} />
           </button>
         </div>
       </aside>

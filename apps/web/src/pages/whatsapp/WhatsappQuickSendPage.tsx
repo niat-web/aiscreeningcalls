@@ -120,7 +120,7 @@ export default function WhatsappQuickSendPage() {
   const isBusy = quickSend.isPending;
 
   return (
-    <div className="page-stack">
+    <div className="page-stack page-compact">
       <button
         type="button"
         className="batch-detail__back"

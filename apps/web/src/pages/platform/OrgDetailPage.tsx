@@ -108,7 +108,7 @@ export default function OrgDetailPage({ section }: { section: OrgDetailSection }
   }
 
   return (
-    <div className="page-stack">
+    <div className="page-stack page-compact">
       <Link to="/platform" className="orgd-back">
         <ArrowLeft size={15} />
         <span>All organizations</span>

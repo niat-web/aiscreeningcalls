@@ -203,7 +203,7 @@ export default function WhatsappCampaignCreatePage() {
   const isBusy = createCampaign.isPending || uploadRecipients.isPending || sendCampaign.isPending;
 
   return (
-    <div className="page-stack">
+    <div className="page-stack page-compact">
       <button
         type="button"
         className="batch-detail__back"

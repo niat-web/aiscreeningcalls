@@ -248,7 +248,7 @@
 .sidebar__avatar {
   width: 34px;
   height: 34px;
-  border-radius: 50%;
+  border-radius: 9px;
   background: linear-gradient(135deg, #ffbe98, #2f67f6);
   color: white;
   display: grid;
@@ -428,13 +428,27 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 42px;
-  padding: 10px 12px;
-  border-radius: 12px;
+  min-height: 36px;
+  padding: 8px 10px;
+  border-radius: 8px;
   color: var(--text-primary);
-  font-size: 14px;
+  font-size: 13.5px;
   line-height: 1.2;
   font-weight: 600;
+}
+
+/* Role chip in the account-menu header (e.g. "Admin"). */
+.sidebar__account-role {
+  flex-shrink: 0;
+  align-self: center;
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--blue-soft, #eef4ff);
+  color: var(--blue);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: capitalize;
 }
 
 .sidebar__account-action:hover {
@@ -1765,6 +1779,28 @@ button.settings-nav__item {
 }
 .plat-page .settings-nav__header .plat-superadmin-tag--nav {
   margin-top: 12px;
+}
+
+/* "Back to Platform" link shown atop the Responses / Config sub-pages. */
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  cursor: pointer;
+  text-decoration: none;
+  transition: border-color 0.12s ease, color 0.12s ease;
+}
+.back-link:hover {
+  border-color: var(--blue);
+  color: var(--blue);
 }
 /* 3 stat cards fill 3 columns (not the shared 4-col grid), with room below. */
 .plat-page .plat-stats {
@@ -4385,10 +4421,17 @@ button.settings-nav__item {
 .batch-items__head,
 .batch-items__row {
   display: grid;
-  grid-template-columns: 1.4fr 1.2fr 1fr 0.7fr 1fr 0.8fr;
+  grid-template-columns: 1.4fr 1.2fr 1.6fr 1fr 0.7fr 1fr 0.8fr;
   align-items: center;
   gap: 12px;
   padding: 12px 18px;
+}
+
+.batch-items__email {
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .batch-items__head {
@@ -4439,12 +4482,14 @@ button.settings-nav__item {
     grid-template-areas:
       "name status"
       "phone duration"
+      "email email"
       "started id";
     row-gap: 4px;
   }
   .batch-items__name { grid-area: name; }
   .batch-items__phone { grid-area: phone; }
-  .batch-items__row > :nth-child(3) { grid-area: status; justify-self: end; }
+  .batch-items__email { grid-area: email; }
+  .batch-items__row > :nth-child(4) { grid-area: status; justify-self: end; }
   .batch-items__duration { grid-area: duration; justify-self: end; }
   .batch-items__started { grid-area: started; }
   .batch-items__id { grid-area: id; justify-self: end; }
@@ -5085,10 +5130,14 @@ button.settings-nav__item {
   max-width: 520px;
 }
 
+.data-table--admins {
+  padding: 0 18px;
+}
+
 .data-table--admins .data-table__head,
 .data-table--admins .data-table__row {
-  grid-template-columns: 1.3fr 1.7fr 1.2fr 0.9fr 1fr;
-  gap: 10px;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.9fr) minmax(0, 1.1fr) 150px 110px;
+  gap: 16px;
   align-items: center;
 }
 
@@ -5147,6 +5196,62 @@ button.settings-nav__item {
   background: var(--card-bg);
   color: var(--text-primary);
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+}
+
+/* "Promote existing user" — searchable, scrollable list of all users. The
+   min-height keeps this tab roughly as tall as the "Create new account" tab
+   so the modal doesn't shrink when switching tabs. */
+.promote-user-list {
+  margin-top: 8px;
+  min-height: 184px;
+  max-height: 240px;
+  overflow-y: auto;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  background: var(--card-bg);
+}
+
+.promote-user-option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+  padding: 8px 12px;
+  border: none;
+  border-bottom: 1px solid var(--card-border);
+  background: transparent;
+  cursor: pointer;
+}
+
+.promote-user-option:last-child {
+  border-bottom: none;
+}
+
+.promote-user-option:hover {
+  background: var(--slate-soft);
+}
+
+.promote-user-option.is-active {
+  background: #eff6ff;
+}
+
+.promote-user-option__email {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.promote-user-option__meta {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.promote-user-empty {
+  padding: 20px 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-muted);
 }
 
 /* ── Platform Config page ──────────────────────────────────────── */

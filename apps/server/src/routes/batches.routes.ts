@@ -258,7 +258,7 @@ batchRoutes.post(
       return;
     }
 
-    type ItemInput = { name: string; phone: string };
+    type ItemInput = { name: string; phone: string; email?: string };
     let items: ItemInput[] = [];
 
     const file = (req as unknown as { file?: Express.Multer.File }).file;
@@ -268,7 +268,7 @@ batchRoutes.post(
         res.status(400).json({ message: parsed.error });
         return;
       }
-      items = parsed.rows.map((r) => ({ name: r.name, phone: r.phone }));
+      items = parsed.rows.map((r) => ({ name: r.name, phone: r.phone, email: r.email }));
     } else {
       const body = req.body as { items?: ItemInput[] };
       if (!Array.isArray(body.items) || body.items.length === 0) {
@@ -296,6 +296,7 @@ batchRoutes.post(
           batchId: batch.id,
           targetName: item.name,
           targetPhone: item.phone,
+          targetEmail: item.email ?? null,
           telephonyProvider: batch.telephonyProvider,
           status: "pending"
         }
@@ -332,7 +333,7 @@ batchRoutes.post(
       return;
     }
 
-    type ItemInput = { name: string; phone: string };
+    type ItemInput = { name: string; phone: string; email?: string };
 
     const file = (req as unknown as { file?: Express.Multer.File }).file;
     const body = req.body as { items?: ItemInput[] };
@@ -355,7 +356,7 @@ batchRoutes.post(
           res.status(400).json({ message: parsed.error });
           return;
         }
-        items = parsed.rows.map((r) => ({ name: r.name, phone: r.phone }));
+        items = parsed.rows.map((r) => ({ name: r.name, phone: r.phone, email: r.email }));
       } else {
         items = body.items!;
       }
@@ -383,6 +384,7 @@ batchRoutes.post(
             batchId: batch.id,
             targetName: item.name,
             targetPhone: item.phone,
+            targetEmail: item.email ?? null,
             telephonyProvider: batch.telephonyProvider,
             status: "queued",
             startedAt: new Date()

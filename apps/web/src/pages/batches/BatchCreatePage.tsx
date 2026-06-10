@@ -1,11 +1,12 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { Download, FileText, X } from "lucide-react";
+import { Download, FileText, X, Upload, Rocket, Zap, RotateCcw, PauseCircle, Star, Info } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Select } from "@/components/ui/Select";
+import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { useAgents } from "@/hooks/useAgents";
 import { useNumbers } from "@/hooks/useNumbers";
 import { useCreateBatch, useStartBatch, useUploadBatchItems } from "@/hooks/useBatches";
@@ -21,7 +22,8 @@ export default function BatchCreatePage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [name, setName] = useState("");
-  const [agentId, setAgentId] = useState(agents[0]?.id ?? "");
+  // No default agent — the user must explicitly pick one ("Select an agent").
+  const [agentId, setAgentId] = useState("");
   const [telephonyProvider, setTelephonyProvider] = useState("plivo");
   const [fromNumberPhone, setFromNumberPhone] = useState(numbers[0]?.phoneNumber ?? "");
   const [csvFile, setCsvFile] = useState<File | null>(null);
@@ -30,8 +32,11 @@ export default function BatchCreatePage() {
   // say "Launching..." (and vice versa).
   const [action, setAction] = useState<"draft" | "launch" | null>(null);
 
-  if (!agentId && agents.length) setAgentId(agents[0].id);
-  if (!fromNumberPhone && numbers.length) setFromNumberPhone(numbers[0].phoneNumber);
+  // Default the from-number to the first available once it loads. The agent is
+  // intentionally NOT defaulted — the user picks it from "Select an agent".
+  useEffect(() => {
+    if (!fromNumberPhone && numbers.length) setFromNumberPhone(numbers[0].phoneNumber);
+  }, [numbers, fromNumberPhone]);
 
   const canSubmit = name.trim() && agentId && telephonyProvider && fromNumberPhone;
   const isWorking = createBatch.isPending || startBatch.isPending || uploadBatchItems.isPending;
@@ -149,17 +154,18 @@ export default function BatchCreatePage() {
             <span>Batch Name</span>
             <Input placeholder="Batch name" value={name} onChange={(e) => setName(e.target.value)} />
           </label>
-          <label className="field">
+          <div className="field">
             <span>Select Agent</span>
-            <Select value={agentId} onChange={(e) => setAgentId(e.target.value)}>
-              {!agents.length ? <option>No agents available</option> : null}
-              {agents.map((agent) => (
-                <option key={agent.id} value={agent.id}>
-                  {agent.name}
-                </option>
-              ))}
-            </Select>
-          </label>
+            <SearchableSelect
+              value={agentId}
+              onChange={setAgentId}
+              options={agents.map((agent) => ({ value: agent.id, label: agent.name }))}
+              includeAll={false}
+              allLabel={agents.length ? "Select an agent" : "No agents available"}
+              placeholder="Search agents…"
+              visibleRows={6}
+            />
+          </div>
           <label className="field">
             <span>Telephony Provider</span>
             <Select value={telephonyProvider} onChange={(e) => setTelephonyProvider(e.target.value)}>
@@ -237,6 +243,99 @@ export default function BatchCreatePage() {
           </div>
         </div>
       </Card>
+
+      {/* Help / how-it-works — shown so first-time users understand the flow,
+          dialing behaviour and retries before they launch. */}
+      <Card className="form-card">
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+          <span
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              width: 30,
+              height: 30,
+              borderRadius: 8,
+              background: "var(--blue-soft, #eff6ff)",
+              color: "var(--blue, #3168f4)"
+            }}
+          >
+            <Info size={16} />
+          </span>
+          <div>
+            <h3 style={{ margin: 0, fontSize: 16 }}>How batches work</h3>
+            <p style={{ margin: "2px 0 0", fontSize: 13, color: "var(--text-muted)" }}>
+              A quick guide so you know what happens after you save.
+            </p>
+          </div>
+        </div>
+
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
+            gap: 14,
+            marginTop: 14
+          }}
+        >
+          <HelpItem
+            icon={<Upload size={16} />}
+            title="1. Upload your contacts (CSV)"
+            text="A batch is a one-off list of people to call. Upload a CSV with name, phone and (optional) email columns — use the template above if you're unsure of the format."
+          />
+          <HelpItem
+            icon={<Rocket size={16} />}
+            title="2. Create Draft vs Launch Batch"
+            text="Create Draft saves the list without calling, so you can review the rows on the Items page and launch later. Launch Batch needs a CSV and starts dialing right away."
+          />
+          <HelpItem
+            icon={<Zap size={16} />}
+            title="Calls start immediately"
+            text="Unlike scheduled campaigns, a batch begins dialing as soon as you launch it — there's no fixed calling-hours window. The selected agent runs the call and the From Number is the caller ID."
+          />
+          <HelpItem
+            icon={<RotateCcw size={16} />}
+            title="Automatic retries"
+            text="Calls that aren't answered (no answer, busy or failed) are retried automatically — up to 3 attempts, about 5 minutes apart. You can also manually retry the unreachable contacts anytime from the batch page."
+          />
+          <HelpItem
+            icon={<PauseCircle size={16} />}
+            title="Pause or resume anytime"
+            text="You can pause a running batch from its page — queued calls stop — and resume it whenever you're ready."
+          />
+          <HelpItem
+            icon={<Star size={16} />}
+            title="Automatic ratings"
+            text="After each completed call the transcript is rated automatically and appears in this batch's Ratings, so you can review how every call went."
+          />
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+function HelpItem({ icon, title, text }: { icon: ReactNode; title: string; text: string }) {
+  return (
+    <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
+      <span
+        style={{
+          flexShrink: 0,
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          width: 30,
+          height: 30,
+          borderRadius: 8,
+          background: "var(--slate-soft, #f1f5f9)",
+          color: "var(--text-secondary)"
+        }}
+      >
+        {icon}
+      </span>
+      <div style={{ minWidth: 0 }}>
+        <div style={{ fontSize: 13.5, fontWeight: 650, color: "var(--text-primary)" }}>{title}</div>
+        <p style={{ margin: "3px 0 0", fontSize: 12.5, lineHeight: 1.5, color: "var(--text-muted)" }}>{text}</p>
+      </div>
     </div>
   );
 }
