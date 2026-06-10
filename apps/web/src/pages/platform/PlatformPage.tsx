@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { NavLink, Navigate, useNavigate } from "react-router-dom";
-import { Building2, ChevronRight, Inbox, PauseCircle, PlayCircle, Pencil, Plus, ShieldCheck, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { BarChart3, Building2, ChevronRight, Inbox, PauseCircle, PlayCircle, Pencil, Plus, ShieldCheck, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -152,6 +152,13 @@ export default function PlatformPage() {
             <Building2 size={16} />
             <span>Organizations</span>
           </button>
+          <NavLink
+            to="/platform/org-stats"
+            className={({ isActive }) => `settings-nav__item ${isActive ? "settings-nav__item--active" : ""}`}
+          >
+            <BarChart3 size={16} />
+            <span>Org Stats</span>
+          </NavLink>
           <button
             type="button"
             className={`settings-nav__item ${activeSection === "admins" ? "settings-nav__item--active" : ""}`}

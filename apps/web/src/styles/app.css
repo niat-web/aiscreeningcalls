@@ -4907,6 +4907,25 @@ button.settings-nav__item {
   background: #fff7f7;
 }
 
+/* Org Stats executive report - 21 columns, scrolls horizontally inside the card. */
+.data-table--org-stats {
+  min-width: 2620px;
+  padding: 0 18px;
+}
+
+.data-table--org-stats .data-table__head,
+.data-table--org-stats .data-table__row {
+  grid-template-columns:
+    1.8fr 0.8fr 0.85fr 0.75fr 0.9fr 0.9fr 0.85fr 0.85fr 1.1fr 0.7fr
+    0.8fr 0.8fr 0.7fr 0.7fr 0.7fr 0.7fr 0.95fr 0.8fr 0.9fr 0.8fr 0.9fr;
+  gap: 10px;
+  align-items: center;
+}
+
+.data-table--org-stats .data-table__row--suspended {
+  background: #fff7f7;
+}
+
 /* Clickable organization rows — open the per-org drill-down. */
 .data-table__row--clickable {
   cursor: pointer;

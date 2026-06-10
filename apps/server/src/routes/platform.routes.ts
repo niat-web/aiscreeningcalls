@@ -6,7 +6,13 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { getPlatformConfig } from "../utils/platformConfig.js";
 import { seedTelephonyCredentialsForOrganization } from "../services/credentials/EnvCredentialSeeder.js";
 import { syncOrgOutboundNumber } from "../services/telephony/numberSync.js";
-import { istMonthStart } from "../utils/billing.js";
+import {
+  COST_PER_MINUTE,
+  istMonthStart,
+  istRangeForPeriod,
+  minutesFromSeconds,
+  type UsagePeriod
+} from "../utils/billing.js";
 
 export const platformRoutes = Router();
 
@@ -74,6 +80,137 @@ platformRoutes.get(
         }
       }))
     );
+  })
+);
+
+// ─── Cross-org executive stats report (Org Stats page) ───────────────────────
+// Extends GET /organizations with range-windowed call + revenue analytics so a
+// super-admin can export a single platform-wide report. The range (this_month
+// / last_month / last_6_months / all_time / custom) drives ALL call/spend
+// metrics; "Minutes (month)" stays the current IST calendar-month quota gauge.
+const STATS_SUCCESS_STATUSES = ["completed", "timeout", "silence-timeout"];
+const STATS_FAILED_STATUSES = ["failed", "no-answer", "busy"];
+
+platformRoutes.get(
+  "/org-stats",
+  asyncHandler(async (req, res) => {
+    const rangeParam = String(req.query.range ?? "this_month");
+    const startQ = req.query.start ? String(req.query.start) : undefined;
+    const endQ = req.query.end ? String(req.query.end) : undefined;
+
+    // "all_time" isn't a UsagePeriod — handle it explicitly; everything else
+    // reuses the shared IST range helper. Window is half-open [start, end).
+    const { start, end } =
+      rangeParam === "all_time"
+        ? { start: new Date(0), end: new Date() }
+        : istRangeForPeriod(rangeParam as UsagePeriod, startQ, endQ);
+
+    const [orgs, rangeGroups, monthGroups, admins, oneWayAgentGroups] = await Promise.all([
+      prisma.organization.findMany({
+        orderBy: { createdAt: "desc" },
+        include: { _count: { select: { users: true, agents: true } } }
+      }),
+      // Per-org, per-status call aggregation over the selected window.
+      prisma.call.groupBy({
+        by: ["organizationId", "status"],
+        where: { startedAt: { gte: start, lt: end } },
+        _count: { _all: true },
+        _sum: { durationSeconds: true }
+      }),
+      // Current IST calendar-month talk seconds (for the quota gauge column).
+      prisma.call.groupBy({
+        by: ["organizationId"],
+        where: { startedAt: { gte: istMonthStart() } },
+        _sum: { durationSeconds: true }
+      }),
+      prisma.user.findMany({
+        where: { role: "admin" },
+        orderBy: { createdAt: "asc" },
+        select: { organizationId: true, name: true, email: true }
+      }),
+      // One-way agents = announcement engine (play a message, no conversation).
+      // Two-way (conversational) is derived as total agents minus this count.
+      prisma.agent.groupBy({
+        by: ["organizationId"],
+        where: { conversationEngine: "announcement" },
+        _count: { _all: true }
+      })
+    ]);
+
+    const oneWayByOrg = new Map<string, number>();
+    for (const g of oneWayAgentGroups) oneWayByOrg.set(g.organizationId, g._count._all);
+
+    const primaryAdminByOrg = new Map<string, { name: string; email: string }>();
+    for (const admin of admins) {
+      if (!primaryAdminByOrg.has(admin.organizationId)) {
+        primaryAdminByOrg.set(admin.organizationId, { name: admin.name, email: admin.email });
+      }
+    }
+
+    const monthSecByOrg = new Map<string, number>();
+    for (const g of monthGroups) monthSecByOrg.set(g.organizationId, g._sum.durationSeconds ?? 0);
+
+    type Agg = { total: number; success: number; failed: number; durationSeconds: number };
+    const byOrg = new Map<string, Agg>();
+    for (const g of rangeGroups) {
+      const agg = byOrg.get(g.organizationId) ?? { total: 0, success: 0, failed: 0, durationSeconds: 0 };
+      const n = g._count._all;
+      agg.total += n;
+      agg.durationSeconds += g._sum.durationSeconds ?? 0;
+      if (STATS_SUCCESS_STATUSES.includes(g.status)) agg.success += n;
+      else if (STATS_FAILED_STATUSES.includes(g.status)) agg.failed += n;
+      byOrg.set(g.organizationId, agg);
+    }
+
+    const rows = orgs.map((org) => {
+      const agg = byOrg.get(org.id) ?? { total: 0, success: 0, failed: 0, durationSeconds: 0 };
+      const pending = Math.max(0, agg.total - agg.success - agg.failed);
+      const billedMinutes = minutesFromSeconds(agg.durationSeconds);
+      const amountUsed = billedMinutes * COST_PER_MINUTE;
+      const amountPaid = org.monthlyMinuteLimit * COST_PER_MINUTE + (org.walletCredits ?? 0);
+      return {
+        id: org.id,
+        name: org.name,
+        slug: org.slug,
+        plan: org.plan,
+        status: org.status,
+        revenuePaid: org.revenuePaid ?? false,
+        primaryAdmin: primaryAdminByOrg.get(org.id) ?? null,
+        createdAt: org.createdAt.toISOString(),
+        limits: {
+          maxAgents: org.maxAgents,
+          maxSeats: org.maxSeats,
+          monthlyMinuteLimit: org.monthlyMinuteLimit,
+          maxConcurrentCalls: org.maxConcurrentCalls
+        },
+        usage: {
+          seats: org._count.users,
+          agents: org._count.agents,
+          monthMinutes: minutesFromSeconds(monthSecByOrg.get(org.id) ?? 0)
+        },
+        agentTypes: {
+          oneWay: oneWayByOrg.get(org.id) ?? 0,
+          twoWay: Math.max(0, org._count.agents - (oneWayByOrg.get(org.id) ?? 0))
+        },
+        revenue: {
+          amountPaid,
+          amountUsed,
+          walletCredits: org.walletCredits ?? 0
+        },
+        calls: {
+          total: agg.total,
+          success: agg.success,
+          failed: agg.failed,
+          pending,
+          durationSeconds: agg.durationSeconds,
+          billedMinutes,
+          avgCallDurationSeconds: agg.total === 0 ? 0 : Math.round(agg.durationSeconds / agg.total),
+          completionRate: agg.total === 0 ? 0 : Math.round((agg.success / agg.total) * 100)
+        }
+      };
+    });
+
+    res.json(rows);
   })
 );
 

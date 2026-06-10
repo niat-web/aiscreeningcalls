@@ -24,6 +24,34 @@ export interface PlatformOrg {
   };
 }
 
+export interface OrgStatsRow extends PlatformOrg {
+  agentTypes: { oneWay: number; twoWay: number };
+  revenue: { amountPaid: number; amountUsed: number; walletCredits: number };
+  calls: {
+    total: number;
+    success: number;
+    failed: number;
+    pending: number;
+    durationSeconds: number;
+    billedMinutes: number;
+    avgCallDurationSeconds: number;
+    completionRate: number;
+  };
+}
+
+/** Cross-org executive stats over a time range (Org Stats report page). */
+export function useOrgStats(range: string, start?: string, end?: string) {
+  return useQuery({
+    queryKey: ["platform", "org-stats", range, start, end],
+    queryFn: async () => {
+      const res = await api.get<OrgStatsRow[]>("/platform/org-stats", {
+        params: { range, ...(start ? { start } : {}), ...(end ? { end } : {}) }
+      });
+      return res.data;
+    }
+  });
+}
+
 export interface OrgUpdatePayload {
   // Organization-detail edits — rename / suspend the workspace.
   name?: string;
