@@ -159,7 +159,7 @@ export default function BatchesPage() {
   }
 
   return (
-    <div className="page-stack">
+    <div className="page-stack page-compact">
       <div className="page-header-row page-header-row--toolbar-safe">
         <PageHeader title="Batches" subtitle="One-off CSV-driven bulk screening batches" />
         {role !== "viewer" ? (

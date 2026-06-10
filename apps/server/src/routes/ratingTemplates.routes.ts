@@ -80,7 +80,8 @@ ratingTemplateRoutes.get(
 
     const rows = await prisma.ratingTemplate.findMany({
       where: { organizationId: orgId },
-      orderBy: [{ name: "asc" }]
+      // Most recently created first (not alphabetical).
+      orderBy: [{ createdAt: "desc" }]
     });
 
     res.json(rows.map((r) => mapTemplate(r as RatingTemplateRow)));

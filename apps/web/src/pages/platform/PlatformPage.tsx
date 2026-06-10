@@ -79,6 +79,7 @@ export default function PlatformPage() {
   const [adminToRevoke, setAdminToRevoke] = useState<PlatformAdmin | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [addOrgOpen, setAddOrgOpen] = useState(false);
+  const [activeSection, setActiveSection] = useState<"organizations" | "admins">("organizations");
 
   const summary = useMemo(() => {
     return {
@@ -130,117 +131,137 @@ export default function PlatformPage() {
   }
 
   return (
-    <div className="page-stack">
-      <div className="page-header-row page-header-row--toolbar-safe">
-        <PageHeader title="Platform Administration" subtitle="Manage every organization on the platform" />
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          {/* Revenue button hidden per request (kept for easy re-enable):
-          <Button onClick={() => navigate("/revenue-pricings")}>
-            <TrendingUp size={14} />
-            <span>Revenue</span>
-          </Button>
-          */}
-          <span className="plat-superadmin-tag">
+    <div className="settings-page plat-page">
+      <aside className="settings-nav">
+        <div className="settings-nav__header">
+          <h1 className="settings-nav__title">Platform</h1>
+          <p className="settings-nav__subtitle">Manage every organization on the platform</p>
+          <span className="plat-superadmin-tag plat-superadmin-tag--nav">
             <ShieldCheck size={13} />
             <span>Super-admin</span>
           </span>
         </div>
-      </div>
+        <nav className="settings-nav__group">
+          <div className="settings-nav__label">Administration</div>
+          <button
+            type="button"
+            className={`settings-nav__item ${activeSection === "organizations" ? "settings-nav__item--active" : ""}`}
+            onClick={() => setActiveSection("organizations")}
+          >
+            <Building2 size={16} />
+            <span>Organizations</span>
+          </button>
+          <button
+            type="button"
+            className={`settings-nav__item ${activeSection === "admins" ? "settings-nav__item--active" : ""}`}
+            onClick={() => setActiveSection("admins")}
+          >
+            <ShieldCheck size={16} />
+            <span>Super-admins</span>
+          </button>
+        </nav>
+      </aside>
 
-      <div className="ch-stats">
-        <div className="ch-stat">
-          <div className="ch-stat__icon ch-stat__icon--blue"><Building2 size={16} /></div>
-          <div><div className="ch-stat__value">{summary.total}</div><div className="ch-stat__label">Organizations</div></div>
-        </div>
-        <div className="ch-stat">
-          <div className="ch-stat__icon ch-stat__icon--green"><PlayCircle size={16} /></div>
-          <div><div className="ch-stat__value">{summary.active}</div><div className="ch-stat__label">Active</div></div>
-        </div>
-        <div className="ch-stat">
-          <div className="ch-stat__icon ch-stat__icon--red"><PauseCircle size={16} /></div>
-          <div><div className="ch-stat__value">{summary.suspended}</div><div className="ch-stat__label">Suspended</div></div>
-        </div>
-      </div>
-
-      {/* ─── Platform administrators (super-admins) ──────────────────── */}
-      <Card className="form-card">
-        <div className="plat-admins__head">
-          <div className="plat-admins__title">
-            <span className="plat-admins__icon"><ShieldCheck size={16} /></span>
-            <div>
-              <h3>Super-admins</h3>
-            </div>
+      <div className="settings-content">
+        <div className="settings-content__header">
+          <div>
+            <h2 className="settings-content__title">
+              {activeSection === "organizations" ? "Organizations" : "Super-admins"}
+            </h2>
+            <p className="settings-content__subtitle">
+              {activeSection === "organizations"
+                ? "Every workspace on the platform — plan, usage and status"
+                : "Platform-wide administrators with cross-org access"}
+            </p>
           </div>
-          <Button variant="primary" onClick={() => setAddOpen(true)}>
-            <Plus size={14} />
-            <span>Add super-admin</span>
-          </Button>
+          {activeSection === "organizations" ? (
+            <Button variant="primary" onClick={() => setAddOrgOpen(true)}>
+              <Plus size={14} />
+              <span>Create organization</span>
+            </Button>
+          ) : (
+            <Button variant="primary" onClick={() => setAddOpen(true)}>
+              <Plus size={14} />
+              <span>Add super-admin</span>
+            </Button>
+          )}
         </div>
 
-        {admins.length > 0 ? (
-          <div className="data-table data-table--admins">
-            <div className="data-table__head">
-              <span>Super-admin</span>
-              <span>Email</span>
-              <span>Organization</span>
-              <span>Access</span>
-              <span className="plat-cell-actions plat-cell-actions--head">Actions</span>
-            </div>
-            {admins.map((admin) => {
-              const isSelf = admin.id === currentUser?.id;
-              return (
-                <div key={admin.id} className="data-table__row">
-                  <div className="plat-admin-name">
-                    <strong>{admin.name}</strong>
-                    {isSelf ? <span className="plat-self-tag">You</span> : null}
+        <div className="settings-content__body">
+          {activeSection === "admins" ? (
+            admins.length > 0 ? (
+              <Card className="form-card plat-table-card">
+                <div className="data-table data-table--admins">
+                  <div className="data-table__head">
+                    <span>Super-admin</span>
+                    <span>Email</span>
+                    <span>Organization</span>
+                    <span>Access</span>
+                    <span className="plat-cell-actions plat-cell-actions--head">Actions</span>
                   </div>
-                  <span className="plat-admin-email">{admin.email}</span>
-                  <span>{admin.organizationName}</span>
-                  <span><StatusBadge tone="info">Super-admin</StatusBadge></span>
-                  <div className="plat-cell-actions">
-                    {isSelf ? (
-                      <span className="plat-admin-self-note">—</span>
-                    ) : (
-                      <button
-                        type="button"
-                        className="plat-row-btn plat-row-btn--red"
-                        onClick={() => setAdminToRevoke(admin)}
-                        title="Revoke super-admin"
-                      >
-                        <Trash2 size={13} />
-                        <span>Revoke</span>
-                      </button>
-                    )}
-                  </div>
+                  {admins.map((admin) => {
+                    const isSelf = admin.id === currentUser?.id;
+                    return (
+                      <div key={admin.id} className="data-table__row">
+                        <div className="plat-admin-name">
+                          <strong>{admin.name}</strong>
+                          {isSelf ? <span className="plat-self-tag">You</span> : null}
+                        </div>
+                        <span className="plat-admin-email">{admin.email}</span>
+                        <span>{admin.organizationName}</span>
+                        <span><StatusBadge tone="info">Super-admin</StatusBadge></span>
+                        <div className="plat-cell-actions">
+                          {isSelf ? (
+                            <span className="plat-admin-self-note">—</span>
+                          ) : (
+                            <button
+                              type="button"
+                              className="plat-row-btn plat-row-btn--red"
+                              onClick={() => setAdminToRevoke(admin)}
+                              title="Revoke super-admin"
+                            >
+                              <Trash2 size={13} />
+                              <span>Revoke</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-              );
-            })}
-          </div>
-        ) : (
-          <EmptyState
-            compact
-            title="No super-admins"
-            description="Add a super-admin to grant platform-wide access."
-          />
-        )}
-      </Card>
+              </Card>
+            ) : (
+              <EmptyState
+                compact
+                title="No super-admins"
+                description="Add a super-admin to grant platform-wide access."
+              />
+            )
+          ) : (
+            <>
+              <div className="ch-stats plat-stats">
+                <div className="ch-stat">
+                  <div className="ch-stat__icon ch-stat__icon--blue"><Building2 size={16} /></div>
+                  <div><div className="ch-stat__value">{summary.total}</div><div className="ch-stat__label">Organizations</div></div>
+                </div>
+                <div className="ch-stat">
+                  <div className="ch-stat__icon ch-stat__icon--green"><PlayCircle size={16} /></div>
+                  <div><div className="ch-stat__value">{summary.active}</div><div className="ch-stat__label">Active</div></div>
+                </div>
+                <div className="ch-stat">
+                  <div className="ch-stat__icon ch-stat__icon--red"><PauseCircle size={16} /></div>
+                  <div><div className="ch-stat__value">{summary.suspended}</div><div className="ch-stat__label">Suspended</div></div>
+                </div>
+              </div>
 
-      <div className="plat-orgs-head">
-        <h3>Organizations</h3>
-        <Button variant="primary" onClick={() => setAddOrgOpen(true)}>
-          <Plus size={14} />
-          <span>Create organization</span>
-        </Button>
-      </div>
+              {isLoading ? <Card className="form-card">Loading organizations...</Card> : null}
+              {!isLoading && orgs.length === 0 ? (
+                <EmptyState title="No organizations" description="Organizations will appear here as workspaces are created." />
+              ) : null}
 
-      {isLoading ? <Card className="form-card">Loading organizations...</Card> : null}
-      {!isLoading && orgs.length === 0 ? (
-        <EmptyState title="No organizations" description="Organizations will appear here as workspaces are created." />
-      ) : null}
-
-      {!isLoading && orgs.length > 0 ? (
-        <Card className="form-card plat-table-card">
-          <div className="data-table data-table--platform">
+              {!isLoading && orgs.length > 0 ? (
+                <Card className="form-card plat-table-card">
+                  <div className="data-table data-table--platform">
             <div className="data-table__head">
               <span>Organization</span>
               <span>Plan</span>
@@ -336,9 +357,13 @@ export default function PlatformPage() {
                 </div>
               );
             })}
-          </div>
-        </Card>
-      ) : null}
+                  </div>
+                </Card>
+              ) : null}
+            </>
+          )}
+        </div>
+      </div>
 
       <AddSuperAdminModal open={addOpen} onClose={() => setAddOpen(false)} />
 

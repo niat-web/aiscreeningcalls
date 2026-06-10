@@ -214,6 +214,7 @@ export interface RatingRow {
   templateFields: Record<string, TemplateFieldValue>;
   cells: Record<string, RatingCellValue>;
   columnHeaders: string[];
+  remarks: string;
   overallRating: number | null;
   ratingModel: string;
   ratingError: string | null;

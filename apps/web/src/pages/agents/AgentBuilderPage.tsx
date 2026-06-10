@@ -14,6 +14,7 @@ import { useAgent, useAgentTestCall, useCreateAgent, useDeleteAgent, useUpdateAg
 import { useAgentEditorStore } from "@/stores/agentEditorStore";
 import type { AgentRecord } from "@/types";
 import AgentTabView from "./agent-tabs/AgentTabView";
+import { AiPromptModal } from "@/components/agent-builder/AiPromptModal";
 import LLMTabView from "./agent-tabs/LLMTabView";
 import AudioTabView from "./agent-tabs/AudioTabView";
 import EngineTabView from "./agent-tabs/EngineTabView";
@@ -117,6 +118,7 @@ export default function AgentBuilderPage({ tab }: AgentBuilderPageProps) {
   const creationStartedRef = useRef(false);
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [aiEditOpen, setAiEditOpen] = useState(false);
   const { drafts, hydrateDraft, replaceDraft, updateDraft, clearDraft } = useAgentEditorStore();
 
   useEffect(() => {
@@ -225,18 +227,7 @@ export default function AgentBuilderPage({ tab }: AgentBuilderPageProps) {
     if (!agent) {
       return;
     }
-
-    const instruction = window.prompt("Describe the update you want to add to this agent prompt.");
-
-    if (!instruction?.trim()) {
-      return;
-    }
-
-    const nextPrompt = agent.prompt.trim()
-      ? `${agent.prompt.trim()}\n\nAdditional instruction:\n- ${instruction.trim()}`
-      : instruction.trim();
-
-    handleAgentChange({ prompt: nextPrompt });
+    setAiEditOpen(true);
   }
 
   function handleSetInbound() {
@@ -372,6 +363,12 @@ export default function AgentBuilderPage({ tab }: AgentBuilderPageProps) {
         isLoading={deleteAgent.isPending}
         onConfirm={handleConfirmDelete}
         onCancel={() => setIsDeleteOpen(false)}
+      />
+      <AiPromptModal
+        open={aiEditOpen}
+        currentPrompt={agent?.prompt ?? ""}
+        onClose={() => setAiEditOpen(false)}
+        onApply={(prompt) => handleAgentChange({ prompt })}
       />
     </div>
   );

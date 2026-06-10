@@ -246,7 +246,8 @@ export default function RatingsPage() {
       "duration",
       "end_reason",
       ...columns,
-      "overall"
+      "overall",
+      "remarks"
     ];
     const grid: string[][] = [headers];
     for (const r of rows) {
@@ -260,7 +261,8 @@ export default function RatingsPage() {
         r.duration,
         r.endReason ?? r.callStatus,
         ...dynCells,
-        r.overallRating?.toFixed(2) ?? ""
+        r.overallRating?.toFixed(2) ?? "",
+        r.remarks ?? ""
       ];
       grid.push(cells.map((v) => String(v ?? "")));
     }
@@ -326,7 +328,7 @@ export default function RatingsPage() {
   }
 
   return (
-    <div className="ch-page">
+    <div className="ch-page page-compact">
       <div className="ch-header">
         <PageHeader
           title="Ratings"
@@ -440,9 +442,9 @@ export default function RatingsPage() {
           <div style={{ padding: "12px 16px" }}>
             <div className="skeleton-stack">
               {Array.from({ length: 8 }).map((_, rowIdx) => {
-                // 9 fixed columns (Date, Candidate, Phone, Source, Agent,
-                // Duration, End Reason, Overall, Actions) + N dynamic.
-                const colCount = 9 + columns.length;
+                // 10 fixed columns (Date, Candidate, Phone, Source, Agent,
+                // Duration, End Reason, Overall, Remarks, Actions) + N dynamic.
+                const colCount = 10 + columns.length;
                 return (
                   <div key={rowIdx} className="skeleton-row" style={{ paddingBlock: 6 }}>
                     {Array.from({ length: colCount }).map((__, colIdx) => (
@@ -474,6 +476,7 @@ export default function RatingsPage() {
                   <th key={h} style={thStyle}>{h}</th>
                 ))}
                 <th style={thStyle}>Overall</th>
+                <th style={thStyle}>Remarks</th>
                 <th style={thStyle}>Actions</th>
               </tr>
             </thead>
@@ -528,6 +531,26 @@ export default function RatingsPage() {
                   ))}
                   <td style={tdStyle}>
                     {row.overallRating != null ? <StarRating value={row.overallRating} /> : <span style={mutedStyle}>—</span>}
+                  </td>
+                  <td style={{ ...tdStyle, maxWidth: 240 }}>
+                    {row.remarks ? (
+                      <span
+                        title={row.remarks}
+                        style={{
+                          display: "-webkit-box",
+                          WebkitLineClamp: 2,
+                          WebkitBoxOrient: "vertical",
+                          overflow: "hidden",
+                          fontSize: 12,
+                          lineHeight: 1.4,
+                          color: "var(--text-secondary)"
+                        }}
+                      >
+                        {row.remarks}
+                      </span>
+                    ) : (
+                      <span style={mutedStyle}>—</span>
+                    )}
                   </td>
                   <td style={tdStyle} onClick={(e) => e.stopPropagation()}>
                     <div style={{ display: "flex", gap: 6 }}>

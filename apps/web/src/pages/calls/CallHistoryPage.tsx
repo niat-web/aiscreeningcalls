@@ -145,7 +145,7 @@ export default function CallHistoryPage() {
   }
 
   return (
-    <div className="ch-page">
+    <div className="ch-page page-compact">
       {/* Header */}
       <div className="ch-header">
         <PageHeader title="Call History" subtitle="View all conversations, transcripts, and analytics" />

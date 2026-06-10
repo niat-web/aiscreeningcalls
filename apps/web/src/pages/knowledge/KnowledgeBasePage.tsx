@@ -134,7 +134,7 @@ export default function KnowledgeBasePage() {
   const saving = createKb.isPending || updateKb.isPending;
 
   return (
-    <div className="page-stack">
+    <div className="page-stack page-compact">
       <div className="page-header-row page-header-row--toolbar-safe">
         <PageHeader
           title="Knowledge Base"

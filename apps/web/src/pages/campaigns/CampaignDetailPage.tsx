@@ -194,7 +194,7 @@ export default function CampaignDetailPage({ tab }: CampaignDetailPageProps) {
 
   if (isLoading) {
     return (
-      <div className="page-stack">
+      <div className="page-stack page-compact">
         <PageHeader title="Campaign" subtitle="Loading campaign details" />
         <Card className="form-card">Loading campaign...</Card>
       </div>
@@ -203,7 +203,7 @@ export default function CampaignDetailPage({ tab }: CampaignDetailPageProps) {
 
   if (!campaign) {
     return (
-      <div className="page-stack">
+      <div className="page-stack page-compact">
         <PageHeader title="Campaign" subtitle="Campaign details" />
         <EmptyState title="Campaign not found" description="This campaign record is not available in the database." />
       </div>
@@ -214,7 +214,7 @@ export default function CampaignDetailPage({ tab }: CampaignDetailPageProps) {
   const startLabel = k === "paused" ? "Resume calling" : "Start campaign";
 
   return (
-    <div className="page-stack">
+    <div className="page-stack page-compact">
       <button
         type="button"
         className="batch-detail__back"

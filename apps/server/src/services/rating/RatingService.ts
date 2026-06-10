@@ -247,7 +247,9 @@ ${transcript}`;
             { role: "user", content: userPrompt }
           ],
           temperature: 0.1,
-          max_tokens: 900,
+          // Gemini 2.5 Flash spends "thinking" tokens out of this budget, so a
+          // low cap truncates the JSON ("Unterminated string"). Keep it roomy.
+          max_tokens: 3000,
           response_format: { type: "json_object" }
         },
         { signal: abortController.signal as AbortSignal }
@@ -354,7 +356,8 @@ ${transcript}`;
             { role: "user", content: userPrompt }
           ],
           temperature: 0.1,
-          max_tokens: 700,
+          // Roomy so Gemini's thinking tokens don't truncate the JSON.
+          max_tokens: 2500,
           response_format: { type: "json_object" }
         },
         { signal: abortController.signal as AbortSignal }
@@ -407,10 +410,10 @@ ${transcript}`;
     columnHeaders: string[],
     templatePrompt: string,
     agentPrompt: string
-  ): Promise<{ cells: Record<string, RatingCell>; overall: number | null; model: string }> {
+  ): Promise<{ cells: Record<string, RatingCell>; overall: number | null; remarks: string; model: string }> {
     const headers = columnHeaders.filter((h) => h && h.trim().length > 0);
     if (headers.length === 0) {
-      return { cells: {}, overall: null, model: RATING_MODEL_DEFAULT };
+      return { cells: {}, overall: null, remarks: "", model: RATING_MODEL_DEFAULT };
     }
     const { client, model } = await this.getClient(organizationId);
 
@@ -425,8 +428,18 @@ ${transcript}`;
       "  - kind='label' → a short categorical label (e.g. 'Hot', 'Positive', 'Confirmed').",
       "  - kind='text' → a brief free-text answer (<= 12 words).",
       "Speech-to-text often garbles technical terms. Score the candidate's INTENT, not the literal wording.",
+      "",
+      "EVIDENCE RULES — these override everything else:",
+      "  - A numeric score (kind='rating') is allowed ONLY when the transcript contains actual candidate content relevant to that column — real sentences the candidate spoke that demonstrate the skill.",
+      "  - Short confirmations/refusals ('yes', 'no', 'okay', 'hmm', 'no ma'am') are NEVER sufficient evidence to score a skill column (fluency, clarity, empathy, communication, self-intro, fit, etc.). In that case the cell MUST be value='N/A', reason='not assessed — no relevant candidate content'.",
+      "  - SELF-CHECK: if your reason would say 'too short to assess', 'insufficient interaction', 'cannot assess', 'call ended prematurely' or anything similar, then the value MUST be 'N/A' — never a number. Giving a score while admitting you could not assess is forbidden.",
+      "  - NEVER punish missing evidence with a low score. Absence of evidence = 'N/A', not 1/5.",
+      "  - kind='boolean' / 'label' / 'text' cells MAY still be answered when the transcript states the answer explicitly (e.g. candidate clearly declined an offline drive → 'No'). Otherwise they are also 'N/A'.",
+      "  - It is completely fine for MOST or ALL columns to be 'N/A' on a short call. Do not invent scores to fill the table.",
+      "",
       "If a column was never covered in the call, set value='N/A' and reason='not assessed'.",
       "Reasons must be ONE sentence, <= 25 words.",
+      "ALSO return a top-level 'remarks' string: a 1-2 sentence (<= 40 words) overall observation about the call — how the candidate came across, anything notable (declined, unavailable, strong/weak areas, cut the call short, background noise). Plain factual tone.",
       "Return STRICT JSON only — no markdown.",
       "",
       "Template guidance (rubric instructions):",
@@ -446,7 +459,7 @@ ${transcript}`;
       JSON.stringify(headers),
       "",
       "Expected JSON shape:",
-      JSON.stringify({ cells: schemaHint }),
+      JSON.stringify({ cells: schemaHint, remarks: "<1-2 sentence overall observation>" }),
       "",
       "Transcript:",
       transcript
@@ -462,7 +475,9 @@ ${transcript}`;
             { role: "user", content: userPrompt }
           ],
           temperature: 0.1,
-          max_tokens: 1200,
+          // Roomy so Gemini's thinking tokens don't truncate the JSON (this
+          // call emits one value per column, so it can be the longest output).
+          max_tokens: 4000,
           response_format: { type: "json_object" }
         },
         { signal: abortController.signal as AbortSignal }
@@ -472,8 +487,12 @@ ${transcript}`;
     }
 
     const raw = completion.choices[0]?.message?.content ?? "{}";
-    const parsed = JSON.parse(raw) as { cells?: Record<string, { value?: unknown; reason?: unknown; kind?: unknown }> };
+    const parsed = JSON.parse(raw) as {
+      cells?: Record<string, { value?: unknown; reason?: unknown; kind?: unknown }>;
+      remarks?: unknown;
+    };
     const incoming = parsed.cells ?? {};
+    const remarks = typeof parsed.remarks === "string" ? parsed.remarks.trim() : "";
 
     const cells: Record<string, RatingCell> = {};
     let ratingSum = 0;
@@ -494,7 +513,7 @@ ${transcript}`;
     }
 
     const overall = ratingCount > 0 ? ratingSum / ratingCount : null;
-    return { cells, overall, model };
+    return { cells, overall, remarks, model };
   }
 
   /**
@@ -525,16 +544,22 @@ ${transcript}`;
     const candidatePhone = call.student?.phone ?? call.targetPhone ?? null;
     const candidateName = call.student?.name ?? call.targetName ?? null;
 
-    const duration = call.durationSeconds ?? 0;
     const transcript =
       call.transcriptText?.trim() ||
       call.turns
         .map((t) => `${t.speaker === "assistant" ? "Agent" : "Candidate"}: ${t.text}`)
         .join("\n");
 
-    if (duration < 30 || transcript.length < 200) {
+    // Rate any call where the candidate actually spoke at least once — even a
+    // single short turn (e.g. "No"). Skip ONLY when the candidate never
+    // responded: structured turns exist but none are the candidate's (an
+    // agent-only call). If there are no turns at all, fall through and rate (the
+    // transcript is present, per the worker filter). Per-column "N/A" for
+    // anything that can't be assessed is left to the rating model.
+    const candidateTurns = call.turns.filter((t) => t.speaker !== "assistant").length;
+    if (call.turns.length > 0 && candidateTurns === 0) {
       await prisma.call.update({ where: { id: callId }, data: { ratingStatus: "skipped" } });
-      return { status: "skipped", reason: "call too short for meaningful rating" };
+      return { status: "skipped", reason: "no candidate turns — agent-only call" };
     }
 
     const slug =
@@ -553,7 +578,7 @@ ${transcript}`;
     const agentPrompt = call.agent.systemPrompt ?? "";
 
     try {
-      const { cells, overall, model } = await this.generateCells(
+      const { cells, overall, remarks, model } = await this.generateCells(
         call.organizationId,
         transcript,
         headers,
@@ -579,6 +604,7 @@ ${transcript}`;
           selfIntroReason: null,
           communicationRating: null,
           communicationReason: null,
+          remarks: remarks || null,
           overallRating: overall,
           model,
           status: "rated",
@@ -597,6 +623,7 @@ ${transcript}`;
           selfIntroReason: null,
           communicationRating: null,
           communicationReason: null,
+          remarks: remarks || null,
           overallRating: overall,
           model,
           status: "rated",

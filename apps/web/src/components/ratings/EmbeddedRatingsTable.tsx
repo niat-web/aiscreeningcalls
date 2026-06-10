@@ -74,7 +74,8 @@ export function EmbeddedRatingsTable({
       "duration",
       "end_reason",
       ...columns,
-      "overall"
+      "overall",
+      "remarks"
     ];
     const csv = [headers.join(",")];
     for (const r of rows) {
@@ -87,7 +88,8 @@ export function EmbeddedRatingsTable({
         r.duration,
         r.endReason ?? r.callStatus,
         ...dynCells,
-        r.overallRating?.toFixed(2) ?? ""
+        r.overallRating?.toFixed(2) ?? "",
+        r.remarks ?? ""
       ];
       csv.push(cells.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","));
     }
@@ -138,7 +140,9 @@ export function EmbeddedRatingsTable({
           <div style={{ padding: "12px 16px" }}>
             <div className="skeleton-stack">
               {Array.from({ length: 5 }).map((_, rowIdx) => {
-                const colCount = 8 + columns.length;
+                // 9 fixed columns (Date, Candidate, Phone, Agent, Duration,
+                // End Reason, Overall, Remarks, Actions) + N dynamic.
+                const colCount = 9 + columns.length;
                 return (
                   <div key={rowIdx} className="skeleton-row" style={{ paddingBlock: 6 }}>
                     {Array.from({ length: colCount }).map((__, colIdx) => (
@@ -175,6 +179,7 @@ export function EmbeddedRatingsTable({
                   </th>
                 ))}
                 <th style={thStyle}>Overall</th>
+                <th style={thStyle}>Remarks</th>
                 <th style={thStyle}>Actions</th>
               </tr>
             </thead>
@@ -219,6 +224,26 @@ export function EmbeddedRatingsTable({
                   <td style={tdStyle}>
                     {row.overallRating != null ? (
                       <StarRating value={row.overallRating} />
+                    ) : (
+                      <span style={mutedStyle}>—</span>
+                    )}
+                  </td>
+                  <td style={{ ...tdStyle, maxWidth: 240, whiteSpace: "normal" }}>
+                    {row.remarks ? (
+                      <span
+                        title={row.remarks}
+                        style={{
+                          display: "-webkit-box",
+                          WebkitLineClamp: 2,
+                          WebkitBoxOrient: "vertical",
+                          overflow: "hidden",
+                          fontSize: 12,
+                          lineHeight: 1.4,
+                          color: "#4b5563"
+                        }}
+                      >
+                        {row.remarks}
+                      </span>
                     ) : (
                       <span style={mutedStyle}>—</span>
                     )}

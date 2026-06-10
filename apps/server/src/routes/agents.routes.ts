@@ -550,6 +550,69 @@ agentRoutes.post(
   })
 );
 
+// ─── AI Edit: rewrite the agent's system prompt from a plain-English
+// instruction using Gemini 2.5 Flash. Admin/manager only (burns API credits).
+// Takes the current prompt + the requested change; returns the full new prompt.
+agentRoutes.post(
+  "/prompt-assist",
+  requireRoles(["admin", "manager"]),
+  asyncHandler(async (req, res) => {
+    const { currentPrompt, instruction } = req.body as {
+      currentPrompt?: unknown;
+      instruction?: unknown;
+    };
+    const promptText = typeof currentPrompt === "string" ? currentPrompt : "";
+    const change = typeof instruction === "string" ? instruction.trim() : "";
+    if (!change) {
+      res.status(400).json({ message: "Describe the change you want to make." });
+      return;
+    }
+
+    const { resolveGeminiCredential } = await import(
+      "../services/credentials/CredentialResolver.js"
+    );
+    const cred = await resolveGeminiCredential(req.auth!.organizationId, null);
+    const apiKey = cred.apiKey || env.GEMINI_API_KEY;
+    if (!apiKey) {
+      res.status(400).json({ message: "Gemini API key is not configured." });
+      return;
+    }
+
+    const { default: OpenAI } = await import("openai");
+    const client = new OpenAI({
+      apiKey,
+      baseURL: "https://generativelanguage.googleapis.com/v1beta/openai/"
+    });
+
+    const completion = await client.chat.completions.create({
+      model: "gemini-2.5-flash",
+      messages: [
+        {
+          role: "system",
+          content:
+            "You are an expert at writing system prompts for AI voice-calling agents that run real phone conversations (screening calls, reminders, etc.). " +
+            "You are given the agent's CURRENT system prompt and a CHANGE the user wants. Rewrite the prompt to incorporate the change cleanly: keep everything that still applies, preserve the overall structure, tone and any {variable} placeholders, and do not drop existing instructions unless the change clearly replaces them. " +
+            "Return ONLY the full updated system prompt as plain text — no markdown, no code fences, no preamble, no explanation."
+        },
+        {
+          role: "user",
+          content: `CURRENT PROMPT:\n${promptText || "(empty)"}\n\nCHANGE REQUESTED:\n${change}`
+        }
+      ],
+      temperature: 0.4,
+      // Roomy: Gemini 2.5 Flash spends "thinking" tokens out of this budget.
+      max_tokens: 4000
+    });
+
+    const updated = completion.choices[0]?.message?.content?.trim() ?? "";
+    if (!updated) {
+      res.status(502).json({ message: "The AI returned an empty prompt. Please try again." });
+      return;
+    }
+    res.json({ prompt: updated });
+  })
+);
+
 agentRoutes.post(
   "/:agentId/test-call",
   requireRoles(["admin", "manager"]),

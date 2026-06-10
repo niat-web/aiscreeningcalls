@@ -681,7 +681,7 @@
 
 .app-button {
   height: 44px;
-  border-radius: 12px;
+  border-radius: 8px;
   border: 1px solid var(--card-border);
   background: var(--card-bg);
   color: var(--text-primary);
@@ -957,7 +957,7 @@
 .app-textarea,
 .agent-summary-card__name {
   width: 100%;
-  border-radius: 12px;
+  border-radius: 8px;
   border: 1px solid var(--card-border-strong);
   background: var(--card-bg);
   padding: 12px 14px;
@@ -1750,6 +1750,26 @@
     overflow: visible;
     padding: 18px 16px 24px;
   }
+}
+
+/* ── Platform admin page: reuses the Settings two-column shell (.settings-page
+   / .settings-nav / .settings-content). The left-nav items are <button>s here
+   (section switching), so reset native button styling to match the anchors. ── */
+button.settings-nav__item {
+  border: none;
+  background: none;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+}
+.plat-page .settings-nav__header .plat-superadmin-tag--nav {
+  margin-top: 12px;
+}
+/* 3 stat cards fill 3 columns (not the shared 4-col grid), with room below. */
+.plat-page .plat-stats {
+  grid-template-columns: repeat(3, 1fr);
+  margin-bottom: 16px;
 }
 
 .agent-tabs__item {
@@ -6753,6 +6773,27 @@
 
 .ch-search .app-input {
   padding-left: 36px;
+}
+
+/* ── Compact page spacing: tighter outer padding + smaller gaps. Opt-in via a
+   .page-compact class on the page root (Ratings, Templates, Batches,
+   Campaigns, Call History, Knowledge Base). Pages without it keep the
+   original roomier spacing. ─────────────────────────────────────────────── */
+.app-shell__page:has(.page-compact) {
+  padding: 12px 16px;
+}
+.page-stack.page-compact,
+.ch-page.page-compact {
+  gap: 10px;
+}
+.page-compact .ch-stats {
+  gap: 10px;
+}
+.page-compact .ch-stat {
+  padding: 12px 14px;
+}
+.page-compact .ch-filters {
+  gap: 8px;
 }
 
 /* Body: list + transcript */

@@ -444,6 +444,7 @@ export interface CallRatingEntity {
   templateFields: unknown;
   cells: unknown;
   columnHeaders: string[];
+  remarks: string | null;
   overallRating: number | null;
   model: string;
   status: string;
@@ -579,6 +580,7 @@ export function mapRatedCall(call: RatedCallEntity) {
     templateFields,
     cells,
     columnHeaders,
+    remarks: call.rating?.remarks ?? "",
     overallRating: call.rating?.overallRating ?? null,
     ratingModel: call.rating?.model ?? "",
     ratingError: call.rating?.errorMessage ?? null,

@@ -126,7 +126,7 @@ export default function CampaignsPage() {
     : "";
 
   return (
-    <div className="page-stack">
+    <div className="page-stack page-compact">
       <div className="page-header-row page-header-row--toolbar-safe">
         <PageHeader title="Campaigns" subtitle="Manage reusable recruitment outreach campaigns" />
         {isAdmin(role) ? (

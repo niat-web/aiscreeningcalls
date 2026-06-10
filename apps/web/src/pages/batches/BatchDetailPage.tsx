@@ -288,7 +288,7 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
 
   if (isLoading) {
     return (
-      <div className="page-stack">
+      <div className="page-stack page-compact">
         <PageHeader title="Batch" subtitle="Loading batch details" />
         <Card className="form-card">Loading batch...</Card>
       </div>
@@ -297,7 +297,7 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
 
   if (!batch) {
     return (
-      <div className="page-stack">
+      <div className="page-stack page-compact">
         <PageHeader title="Batch" subtitle="Batch details" />
         <EmptyState title="Batch not found" description="This batch record is not available in the database." />
       </div>
@@ -307,7 +307,7 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
   const k = statusKey(batch.status);
 
   return (
-    <div className="page-stack">
+    <div className="page-stack page-compact">
       <button
         type="button"
         className="batch-detail__back"

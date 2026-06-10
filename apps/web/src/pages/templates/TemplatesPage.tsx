@@ -185,7 +185,7 @@ export default function TemplatesPage() {
   const saving = createTpl.isPending || updateTpl.isPending;
 
   return (
-    <div className="page-stack">
+    <div className="page-stack page-compact">
       <div className="page-header-row page-header-row--toolbar-safe">
         <PageHeader
           title="Rating Templates"
@@ -223,6 +223,7 @@ export default function TemplatesPage() {
             <table style={tableStyle}>
               <thead>
                 <tr style={{ background: "var(--slate-soft)", textAlign: "left" }}>
+                  <th style={thStyle}>Created</th>
                   <th style={thStyle}>Name</th>
                   <th style={thStyle}>Description</th>
                   <th style={thStyle}>Columns</th>
@@ -233,7 +234,7 @@ export default function TemplatesPage() {
               <tbody>
                 {filteredItems.length === 0 ? (
                   <tr>
-                    <td colSpan={5} style={{ ...tdStyle, textAlign: "center", color: "var(--text-muted)" }}>
+                    <td colSpan={6} style={{ ...tdStyle, textAlign: "center", color: "var(--text-muted)" }}>
                       No templates match "{searchQuery}".
                     </td>
                   </tr>
@@ -246,6 +247,13 @@ export default function TemplatesPage() {
                     onMouseEnter={(e) => (e.currentTarget.style.background = "var(--slate-soft)")}
                     onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
                   >
+                    <td style={{ ...tdStyle, color: "var(--text-muted)", fontSize: 12, whiteSpace: "nowrap" }}>
+                      {new Date(tpl.createdAt).toLocaleDateString("en-IN", {
+                        day: "2-digit",
+                        month: "short",
+                        year: "numeric"
+                      })}
+                    </td>
                     <td style={tdStyle}>
                       <strong>{tpl.name}</strong>
                     </td>

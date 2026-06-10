@@ -77,6 +77,22 @@ export function useRatingDetail(callId?: string) {
   });
 }
 
+/**
+ * The rating job runs in the background and typically finishes in 5–20s (one
+ * Gemini call). A single immediate invalidation would still show "pending", and
+ * the next auto-refetch is 5 minutes away — so after enqueueing, re-poll the
+ * ratings queries a few times over the next minute so the fresh rating appears
+ * in the table within seconds of completing.
+ */
+function pollRatingsWhileJobRuns(queryClient: ReturnType<typeof useQueryClient>) {
+  queryClient.invalidateQueries({ queryKey: ["ratings"] });
+  for (const delayMs of [4000, 9000, 16000, 30000, 60000]) {
+    setTimeout(() => {
+      queryClient.invalidateQueries({ queryKey: ["ratings"] });
+    }, delayMs);
+  }
+}
+
 export function useReloadRatings() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -85,7 +101,7 @@ export function useReloadRatings() {
       return response.data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["ratings"] });
+      pollRatingsWhileJobRuns(queryClient);
     }
   });
 }
@@ -98,7 +114,7 @@ export function useRegenerateRating() {
       return response.data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["ratings"] });
+      pollRatingsWhileJobRuns(queryClient);
     }
   });
 }

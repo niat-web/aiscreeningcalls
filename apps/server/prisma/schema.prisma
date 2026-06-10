@@ -417,6 +417,9 @@ model CallRating {
   // Values written here for all NEW ratings; legacy rows continue to read via skillRatings / templateFields.
   cells           Json?
   columnHeaders   String[] // the headers used for this rating (snapshot of template.columnHeaders at rate time)
+  // Short AI-written observation about the call (1-2 sentences), generated from
+  // the transcript by the app's own rating prompt — independent of templates.
+  remarks         String?
   overallRating   Float?
   model           String
   status          String   @default("rated") // rated | failed
