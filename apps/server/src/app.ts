@@ -36,6 +36,12 @@ import { callQueue } from "./queues/callQueue.js";
 export function createApp() {
   const app = express();
 
+  // Behind Fly's proxy every request carries X-Forwarded-For. Trust the first
+  // proxy hop so req.ip is the real client IP — without this, express-rate-limit
+  // throws ERR_ERL_UNEXPECTED_X_FORWARDED_FOR and keys every user on the proxy
+  // IP (one shared bucket). Value 1 = trust exactly one hop (Fly's edge).
+  app.set("trust proxy", 1);
+
   const isProduction = env.NODE_ENV === "production";
   // Normalize once so the runtime comparison is a single equality check, never
   // a substring or prefix match (that was the source of the prefix-bypass
