@@ -233,6 +233,19 @@ export class RatingService {
         { signal }
       );
 
+    // Pull the JSON object out of the model's reply, tolerating ```json fences
+    // or stray prose around it, then parse. Throws on genuinely malformed JSON.
+    const parseReply = (raw: string): unknown => {
+      let s = raw.trim();
+      const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
+      if (fence) s = fence[1].trim();
+      // Trim to the outermost { … } so leading/trailing prose can't break parse.
+      const start = s.indexOf("{");
+      const end = s.lastIndexOf("}");
+      if (start !== -1 && end !== -1 && end > start) s = s.slice(start, end + 1);
+      return JSON.parse(s);
+    };
+
     let completion = await attempt(maxTokens);
     let truncated = completion.choices[0]?.finish_reason === "length";
 
@@ -244,7 +257,7 @@ export class RatingService {
 
     const raw = completion.choices[0]?.message?.content ?? "{}";
     try {
-      const parsed = JSON.parse(raw);
+      const parsed = parseReply(raw);
       if (truncated) {
         // Parsed despite a length finish — the tail was non-essential, but the
         // output is unreliable, so surface it diagnosably rather than trust it.
@@ -257,7 +270,17 @@ export class RatingService {
           `rating JSON parse failed — output truncated (finish_reason=length) after retry: ${(err as Error).message}`
         );
       }
-      throw err;
+      // Not truncated → the model emitted malformed JSON (e.g. an unescaped
+      // quote inside a value: …"reason":"he said "yes""…). LLM output is
+      // non-deterministic, so re-sample ONCE — a fresh generation almost always
+      // escapes correctly and parses cleanly. Only fail if the retry is also bad.
+      const retry = await attempt(maxTokens);
+      const retryRaw = retry.choices[0]?.message?.content ?? "{}";
+      try {
+        return parseReply(retryRaw);
+      } catch (err2) {
+        throw new Error(`rating JSON parse failed after re-sample: ${(err2 as Error).message}`);
+      }
     }
   }
 

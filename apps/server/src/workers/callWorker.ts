@@ -280,14 +280,16 @@ callQueue.process(1, async (job) => {
     // already reached. (failed / no-answer / busy with no answeredAt remain
     // re-dialable — those are exactly what the retry passes target.)
     //
-    // Also skip a call that's already mid-dial: status "ringing"/"in-progress"
-    // or a providerCallId already stamped means a dial for this call is in
-    // flight (a duplicate job slipped through, or a webhook arrived before this
-    // job ran). Re-dialing would place a second concurrent leg to the same
-    // candidate and double-bill.
+    // Also skip a call that's genuinely mid-dial RIGHT NOW: status
+    // "ringing"/"in-progress". Do NOT key this off providerCallId alone — a
+    // retried/re-queued call still carries the providerCallId from its PREVIOUS
+    // attempt, so treating "has providerCallId" as in-flight wrongly skips
+    // EVERY retry (the call sits in "queued" forever, never re-dialed).
+    // Duplicate concurrent dials are already prevented by the deterministic
+    // jobId ("call:<id>") + the dial-time Redis lock; a real in-flight dial
+    // always shows status ringing/in-progress (or answeredAt), caught below.
     const dialInFlight =
-      callRow &&
-      (["ringing", "in-progress"].includes(callRow.status) || Boolean(callRow.providerCallId));
+      Boolean(callRow) && ["ringing", "in-progress"].includes(callRow!.status);
     if (
       callRow &&
       (callRow.answeredAt ||
