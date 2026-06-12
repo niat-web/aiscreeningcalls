@@ -829,6 +829,16 @@
   color: white;
 }
 
+/* Disabled state — visibly inert so it never looks clickable while a required
+   field is unfilled (clicks are already blocked by the disabled attribute). */
+.app-button:disabled,
+.app-button[disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+  pointer-events: none;
+}
+
 .app-button--full {
   width: 100%;
 }
@@ -2461,7 +2471,44 @@ button.settings-nav__item {
   border-style: dashed;
   display: grid;
   place-items: center;
-  min-height: 160px;
+  /* Compact dropzone — tall enough to be an obvious drop target without
+     pushing the rest of the page below the fold. */
+  min-height: 104px;
+  color: var(--text-muted);
+  transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
+}
+.upload-card:hover {
+  border-color: var(--blue);
+  color: var(--text-secondary);
+  background: var(--slate-soft);
+}
+
+/* Friendly empty-state prompt: icon + primary line + muted hint. */
+.upload-card__prompt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+.upload-card__prompt-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--blue-soft);
+  color: var(--blue);
+  margin-bottom: 2px;
+}
+.upload-card__prompt-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.upload-card__prompt-sub {
+  font-size: 12px;
   color: var(--text-muted);
 }
 
@@ -2514,6 +2561,141 @@ button.settings-nav__item {
 .upload-card__clear:hover {
   background: #fee2e2;
   color: #dc2626;
+}
+
+/* ─── CSV pre-flight preview (batch + campaign uploads) ──────────────── */
+.csvprev {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.csvprev--muted {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.csvprev__status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--card-border);
+}
+.csvprev__status--ok {
+  color: var(--green);
+  background: var(--green-soft);
+  border-color: transparent;
+}
+.csvprev__status--error {
+  color: var(--red);
+  background: var(--red-soft);
+  border-color: transparent;
+}
+/* No inner scroll — the table grows to fit its rows (the page scrolls). Render
+   is bounded to 100 rows; beyond that, "Show more" reveals the next batch. */
+.csvprev__tablewrap {
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.csvprev__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.csvprev__table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  text-align: left;
+  padding: 9px 12px;
+  background: var(--slate-soft);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--card-border);
+}
+.csvprev__table tbody td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--card-border);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 240px;
+}
+.csvprev__table tbody tr:last-child td {
+  border-bottom: none;
+}
+.csvprev__table tbody tr:hover td {
+  background: var(--slate-soft);
+}
+.csvprev__num {
+  width: 48px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.csvprev__empty {
+  color: var(--text-muted);
+}
+/* Invalid-phone rows: subtle red wash + red phone cell so they're easy to spot. */
+.csvprev__row--bad td {
+  background: var(--red-soft);
+}
+.csvprev__row--bad:hover td {
+  background: var(--red-soft);
+}
+.csvprev__bad {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--red);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.csvprev__bad-text {
+  color: var(--red);
+  font-weight: 500;
+}
+.csvprev__cell-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--green);
+  font-weight: 500;
+}
+.csvprev__showmore {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  align-self: center;
+  height: 34px;
+  padding: 0 16px;
+  border: 1px solid var(--card-border-strong);
+  border-radius: 9px;
+  background: var(--card-bg);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
+}
+.csvprev__showmore:hover {
+  border-color: var(--blue);
+  color: var(--blue);
+  background: var(--slate-soft);
+}
+.csvprev__more {
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: center;
 }
 
 /* ─── Batch list — richer 2-row card with progress + status accent ──── */

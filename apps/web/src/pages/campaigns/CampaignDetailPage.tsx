@@ -13,6 +13,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { QueryState } from "@/components/ui/QueryState";
 import { Select } from "@/components/ui/Select";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { CsvPreview } from "@/components/ui/CsvPreview";
 import {
   useCampaign,
   useCampaignCalls,
@@ -102,6 +103,9 @@ export default function CampaignDetailPage({ tab }: CampaignDetailPageProps) {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [csvFile, setCsvFile] = useState<File | null>(null);
+  // Pre-flight CSV validity — the upload button stays disabled until the file
+  // parses cleanly against the server's column rules.
+  const [csvOk, setCsvOk] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 
@@ -427,6 +431,9 @@ export default function CampaignDetailPage({ tab }: CampaignDetailPageProps) {
                 )}
               </Card>
 
+              {/* Pre-flight preview: parsed rows in a scrollable table + validity. */}
+              <CsvPreview file={csvFile} onResult={(ok) => setCsvOk(ok)} />
+
               <div className="template-hint">
                 <span>Need the format? Use the sample CSV template.</span>
                 <a href="/batch-template.csv" download="students-template.csv" className="template-hint__link">
@@ -439,7 +446,7 @@ export default function CampaignDetailPage({ tab }: CampaignDetailPageProps) {
                 <Button
                   variant="primary"
                   onClick={handleUpload}
-                  disabled={!csvFile || uploadStudents.isPending}
+                  disabled={!csvFile || !csvOk || uploadStudents.isPending}
                 >
                   <Upload size={14} />
                   <span>{uploadStudents.isPending ? "Uploading..." : "Upload students"}</span>

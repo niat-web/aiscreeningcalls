@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/Input";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Select } from "@/components/ui/Select";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
+import { CsvPreview } from "@/components/ui/CsvPreview";
 import { useAgents } from "@/hooks/useAgents";
 import { useNumbers } from "@/hooks/useNumbers";
 import { useCreateBatch, useStartBatch, useUploadBatchItems } from "@/hooks/useBatches";
@@ -30,6 +31,9 @@ export default function BatchCreatePage() {
   const [telephonyProvider, setTelephonyProvider] = useState("plivo");
   const [fromNumberPhone, setFromNumberPhone] = useState(numbers[0]?.phoneNumber ?? "");
   const [csvFile, setCsvFile] = useState<File | null>(null);
+  // Pre-flight CSV validity (mirrors the server's column rules). When a file is
+  // attached it must parse cleanly before either button is enabled.
+  const [csvOk, setCsvOk] = useState(false);
   // Tracks which button the user clicked so only that button shows its
   // loading text — clicking "Create Draft" should not make "Launch Batch"
   // say "Launching..." (and vice versa).
@@ -47,11 +51,14 @@ export default function BatchCreatePage() {
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0] ?? null;
     setCsvFile(file);
+    // Validity is recomputed by CsvPreview once it parses; clear it until then.
+    if (!file) setCsvOk(false);
   }
 
   function handleClearFile(e: React.MouseEvent) {
     e.stopPropagation();
     setCsvFile(null);
+    setCsvOk(false);
     if (fileInputRef.current) {
       // Reset the input so the same file can be re-selected later.
       fileInputRef.current.value = "";
@@ -189,7 +196,7 @@ export default function BatchCreatePage() {
         </div>
         <Card
           className="upload-card"
-          style={{ cursor: "pointer", textAlign: "center", padding: "1.5rem" }}
+          style={{ cursor: "pointer", textAlign: "center", padding: "1rem 1.25rem" }}
           onClick={() => fileInputRef.current?.click()}
         >
           <input
@@ -217,7 +224,13 @@ export default function BatchCreatePage() {
               </button>
             </div>
           ) : (
-            "Click to upload CSV. Expected columns: name, phone, email."
+            <div className="upload-card__prompt">
+              <span className="upload-card__prompt-icon">
+                <Upload size={18} />
+              </span>
+              <span className="upload-card__prompt-title">Click to upload CSV</span>
+              <span className="upload-card__prompt-sub">Expected columns: name, phone, email</span>
+            </div>
           )}
         </Card>
         <div className="template-hint">
@@ -249,82 +262,120 @@ export default function BatchCreatePage() {
             Cancel
           </Button>
           <div className="actions-inline">
-            <Button onClick={handleCreateDraft} disabled={isWorking || !canSubmit}>
+            {/* Draft can be saved without a CSV, but an attached file must be
+                valid. Launch always needs a valid CSV. */}
+            <Button
+              onClick={handleCreateDraft}
+              disabled={isWorking || !canSubmit || (!!csvFile && !csvOk)}
+            >
               {action === "draft" ? "Creating draft…" : "Create Draft"}
             </Button>
-            <Button variant="primary" onClick={handleLaunch} disabled={isWorking || !canSubmit}>
+            <Button
+              variant="primary"
+              onClick={handleLaunch}
+              disabled={isWorking || !canSubmit || !csvFile || !csvOk}
+            >
               {action === "launch" ? "Launching…" : "Launch Batch"}
             </Button>
           </div>
         </div>
       </Card>
 
-      {/* Help / how-it-works — shown so first-time users understand the flow,
-          dialing behaviour and retries before they launch. */}
-      <Card className="form-card">
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-          <span
+      {/* Once a CSV is attached, this section becomes the parsed-contacts
+          preview (replacing the how-it-works guide). The guide returns when no
+          file is selected. */}
+      {csvFile ? (
+        <Card className="form-card">
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+            <span
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                width: 30,
+                height: 30,
+                borderRadius: 8,
+                background: "var(--blue-soft, #eff6ff)",
+                color: "var(--blue, #3168f4)"
+              }}
+            >
+              <FileText size={16} />
+            </span>
+            <div>
+              <h3 style={{ margin: 0, fontSize: 16 }}>Uploaded contacts</h3>
+              <p style={{ margin: "2px 0 0", fontSize: 13, color: "var(--text-muted)" }}>
+                Review the parsed rows below before you create or launch the batch.
+              </p>
+            </div>
+          </div>
+          <CsvPreview file={csvFile} onResult={(ok) => setCsvOk(ok)} />
+        </Card>
+      ) : (
+        <Card className="form-card">
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+            <span
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                width: 30,
+                height: 30,
+                borderRadius: 8,
+                background: "var(--blue-soft, #eff6ff)",
+                color: "var(--blue, #3168f4)"
+              }}
+            >
+              <Info size={16} />
+            </span>
+            <div>
+              <h3 style={{ margin: 0, fontSize: 16 }}>How batches work</h3>
+              <p style={{ margin: "2px 0 0", fontSize: 13, color: "var(--text-muted)" }}>
+                A quick guide so you know what happens after you save.
+              </p>
+            </div>
+          </div>
+
+          <div
             style={{
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              width: 30,
-              height: 30,
-              borderRadius: 8,
-              background: "var(--blue-soft, #eff6ff)",
-              color: "var(--blue, #3168f4)"
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
+              gap: 14,
+              marginTop: 14
             }}
           >
-            <Info size={16} />
-          </span>
-          <div>
-            <h3 style={{ margin: 0, fontSize: 16 }}>How batches work</h3>
-            <p style={{ margin: "2px 0 0", fontSize: 13, color: "var(--text-muted)" }}>
-              A quick guide so you know what happens after you save.
-            </p>
+            <HelpItem
+              icon={<Upload size={16} />}
+              title="1. Upload your contacts (CSV)"
+              text="A batch is a one-off list of people to call. Upload a CSV with name, phone and (optional) email columns — use the template above if you're unsure of the format."
+            />
+            <HelpItem
+              icon={<Rocket size={16} />}
+              title="2. Create Draft vs Launch Batch"
+              text="Create Draft saves the list without calling, so you can review the rows on the Items page and launch later. Launch Batch needs a CSV and starts dialing right away."
+            />
+            <HelpItem
+              icon={<Zap size={16} />}
+              title="Calls start immediately"
+              text="Unlike scheduled campaigns, a batch begins dialing as soon as you launch it — there's no fixed calling-hours window. The selected agent runs the call and the From Number is the caller ID."
+            />
+            <HelpItem
+              icon={<RotateCcw size={16} />}
+              title="Automatic retries"
+              text="Calls that aren't answered (no answer, busy or failed) are retried automatically — up to 3 attempts, about 5 minutes apart. You can also manually retry the unreachable contacts anytime from the batch page."
+            />
+            <HelpItem
+              icon={<PauseCircle size={16} />}
+              title="Pause or resume anytime"
+              text="You can pause a running batch from its page — queued calls stop — and resume it whenever you're ready."
+            />
+            <HelpItem
+              icon={<Star size={16} />}
+              title="Automatic ratings"
+              text="After each completed call the transcript is rated automatically and appears in this batch's Ratings, so you can review how every call went."
+            />
           </div>
-        </div>
-
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
-            gap: 14,
-            marginTop: 14
-          }}
-        >
-          <HelpItem
-            icon={<Upload size={16} />}
-            title="1. Upload your contacts (CSV)"
-            text="A batch is a one-off list of people to call. Upload a CSV with name, phone and (optional) email columns — use the template above if you're unsure of the format."
-          />
-          <HelpItem
-            icon={<Rocket size={16} />}
-            title="2. Create Draft vs Launch Batch"
-            text="Create Draft saves the list without calling, so you can review the rows on the Items page and launch later. Launch Batch needs a CSV and starts dialing right away."
-          />
-          <HelpItem
-            icon={<Zap size={16} />}
-            title="Calls start immediately"
-            text="Unlike scheduled campaigns, a batch begins dialing as soon as you launch it — there's no fixed calling-hours window. The selected agent runs the call and the From Number is the caller ID."
-          />
-          <HelpItem
-            icon={<RotateCcw size={16} />}
-            title="Automatic retries"
-            text="Calls that aren't answered (no answer, busy or failed) are retried automatically — up to 3 attempts, about 5 minutes apart. You can also manually retry the unreachable contacts anytime from the batch page."
-          />
-          <HelpItem
-            icon={<PauseCircle size={16} />}
-            title="Pause or resume anytime"
-            text="You can pause a running batch from its page — queued calls stop — and resume it whenever you're ready."
-          />
-          <HelpItem
-            icon={<Star size={16} />}
-            title="Automatic ratings"
-            text="After each completed call the transcript is rated automatically and appears in this batch's Ratings, so you can review how every call went."
-          />
-        </div>
-      </Card>
+        </Card>
+      )}
     </div>
   );
 }
