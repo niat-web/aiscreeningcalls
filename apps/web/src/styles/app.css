@@ -2640,12 +2640,16 @@ button.settings-nav__item {
   background: var(--red-soft);
   border-color: transparent;
 }
-/* No inner scroll — the table grows to fit its rows (the page scrolls). Render
-   is bounded to 100 rows; beyond that, "Show more" reveals the next batch. */
+/* No inner VERTICAL scroll — the table grows to fit its rows (the page scrolls).
+   Horizontal scroll is allowed so the columns don't clip on narrow/phone widths.
+   Render is bounded to 100 rows; beyond that, "Show more" reveals the next batch. */
 .csvprev__tablewrap {
   border: 1px solid var(--card-border);
   border-radius: 12px;
-  overflow: hidden;
+  overflow-x: auto;
+}
+.csvprev__table {
+  min-width: 520px; /* keep columns legible; the wrapper scrolls on small screens */
 }
 .csvprev__table {
   width: 100%;
