@@ -278,13 +278,20 @@ export function SidebarNav({ collapsed, onToggleCollapse }: SidebarNavProps) {
         </a>
 
         <div className="sidebar__profile-wrap" ref={triggerWrapRef}>
-          <button type="button" className="sidebar__profile" ref={triggerButtonRef} onClick={() => setIsMenuOpen((value) => !value)}>
+          <button
+            type="button"
+            className={`sidebar__profile${isMenuOpen ? " sidebar__profile--open" : ""}`}
+            ref={triggerButtonRef}
+            aria-haspopup="menu"
+            aria-expanded={isMenuOpen}
+            onClick={() => setIsMenuOpen((value) => !value)}
+          >
             <div className="sidebar__avatar">{avatarLabel}</div>
             <div className="sidebar__profile-copy">
               <strong>{displayName}</strong>
               <span>{roleLabel} · {displayWorkspace}</span>
             </div>
-            <ChevronDown size={15} />
+            <ChevronDown size={15} className="sidebar__profile-chev" />
           </button>
         </div>
       </aside>

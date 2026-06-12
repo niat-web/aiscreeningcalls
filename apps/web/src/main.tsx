@@ -8,8 +8,17 @@ import { FloatingAudioPlayer } from "./components/ui/FloatingAudioPlayer";
 import { GlobalLoadingBar } from "./components/ui/GlobalLoadingBar";
 import { initTheme } from "./stores/themeStore";
 import { startAnimatedFavicon } from "./lib/animatedFavicon";
+import { reloadForStaleChunk } from "./lib/chunkReload";
 import "./styles/tokens.css";
 import "./styles/app.css";
+
+// Vite fires `vite:preloadError` when a <link rel="modulepreload"> chunk fails
+// to load — almost always a stale hashed asset after a redeploy. Recover by
+// reloading once (guarded against loops) so the user never sees a dead screen.
+window.addEventListener("vite:preloadError", (event) => {
+  event.preventDefault(); // stop Vite from throwing the error to the console/app
+  reloadForStaleChunk();
+});
 
 // Apply the saved theme before first paint to avoid a flash of the wrong theme.
 initTheme();

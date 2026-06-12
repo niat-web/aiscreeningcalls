@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
 import { useAgents, useDeleteAgent } from "@/hooks/useAgents";
 import { useOrganization } from "@/hooks/useOrganization";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { toast } from "@/components/ui/Toast";
 import { CloneAgentModal } from "./CloneAgentModal";
 
@@ -15,14 +16,25 @@ export function AgentListPanel() {
   const navigate = useNavigate();
   const { data: agents = [], isLoading } = useAgents();
   const { data: org } = useOrganization();
+  const { data: currentUser } = useCurrentUser();
   const deleteAgent = useDeleteAgent();
   const [searchValue, setSearchValue] = useState("");
+  // "all" = every agent in the workspace · "mine" = only those this user created.
+  const [ownerFilter, setOwnerFilter] = useState<"all" | "mine">("all");
   const [newMenuOpen, setNewMenuOpen] = useState(false);
   const [cloneOpen, setCloneOpen] = useState(false);
   const [agentToDelete, setAgentToDelete] = useState<{ id: string; name: string } | null>(null);
   const newMenuRef = useRef<HTMLDivElement | null>(null);
 
-  const filteredAgents = agents.filter((agent) =>
+  // Apply the owner filter first, then the search box.
+  const ownedAgents =
+    ownerFilter === "mine" && currentUser
+      ? agents.filter((agent) => agent.createdById && agent.createdById === currentUser.id)
+      : agents;
+  const mineCount = currentUser
+    ? agents.filter((agent) => agent.createdById && agent.createdById === currentUser.id).length
+    : 0;
+  const filteredAgents = ownedAgents.filter((agent) =>
     agent.name.toLowerCase().includes(searchValue.trim().toLowerCase())
   );
 
@@ -158,6 +170,29 @@ export function AgentListPanel() {
             </div>
           ) : null}
         </div>
+
+        {/* All / My agents filter — agents are org-shared; this narrows the list
+            to the ones the current user created. */}
+        <div className="ab-owner-toggle" role="tablist" aria-label="Filter agents by owner">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={ownerFilter === "all"}
+            className={`ab-owner-toggle__btn${ownerFilter === "all" ? " ab-owner-toggle__btn--active" : ""}`}
+            onClick={() => setOwnerFilter("all")}
+          >
+            All agents
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={ownerFilter === "mine"}
+            className={`ab-owner-toggle__btn${ownerFilter === "mine" ? " ab-owner-toggle__btn--active" : ""}`}
+            onClick={() => setOwnerFilter("mine")}
+          >
+            My agents{mineCount > 0 ? ` (${mineCount})` : ""}
+          </button>
+        </div>
       </div>
 
       <CloneAgentModal open={cloneOpen} onClose={() => setCloneOpen(false)} />
@@ -179,7 +214,11 @@ export function AgentListPanel() {
           </EmptyState>
         ) : null}
         {!isLoading && agents.length > 0 && filteredAgents.length === 0 ? (
-          <div className="helper-text">No match found.</div>
+          <div className="helper-text">
+            {ownerFilter === "mine" && !searchValue.trim()
+              ? "You haven't created any agents yet."
+              : "No match found."}
+          </div>
         ) : null}
         {filteredAgents.map((agent) => {
           const active = location.pathname.includes(agent.id) || (location.pathname === "/agents" && agent.id === agents[0]?.id);

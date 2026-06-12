@@ -348,6 +348,8 @@ agentRoutes.post(
     const agent = await prisma.agent.create({
       data: {
         organizationId: req.auth!.organizationId,
+        // Record the creator so the agents list can offer a "My agents" filter.
+        createdById: req.auth!.userId,
         ...input
       }
     });

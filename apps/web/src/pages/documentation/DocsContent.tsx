@@ -205,7 +205,14 @@ export function DocsGettingStarted() {
       </p>
 
       <h2>6. Prepare contacts</h2>
-      <p>Use a CSV with at least <code>name</code> and <code>phone</code>. Keep phone numbers in E.164 format.</p>
+      <p>
+        Use a CSV with at least <code>name</code> and <code>phone</code> (<code>email</code> is optional).
+        Phone numbers must be Indian mobiles in the form <code>+91</code> followed by 10 digits, with no
+        spaces — for example <code>+916303639014</code>. When you upload, the rows are shown in a preview
+        table and validated: any number that isn&apos;t a valid <code>+91</code> 10-digit mobile is flagged,
+        and the <strong>Create Draft</strong> / <strong>Launch</strong> buttons stay disabled until every row
+        is valid.
+      </p>
       <Code>{`name,phone,email
 Asha Rao,+919876543210,asha@example.com
 Vikram S,+918765432109,`}</Code>
@@ -263,7 +270,7 @@ export function DocsAgents() {
       <p>This tab controls the conversation purpose.</p>
       <ul>
         <li><strong>Agent type</strong> - choose Real conversation for two-way AI calls, or Announcement for one-way calls that play the welcome message and hang up.</li>
-        <li><strong>Welcome message</strong> - the first line spoken to the caller. You can include variables such as <code>{`{name}`}</code>.</li>
+        <li><strong>Welcome message</strong> - the first line spoken to the caller. Write it as fixed text; voice agents don&apos;t substitute CSV columns, so don&apos;t use <code>{`{name}`}</code>-style placeholders (they are read aloud literally).</li>
         <li><strong>Agent prompt</strong> - the core instruction set: goal, tone, required questions, disqualification rules, and closing behavior.</li>
       </ul>
       <Code>{`You are a screening agent for a Java Full Stack role.
@@ -445,9 +452,12 @@ export function DocsAnnouncementAgent() {
         <li>Select <strong>Announcement</strong> as the agent type.</li>
         <li>Give the agent a clear name, such as <em>Interview Reminder Announcement</em>.</li>
         <li>Write the announcement in the welcome message field.</li>
-        <li>Use variables such as <code>{`{name}`}</code> only when the campaign or batch CSV has matching columns.</li>
+        <li>
+          Write it as plain text for everyone. Voice agents do <strong>not</strong> substitute CSV columns,
+          so avoid <code>{`{name}`}</code>-style placeholders — they would be read aloud literally.
+        </li>
       </ol>
-      <Code>{`Hello {name}. This is a reminder from the placement team.
+      <Code>{`Hello, this is a reminder from the placement team.
 Your technical interview is scheduled tomorrow at 10 AM.
 Please keep your phone available and join from the link shared on email.
 Thank you.`}</Code>
@@ -471,13 +481,15 @@ Thank you.`}</Code>
 
       <h2>CSV requirements</h2>
       <p>
-        Announcement campaigns and batches use the same CSV flow as other calls. At minimum include
-        <code>name</code> and <code>phone</code>. Add extra columns only when your announcement uses
-        matching variables.
+        Announcement campaigns and batches use the same CSV flow as other calls. Include
+        <code>name</code> and <code>phone</code> (<code>email</code> optional); the phone must be a valid
+        Indian mobile — <code>+91</code> followed by 10 digits, no spaces. Voice calls only use the
+        <code>name</code>, <code>phone</code> and <code>email</code> columns; any other columns are ignored,
+        and no variables are inserted into the spoken message.
       </p>
-      <Code>{`name,phone,interview_time
-Asha Rao,+919876543210,10 AM
-Vikram S,+918765432109,2 PM`}</Code>
+      <Code>{`name,phone,email
+Asha Rao,+919876543210,asha@example.com
+Vikram S,+918765432109,`}</Code>
 
       <h2>Test before launch</h2>
       <ol className="docs2__steps">
@@ -664,9 +676,9 @@ Asha Rao,+919876543210,asha@example.com
 Vikram S,+918765432109,
 Priya K,+917654321098,priya@example.com`}</Code>
       <ul>
-        <li><strong>Phone format</strong> - use E.164 format with country code, for example <code>+919876543210</code>.</li>
+        <li><strong>Phone format</strong> - Indian mobiles only: <code>+91</code> followed by 10 digits, no spaces, e.g. <code>+919876543210</code>. Other formats are flagged and rejected during the upload preview.</li>
         <li><strong>Duplicates</strong> - remove duplicate phone numbers unless you intentionally want repeat attempts as separate rows.</li>
-        <li><strong>Names</strong> - keep names readable because agents can use them in the greeting.</li>
+        <li><strong>Names</strong> - keep names readable; they appear in Call History, transcripts and the Ratings page.</li>
         <li><strong>Encoding</strong> - save as CSV, not XLSX. If Excel is used, export/download as comma-separated CSV.</li>
       </ul>
 

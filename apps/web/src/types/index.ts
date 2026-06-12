@@ -31,6 +31,8 @@ export type ConversationEngine = "pipeline" | "gemini-live" | "announcement";
 export interface AgentRecord {
   id: string;
   name: string;
+  /** User who created the agent. null for agents created before ownership tracking. */
+  createdById?: string | null;
   createdAt: string;
   updatedAt: string;
   conversationEngine: ConversationEngine;

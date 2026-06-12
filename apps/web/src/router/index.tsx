@@ -1,5 +1,5 @@
-import { lazy } from "react";
 import { Navigate, createBrowserRouter } from "react-router-dom";
+import { lazyWithReload } from "@/lib/chunkReload";
 import { ProtectedRoutes } from "./protected-routes";
 import { RoleGuard } from "./role-guard";
 import { DocsLayout } from "@/pages/documentation/DocsLayout";
@@ -30,38 +30,38 @@ import {
 // persistent while an authenticated page chunk loads).
 // Documentation is imported eagerly so docs navigation swaps content inside the
 // mounted docs shell without a first-click Suspense flash.
-const LandingPage = lazy(() => import("@/pages/LandingPage"));
-const LoginPage = lazy(() => import("@/pages/auth/LoginPage"));
-const RegisterPage = lazy(() => import("@/pages/auth/RegisterPage"));
-const DashboardPage = lazy(() => import("@/pages/dashboard/DashboardPage"));
-const AgentsIndexPage = lazy(() => import("@/pages/agents/AgentsIndexPage"));
-const AgentBuilderPage = lazy(() => import("@/pages/agents/AgentBuilderPage"));
-const AgentsReadmePage = lazy(() => import("@/pages/agents/AgentsReadmePage"));
-const CampaignsPage = lazy(() => import("@/pages/campaigns/CampaignsPage"));
-const CampaignCreatePage = lazy(() => import("@/pages/campaigns/CampaignCreatePage"));
-const CampaignDetailPage = lazy(() => import("@/pages/campaigns/CampaignDetailPage"));
-const BatchesPage = lazy(() => import("@/pages/batches/BatchesPage"));
-const BatchCreatePage = lazy(() => import("@/pages/batches/BatchCreatePage"));
-const BatchDetailPage = lazy(() => import("@/pages/batches/BatchDetailPage"));
-const CallHistoryPage = lazy(() => import("@/pages/calls/CallHistoryPage"));
-const RatingsPage = lazy(() => import("@/pages/ratings/RatingsPage"));
-const PlatformPage = lazy(() => import("@/pages/platform/PlatformPage"));
-const OrgDetailPage = lazy(() => import("@/pages/platform/OrgDetailPage"));
-const PlatformConfigPage = lazy(() => import("@/pages/platform/PlatformConfigPage"));
-const PlatformResponsesPage = lazy(() => import("@/pages/platform/PlatformResponsesPage"));
-const OrgStatsPage = lazy(() => import("@/pages/platform/OrgStatsPage"));
-const RevenuePricingsPage = lazy(() => import("@/pages/platform/RevenuePricingsPage"));
-const NumbersPage = lazy(() => import("@/pages/numbers/NumbersPage"));
-const KnowledgeBasePage = lazy(() => import("@/pages/knowledge/KnowledgeBasePage"));
-const TemplatesPage = lazy(() => import("@/pages/templates/TemplatesPage"));
-const WhatsappCampaignsPage = lazy(() => import("@/pages/whatsapp/WhatsappCampaignsPage"));
-const WhatsappCampaignCreatePage = lazy(() => import("@/pages/whatsapp/WhatsappCampaignCreatePage"));
-const WhatsappCampaignDetailPage = lazy(() => import("@/pages/whatsapp/WhatsappCampaignDetailPage"));
-const WhatsappQuickSendPage = lazy(() => import("@/pages/whatsapp/WhatsappQuickSendPage"));
-const RecordingsPage = lazy(() => import("@/pages/recordings/RecordingsPage"));
-const AddMoreFundsPage = lazy(() => import("@/pages/funds/AddMoreFundsPage"));
-const SettingsPage = lazy(() => import("@/pages/settings/SettingsPage"));
-const NotFoundPage = lazy(() => import("@/pages/NotFoundPage"));
+const LandingPage = lazyWithReload(() => import("@/pages/LandingPage"));
+const LoginPage = lazyWithReload(() => import("@/pages/auth/LoginPage"));
+const RegisterPage = lazyWithReload(() => import("@/pages/auth/RegisterPage"));
+const DashboardPage = lazyWithReload(() => import("@/pages/dashboard/DashboardPage"));
+const AgentsIndexPage = lazyWithReload(() => import("@/pages/agents/AgentsIndexPage"));
+const AgentBuilderPage = lazyWithReload(() => import("@/pages/agents/AgentBuilderPage"));
+const AgentsReadmePage = lazyWithReload(() => import("@/pages/agents/AgentsReadmePage"));
+const CampaignsPage = lazyWithReload(() => import("@/pages/campaigns/CampaignsPage"));
+const CampaignCreatePage = lazyWithReload(() => import("@/pages/campaigns/CampaignCreatePage"));
+const CampaignDetailPage = lazyWithReload(() => import("@/pages/campaigns/CampaignDetailPage"));
+const BatchesPage = lazyWithReload(() => import("@/pages/batches/BatchesPage"));
+const BatchCreatePage = lazyWithReload(() => import("@/pages/batches/BatchCreatePage"));
+const BatchDetailPage = lazyWithReload(() => import("@/pages/batches/BatchDetailPage"));
+const CallHistoryPage = lazyWithReload(() => import("@/pages/calls/CallHistoryPage"));
+const RatingsPage = lazyWithReload(() => import("@/pages/ratings/RatingsPage"));
+const PlatformPage = lazyWithReload(() => import("@/pages/platform/PlatformPage"));
+const OrgDetailPage = lazyWithReload(() => import("@/pages/platform/OrgDetailPage"));
+const PlatformConfigPage = lazyWithReload(() => import("@/pages/platform/PlatformConfigPage"));
+const PlatformResponsesPage = lazyWithReload(() => import("@/pages/platform/PlatformResponsesPage"));
+const OrgStatsPage = lazyWithReload(() => import("@/pages/platform/OrgStatsPage"));
+const RevenuePricingsPage = lazyWithReload(() => import("@/pages/platform/RevenuePricingsPage"));
+const NumbersPage = lazyWithReload(() => import("@/pages/numbers/NumbersPage"));
+const KnowledgeBasePage = lazyWithReload(() => import("@/pages/knowledge/KnowledgeBasePage"));
+const TemplatesPage = lazyWithReload(() => import("@/pages/templates/TemplatesPage"));
+const WhatsappCampaignsPage = lazyWithReload(() => import("@/pages/whatsapp/WhatsappCampaignsPage"));
+const WhatsappCampaignCreatePage = lazyWithReload(() => import("@/pages/whatsapp/WhatsappCampaignCreatePage"));
+const WhatsappCampaignDetailPage = lazyWithReload(() => import("@/pages/whatsapp/WhatsappCampaignDetailPage"));
+const WhatsappQuickSendPage = lazyWithReload(() => import("@/pages/whatsapp/WhatsappQuickSendPage"));
+const RecordingsPage = lazyWithReload(() => import("@/pages/recordings/RecordingsPage"));
+const AddMoreFundsPage = lazyWithReload(() => import("@/pages/funds/AddMoreFundsPage"));
+const SettingsPage = lazyWithReload(() => import("@/pages/settings/SettingsPage"));
+const NotFoundPage = lazyWithReload(() => import("@/pages/NotFoundPage"));
 
 export const router = createBrowserRouter([
   {

@@ -345,11 +345,15 @@
   width: 34px;
   height: 34px;
   border-radius: 9px;
-  background: linear-gradient(135deg, #ffbe98, #2f67f6);
-  color: white;
+  /* Soft, low-color tile — a light blue tint with blue initials, not a heavy
+     solid fill. */
+  background: var(--blue-soft);
+  color: var(--blue);
   display: grid;
   place-items: center;
   font-weight: 700;
+  font-size: 14px;
+  letter-spacing: -0.01em;
   flex: none;
 }
 
@@ -418,6 +422,20 @@
    group (doc link + profile) to the bottom, so it sits right above the profile. */
 .sidebar__doc-link {
   margin-top: auto;
+  /* Highlighted in the brand accent so it stands out from the neutral nav
+     links above it. */
+  color: var(--blue);
+  font-weight: 600;
+}
+.sidebar__doc-link svg {
+  color: var(--blue);
+}
+.sidebar__doc-link:hover {
+  background: var(--blue-soft);
+  color: var(--blue-hover);
+}
+.sidebar__doc-link:hover svg {
+  color: var(--blue-hover);
 }
 
 .sidebar__profile-wrap {
@@ -430,7 +448,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 12px;
+  padding: 9px 11px;
   width: 100%;
   background: var(--card-bg);
   border: 1px solid var(--card-border);
@@ -438,6 +456,34 @@
   font-size: 14px;
   box-shadow: var(--shadow-card);
   text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+}
+.sidebar__profile:hover {
+  border-color: var(--card-border-strong);
+  background: var(--slate-soft);
+}
+.sidebar__profile:focus-visible {
+  outline: none;
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px var(--blue-soft);
+}
+/* Open state — menu is showing: pin the accent so it reads as active. */
+.sidebar__profile--open {
+  border-color: var(--blue);
+  background: var(--card-bg);
+}
+.sidebar__profile-chev {
+  flex: none;
+  color: var(--text-muted);
+  transition: transform 140ms ease, color 140ms ease;
+}
+.sidebar__profile:hover .sidebar__profile-chev {
+  color: var(--text-secondary);
+}
+.sidebar__profile--open .sidebar__profile-chev {
+  transform: rotate(180deg);
+  color: var(--blue);
 }
 
 .sidebar__profile-copy {
@@ -6361,8 +6407,39 @@ button.settings-nav__item {
 
 .ab-list__actions {
   display: flex;
+  align-items: center;
   gap: 6px;
   padding: 10px 16px 0;
+}
+
+/* All / My agents segmented filter — sits at the right of the actions row. */
+.ab-owner-toggle {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--slate-soft);
+}
+.ab-owner-toggle__btn {
+  border: none;
+  background: transparent;
+  padding: 5px 10px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 120ms ease, color 120ms ease;
+}
+.ab-owner-toggle__btn:hover {
+  color: var(--text-secondary);
+}
+.ab-owner-toggle__btn--active {
+  background: var(--card-bg);
+  color: var(--text-primary);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.1);
 }
 
 .ab-list__actions .app-button {
@@ -12641,9 +12718,14 @@ body:has(.lp) {
 .dboard-chart__bars--dense { gap: 3px; }
 .dboard-chart__col { flex: 1; height: 100%; display: flex; align-items: flex-end; justify-content: center; min-width: 0; }
 .dboard-chart__bar {
-  width: 100%; max-width: 24px; border-radius: 4px 4px 0 0; background: var(--slate-soft); transition: background .15s;
+  width: 100%; max-width: 24px; border-radius: 4px 4px 0 0; transition: background .15s;
+  /* All bars are blue — a lighter tint of the accent for normal days. Fallback
+     for browsers without color-mix; color-mix keeps it theme-aware. */
+  background: #cdddfd;
+  background: color-mix(in srgb, var(--blue) 34%, transparent);
 }
 .dboard-chart__bars--dense .dboard-chart__bar { max-width: 100%; }
+/* Peak day (and hover) gets the full, solid accent so it still stands out. */
 .dboard-chart__bar--peak { background: var(--blue); }
 .dboard-chart__col:hover .dboard-chart__bar { background: var(--blue); }
 .dboard-chart__labels { display: flex; gap: 8px; margin-top: 9px; }

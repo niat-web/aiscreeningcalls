@@ -1,6 +1,7 @@
 interface AgentEntity {
   id: string;
   name: string;
+  createdById: string | null;
   createdAt: Date;
   updatedAt: Date;
   conversationEngine: string;
@@ -257,6 +258,7 @@ export function mapAgent(agent: AgentEntity) {
   return {
     id: agent.id,
     name: agent.name,
+    createdById: agent.createdById ?? null,
     // ISO string — frontend renders absolute date+time in the browser's locale.
     createdAt: agent.createdAt.toISOString(),
     updatedAt: formatUpdatedAt(agent.updatedAt),

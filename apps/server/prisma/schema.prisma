@@ -179,6 +179,9 @@ model Agent {
   id                         String       @id @default(uuid()) @map("_id")
   organizationId             String
   organization               Organization @relation(fields: [organizationId], references: [id])
+  // User who created this agent. Optional so agents that predate the field
+  // read cleanly (they simply have no owner and only appear under "All agents").
+  createdById                String?
   name                       String
   slug                       String
   status                     String       @default("draft")
