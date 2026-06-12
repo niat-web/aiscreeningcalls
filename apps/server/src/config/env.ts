@@ -48,6 +48,16 @@ const envSchema = z.object({
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_MODEL: z.string().optional(),
   GEMINI_VOICE: z.string().optional(),
+  // ─── Explicit Gemini context caching (pipeline LLM) ──────────────────────
+  // OFF by default. When true, the pipeline's Gemini path uses the native
+  // @google/genai SDK with explicit context caching: the static system prompt
+  // + knowledge base are cached server-side and reused across turns/calls, so
+  // they aren't re-sent (or re-billed at full price) every turn. Falls back
+  // automatically to the OpenAI-compat path if caching is unavailable or fails
+  // before any audio is produced, so a live call is never affected. Flip on to
+  // validate on a test call (watch logs for "cached=… [explicit-cache]" with a
+  // non-zero cached count), then enable in production.
+  GEMINI_EXPLICIT_CACHE: z.coerce.boolean().default(false),
   // Google service-account JSON (Sheets + Drive API enabled) used to create the
   // "Export to Sheet" spreadsheets from the Ratings page.
   GOOGLE_SERVICE_ACCOUNT_JSON: z.string().optional(),

@@ -537,19 +537,10 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
       .then(([, kbBlock]) => {
         if (isClosed || !credsResolved || creds.llmProvider !== "gemini") return;
         const warmPrompt = warmupBaseSystemPrompt + (kbBlock || "");
-        return geminiLlmService
-          .generateNextTurn(
-            warmPrompt,
-            [{ role: "user", content: "warm-up" }],
-            agent.llmModel,
-            agent.llmTemperature,
-            1, // discard output — we only want the static prefix cached
-            creds.llm.apiKey,
-            agent.language
-          )
-          .then(() =>
-            log(`[MediaBridge] Gemini cache warm-up sent — static prefix primed during welcome`)
-          );
+        // Prime the Gemini context cache (or, when explicit caching is off, warm
+        // the HTTP connection) while the welcome plays, so the first real turn is
+        // already warm. Best-effort: never blocks or affects the call.
+        return geminiLlmService.primeCache(warmPrompt, agent.llmModel, creds.llm.apiKey, agent.language);
       })
       .catch(() => {
         /* warm-up is best-effort; a failure must never affect the call */

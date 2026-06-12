@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import { GoogleGenAI } from "@google/genai";
 import { env } from "../../config/env.js";
 import type { ConversationMessage } from "./OpenAIService.js";
 import { buildVoiceCallGuidelines } from "./voiceGuidelines.js";
@@ -9,10 +10,28 @@ import { buildVoiceCallGuidelines } from "./voiceGuidelines.js";
 // Docs: https://ai.google.dev/gemini-api/docs/openai
 const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/";
 
+// Stable, fast non-crypto hash (djb2) used to key the per-prompt cache registry.
+function hashPrompt(s: string): string {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+
 export class GeminiService {
   // See GroqService.clients — caching the SDK client per key keeps the HTTP
   // connection pool warm across calls.
   private clients = new Map<string, OpenAI>();
+
+  // Native @google/genai clients (one per key) — used ONLY for the explicit
+  // context-cache path. The OpenAI-compat `clients` above remain the default
+  // and the automatic fallback.
+  private nativeClients = new Map<string, GoogleGenAI>();
+  // Per-(key, model, prompt-hash) registry of server-side context caches.
+  // namePromise resolves to the cache resource name, or null when caching isn't
+  // available for that prompt (below the model minimum / unsupported / error).
+  private cacheRegistry = new Map<string, { namePromise: Promise<string | null>; expiresAt: number }>();
+  private readonly CACHE_TTL_SECONDS = 3600; // server-side cache lifetime
+  private readonly CACHE_REUSE_MS = (3600 - 300) * 1000; // local reuse window (5-min safety margin)
 
   private getClient(apiKey?: string): OpenAI {
     const key = apiKey || env.GEMINI_API_KEY;
@@ -31,6 +50,177 @@ export class GeminiService {
     if (!key) return;
     const client = this.getClient(key);
     await client.models.list();
+  }
+
+  // ─── Explicit context caching (native @google/genai) ─────────────────────
+
+  private getNativeClient(apiKey?: string): GoogleGenAI {
+    const key = apiKey || env.GEMINI_API_KEY;
+    if (!key) throw new Error("GEMINI_API_KEY is not configured.");
+    const existing = this.nativeClients.get(key);
+    if (existing) return existing;
+    const client = new GoogleGenAI({ apiKey: key });
+    this.nativeClients.set(key, client);
+    return client;
+  }
+
+  // Create (or reuse) a server-side context cache holding the static prefix.
+  // Returns the cache resource name, or null when caching can't be used for
+  // this prompt (below the model minimum, unsupported model, or an error).
+  // Concurrent callers for the same prompt share one in-flight creation.
+  private async ensureCache(systemInstruction: string, model: string, apiKey?: string): Promise<string | null> {
+    const key = apiKey || env.GEMINI_API_KEY;
+    if (!key) return null;
+    const regKey = `${key}:${model}:${hashPrompt(systemInstruction)}`;
+    const now = Date.now();
+    const existing = this.cacheRegistry.get(regKey);
+    if (existing && existing.expiresAt > now) return existing.namePromise;
+
+    const ai = this.getNativeClient(key);
+    const entry: { namePromise: Promise<string | null>; expiresAt: number } = {
+      namePromise: Promise.resolve(null),
+      expiresAt: now + this.CACHE_REUSE_MS
+    };
+    entry.namePromise = ai.caches
+      .create({ model, config: { systemInstruction, ttl: `${this.CACHE_TTL_SECONDS}s` } })
+      .then((c) => c.name ?? null)
+      .catch((err: unknown) => {
+        console.warn(
+          `[Gemini] explicit cache create failed (${(err as Error)?.message ?? String(err)}); using uncached path.`
+        );
+        return null;
+      })
+      .then((name) => {
+        if (name) {
+          console.log(`[Gemini] explicit cache ready ${name} (ttl=${this.CACHE_TTL_SECONDS}s)`);
+        } else {
+          // Don't hammer creation on every turn — back off ~1 min before retry.
+          entry.expiresAt = Date.now() + 60_000;
+        }
+        return name;
+      });
+    this.cacheRegistry.set(regKey, entry);
+    return entry.namePromise;
+  }
+
+  // Gemini Content requires role "user" | "model" (assistant → model). System
+  // turns are excluded by the caller (they belong in the cached instruction).
+  private toGeminiContents(
+    history: ConversationMessage[]
+  ): { role: "user" | "model"; parts: { text: string }[] }[] {
+    return history
+      .filter((m) => m.role !== "system")
+      .map((m) => ({
+        role: m.role === "assistant" ? ("model" as const) : ("user" as const),
+        parts: [{ text: m.content }]
+      }));
+  }
+
+  // Best-effort priming during the welcome window. With explicit caching on,
+  // creates/reuses the context cache so the first real turn is already warm.
+  // With it off, preserves the previous warm-up (a tiny request that warms the
+  // HTTP connection). Never throws — priming must never affect the call.
+  async primeCache(systemPrompt: string, model: string, apiKey?: string, language?: string): Promise<void> {
+    if (!(apiKey || env.GEMINI_API_KEY)) return;
+    try {
+      if (env.GEMINI_EXPLICIT_CACHE) {
+        const systemInstruction = systemPrompt + buildVoiceCallGuidelines(language);
+        await this.ensureCache(systemInstruction, model, apiKey);
+      } else {
+        await this.generateNextTurn(systemPrompt, [{ role: "user", content: "warm-up" }], model, 0, 1, apiKey, language);
+      }
+    } catch {
+      /* best-effort; swallow */
+    }
+  }
+
+  // Streamed generation against a server-side context cache (native SDK).
+  // Mirrors the OpenAI-compat streaming loop exactly (same sentence splitting,
+  // same onSentence contract). On failure BEFORE any sentence is emitted it
+  // tags the error with `cacheSafeFallback` so the caller can retry uncached
+  // without the candidate hearing the reply twice.
+  private async streamNativeCached(
+    cacheName: string,
+    history: ConversationMessage[],
+    model: string,
+    temperature: number,
+    maxTokens: number,
+    onSentence: (sentence: string, isLast: boolean) => void,
+    apiKey?: string,
+    signal?: AbortSignal
+  ): Promise<string> {
+    const ai = this.getNativeClient(apiKey);
+    const contents = this.toGeminiContents(history);
+    const disableThinking = model.includes("2.5");
+
+    const stream = await ai.models
+      .generateContentStream({
+        model,
+        contents,
+        config: {
+          temperature,
+          maxOutputTokens: maxTokens,
+          cachedContent: cacheName,
+          ...(disableThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+          ...(signal ? { abortSignal: signal } : {})
+        }
+      })
+      .catch((err: unknown) => {
+        // Failed before any audio → safe to fall back to the uncached path.
+        if (err && typeof err === "object") (err as { cacheSafeFallback?: boolean }).cacheSafeFallback = true;
+        throw err;
+      });
+
+    let buffer = "";
+    let fullResponse = "";
+    let emitted = 0;
+    const sentenceEnders = /([.!?])\s/;
+
+    try {
+      for await (const chunk of stream) {
+        const usage = chunk.usageMetadata;
+        if (usage) {
+          const cached = usage.cachedContentTokenCount ?? 0;
+          const prompt = usage.promptTokenCount ?? 0;
+          const completion = usage.candidatesTokenCount ?? 0;
+          const hitPct = prompt > 0 ? Math.round((cached / prompt) * 100) : 0;
+          console.log(
+            `[Gemini] tokens prompt=${prompt} cached=${cached} (${hitPct}%) completion=${completion} [explicit-cache]`
+          );
+        }
+
+        const token = chunk.text ?? "";
+        if (!token) continue;
+
+        buffer += token;
+        fullResponse += token;
+
+        let match: RegExpExecArray | null;
+        while ((match = sentenceEnders.exec(buffer)) !== null) {
+          const sentenceEnd = match.index + match[1].length;
+          const sentence = buffer.slice(0, sentenceEnd).trim();
+          buffer = buffer.slice(sentenceEnd).trimStart();
+          if (sentence) {
+            onSentence(sentence, false);
+            emitted++;
+          }
+        }
+      }
+    } catch (err) {
+      // Only safe to fall back if nothing was spoken yet, and not on abort.
+      if (emitted === 0 && !signal?.aborted && err && typeof err === "object") {
+        (err as { cacheSafeFallback?: boolean }).cacheSafeFallback = true;
+      }
+      throw err;
+    }
+
+    const remaining = buffer.trim();
+    if (remaining) {
+      onSentence(remaining, true);
+    } else {
+      onSentence("", true);
+    }
+    return fullResponse.trim();
   }
 
   private buildMessages(
@@ -103,6 +293,53 @@ export class GeminiService {
     signal?: AbortSignal,
     language?: string
   ): Promise<string> {
+    // ─── Explicit context-cache fast path (opt-in via GEMINI_EXPLICIT_CACHE) ──
+    // Reuses a server-side cache of the static prefix (system prompt + KB) so
+    // repeated turns don't re-send or re-pay for it. Falls back to the
+    // OpenAI-compat path below if caching is off, unavailable, or fails BEFORE
+    // any audio is produced — a live call is never put at risk. Turns carrying
+    // per-turn system directives skip the cache (buildMessages handles those).
+    if (
+      env.GEMINI_EXPLICIT_CACHE &&
+      (apiKey || env.GEMINI_API_KEY) &&
+      !history.some((m) => m.role === "system")
+    ) {
+      const systemInstruction = systemPrompt + buildVoiceCallGuidelines(language);
+      let cacheName: string | null = null;
+      try {
+        cacheName = await this.ensureCache(systemInstruction, model, apiKey);
+      } catch {
+        cacheName = null;
+      }
+      if (cacheName) {
+        try {
+          return await this.streamNativeCached(
+            cacheName,
+            history,
+            model,
+            temperature,
+            maxTokens,
+            onSentence,
+            apiKey,
+            signal
+          );
+        } catch (err) {
+          const anyErr = err as { name?: string; message?: string; cacheSafeFallback?: boolean };
+          const isAbort =
+            signal?.aborted === true ||
+            anyErr.name === "AbortError" ||
+            (anyErr.message ?? "").toLowerCase().includes("abort");
+          if (isAbort) throw err;
+          // Already streamed audio? Don't re-run the OpenAI path (double-speak).
+          if (!anyErr.cacheSafeFallback) throw err;
+          console.warn(
+            `[Gemini] explicit-cache path failed pre-stream — falling back to OpenAI-compat: ${anyErr.message ?? String(err)}`
+          );
+          // fall through to the OpenAI-compat path below
+        }
+      }
+    }
+
     const client = this.getClient(apiKey);
     const messages = this.buildMessages(systemPrompt, history, language);
 
