@@ -1,21 +1,21 @@
 import {
+  AudioLines,
+  BookMarked,
   BookOpen,
-  Bot,
+  BotMessageSquare,
   Building2,
-  Boxes,
   ChevronDown,
   ChevronRight,
-  FileText,
-  Hash,
+  ClipboardList,
+  Layers,
   LayoutDashboard,
-  Library,
   LogOut,
+  Megaphone,
   MessageCircle,
-  Mic,
   PanelLeftClose,
   PanelLeftOpen,
+  Phone,
   PhoneCall,
-  PhoneForwarded,
   ShieldCheck,
   Star,
 } from "lucide-react";
@@ -30,15 +30,15 @@ import type { UserRole } from "@/types";
 
 const navItems = [
   { label: "Dashboard", to: "/dashboard", icon: LayoutDashboard, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] },
-  { label: "Agent Setup", to: "/agents", icon: Bot, roles: ["admin", "manager"] as UserRole[] },
-  { label: "Knowledge Base", to: "/knowledge-base", icon: Library, roles: ["admin", "manager"] as UserRole[] },
-  { label: "Templates", to: "/templates", icon: FileText, roles: ["admin", "manager"] as UserRole[] },
+  { label: "Agent Setup", to: "/agents", icon: BotMessageSquare, roles: ["admin", "manager"] as UserRole[] },
+  { label: "Knowledge Base", to: "/knowledge-base", icon: BookMarked, roles: ["admin", "manager"] as UserRole[] },
+  { label: "Templates", to: "/templates", icon: ClipboardList, roles: ["admin", "manager"] as UserRole[] },
   { label: "Call History", to: "/calls", icon: PhoneCall, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] },
   { label: "Ratings", to: "/ratings", icon: Star, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] },
-  { label: "Recordings", to: "/recordings", icon: Mic, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] },
-  { label: "My Numbers", to: "/numbers", icon: Hash, roles: ["admin", "manager"] as UserRole[] },
-  { label: "Batches", to: "/batches", icon: Boxes, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] },
-  { label: "Campaigns", to: "/campaigns", icon: PhoneForwarded, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] },
+  { label: "Recordings", to: "/recordings", icon: AudioLines, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] },
+  { label: "My Numbers", to: "/numbers", icon: Phone, roles: ["admin", "manager"] as UserRole[] },
+  { label: "Batches", to: "/batches", icon: Layers, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] },
+  { label: "Campaigns", to: "/campaigns", icon: Megaphone, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] },
   { label: "WhatsApp", to: "/whatsapp", icon: MessageCircle, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] }
 ];
 
@@ -181,7 +181,7 @@ export function SidebarNav({ collapsed, onToggleCollapse }: SidebarNavProps) {
       ) : null}
       {canViewNumbers ? (
         <NavLink to="/numbers" className="sidebar__account-action">
-          <Hash size={16} />
+          <Phone size={16} />
           <span>Phone numbers</span>
         </NavLink>
       ) : null}
