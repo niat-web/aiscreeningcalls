@@ -52,6 +52,7 @@ export function CsvPreview({
         columns: [],
         rows: [],
         skipped: 0,
+        invalidPhone: 0,
         totalData: 0
       };
       setResult(res);
