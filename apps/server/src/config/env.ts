@@ -58,6 +58,19 @@ const envSchema = z.object({
   // validate on a test call (watch logs for "cached=… [explicit-cache]" with a
   // non-zero cached count), then enable in production.
   GEMINI_EXPLICIT_CACHE: z.coerce.boolean().default(false),
+  // ─── Conversation latency tuning (all optional, hot-dialable via Fly secrets
+  // without a code change) ─────────────────────────────────────────────────
+  // Sarvam end-of-speech VAD. At 8kHz one frame = 64ms, so Sarvam's default of
+  // 18 silence frames ≈ 1.15s before it emits the transcript. 12 ≈ 0.77s —
+  // faster, WITHOUT the sentence-splitting of the high_vad_sensitivity preset.
+  // Raise back toward 18 if Sarvam starts cutting sentences in half.
+  SARVAM_NEGATIVE_FRAMES_COUNT: z.coerce.number().int().default(12),
+  SARVAM_NEGATIVE_FRAMES_WINDOW: z.coerce.number().int().default(16),
+  // App-side end-of-turn silence wait after the candidate's last word, split by
+  // whether the sentence sounds finished. Lower = snappier replies; raise if
+  // the agent starts talking over a candidate who paused mid-thought.
+  TURN_SILENCE_COMPLETE_MS: z.coerce.number().int().default(400),
+  TURN_SILENCE_INCOMPLETE_MS: z.coerce.number().int().default(900),
   // Google service-account JSON (Sheets + Drive API enabled) used to create the
   // "Export to Sheet" spreadsheets from the Ratings page.
   GOOGLE_SERVICE_ACCOUNT_JSON: z.string().optional(),

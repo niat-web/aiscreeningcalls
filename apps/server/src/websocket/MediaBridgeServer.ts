@@ -15,6 +15,7 @@ import { buildKnowledgeBaseBlock } from "../services/knowledgeBase/knowledgeBase
 import { GeminiLiveService } from "../services/gemini/GeminiLiveService.js";
 import { AnalyticsService } from "../services/analytics/AnalyticsService.js";
 import { prisma } from "../db/prisma.js";
+import { env } from "../config/env.js";
 import type { ConversationMessage } from "../services/llm/OpenAIService.js";
 import {
   resolveLlmCredential,
@@ -572,11 +573,14 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
   // refreshes it, so the agent simply keeps listening.
   // Trimmed from 1500/3000ms to cut the perceived reply delay (~0.5–1s faster
   // per turn). Going lower risks chopping slow speakers mid-answer.
-  // Incomplete window lowered 2000→1000ms so short answers ("Get me mentors")
-  // get the same fast reply as complete ones — at the cost of slightly higher
-  // risk of cutting in if a candidate pauses mid-thought on a short answer.
-  const END_OF_TURN_SILENCE_MS = 1000;
-  const END_OF_TURN_SILENCE_INCOMPLETE_MS = 1000;
+  // End-of-turn silence windows, now env-tunable (TURN_SILENCE_*_MS) so the
+  // latency/cut-off trade-off can be dialed per-deploy without a code change.
+  // A finished-sounding sentence ends the turn after the (short) COMPLETE
+  // window; a phrase that trails off mid-thought gets the longer INCOMPLETE
+  // window so a pausing candidate isn't chopped. Sarvam's speech-start VAD
+  // hold (below) still catches a candidate who resumes after either window.
+  const END_OF_TURN_SILENCE_MS = env.TURN_SILENCE_COMPLETE_MS;
+  const END_OF_TURN_SILENCE_INCOMPLETE_MS = env.TURN_SILENCE_INCOMPLETE_MS;
   // Sarvam STT sends no mid-speech transcript, so its barge-in must fire on the
   // VAD speech-start event. Ignore speech-start within this window after the
   // agent's audio starts — that is when Sarvam's echo-phantom START_SPEECH

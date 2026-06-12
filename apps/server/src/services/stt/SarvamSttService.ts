@@ -1,4 +1,5 @@
 import WebSocket from "ws";
+import { env } from "../../config/env.js";
 import type {
   TranscriptCallback,
   UtteranceEndCallback,
@@ -100,18 +101,24 @@ export class SarvamSttService {
     onUtteranceEnd?: UtteranceEndCallback,
     onSpeechStarted?: SpeechStartedCallback
   ): WebSocket {
-    // We deliberately do NOT enable `high_vad_sensitivity` here. In testing
-    // it makes Sarvam end utterances mid-sentence ("I'm working that next." →
-    // ["I'm working that next.", "Next"]), causing the bridge to fire LLM
-    // calls on incomplete input. Sarvam's default VAD holds utterances
-    // together better and still ends them quickly enough.
+    // We do NOT use the blunt `high_vad_sensitivity` preset — in testing it
+    // ended utterances mid-sentence ("I'm working that next." → ["I'm working
+    // that next.", "Next"]), firing the LLM on half-sentences. Instead we tune
+    // the FINE VAD params directly: lowering `negative_frames_count` makes
+    // Sarvam emit its final transcript sooner after the candidate stops (at
+    // 8kHz each frame is 64ms, so 12 frames ≈ 0.77s vs the 18-frame ≈ 1.15s
+    // default) WITHOUT the aggressive splitting of the preset. Both are
+    // env-tunable (SARVAM_NEGATIVE_FRAMES_*) so they can be dialed per-deploy
+    // if sentence-splitting reappears.
     const params = new URLSearchParams({
       "language-code": languageCode || "en-IN",
       model: model || "saaras:v3",
       mode: "transcribe",
       sample_rate: "8000",
       input_audio_codec: "pcm_s16le",
-      vad_signals: "true"
+      vad_signals: "true",
+      negative_frames_count: String(env.SARVAM_NEGATIVE_FRAMES_COUNT),
+      negative_frames_window: String(env.SARVAM_NEGATIVE_FRAMES_WINDOW)
     });
 
     const url = `wss://api.sarvam.ai/speech-to-text/ws?${params.toString()}`;
