@@ -521,6 +521,41 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
   let lastMediaAt = 0;
   const POST_WELCOME_CHECKIN_MS = 6000;
 
+  // ─── Gemini implicit-cache warm-up (pipeline + Gemini only) ──────────────
+  // While the welcome plays (the candidate hasn't spoken yet), prime Gemini's
+  // implicit cache with the STATIC prefix (system prompt + knowledge base) so
+  // the FIRST real turn already hits a warm cache instead of paying a cold
+  // full-prefill. The prefix sent here is byte-for-byte identical to what every
+  // turn sends (base prompt + KB) — that match is what lets the cache hit.
+  //
+  // Strictly best-effort: fire-and-forget, output discarded (max_tokens=1), all
+  // errors swallowed. It never blocks the welcome or a turn and cannot affect
+  // the call. Skipped for announcement agents (no LLM) and non-Gemini providers.
+  const warmupBaseSystemPrompt = agent.systemPrompt;
+  if (!isAnnouncement) {
+    void Promise.all([credsReady, knowledgeReady])
+      .then(([, kbBlock]) => {
+        if (isClosed || !credsResolved || creds.llmProvider !== "gemini") return;
+        const warmPrompt = warmupBaseSystemPrompt + (kbBlock || "");
+        return geminiLlmService
+          .generateNextTurn(
+            warmPrompt,
+            [{ role: "user", content: "warm-up" }],
+            agent.llmModel,
+            agent.llmTemperature,
+            1, // discard output — we only want the static prefix cached
+            creds.llm.apiKey,
+            agent.language
+          )
+          .then(() =>
+            log(`[MediaBridge] Gemini cache warm-up sent — static prefix primed during welcome`)
+          );
+      })
+      .catch(() => {
+        /* warm-up is best-effort; a failure must never affect the call */
+      });
+  }
+
   // Adaptive turn-taking state.
   let candidateAnsweringQuestion = false;   // agent's last turn ended with "?"
   let lastCandidateTurnComplete = true;     // did the candidate's last answer look finished

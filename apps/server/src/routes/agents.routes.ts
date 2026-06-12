@@ -503,20 +503,21 @@ agentRoutes.post(
       systemPrompt?: string;
     };
 
-    // Chat with agent ALWAYS uses OpenAI — independent of the agent's LLM
-    // provider (which may be Groq). Resolve OpenAI from the org's default
-    // openai credential, falling back to env.OPENAI_API_KEY.
-    const { resolveOpenAiCredential } = await import("../services/credentials/CredentialResolver.js");
-    const cred = await resolveOpenAiCredential(req.auth!.organizationId, null);
-    const apiKey = cred.apiKey || env.OPENAI_API_KEY;
+    // Chat with agent ALWAYS uses Gemini 2.5 Flash — independent of the agent's
+    // configured LLM provider. Resolve the org's Gemini credential, falling back
+    // to env.GEMINI_API_KEY. (GeminiService runs 2.5 models with thinking
+    // disabled, so replies stay fast.)
+    const { resolveGeminiCredential } = await import("../services/credentials/CredentialResolver.js");
+    const cred = await resolveGeminiCredential(req.auth!.organizationId, null);
+    const apiKey = cred.apiKey || env.GEMINI_API_KEY;
 
     if (!apiKey) {
-      res.status(400).json({ message: "OpenAI API key is not configured." });
+      res.status(400).json({ message: "Gemini API key is not configured." });
       return;
     }
 
-    const { OpenAIService } = await import("../services/llm/OpenAIService.js");
-    const openai = new OpenAIService();
+    const { GeminiService } = await import("../services/llm/GeminiService.js");
+    const gemini = new GeminiService();
     // Inject the agent's linked knowledge base so chat testing matches a real
     // call's behaviour.
     const { buildKnowledgeBaseBlock } = await import(
@@ -532,14 +533,10 @@ agentRoutes.post(
       content: m.content
     }));
 
-    // Use an OpenAI model — agent.llmModel may be a Groq-only model
-    // (e.g. llama-3.1-8b-instant) that would 404 on OpenAI's API.
-    const model = cred.defaultModel || env.OPENAI_MODEL || "gpt-4o-mini";
-
-    const reply = await openai.generateNextTurn(
+    const reply = await gemini.generateNextTurn(
       prompt,
       history,
-      model,
+      "gemini-2.5-flash",
       agent.llmTemperature,
       agent.llmMaxTokens,
       apiKey,
