@@ -7,6 +7,16 @@ export function percent(value: number, total: number) {
 }
 
 /**
+ * Local date + time stamp used to name exported Google Sheets, e.g.
+ * "2026-06-13 14:05". Date AND time so repeat exports never collide.
+ */
+export function exportStamp(): string {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/**
  * Format an ISO date-time string as an absolute, human-readable label using
  * the browser's locale + timezone. Falls back to the raw string if parsing
  * fails (so server-supplied "8m ago" relative strings still render).

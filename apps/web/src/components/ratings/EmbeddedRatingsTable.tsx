@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { useRatings, useReloadRatings, useRegenerateRating } from "@/hooks/useRatings";
 import { api } from "@/lib/api";
 import { toast } from "@/components/ui/Toast";
+import { exportStamp } from "@/lib/utils";
 import type { RatingCellValue, RatingRow } from "@/types";
 
 // Self-contained loading / error pages painted into the new tab while the
@@ -162,7 +163,7 @@ export function EmbeddedRatingsTable({
     }
     setExportingSheet(true);
     try {
-      const title = `${contextLabel || "Ratings"} ${new Date().toISOString().slice(0, 10)}`;
+      const title = `${contextLabel || "Ratings"} ${exportStamp()}`;
       const res = await api.post<{ url: string }>("/ratings/export-sheet", {
         title,
         values: buildExportGrid()

@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
-import { ArrowLeft, Building2, ChevronRight, Download, Search, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Building2, ChevronDown, ChevronRight, Download, FileText, Search, ShieldCheck } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -8,6 +8,15 @@ import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useOrgStats, type OrgStatsRow } from "@/hooks/usePlatform";
+import { api } from "@/lib/api";
+import { toast } from "@/components/ui/Toast";
+import { exportStamp } from "@/lib/utils";
+
+// Minimal loading screen painted into the new tab while the sheet is built.
+const SHEET_LOADING_HTML =
+  "<!doctype html><meta charset='utf-8'><title>Exporting…</title>" +
+  "<body style='font-family:system-ui;display:grid;place-items:center;height:100vh;margin:0;color:#475569'>" +
+  "<div>Creating your Google Sheet…</div></body>";
 
 const PLAN_LABELS: Record<string, string> = {
   starter: "Starter",
@@ -75,6 +84,9 @@ export default function OrgStatsPage() {
   const [customStart, setCustomStart] = useState(monthStartYmd());
   const [customEnd, setCustomEnd] = useState(todayYmd());
   const [search, setSearch] = useState("");
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportingSheet, setExportingSheet] = useState(false);
+  const exportRef = useRef<HTMLDivElement | null>(null);
 
   const isCustom = range === "custom";
   const { data: rows = [], isLoading } = useOrgStats(
@@ -82,6 +94,15 @@ export default function OrgStatsPage() {
     isCustom ? customStart : undefined,
     isCustom ? customEnd : undefined
   );
+
+  // Close the export menu on an outside click.
+  useEffect(() => {
+    function onClick(e: MouseEvent) {
+      if (!exportRef.current?.contains(e.target as Node)) setExportOpen(false);
+    }
+    document.addEventListener("mousedown", onClick);
+    return () => document.removeEventListener("mousedown", onClick);
+  }, []);
 
   // Super-admins only.
   if (!userLoading && currentUser && !currentUser.isPlatformAdmin) {
@@ -113,34 +134,22 @@ export default function OrgStatsPage() {
   }, [filtered]);
   const overallCompletion = totals.calls > 0 ? Math.round((totals.success / totals.calls) * 100) : 0;
 
-  function handleExportCsv() {
-    if (filtered.length === 0) return;
+  // Shared export grid (header row + one row per filtered org) — used by both
+  // the CSV download and the Google Sheet export so they stay identical.
+  function buildGrid(): string[][] {
     const headers = [
-      "Organization",
-      "Primary admin",
-      "Plan",
-      "Status",
-      "Paid",
-      "Amount Paid (INR)",
-      "Amount Used (INR)",
-      "Agents used",
-      "Agents limit",
-      "Seats used",
-      "Seats limit",
-      "Minutes (month)",
-      "Minutes limit",
-      "Concurrent limit",
-      "One-way agents",
-      "Two-way agents",
-      "Total Calls",
-      "Calls Success",
-      "Calls Failed",
-      "Calls Pending",
-      "Total Call Duration",
-      "Mins Duration",
-      "Avg Call Duration",
-      "Completion Rate (%)",
+      "Organization", "Primary admin", "Plan", "Status", "Paid",
+      "Amount Paid (INR)", "Amount Used (INR)",
+      "Agents used", "Agents limit", "Seats used", "Seats limit",
+      "Minutes (month)", "Minutes limit", "Concurrent limit",
+      "One-way agents", "Two-way agents",
+      "Total Calls", "Calls Success", "Calls Failed", "Calls Pending",
+      "Total Call Duration", "Mins Duration", "Avg Call Duration", "Completion Rate (%)",
       "Ratings Generated",
+      "Batches", "Batch Contacts Uploaded", "Batch Calls Success", "Batch Calls Failed",
+      "Batch Calls No-Answer", "Batch Calls In Queue",
+      "Campaigns", "Campaign Contacts Uploaded", "Campaign Calls Success", "Campaign Calls Failed",
+      "Campaign Calls No-Answer", "Campaign Calls In Queue",
       "Created"
     ];
     const grid: string[][] = [headers];
@@ -171,10 +180,27 @@ export default function OrgStatsPage() {
         fmtDuration(r.calls.avgCallDurationSeconds),
         String(r.calls.completionRate),
         String(r.ratingsGenerated),
+        String(r.batch.count),
+        String(r.batch.uploaded),
+        String(r.batch.success),
+        String(r.batch.failed),
+        String(r.batch.noAnswer),
+        String(r.batch.queue),
+        String(r.campaign.count),
+        String(r.campaign.uploaded),
+        String(r.campaign.success),
+        String(r.campaign.failed),
+        String(r.campaign.noAnswer),
+        String(r.campaign.queue),
         new Date(r.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
       ]);
     }
-    const csv = grid
+    return grid;
+  }
+
+  function handleExportCsv() {
+    if (filtered.length === 0) return;
+    const csv = buildGrid()
       .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
       .join("\r\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
@@ -184,6 +210,32 @@ export default function OrgStatsPage() {
     a.download = `org-stats-${range}-${todayYmd()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  async function handleExportSheet() {
+    if (filtered.length === 0 || exportingSheet) return;
+    // Open the tab synchronously so the popup blocker allows it, then redirect
+    // to the sheet once the backend returns its URL.
+    const win = window.open("", "_blank");
+    if (win) {
+      win.document.write(SHEET_LOADING_HTML);
+      win.document.close();
+    }
+    setExportingSheet(true);
+    try {
+      const res = await api.post<{ url: string }>("/platform/export-sheet", {
+        title: `org-stats ${exportStamp()}`,
+        values: buildGrid()
+      });
+      if (win) win.location.href = res.data.url;
+      else window.open(res.data.url, "_blank");
+      toast.success("Sheet created");
+    } catch {
+      if (win) win.close();
+      toast.error("Couldn't export to Google Sheets. Please try again.");
+    } finally {
+      setExportingSheet(false);
+    }
   }
 
   return (
@@ -203,16 +255,46 @@ export default function OrgStatsPage() {
             <ShieldCheck size={13} />
             <span>Super-admin</span>
           </span>
-          <button
-            type="button"
-            className="app-button app-button--secondary"
-            onClick={handleExportCsv}
-            disabled={filtered.length === 0}
-            style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
-          >
-            <Download size={14} />
-            <span>Export CSV</span>
-          </button>
+          <div className="export-wrap" ref={exportRef}>
+            <button
+              type="button"
+              className="app-button app-button--secondary"
+              onClick={() => setExportOpen((v) => !v)}
+              disabled={filtered.length === 0}
+              style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+            >
+              <Download size={14} />
+              <span>Export</span>
+              <ChevronDown size={14} />
+            </button>
+            {exportOpen ? (
+              <div className="export-menu" role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setExportOpen(false);
+                    handleExportCsv();
+                  }}
+                >
+                  <Download size={14} />
+                  <span>Export CSV</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={exportingSheet}
+                  onClick={() => {
+                    setExportOpen(false);
+                    void handleExportSheet();
+                  }}
+                >
+                  <FileText size={14} />
+                  <span>Export to Sheet</span>
+                </button>
+              </div>
+            ) : null}
+          </div>
         </div>
       </div>
 
@@ -313,6 +395,18 @@ export default function OrgStatsPage() {
               <span>Avg Duration</span>
               <span>Completion</span>
               <span>Ratings</span>
+              <span>Batches</span>
+              <span>Batch Uploaded</span>
+              <span>Batch Success</span>
+              <span>Batch Failed</span>
+              <span>Batch No-Answer</span>
+              <span>Batch Queue</span>
+              <span>Campaigns</span>
+              <span>Campaign Uploaded</span>
+              <span>Campaign Success</span>
+              <span>Campaign Failed</span>
+              <span>Campaign No-Answer</span>
+              <span>Campaign Queue</span>
               <span>Created</span>
             </div>
             {filtered.map((r: OrgStatsRow) => (
@@ -370,6 +464,18 @@ export default function OrgStatsPage() {
                   <strong>{r.calls.completionRate}%</strong>
                 </span>
                 <span className="plat-cell-num">{r.ratingsGenerated.toLocaleString("en-IN")}</span>
+                <span className="plat-cell-num">{r.batch.count.toLocaleString("en-IN")}</span>
+                <span className="plat-cell-num">{r.batch.uploaded.toLocaleString("en-IN")}</span>
+                <span className="plat-cell-num" style={{ color: "var(--green)" }}>{r.batch.success.toLocaleString("en-IN")}</span>
+                <span className="plat-cell-num" style={{ color: "var(--red)" }}>{r.batch.failed.toLocaleString("en-IN")}</span>
+                <span className="plat-cell-num">{r.batch.noAnswer.toLocaleString("en-IN")}</span>
+                <span className="plat-cell-num">{r.batch.queue.toLocaleString("en-IN")}</span>
+                <span className="plat-cell-num">{r.campaign.count.toLocaleString("en-IN")}</span>
+                <span className="plat-cell-num">{r.campaign.uploaded.toLocaleString("en-IN")}</span>
+                <span className="plat-cell-num" style={{ color: "var(--green)" }}>{r.campaign.success.toLocaleString("en-IN")}</span>
+                <span className="plat-cell-num" style={{ color: "var(--red)" }}>{r.campaign.failed.toLocaleString("en-IN")}</span>
+                <span className="plat-cell-num">{r.campaign.noAnswer.toLocaleString("en-IN")}</span>
+                <span className="plat-cell-num">{r.campaign.queue.toLocaleString("en-IN")}</span>
                 <span style={{ whiteSpace: "nowrap", color: "var(--text-muted)", fontSize: 12 }}>
                   {new Date(r.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
                 </span>

@@ -14,6 +14,7 @@ import { toast } from "@/components/ui/Toast";
 import { useAgents } from "@/hooks/useAgents";
 import { useRatingDetail, useRatings, useRatingsAnalytics, useRatingsByPhone, useRatingsStats, useRegenerateRating, useReloadRatings, type RatingsAnalytics } from "@/hooks/useRatings";
 import { useRatingTemplates } from "@/hooks/useRatingTemplates";
+import { exportStamp } from "@/lib/utils";
 import { Pagination } from "@/components/ui/Pagination";
 import { RecordingPlayer } from "@/components/ui/RecordingPlayer";
 import { api } from "@/lib/api";
@@ -361,7 +362,7 @@ export default function RatingsPage() {
     setExportingSheet(true);
     try {
       const full = await fetchAllExportRows();
-      const title = `Ratings ${new Date().toISOString().slice(0, 10)}`;
+      const title = `Ratings ${exportStamp()}`;
       const res = await api.post<{ url: string }>("/ratings/export-sheet", {
         title,
         values: buildExportGrid(full.rows, full.columns)

@@ -6,6 +6,7 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { getPlatformConfig, invalidatePlatformConfigCache } from "../utils/platformConfig.js";
 import { seedTelephonyCredentialsForOrganization } from "../services/credentials/EnvCredentialSeeder.js";
 import { syncOrgOutboundNumber } from "../services/telephony/numberSync.js";
+import { googleSheetsService } from "../services/google/GoogleSheetsService.js";
 import {
   COST_PER_MINUTE,
   istMonthStart,
@@ -118,6 +119,32 @@ platformRoutes.get(
 const STATS_SUCCESS_STATUSES = ["completed", "timeout", "silence-timeout"];
 const STATS_FAILED_STATUSES = ["failed", "no-answer", "busy"];
 
+// Finer-grained buckets for the per-source (batch / campaign) breakdown columns,
+// where success / failed / no-answer / queue are each shown separately.
+const SUCCESS_SET = new Set(STATS_SUCCESS_STATUSES);
+const FAILED_SET = new Set(["failed", "busy"]);
+const QUEUE_SET = new Set(["queued", "ringing", "in-progress"]);
+
+type SourceBucket = { success: number; failed: number; noAnswer: number; queue: number };
+
+// Fold per-(org, status) call groups into success/failed/no-answer/queue counts.
+function bucketBySource(
+  groups: Array<{ organizationId: string; status: string; _count: { _all: number } }>
+): Map<string, SourceBucket> {
+  const map = new Map<string, SourceBucket>();
+  for (const g of groups) {
+    const b = map.get(g.organizationId) ?? { success: 0, failed: 0, noAnswer: 0, queue: 0 };
+    const n = g._count._all;
+    if (SUCCESS_SET.has(g.status)) b.success += n;
+    else if (g.status === "no-answer") b.noAnswer += n;
+    else if (FAILED_SET.has(g.status)) b.failed += n;
+    else if (QUEUE_SET.has(g.status)) b.queue += n;
+    map.set(g.organizationId, b);
+  }
+  return map;
+}
+const EMPTY_BUCKET: SourceBucket = { success: 0, failed: 0, noAnswer: 0, queue: 0 };
+
 platformRoutes.get(
   "/org-stats",
   asyncHandler(async (req, res) => {
@@ -139,7 +166,18 @@ platformRoutes.get(
         ? { start: new Date(0), end: new Date() }
         : istRangeForPeriod(rangeParam as UsagePeriod, startQ, endQ);
 
-    const [orgs, rangeGroups, monthGroups, admins, oneWayAgentGroups, ratingGroups] = await Promise.all([
+    const [
+      orgs,
+      rangeGroups,
+      monthGroups,
+      admins,
+      oneWayAgentGroups,
+      ratingGroups,
+      batchGroups,
+      campaignGroups,
+      batchCallGroups,
+      campaignCallGroups
+    ] = await Promise.all([
       prisma.organization.findMany({
         orderBy: { createdAt: "desc" },
         include: { _count: { select: { users: true, agents: true } } }
@@ -174,8 +212,43 @@ platformRoutes.get(
         by: ["organizationId"],
         where: { generatedAt: { gte: start, lt: end } },
         _count: { _all: true }
+      }),
+      // Per-org batch count + total contacts uploaded across all batches.
+      prisma.batch.groupBy({
+        by: ["organizationId"],
+        _count: { _all: true },
+        _sum: { totalItems: true }
+      }),
+      // Per-org campaign count + total students uploaded across all campaigns.
+      prisma.campaign.groupBy({
+        by: ["organizationId"],
+        _count: { _all: true },
+        _sum: { totalStudents: true }
+      }),
+      // Batch-sourced call outcomes (success/failed/no-answer/queue) over the window.
+      prisma.call.groupBy({
+        by: ["organizationId", "status"],
+        where: { startedAt: { gte: start, lt: end }, batchId: { not: null } },
+        _count: { _all: true }
+      }),
+      // Campaign-sourced call outcomes over the window.
+      prisma.call.groupBy({
+        by: ["organizationId", "status"],
+        where: { startedAt: { gte: start, lt: end }, campaignId: { not: null } },
+        _count: { _all: true }
       })
     ]);
+
+    const batchMetaByOrg = new Map<string, { count: number; uploaded: number }>();
+    for (const g of batchGroups) {
+      batchMetaByOrg.set(g.organizationId, { count: g._count._all, uploaded: g._sum.totalItems ?? 0 });
+    }
+    const campaignMetaByOrg = new Map<string, { count: number; uploaded: number }>();
+    for (const g of campaignGroups) {
+      campaignMetaByOrg.set(g.organizationId, { count: g._count._all, uploaded: g._sum.totalStudents ?? 0 });
+    }
+    const batchCallByOrg = bucketBySource(batchCallGroups);
+    const campaignCallByOrg = bucketBySource(campaignCallGroups);
 
     const oneWayByOrg = new Map<string, number>();
     for (const g of oneWayAgentGroups) oneWayByOrg.set(g.organizationId, g._count._all);
@@ -250,12 +323,62 @@ platformRoutes.get(
           avgCallDurationSeconds: agg.total === 0 ? 0 : Math.round(agg.durationSeconds / agg.total),
           completionRate: agg.total === 0 ? 0 : Math.round((agg.success / agg.total) * 100)
         },
-        ratingsGenerated: ratingsByOrg.get(org.id) ?? 0
+        ratingsGenerated: ratingsByOrg.get(org.id) ?? 0,
+        batch: {
+          count: batchMetaByOrg.get(org.id)?.count ?? 0,
+          uploaded: batchMetaByOrg.get(org.id)?.uploaded ?? 0,
+          ...(batchCallByOrg.get(org.id) ?? EMPTY_BUCKET)
+        },
+        campaign: {
+          count: campaignMetaByOrg.get(org.id)?.count ?? 0,
+          uploaded: campaignMetaByOrg.get(org.id)?.uploaded ?? 0,
+          ...(campaignCallByOrg.get(org.id) ?? EMPTY_BUCKET)
+        }
       };
     });
 
     cacheSet(cacheKey, rows);
     res.json(rows);
+  })
+);
+
+/**
+ * POST /api/platform/export-sheet
+ * Creates a Google Sheet from a client-built grid (the same rows/columns the
+ * Org Stats table renders) and returns its shareable URL. Mirrors the ratings
+ * export-sheet contract. Gated by requirePlatformAdmin at the mount.
+ * Body: { title?: string, values: string[][] }  (values[0] = header row)
+ */
+platformRoutes.post(
+  "/export-sheet",
+  asyncHandler(async (req, res) => {
+    const body = req.body as { title?: unknown; values?: unknown };
+    if (!Array.isArray(body.values) || body.values.length === 0) {
+      res.status(400).json({ message: "No data to export." });
+      return;
+    }
+    if (body.values.length > 5000) {
+      res.status(400).json({ message: "Too many rows to export (limit 5000)." });
+      return;
+    }
+    const maxCols = (body.values as unknown[]).reduce<number>(
+      (max, row) => (Array.isArray(row) ? Math.max(max, row.length) : max),
+      0
+    );
+    if (maxCols > 120) {
+      res.status(400).json({ message: "Too many columns to export (limit 120)." });
+      return;
+    }
+    const grid: string[][] = (body.values as unknown[]).map((row) =>
+      Array.isArray(row) ? (row as unknown[]).map((c) => (c == null ? "" : String(c))) : []
+    );
+    const title =
+      typeof body.title === "string" && body.title.trim()
+        ? body.title.trim().slice(0, 120)
+        : "Org stats export";
+
+    const { url } = await googleSheetsService.createSheetWithData(title, grid);
+    res.json({ url });
   })
 );
 

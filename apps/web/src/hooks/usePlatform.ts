@@ -38,6 +38,25 @@ export interface OrgStatsRow extends PlatformOrg {
     completionRate: number;
   };
   ratingsGenerated: number;
+  // Per-source breakdowns: batch vs campaign. `count` = number of batches/
+  // campaigns; `uploaded` = total contacts/students uploaded across them;
+  // success/failed/noAnswer/queue = call outcomes from that source over the range.
+  batch: {
+    count: number;
+    uploaded: number;
+    success: number;
+    failed: number;
+    noAnswer: number;
+    queue: number;
+  };
+  campaign: {
+    count: number;
+    uploaded: number;
+    success: number;
+    failed: number;
+    noAnswer: number;
+    queue: number;
+  };
 }
 
 /** Cross-org executive stats over a time range (Org Stats report page). */
