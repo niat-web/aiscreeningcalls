@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { BookOpen } from "lucide-react";
 import { AgentActionsRail } from "@/components/agent-builder/AgentActionsRail";
 import { AgentChatPanel } from "@/components/agent-builder/AgentChatPanel";
 import { AgentListPanel } from "@/components/agent-builder/AgentListPanel";
@@ -342,18 +341,6 @@ export default function AgentBuilderPage({ tab }: AgentBuilderPageProps) {
           />
         )}
       </div>
-      {/* Floating guide button — bottom-right of the agents page. Opens the
-          standalone agent-creation documentation in a new tab. */}
-      <a
-        className="agents-doc-fab"
-        href="/agents-readme/documentation"
-        target="_blank"
-        rel="noreferrer"
-        title="How to create and configure agents"
-      >
-        <BookOpen size={16} />
-        <span>Documentation</span>
-      </a>
       <ConfirmDialog
         open={isDeleteOpen}
         tone="danger"

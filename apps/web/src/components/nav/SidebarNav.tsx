@@ -1,4 +1,5 @@
 import {
+  BookOpen,
   Bot,
   Building2,
   Boxes,
@@ -10,6 +11,8 @@ import {
   LogOut,
   MessageCircle,
   Mic,
+  PanelLeftClose,
+  PanelLeftOpen,
   PhoneCall,
   PhoneForwarded,
   ShieldCheck,
@@ -42,7 +45,12 @@ const accountItems = [
   { label: "Workspace Account", to: "/settings/workspace", icon: Building2, roles: ["admin"] as UserRole[] }
 ];
 
-export function SidebarNav() {
+interface SidebarNavProps {
+  collapsed: boolean;
+  onToggleCollapse: () => void;
+}
+
+export function SidebarNav({ collapsed, onToggleCollapse }: SidebarNavProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const triggerWrapRef = useRef<HTMLDivElement | null>(null);
@@ -190,6 +198,15 @@ export function SidebarNav() {
           <Link to="/dashboard" className="sidebar__wave-logo" aria-label="Go to dashboard">
             <BarsLogo />
           </Link>
+          <button
+            type="button"
+            className="sidebar__collapse-btn"
+            onClick={onToggleCollapse}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          >
+            {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+          </button>
         </div>
 
         {visibleNavItems.length > 0 ? <div className="sidebar__section-label">Platform</div> : null}
@@ -198,6 +215,7 @@ export function SidebarNav() {
             <NavLink
               key={label}
               to={to}
+              title={label}
               className={({ isActive }) => `sidebar__link ${isActive ? "sidebar__link--active" : ""}`}
             >
               <Icon size={18} />
@@ -212,6 +230,7 @@ export function SidebarNav() {
             <NavLink
               key={label}
               to={to}
+              title={label}
               className={({ isActive }) => `sidebar__link ${isActive ? "sidebar__link--active" : ""}`}
             >
               <Icon size={18} />
@@ -226,6 +245,7 @@ export function SidebarNav() {
             <nav className="sidebar__nav">
               <NavLink
                 to="/platform"
+                title="Organizations"
                 className={({ isActive }) => `sidebar__link ${isActive ? "sidebar__link--active" : ""}`}
               >
                 <ShieldCheck size={18} />
@@ -234,6 +254,17 @@ export function SidebarNav() {
             </nav>
           </>
         ) : null}
+
+        <a
+          className="sidebar__link sidebar__doc-link"
+          href="/agents-readme/documentation"
+          target="_blank"
+          rel="noreferrer"
+          title="Documentation"
+        >
+          <BookOpen size={18} />
+          <span>Documentation</span>
+        </a>
 
         <div className="sidebar__profile-wrap" ref={triggerWrapRef}>
           <button type="button" className="sidebar__profile" ref={triggerButtonRef} onClick={() => setIsMenuOpen((value) => !value)}>

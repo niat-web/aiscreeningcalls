@@ -21,8 +21,29 @@ export function AppLayout() {
     setNavOpen(false);
   }, [location.pathname]);
 
+  // Desktop sidebar collapse (icon-only rail). Client-only preference —
+  // persisted in localStorage, never sent to the backend.
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () => typeof window !== "undefined" && localStorage.getItem("veytrix:sidebar-collapsed") === "1"
+  );
+  function toggleSidebar() {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("veytrix:sidebar-collapsed", next ? "1" : "0");
+      } catch {
+        /* storage unavailable (e.g. private mode) — keep the in-memory value */
+      }
+      return next;
+    });
+  }
+
   return (
-    <div className={`app-shell${navOpen ? " app-shell--nav-open" : ""}`}>
+    <div
+      className={`app-shell${navOpen ? " app-shell--nav-open" : ""}${
+        sidebarCollapsed ? " app-shell--collapsed" : ""
+      }`}
+    >
       {/* Mobile-only top bar (hidden >=1024px via CSS). */}
       <div className="app-mobile-bar">
         <button
@@ -40,7 +61,7 @@ export function AppLayout() {
       {/* Dim backdrop shown only while the drawer is open on mobile. */}
       <div className="app-nav-backdrop" onClick={() => setNavOpen(false)} aria-hidden="true" />
 
-      <SidebarNav />
+      <SidebarNav collapsed={sidebarCollapsed} onToggleCollapse={toggleSidebar} />
       <div className="app-shell__content">
         {platformStatus?.maintenanceMode ? (
           <div className="app-maintenance-banner">
