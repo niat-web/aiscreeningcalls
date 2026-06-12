@@ -399,6 +399,16 @@
   box-shadow: inset 0 0 0 1px rgba(49, 104, 244, 0.18);
 }
 
+/* Trailing chevron on the Workspace Account row — pushed to the far right.
+   It's a <span>, so the collapsed-sidebar rule that hides .sidebar__link span
+   hides this too when the rail is collapsed. */
+.sidebar__link-trailing {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  opacity: 0.55;
+}
+
 /* The Documentation link carries the auto margin that pushes the whole footer
    group (doc link + profile) to the bottom, so it sits right above the profile. */
 .sidebar__doc-link {

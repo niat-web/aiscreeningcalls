@@ -4,6 +4,7 @@ import {
   Building2,
   Boxes,
   ChevronDown,
+  ChevronRight,
   FileText,
   Hash,
   LayoutDashboard,
@@ -235,6 +236,11 @@ export function SidebarNav({ collapsed, onToggleCollapse }: SidebarNavProps) {
             >
               <Icon size={18} />
               <span>{label}</span>
+              {to === "/settings/workspace" ? (
+                <span className="sidebar__link-trailing">
+                  <ChevronRight size={16} />
+                </span>
+              ) : null}
             </NavLink>
           ))}
         </nav>
