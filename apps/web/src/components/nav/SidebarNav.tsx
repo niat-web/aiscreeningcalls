@@ -196,7 +196,7 @@ export function SidebarNav({ collapsed, onToggleCollapse }: SidebarNavProps) {
       <aside className="sidebar">
         <div className="sidebar__masthead">
           <Link to="/dashboard" className="sidebar__wave-logo" aria-label="Go to dashboard">
-            <BarsLogo />
+            <BarsLogo hideLeftBars />
           </Link>
           <button
             type="button"

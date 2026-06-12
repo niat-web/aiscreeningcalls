@@ -71,7 +71,7 @@ export default function RegisterPage() {
         <div className="auth-shell__glow auth-shell__glow--cyan" aria-hidden="true" />
         <div className="auth-card">
           <div className="auth-card__brand">
-            <BarsLogo size="lg" />
+            <BarsLogo size="lg" hideLeftBars />
           </div>
           <div className="auth-card__head">
             <h1>Registration is unavailable</h1>
@@ -102,7 +102,7 @@ export default function RegisterPage() {
 
       <form className="auth-card" onSubmit={handleSubmit}>
         <div className="auth-card__brand">
-          <BarsLogo size="lg" />
+          <BarsLogo size="lg" hideLeftBars />
         </div>
 
         <div className="auth-card__head">

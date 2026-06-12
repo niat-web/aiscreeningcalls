@@ -55,7 +55,7 @@ export function AppLayout() {
         >
           {navOpen ? <X size={20} /> : <Menu size={20} />}
         </button>
-        <span className="app-mobile-bar__brand"><BarsLogo size="sm" /></span>
+        <span className="app-mobile-bar__brand"><BarsLogo size="sm" hideLeftBars /></span>
       </div>
 
       {/* Dim backdrop shown only while the drawer is open on mobile. */}

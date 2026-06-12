@@ -100,7 +100,7 @@ export default function AgentsReadmePage() {
         </button>
 
         <Link to="/" className="lp-brand docs2__brand" aria-label="Veytrix AI home">
-          <BarsLogo size="sm" />
+          <BarsLogo size="sm" hideLeftBars />
           <span className="docs2__brand-tag">Guide</span>
         </Link>
 

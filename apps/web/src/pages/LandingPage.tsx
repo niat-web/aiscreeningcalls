@@ -82,7 +82,7 @@ function BrandMark({ size = "default" }: { size?: "default" | "small" }) {
       className={cls}
       onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
     >
-      <BarsLogo size={size === "small" ? "sm" : "md"} />
+      <BarsLogo size={size === "small" ? "sm" : "md"} hideLeftBars />
     </Link>
   );
 }

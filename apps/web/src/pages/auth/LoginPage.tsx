@@ -64,7 +64,7 @@ export default function LoginPage() {
 
       <form className="auth-card" onSubmit={handleSubmit}>
         <div className="auth-card__brand">
-          <BarsLogo size="lg" />
+          <BarsLogo size="lg" hideLeftBars />
         </div>
 
         <div className="auth-card__head">

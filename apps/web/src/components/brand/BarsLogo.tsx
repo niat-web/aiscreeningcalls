@@ -4,6 +4,9 @@ interface BarsLogoProps {
   size?: "sm" | "md" | "lg";
   /** Extra class on the root <svg> (e.g. for spacing in a specific context). */
   className?: string;
+  /** Hide the four equalizer bars to the LEFT of the "V" and crop the empty
+   *  space they leave, so the wordmark sits flush-left. Used in the sidebar. */
+  hideLeftBars?: boolean;
 }
 
 /* Brand equalizer palette — flat solid fills, vibrant on light & dark. */
@@ -43,29 +46,34 @@ const TOP_BARS = [
  * legible in light and dark themes. Paint order: left bars → teal V accent →
  * wordmark (accent shows through the V's counter) → top bars.
  */
-export function BarsLogo({ size, className }: BarsLogoProps) {
+export function BarsLogo({ size, className, hideLeftBars }: BarsLogoProps) {
   const classes = ["bars-logo", size && `bars-logo--${size}`, className]
     .filter(Boolean)
     .join(" ");
+  // With the left bars removed, crop the viewBox so the "V" sits flush-left
+  // instead of leaving a gap where the bars used to be.
+  const viewBox = hideLeftBars ? "42 0 258 102" : "0 0 300 102";
   return (
     <svg
       className={classes}
-      viewBox="0 0 300 102"
+      viewBox={viewBox}
       role="img"
       aria-label="Veytrix"
       xmlns="http://www.w3.org/2000/svg"
     >
-      {LEFT_BARS.map((b, i) => (
-        <rect
-          key={`l${i}`}
-          x={b.x}
-          y={b.y}
-          width={BAR_W}
-          height={LEFT_BASE - b.y}
-          rx={BAR_W / 2}
-          fill={b.fill}
-        />
-      ))}
+      {hideLeftBars
+        ? null
+        : LEFT_BARS.map((b, i) => (
+            <rect
+              key={`l${i}`}
+              x={b.x}
+              y={b.y}
+              width={BAR_W}
+              height={LEFT_BASE - b.y}
+              rx={BAR_W / 2}
+              fill={b.fill}
+            />
+          ))}
 
       {/* Teal accent tucked into the base of the V — peeks through its counter. */}
       <polygon points="60,55 74,55 67,76" fill={TEAL} />
