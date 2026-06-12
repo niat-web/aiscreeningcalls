@@ -19,7 +19,7 @@ import {
   ShieldCheck,
   Star,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
@@ -58,7 +58,9 @@ export function SidebarNav({ collapsed, onToggleCollapse }: SidebarNavProps) {
   const triggerButtonRef = useRef<HTMLButtonElement | null>(null);
   const menuPanelRef = useRef<HTMLDivElement | null>(null);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
+  // Start off-screen so the menu never paints at the top-left corner before
+  // it's measured and moved next to the trigger.
+  const [menuPosition, setMenuPosition] = useState({ top: -9999, left: -9999 });
   const { data: currentUser } = useCurrentUser();
   const { clearSession, email, role, setSession, userName, workspaceName } = useAuthStore();
 
@@ -106,12 +108,16 @@ export function SidebarNav({ collapsed, onToggleCollapse }: SidebarNavProps) {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  useEffect(() => {
+  // Position the menu synchronously, before the browser paints, so it never
+  // flashes at the top-left (0,0) corner before jumping next to the trigger.
+  // useLayoutEffect runs after the portal mounts but before paint, so the menu
+  // is already in its final spot the first time it's drawn.
+  useLayoutEffect(() => {
     if (!isMenuOpen) {
       return;
     }
 
-    const frame = window.requestAnimationFrame(updateMenuPosition);
+    updateMenuPosition();
 
     function handleViewportChange() {
       updateMenuPosition();
@@ -121,7 +127,6 @@ export function SidebarNav({ collapsed, onToggleCollapse }: SidebarNavProps) {
     window.addEventListener("scroll", handleViewportChange, true);
 
     return () => {
-      window.cancelAnimationFrame(frame);
       window.removeEventListener("resize", handleViewportChange);
       window.removeEventListener("scroll", handleViewportChange, true);
     };

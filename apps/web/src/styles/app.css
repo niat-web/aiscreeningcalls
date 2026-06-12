@@ -3,6 +3,9 @@
   display: grid;
   grid-template-columns: 228px minmax(0, 1fr);
   overflow: hidden;
+  /* Contain horizontal overscroll so a sideways swipe inside any page never
+     chains up to the viewport and triggers browser back/forward navigation. */
+  overscroll-behavior-x: none;
 }
 
 .app-shell__content {
@@ -10,6 +13,7 @@
   min-width: 0;
   height: 100vh;
   overflow: hidden;
+  overscroll-behavior-x: none;
 }
 
 .app-shell__frame {
@@ -18,6 +22,7 @@
   min-width: 0;
   height: 100vh;
   overflow: hidden;
+  overscroll-behavior-x: none;
 }
 
 .sidebar {
@@ -12277,7 +12282,7 @@ body:has(.lp) {
 
 .rt-dist__row {
   display: grid;
-  grid-template-columns: 54px 1fr 46px;
+  grid-template-columns: 54px 1fr 56px;
   align-items: center;
   gap: 10px;
 }
@@ -12299,6 +12304,7 @@ body:has(.lp) {
 }
 
 .rt-dist__fill {
+  display: block;
   height: 100%;
   border-radius: 999px;
   background: var(--blue);
@@ -12307,10 +12313,22 @@ body:has(.lp) {
 }
 
 .rt-dist__count {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
   font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
+  text-align: right;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.rt-dist__pct {
+  font-size: 10px;
   font-weight: 600;
   color: var(--text-muted);
-  text-align: right;
 }
 
 .rt-insights__empty {
@@ -12335,4 +12353,239 @@ body:has(.lp) {
   font-weight: 600;
   white-space: nowrap;
   vertical-align: middle;
+}
+
+/* ============================================================================
+   Dashboard — redesigned operational workspace (flat, sectioned, calm).
+   Namespace: .dboard-*  ·  Tokens-only, theme-aware. No floating cards,
+   no shadows on content panels, no gradients, soft 1px dividers throughout.
+   ========================================================================== */
+.dboard { display: flex; flex-direction: column; gap: 18px; }
+.dboard-pad { padding: 16px 18px; }
+
+/* ── KPI strip — inline metrics in one panel, divided by soft borders ────── */
+.dboard-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-card);
+}
+.dboard-stat { display: flex; flex-direction: column; gap: 10px; padding: 16px 20px; min-width: 0; }
+.dboard-stat + .dboard-stat { border-left: 1px solid var(--card-border); }
+.dboard-stat__label {
+  font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase;
+  color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.dboard-stat__row { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.dboard-stat__value {
+  font-size: 26px; font-weight: 700; letter-spacing: -0.03em; line-height: 1;
+  color: var(--text-primary); font-variant-numeric: tabular-nums;
+}
+.dboard-stat__trend { display: inline-flex; align-items: center; gap: 2px; font-size: 12px; font-weight: 600; }
+.dboard-stat__trend--up { color: var(--green); }
+.dboard-stat__trend--down { color: var(--red); }
+.dboard-stat__trend--label { color: var(--text-muted); font-weight: 500; }
+
+/* ── Quick actions toolbar ──────────────────────────────────────────────── */
+.dboard-quickbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dboard-quickbar__label {
+  font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--text-muted); margin-right: 4px;
+}
+.dboard-quick {
+  display: inline-flex; align-items: center; gap: 8px; padding: 9px 13px;
+  border: 1px solid var(--card-border); background: var(--card-bg); border-radius: var(--radius-control);
+  font-size: 13px; font-weight: 600; color: var(--text-secondary); cursor: pointer; transition: all .14s;
+}
+.dboard-quick svg { color: var(--text-muted); transition: color .14s; }
+.dboard-quick:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-soft); }
+.dboard-quick:hover svg { color: var(--blue); }
+
+/* ── Split workspace ────────────────────────────────────────────────────── */
+.dboard-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.dboard-col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+
+/* ── Structured panel (flat, bordered, no shadow) ───────────────────────── */
+.dboard-panel { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: var(--radius-card); }
+.dboard-panel__head {
+  display: flex; align-items: center; gap: 10px; padding: 13px 18px;
+  border-bottom: 1px solid var(--card-border); min-width: 0;
+}
+.dboard-panel__title {
+  margin: 0; font-size: 13.5px; font-weight: 700; letter-spacing: -0.01em; color: var(--text-primary);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.dboard-panel__sub { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dboard-panel__action { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.dboard-panel__body { padding: 18px; }
+.dboard-panel__body--flush { padding: 0; }
+
+/* ── Controls (segmented · select · link) ───────────────────────────────── */
+.dboard-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 8px; background: var(--slate-soft); }
+.dboard-seg__btn {
+  border: none; background: transparent; padding: 5px 11px; border-radius: 6px;
+  font-size: 12px; font-weight: 600; color: var(--text-muted); cursor: pointer;
+}
+.dboard-seg__btn--active { background: var(--card-bg); color: var(--text-primary); box-shadow: var(--shadow-card); }
+.dboard-select {
+  border: 1px solid var(--card-border-strong); background: var(--card-bg); border-radius: 7px;
+  padding: 4px 7px; font-size: 12px; color: var(--text-secondary); cursor: pointer;
+}
+.dboard-link {
+  border: none; background: transparent; color: var(--blue); font-size: 12.5px; font-weight: 600;
+  cursor: pointer; padding: 3px 6px; border-radius: 6px;
+}
+.dboard-link:hover { background: var(--blue-soft); }
+
+/* ── Compact bar chart ──────────────────────────────────────────────────── */
+.dboard-chart__top { display: flex; align-items: baseline; gap: 8px; margin-bottom: 16px; }
+.dboard-chart__total {
+  font-size: 24px; font-weight: 700; letter-spacing: -0.03em; color: var(--text-primary);
+  font-variant-numeric: tabular-nums; line-height: 1;
+}
+.dboard-chart__cap { font-size: 12px; color: var(--text-muted); }
+.dboard-chart__bars {
+  display: flex; align-items: flex-end; gap: 8px; height: 136px;
+  border-bottom: 1px solid var(--card-border);
+}
+.dboard-chart__bars--dense { gap: 3px; }
+.dboard-chart__col { flex: 1; height: 100%; display: flex; align-items: flex-end; justify-content: center; min-width: 0; }
+.dboard-chart__bar {
+  width: 100%; max-width: 24px; border-radius: 4px 4px 0 0; background: var(--slate-soft); transition: background .15s;
+}
+.dboard-chart__bars--dense .dboard-chart__bar { max-width: 100%; }
+.dboard-chart__bar--peak { background: var(--blue); }
+.dboard-chart__col:hover .dboard-chart__bar { background: var(--blue); }
+.dboard-chart__labels { display: flex; gap: 8px; margin-top: 9px; }
+.dboard-chart__bars--dense + .dboard-chart__labels { gap: 3px; }
+.dboard-chart__labels span {
+  flex: 1; text-align: center; font-size: 10.5px; color: var(--text-muted);
+  white-space: nowrap; overflow: hidden;
+}
+/* In 30-day (dense) mode each cell is too narrow for "14 May", which clips the
+   month mid-word. Only every 5th label has text and they sit far apart, so let
+   them render in full (overflowing the empty neighbouring cells harmlessly). */
+.dboard-chart__bars--dense + .dboard-chart__labels span { overflow: visible; }
+
+/* ── Operational table ──────────────────────────────────────────────────── */
+.dboard-table { width: 100%; }
+.dboard-thead, .dboard-trow {
+  display: grid; grid-template-columns: 1.7fr 1.3fr 0.7fr 0.9fr 0.7fr; align-items: center; gap: 12px;
+}
+.dboard-thead { padding: 14px 18px 10px; }
+.dboard-thead span {
+  font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted);
+}
+.dboard-trow { padding: 11px 18px; border-top: 1px solid var(--card-border); font-size: 13px; transition: background .12s; }
+.dboard-trow:hover { background: var(--slate-soft); }
+.dboard-cand { display: inline-flex; align-items: center; gap: 9px; min-width: 0; }
+.dboard-avatar {
+  width: 26px; height: 26px; border-radius: 7px; background: var(--blue-soft); color: var(--blue);
+  display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; flex-shrink: 0;
+}
+.dboard-cell-strong { font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dboard-cell-muted { color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dboard-cell-num { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+
+/* ── Usage meter + stat lines ───────────────────────────────────────────── */
+.dboard-meter { display: flex; flex-direction: column; gap: 9px; }
+.dboard-meter__top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.dboard-meter__label { font-size: 12.5px; font-weight: 600; color: var(--text-secondary); }
+.dboard-meter__val { font-size: 12.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.dboard-meter__val b { color: var(--text-primary); font-weight: 700; }
+.dboard-track { height: 6px; border-radius: 999px; background: var(--slate-soft); overflow: hidden; }
+.dboard-track__fill { height: 100%; border-radius: 999px; background: var(--blue); transition: width .3s ease; }
+.dboard-track__fill--warn { background: var(--amber); }
+.dboard-track__fill--over { background: var(--red); }
+.dboard-rows { margin-top: 16px; border-top: 1px solid var(--card-border); }
+.dboard-statline {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 11px 0; border-top: 1px solid var(--card-border); font-size: 13px;
+}
+.dboard-rows .dboard-statline:first-child { border-top: none; }
+.dboard-statline__k { color: var(--text-muted); }
+.dboard-statline__v { font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+
+/* ── Cost overview ──────────────────────────────────────────────────────── */
+.dboard-cost__hero { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.dboard-cost__big {
+  font-size: 26px; font-weight: 700; letter-spacing: -0.03em; color: var(--text-primary);
+  font-variant-numeric: tabular-nums; line-height: 1;
+}
+.dboard-cost__sub { font-size: 12px; color: var(--text-muted); }
+.dboard-cost__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+.dboard-cost__cell-k { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+.dboard-cost__cell-v {
+  font-size: 15px; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; margin-top: 3px;
+}
+.dboard-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
+.dboard-chip { font-size: 11.5px; font-weight: 600; padding: 4px 9px; border-radius: 999px; }
+.dboard-chip--ok { background: var(--green-soft); color: var(--green); }
+.dboard-chip--no { background: var(--amber-soft); color: var(--amber); }
+.dboard-chip--fail { background: var(--red-soft); color: var(--red); }
+
+/* ── Screening pipeline (funnel) ────────────────────────────────────────── */
+.dboard-funnel { display: flex; flex-direction: column; gap: 13px; }
+.dboard-funnel__row { display: flex; flex-direction: column; gap: 6px; }
+.dboard-funnel__meta { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.dboard-funnel__stage { font-size: 12.5px; font-weight: 600; color: var(--text-secondary); }
+.dboard-funnel__count { font-size: 13px; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.dboard-funnel__track { height: 6px; border-radius: 999px; background: var(--slate-soft); overflow: hidden; }
+.dboard-funnel__fill { height: 100%; border-radius: 999px; background: var(--blue); transition: width .3s ease; }
+
+/* ── Active campaigns ───────────────────────────────────────────────────── */
+.dboard-camps { display: flex; flex-direction: column; }
+.dboard-camp {
+  display: flex; align-items: center; gap: 11px; width: 100%; text-align: left; cursor: pointer;
+  padding: 12px 18px; border: none; border-top: 1px solid var(--card-border); background: transparent; transition: background .12s;
+}
+.dboard-camp:first-child { border-top: none; }
+.dboard-camp:hover { background: var(--slate-soft); }
+.dboard-camp__dot { width: 8px; height: 8px; border-radius: 999px; flex-shrink: 0; }
+.dboard-camp__dot--running { background: var(--green); box-shadow: 0 0 0 3px var(--green-soft); }
+.dboard-camp__dot--paused { background: var(--amber); box-shadow: 0 0 0 3px var(--amber-soft); }
+.dboard-camp__info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dboard-camp__name {
+  font-size: 13px; font-weight: 600; color: var(--text-primary);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.dboard-camp__agent { font-size: 11.5px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dboard-camp__chev { margin-left: auto; color: var(--text-muted); flex-shrink: 0; }
+.dboard-camp:hover .dboard-camp__name { color: var(--blue); }
+
+/* ── Empty state ────────────────────────────────────────────────────────── */
+.dboard-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 9px; padding: 28px 16px; }
+.dboard-empty__icon {
+  width: 40px; height: 40px; border-radius: 10px; background: var(--slate-soft); color: var(--text-muted);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.dboard-empty__title { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.dboard-empty__text { font-size: 12px; color: var(--text-muted); max-width: 250px; margin: 0; line-height: 1.5; }
+
+/* ── Loading skeleton ───────────────────────────────────────────────────── */
+.dboard-skel { border-radius: var(--radius-card); background: var(--slate-soft); position: relative; overflow: hidden; }
+.dboard-skel::after {
+  content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  animation: dboardShimmer 1.3s infinite;
+}
+:root[data-theme="dark"] .dboard-skel::after { background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.06), transparent); }
+@keyframes dboardShimmer { 100% { transform: translateX(100%); } }
+
+/* ── Responsive ─────────────────────────────────────────────────────────── */
+@media (max-width: 1024px) {
+  .dboard-workspace { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 768px) {
+  .dboard-stats { grid-template-columns: 1fr 1fr; }
+  .dboard-stat:nth-child(odd) { border-left: none; }
+  .dboard-stat:nth-child(n + 3) { border-top: 1px solid var(--card-border); }
+  .dboard-hide-narrow { display: none; }
+  .dboard-thead, .dboard-trow { grid-template-columns: 1.6fr 0.9fr 0.8fr; }
 }

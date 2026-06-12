@@ -884,6 +884,17 @@ export default function RatingsPage() {
   );
 }
 
+// Score-distribution bar colors — a red→green quality scale so each star
+// bucket visually indicates its rating level (1 = poor … 5 = excellent),
+// on top of the count-proportional bar width.
+const BUCKET_COLORS: Record<number, string> = {
+  1: "#ef4444", // red
+  2: "#f97316", // orange
+  3: "#f59e0b", // amber
+  4: "#65a30d", // lime green
+  5: "#16a34a", // green
+};
+
 // Insights view: org-wide agent leaderboard (avg overall + rated count) and a
 // 1-5 score distribution rendered as horizontal bars. Reads the cached
 // /ratings/analytics response. Compact, page-compact friendly.
@@ -916,6 +927,8 @@ function RatingsInsights({ data, isLoading }: { data?: RatingsAnalytics; isLoadi
   const distribution = data?.distribution ?? [];
   // Scale the bars against the largest bucket so the widest bar fills the track.
   const maxBucket = distribution.reduce((m, d) => Math.max(m, d.count), 0);
+  // Total across buckets — used to show each rating's share of all ratings.
+  const totalCount = distribution.reduce((sum, d) => sum + d.count, 0);
 
   return (
     <div className="rt-insights">
@@ -967,18 +980,36 @@ function RatingsInsights({ data, isLoading }: { data?: RatingsAnalytics; isLoadi
           ) : (
             <div className="rt-dist">
               {distribution.map((d) => (
-                <div key={d.bucket} className="rt-dist__row">
+                <div
+                  key={d.bucket}
+                  className="rt-dist__row"
+                  title={`${d.count} call${d.count === 1 ? "" : "s"} rated ${d.bucket}★${
+                    totalCount > 0 ? ` · ${Math.round((d.count / totalCount) * 100)}% of all rated` : ""
+                  }`}
+                >
                   <span className="rt-dist__label">
-                    <Star size={12} fill="#f59e0b" color="#f59e0b" />
+                    <Star
+                      size={12}
+                      fill={BUCKET_COLORS[d.bucket] ?? "#f59e0b"}
+                      color={BUCKET_COLORS[d.bucket] ?? "#f59e0b"}
+                    />
                     {d.bucket}
                   </span>
                   <span className="rt-dist__track">
                     <span
                       className="rt-dist__fill"
-                      style={{ width: `${maxBucket > 0 ? (d.count / maxBucket) * 100 : 0}%` }}
+                      style={{
+                        width: `${maxBucket > 0 ? (d.count / maxBucket) * 100 : 0}%`,
+                        background: BUCKET_COLORS[d.bucket] ?? "var(--blue)",
+                      }}
                     />
                   </span>
-                  <span className="rt-dist__count">{d.count}</span>
+                  <span className="rt-dist__count">
+                    {d.count}
+                    {totalCount > 0 ? (
+                      <span className="rt-dist__pct">{Math.round((d.count / totalCount) * 100)}%</span>
+                    ) : null}
+                  </span>
                 </div>
               ))}
             </div>
