@@ -79,12 +79,15 @@ export class GeminiService {
     const client = this.getClient(apiKey);
     const messages = this.buildMessages(systemPrompt, history, language);
 
+    // Disable Gemini 2.5 "thinking" for fast first-token latency (see streamNextTurn).
+    const disableThinking = model.includes("2.5");
     const completion = await client.chat.completions.create({
       model,
       messages,
       temperature,
-      max_tokens: maxTokens
-    });
+      max_tokens: maxTokens,
+      ...(disableThinking ? { reasoning_effort: "none" } : {})
+    } as unknown as OpenAI.Chat.ChatCompletionCreateParamsNonStreaming);
 
     return completion.choices[0]?.message?.content?.trim() ?? "";
   }
@@ -103,6 +106,12 @@ export class GeminiService {
     const client = this.getClient(apiKey);
     const messages = this.buildMessages(systemPrompt, history, language);
 
+    // Gemini 2.5 models "think" before replying, which adds ~1–2s to the first
+    // token — unacceptable for a live phone call. Disable thinking on 2.5-series
+    // models so the reply starts streaming immediately. "none" is a Gemini-only
+    // value (not in the OpenAI type union), hence the cast. Older 2.0 models
+    // don't think, so we skip the param for them.
+    const disableThinking = model.includes("2.5");
     let stream;
     try {
       stream = await client.chat.completions.create(
@@ -112,10 +121,11 @@ export class GeminiService {
           temperature,
           max_tokens: maxTokens,
           stream: true,
+          ...(disableThinking ? { reasoning_effort: "none" } : {}),
           // Gemini emits a final chunk with usage stats. Used to verify implicit
           // prompt caching is hitting (cached_tokens > 0 means cache hit).
           stream_options: { include_usage: true }
-        },
+        } as unknown as OpenAI.Chat.ChatCompletionCreateParamsStreaming,
         signal ? { signal } : undefined
       );
     } catch (err) {

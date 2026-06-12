@@ -32,6 +32,7 @@ function createDraftAgent(): AgentRecord {
   return {
     id: "",
     name: "My New Agent",
+    createdAt: "",
     updatedAt: "",
     conversationEngine: "pipeline",
     geminiModel: "gemini-2.0-flash-live-001",

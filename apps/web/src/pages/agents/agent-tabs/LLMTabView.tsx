@@ -1,6 +1,8 @@
 import { useEffect } from "react";
+import { X } from "lucide-react";
 import { Input } from "@/components/ui/Input";
 import { Combobox } from "@/components/ui/Combobox";
+import { MultiSelect } from "@/components/ui/MultiSelect";
 import { Slider } from "@/components/ui/Slider";
 import { SectionCard } from "@/components/agent-builder/SectionCard";
 import { useAiCredentials, type AiProvider } from "@/hooks/useAiCredentials";
@@ -67,6 +69,12 @@ export default function LLMTabView({ agent, onAgentChange }: LLMTabViewProps) {
   const { data: knowledgeBases = [] } = useKnowledgeBases();
   const modelOptions = MODELS_BY_PROVIDER[provider] ?? MODELS_BY_PROVIDER.openai;
   const selectedKbIds = agent.knowledgeBaseIds ?? [];
+
+  // Resolve in selection order so the chips on the right match the order the
+  // user added them, and drop any ids whose KB was since deleted.
+  const selectedKbs = selectedKbIds
+    .map((id) => knowledgeBases.find((kb) => kb.id === id))
+    .filter((kb): kb is (typeof knowledgeBases)[number] => Boolean(kb));
 
   function toggleKnowledgeBase(id: string) {
     const next = selectedKbIds.includes(id)
@@ -185,37 +193,56 @@ export default function LLMTabView({ agent, onAgentChange }: LLMTabViewProps) {
             </div>
           </div>
         </div>
-        <div className="field">
-          <span>Add knowledge base (Multi-select)</span>
-          {knowledgeBases.length === 0 ? (
-            <small style={{ color: "#94a3b8" }}>
-              No knowledge bases yet. Create one in the Knowledge Base section, then link it here.
-            </small>
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 4 }}>
-              {knowledgeBases.map((kb) => (
-                <label
-                  key={kb.id}
-                  style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={selectedKbIds.includes(kb.id)}
-                    onChange={() => toggleKnowledgeBase(kb.id)}
-                  />
-                  <span>{kb.name}</span>
-                  <span style={{ color: "#94a3b8" }}>· {kb.contentChars.toLocaleString()} chars</span>
-                </label>
-              ))}
+      </SectionCard>
+
+      <SectionCard title="Add knowledge base (Multi-select)">
+        {knowledgeBases.length === 0 ? (
+          <small style={{ color: "var(--text-muted)" }}>
+            No knowledge bases yet. Create one in the Knowledge Base section, then link it here.
+          </small>
+        ) : (
+          <div className="kb-multiselect">
+            <div className="kb-multiselect__picker">
+              <MultiSelect
+                values={selectedKbIds}
+                ariaLabel="Knowledge bases"
+                placeholder="Search and select knowledge bases"
+                emptyText="No knowledge bases"
+                options={knowledgeBases.map((kb) => ({
+                  value: kb.id,
+                  label: kb.name,
+                  hint: `${kb.contentChars.toLocaleString()} chars`
+                }))}
+                onChange={(ids) => onAgentChange({ knowledgeBaseIds: ids })}
+              />
+              <small style={{ color: "var(--text-muted)" }}>
+                {selectedKbIds.length > 0
+                  ? `${selectedKbIds.length} linked — their content is given to this agent on every call.`
+                  : "Pick one or more bases. Their content is given to this agent on every call."}
+              </small>
             </div>
-          )}
-          {selectedKbIds.length > 0 ? (
-            <small style={{ color: "#94a3b8", marginTop: 4 }}>
-              {selectedKbIds.length} knowledge base{selectedKbIds.length === 1 ? "" : "s"} linked — their
-              content is given to this agent on every call.
-            </small>
-          ) : null}
-        </div>
+            <div className="kb-multiselect__selected" aria-label="Selected knowledge bases">
+              {selectedKbs.length === 0 ? (
+                <span className="kb-multiselect__empty">No knowledge bases selected yet</span>
+              ) : (
+                selectedKbs.map((kb) => (
+                  <span key={kb.id} className="kb-chip">
+                    <span className="kb-chip__name">{kb.name}</span>
+                    <button
+                      type="button"
+                      className="kb-chip__remove"
+                      aria-label={`Remove ${kb.name}`}
+                      title={`Remove ${kb.name}`}
+                      onClick={() => toggleKnowledgeBase(kb.id)}
+                    >
+                      <X size={12} />
+                    </button>
+                  </span>
+                ))
+              )}
+            </div>
+          </div>
+        )}
       </SectionCard>
     </div>
   );

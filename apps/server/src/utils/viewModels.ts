@@ -1,6 +1,7 @@
 interface AgentEntity {
   id: string;
   name: string;
+  createdAt: Date;
   updatedAt: Date;
   conversationEngine: string;
   geminiModel: string;
@@ -256,6 +257,8 @@ export function mapAgent(agent: AgentEntity) {
   return {
     id: agent.id,
     name: agent.name,
+    // ISO string — frontend renders absolute date+time in the browser's locale.
+    createdAt: agent.createdAt.toISOString(),
     updatedAt: formatUpdatedAt(agent.updatedAt),
     conversationEngine: agent.conversationEngine as "pipeline" | "gemini-live",
     geminiModel: agent.geminiModel,

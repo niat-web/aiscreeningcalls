@@ -546,8 +546,11 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
   // refreshes it, so the agent simply keeps listening.
   // Trimmed from 1500/3000ms to cut the perceived reply delay (~0.5–1s faster
   // per turn). Going lower risks chopping slow speakers mid-answer.
+  // Incomplete window lowered 2000→1000ms so short answers ("Get me mentors")
+  // get the same fast reply as complete ones — at the cost of slightly higher
+  // risk of cutting in if a candidate pauses mid-thought on a short answer.
   const END_OF_TURN_SILENCE_MS = 1000;
-  const END_OF_TURN_SILENCE_INCOMPLETE_MS = 2000;
+  const END_OF_TURN_SILENCE_INCOMPLETE_MS = 1000;
   // Sarvam STT sends no mid-speech transcript, so its barge-in must fire on the
   // VAD speech-start event. Ignore speech-start within this window after the
   // agent's audio starts — that is when Sarvam's echo-phantom START_SPEECH

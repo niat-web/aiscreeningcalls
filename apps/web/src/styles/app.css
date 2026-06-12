@@ -1076,6 +1076,13 @@
   max-height: 320px;
 }
 
+/* Drop-up variant: when there isn't room below the trigger, the MultiSelect
+   flips the popover above it (toggled from JS via getBoundingClientRect). */
+.combobox__popover--up {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
 .combobox__search {
   display: flex;
   align-items: center;
@@ -1181,6 +1188,87 @@
   text-align: center;
   font-size: 12px;
   color: #94a3b8;
+}
+
+/* ─── Knowledge-base multi-select (LLM tab) ────────────────────────────────
+   Left column = searchable dropdown (reuses .combobox styles), right column =
+   chips for the currently selected bases, each removable. Stacks on narrow. */
+.kb-multiselect {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 720px) {
+  .kb-multiselect {
+    grid-template-columns: 1fr;
+  }
+}
+
+.kb-multiselect__picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.kb-multiselect__selected {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 8px;
+  min-height: 44px;
+  padding: 9px 10px;
+  border: 1px dashed var(--card-border);
+  border-radius: 10px;
+  background: var(--slate-soft);
+}
+
+.kb-multiselect__empty {
+  align-self: center;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.kb-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 5px 4px 11px;
+  background: var(--blue-soft);
+  border: 1px solid var(--blue);
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--blue);
+}
+
+.kb-chip__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kb-chip__remove {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--blue);
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.kb-chip__remove:hover {
+  background: var(--blue);
+  color: #ffffff;
 }
 
 /* ─── Skeleton loader ──────────────────────────────────────────────────── */
@@ -6094,9 +6182,26 @@ button.settings-nav__item {
 }
 
 .ab-list__item-provider {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 1px;
   font-size: 11px;
   color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.ab-list__item-provider-name {
+  flex-shrink: 0;
   text-transform: capitalize;
+}
+
+/* Created date — pushed to the right edge of the row, not capitalized. */
+.ab-list__item-date {
+  margin-left: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 /* Summary card (top center) */

@@ -31,6 +31,7 @@ export type ConversationEngine = "pipeline" | "gemini-live" | "announcement";
 export interface AgentRecord {
   id: string;
   name: string;
+  createdAt: string;
   updatedAt: string;
   conversationEngine: ConversationEngine;
   geminiModel: string;

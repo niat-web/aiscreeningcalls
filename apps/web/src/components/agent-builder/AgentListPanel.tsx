@@ -183,6 +183,13 @@ export function AgentListPanel() {
         ) : null}
         {filteredAgents.map((agent) => {
           const active = location.pathname.includes(agent.id) || (location.pathname === "/agents" && agent.id === agents[0]?.id);
+          const createdLabel = agent.createdAt
+            ? new Date(agent.createdAt).toLocaleDateString("en-IN", {
+                day: "2-digit",
+                month: "short",
+                year: "numeric"
+              })
+            : "";
           return (
             <Link
               key={agent.id}
@@ -194,7 +201,12 @@ export function AgentListPanel() {
               </div>
               <div className="ab-list__item-info">
                 <div className="ab-list__item-name">{agent.name}</div>
-                <div className="ab-list__item-provider">{agent.telephonyProvider}</div>
+                <div className="ab-list__item-provider">
+                  <span className="ab-list__item-provider-name">{agent.telephonyProvider}</span>
+                  {createdLabel ? (
+                    <span className="ab-list__item-date">{createdLabel}</span>
+                  ) : null}
+                </div>
               </div>
               <button
                 type="button"
