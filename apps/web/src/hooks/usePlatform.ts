@@ -37,6 +37,7 @@ export interface OrgStatsRow extends PlatformOrg {
     avgCallDurationSeconds: number;
     completionRate: number;
   };
+  ratingsGenerated: number;
 }
 
 /** Cross-org executive stats over a time range (Org Stats report page). */

@@ -5116,7 +5116,7 @@ button.settings-nav__item {
 
 /* Org Stats executive report - 21 columns, scrolls horizontally inside the card. */
 .data-table--org-stats {
-  min-width: 2620px;
+  min-width: 2740px;
   padding: 0 18px;
 }
 
@@ -5124,7 +5124,7 @@ button.settings-nav__item {
 .data-table--org-stats .data-table__row {
   grid-template-columns:
     1.8fr 0.8fr 0.85fr 0.75fr 0.9fr 0.9fr 0.85fr 0.85fr 1.1fr 0.7fr
-    0.8fr 0.8fr 0.7fr 0.7fr 0.7fr 0.7fr 0.95fr 0.8fr 0.9fr 0.8fr 0.9fr;
+    0.8fr 0.8fr 0.7fr 0.7fr 0.7fr 0.7fr 0.95fr 0.8fr 0.9fr 0.8fr 0.8fr 0.9fr;
   gap: 10px;
   align-items: center;
 }

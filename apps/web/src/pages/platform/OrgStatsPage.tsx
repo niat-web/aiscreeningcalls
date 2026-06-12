@@ -140,6 +140,7 @@ export default function OrgStatsPage() {
       "Mins Duration",
       "Avg Call Duration",
       "Completion Rate (%)",
+      "Ratings Generated",
       "Created"
     ];
     const grid: string[][] = [headers];
@@ -169,6 +170,7 @@ export default function OrgStatsPage() {
         String(r.calls.billedMinutes),
         fmtDuration(r.calls.avgCallDurationSeconds),
         String(r.calls.completionRate),
+        String(r.ratingsGenerated),
         new Date(r.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
       ]);
     }
@@ -310,6 +312,7 @@ export default function OrgStatsPage() {
               <span>Mins Duration</span>
               <span>Avg Duration</span>
               <span>Completion</span>
+              <span>Ratings</span>
               <span>Created</span>
             </div>
             {filtered.map((r: OrgStatsRow) => (
@@ -366,6 +369,7 @@ export default function OrgStatsPage() {
                 <span className="plat-cell-usage" data-state={r.calls.completionRate >= 80 ? "ok" : r.calls.completionRate >= 50 ? "near" : "full"}>
                   <strong>{r.calls.completionRate}%</strong>
                 </span>
+                <span className="plat-cell-num">{r.ratingsGenerated.toLocaleString("en-IN")}</span>
                 <span style={{ whiteSpace: "nowrap", color: "var(--text-muted)", fontSize: 12 }}>
                   {new Date(r.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
                 </span>

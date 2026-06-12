@@ -139,7 +139,7 @@ platformRoutes.get(
         ? { start: new Date(0), end: new Date() }
         : istRangeForPeriod(rangeParam as UsagePeriod, startQ, endQ);
 
-    const [orgs, rangeGroups, monthGroups, admins, oneWayAgentGroups] = await Promise.all([
+    const [orgs, rangeGroups, monthGroups, admins, oneWayAgentGroups, ratingGroups] = await Promise.all([
       prisma.organization.findMany({
         orderBy: { createdAt: "desc" },
         include: { _count: { select: { users: true, agents: true } } }
@@ -168,11 +168,20 @@ platformRoutes.get(
         by: ["organizationId"],
         where: { conversationEngine: "announcement" },
         _count: { _all: true }
+      }),
+      // Ratings generated within the selected window (CallRating.generatedAt).
+      prisma.callRating.groupBy({
+        by: ["organizationId"],
+        where: { generatedAt: { gte: start, lt: end } },
+        _count: { _all: true }
       })
     ]);
 
     const oneWayByOrg = new Map<string, number>();
     for (const g of oneWayAgentGroups) oneWayByOrg.set(g.organizationId, g._count._all);
+
+    const ratingsByOrg = new Map<string, number>();
+    for (const g of ratingGroups) ratingsByOrg.set(g.organizationId, g._count._all);
 
     const primaryAdminByOrg = new Map<string, { name: string; email: string }>();
     for (const admin of admins) {
@@ -240,7 +249,8 @@ platformRoutes.get(
           billedMinutes,
           avgCallDurationSeconds: agg.total === 0 ? 0 : Math.round(agg.durationSeconds / agg.total),
           completionRate: agg.total === 0 ? 0 : Math.round((agg.success / agg.total) * 100)
-        }
+        },
+        ratingsGenerated: ratingsByOrg.get(org.id) ?? 0
       };
     });
 
