@@ -6,7 +6,7 @@ import { createMediaBridgeServer, prewarmWelcomeAudio } from "./websocket/MediaB
 import { mountNotificationHub } from "./websocket/NotificationHub.js";
 import { GeminiService } from "./services/llm/GeminiService.js";
 import { prisma } from "./db/prisma.js";
-import { ensurePlatformAiCredentials, getPlatformOrgId } from "./services/credentials/EnvCredentialSeeder.js";
+import { getPlatformOrgId } from "./services/credentials/EnvCredentialSeeder.js";
 import { ensureSystemRatingTemplates } from "./services/ratingTemplate/RatingTemplateSeeder.js";
 import { correctMisclassifiedSilenceTimeouts } from "./workers/ratingWorker.js";
 import { startCampaignScheduler } from "./workers/campaignScheduler.js";
@@ -252,10 +252,6 @@ async function backfillOutboundNumbers(): Promise<void> {
 
 server.listen(env.PORT, async () => {
   console.log(`Server running on ${env.SERVER_URL}`);
-  // Bootstrap the platform org's central AI credentials from env (idempotent).
-  await ensurePlatformAiCredentials().catch((err) =>
-    console.error("[boot] AI credential bootstrap error:", err.message)
-  );
   // Seed the five system rating templates at the platform org (idempotent).
   await ensureSystemRatingTemplates().catch((err) =>
     console.error("[boot] Rating template seed error:", err.message)

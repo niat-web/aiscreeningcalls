@@ -4,17 +4,17 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import type { Response } from "express";
 import { encryptJson, decryptJson } from "../utils/crypto.js";
 import { maskSecret } from "../utils/viewModels.js";
-import { ensurePlatformAiCredentials, getPlatformOrgId } from "../services/credentials/EnvCredentialSeeder.js";
+import { getPlatformOrgId } from "../services/credentials/EnvCredentialSeeder.js";
 
 export const aiCredentialRoutes = Router();
 
 /**
  * AI credentials are CENTRAL — owned by the platform organization (the
- * founding super-admin's org) and shared by every organization. This resolves
- * that org, bootstrapping it from env on first use.
+ * founding super-admin's org) and shared by every organization. Credentials
+ * are managed entirely from the AI Services UI (no env auto-seeding); this just
+ * resolves the platform org.
  */
 async function resolvePlatformOrgId(): Promise<string | null> {
-  await ensurePlatformAiCredentials();
   return getPlatformOrgId();
 }
 
