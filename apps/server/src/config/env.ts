@@ -71,6 +71,23 @@ const envSchema = z.object({
   // the agent starts talking over a candidate who paused mid-thought.
   TURN_SILENCE_COMPLETE_MS: z.coerce.number().int().default(400),
   TURN_SILENCE_INCOMPLETE_MS: z.coerce.number().int().default(900),
+  // ─── Strict barge-in (Sarvam) ────────────────────────────────────────────
+  // Sarvam emits no interim words, so a barge-in fires on its VAD speech-start.
+  // A speech-start WITHIN this window after the agent's first audio is treated
+  // as the agent's own echo looping down the phone line and ignored; a real
+  // interruption AFTER it instantly kills the agent's voice. Lower = stricter,
+  // faster barge-in, but a too-low value risks the agent cutting ITSELF off on
+  // echo. 1500 was very conservative; 600 stops the agent ~0.9s sooner while
+  // still filtering the echo burst (which fires in the first ~0.1s). Hot-dial
+  // via Fly secret on a live test: raise to 900/1200 if the agent talks over
+  // itself, lower to 400 if it still feels slow to stop.
+  SARVAM_BARGE_PROTECT_MS: z.coerce.number().int().default(600),
+  // Minimum word count for a transcript heard WHILE the agent is speaking to
+  // count as a real barge-in (vs an STT phantom). 1 = strictest: any single
+  // word ("Hello", "stop", "wait") aborts the agent. Echo words are still
+  // filtered separately by agent-echo word-overlap matching. Raise to 2 if
+  // phantom single words start cutting the agent off.
+  BARGE_MIN_WORDS: z.coerce.number().int().default(1),
   // Google service-account JSON (Sheets + Drive API enabled) used to create the
   // "Export to Sheet" spreadsheets from the Ratings page.
   GOOGLE_SERVICE_ACCOUNT_JSON: z.string().optional(),

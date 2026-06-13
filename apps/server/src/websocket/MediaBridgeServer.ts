@@ -584,8 +584,10 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
   // Sarvam STT sends no mid-speech transcript, so its barge-in must fire on the
   // VAD speech-start event. Ignore speech-start within this window after the
   // agent's audio starts — that is when Sarvam's echo-phantom START_SPEECH
-  // fires (~0.8-1.3s in). A real interruption after the window aborts the agent.
-  const SARVAM_BARGE_PROTECT_MS = 1500;
+  // fires. A real interruption after the window aborts the agent. Env-tunable
+  // (SARVAM_BARGE_PROTECT_MS) so the barge-in strictness can be dialed per
+  // deploy without a code change — lower for stricter/faster barge-in.
+  const SARVAM_BARGE_PROTECT_MS = env.SARVAM_BARGE_PROTECT_MS;
   // Sarvam sends no interim words, so a candidate who pauses then RESUMES
   // mid-answer is invisible to the silence timer. While Sarvam's VAD reports
   // they are speaking again, hold the turn — capped so a stuck speech-start
@@ -1730,11 +1732,14 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
         log(`[MediaBridge] Within ${INTERRUPT_LOCKOUT_MS}ms of first audio — ignoring as echo`);
         return;
       }
-      // Mechanical noise floor: single-word transcripts during agent speech
-      // are overwhelmingly STT phantoms. Require ≥2 words to barge in.
+      // Mechanical noise floor: very short transcripts during agent speech can
+      // be STT phantoms. The minimum word count is env-tunable (BARGE_MIN_WORDS)
+      // — 1 = strictest (any single word aborts the agent). Agent-echo words are
+      // already filtered above by isLikelyAgentEcho, so this only gates genuine
+      // (non-echo) speech.
       const wc = countWords(text);
-      if (wc < 2) {
-        log(`[MediaBridge] Sub-2-word transcript during speaking ("${text}") — phantom, not barging`);
+      if (wc < env.BARGE_MIN_WORDS) {
+        log(`[MediaBridge] Sub-${env.BARGE_MIN_WORDS}-word transcript during speaking ("${text}") — phantom, not barging`);
         return;
       }
       // Continuation vs. true barge-in: if the candidate speaks within
