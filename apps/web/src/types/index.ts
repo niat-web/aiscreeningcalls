@@ -306,11 +306,8 @@ export interface GeminiSettings {
 export interface SettingsRecord {
   providers: ProviderSettings;
   aiServices: {
-    openai: ServiceSettings;
     gemini: GeminiSettings;
     cartesia: CartesiaSettings;
-    deepgram: ServiceSettings;
-    elevenlabs: ServiceSettings;
   };
   storage: StorageSettings;
   team: TeamMember[];

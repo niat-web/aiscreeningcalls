@@ -1,27 +1,20 @@
 import type { Server } from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
 import { CallSessionStore } from "./CallSessionStore.js";
-import { DeepgramService } from "../services/stt/DeepgramService.js";
 import { CartesiaSttService } from "../services/stt/CartesiaSttService.js";
 import { SarvamSttService } from "../services/stt/SarvamSttService.js";
-import { OpenAIService } from "../services/llm/OpenAIService.js";
-import { GroqService } from "../services/llm/GroqService.js";
-import { CerebrasService } from "../services/llm/CerebrasService.js";
 import { GeminiService } from "../services/llm/GeminiService.js";
-import { ElevenLabsService } from "../services/tts/ElevenLabsService.js";
 import { CartesiaTtsService, CartesiaTtsSession, cartesiaLanguageCode } from "../services/tts/CartesiaTtsService.js";
 import { SarvamTtsService } from "../services/tts/SarvamTtsService.js";
 import { buildKnowledgeBaseBlock } from "../services/knowledgeBase/knowledgeBasePrompt.js";
-import { GeminiLiveService } from "../services/gemini/GeminiLiveService.js";
 import { AnalyticsService } from "../services/analytics/AnalyticsService.js";
 import { prisma } from "../db/prisma.js";
 import { env } from "../config/env.js";
-import type { ConversationMessage } from "../services/llm/OpenAIService.js";
+import type { ConversationMessage } from "../services/llm/types.js";
 import {
   resolveLlmCredential,
   resolveSttCredential,
   resolveTtsCredential,
-  resolveGeminiCredential,
   type ResolvedCredential
 } from "../services/credentials/CredentialResolver.js";
 import { verifyMediaToken } from "../utils/mediaToken.js";
@@ -48,14 +41,9 @@ const log: (...args: unknown[]) => void = BRIDGE_VERBOSE
 const convo = (...args: unknown[]) => console.log(...args);
 
 const sessionStore = new CallSessionStore();
-const deepgramService = new DeepgramService();
 const cartesiaSttService = new CartesiaSttService();
 const sarvamSttService = new SarvamSttService();
-const openaiService = new OpenAIService();
-const groqService = new GroqService();
-const cerebrasService = new CerebrasService();
 const geminiLlmService = new GeminiService();
-const elevenLabsService = new ElevenLabsService();
 const cartesiaTtsService = new CartesiaTtsService();
 const sarvamTtsService = new SarvamTtsService();
 const analyticsService = new AnalyticsService();
@@ -148,28 +136,20 @@ interface AgentConfig {
 
 interface ResolvedCredentials {
   llm: ResolvedCredential;
-  llmProvider: "openai" | "groq" | "cerebras" | "gemini";
+  llmProvider: "gemini";
   stt: ResolvedCredential;
   tts: ResolvedCredential;
-  gemini: ResolvedCredential;
 }
 
 async function resolveCredentialsForAgent(agent: AgentConfig): Promise<ResolvedCredentials> {
-  const llmProvider: "openai" | "groq" | "cerebras" | "gemini" =
-    agent.llmProvider === "groq"
-      ? "groq"
-      : agent.llmProvider === "cerebras"
-        ? "cerebras"
-        : agent.llmProvider === "gemini"
-          ? "gemini"
-          : "openai";
-  const [llm, stt, tts, gemini] = await Promise.all([
+  // Gemini is the only supported LLM provider.
+  const llmProvider = "gemini" as const;
+  const [llm, stt, tts] = await Promise.all([
     resolveLlmCredential(agent.organizationId, llmProvider, agent.llmCredentialId),
     resolveSttCredential(agent.organizationId, agent.sttProvider, agent.sttCredentialId),
-    resolveTtsCredential(agent.organizationId, agent.ttsProvider, agent.ttsCredentialId),
-    resolveGeminiCredential(agent.organizationId, agent.geminiCredentialId)
+    resolveTtsCredential(agent.organizationId, agent.ttsProvider, agent.ttsCredentialId)
   ]);
-  return { llm, llmProvider, stt, tts, gemini };
+  return { llm, llmProvider, stt, tts };
 }
 
 // Synthesize the welcome audio while the candidate's phone is ringing so the
@@ -441,12 +421,6 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
         `tts=${agent.ttsProvider}/${agent.ttsModel} ` +
         `creds: llm=${c.llm.source} stt=${c.stt.source} tts=${c.tts.source}`
       );
-      if (c.llmProvider === "groq" && /70b/i.test(agent.llmModel)) {
-        console.warn(
-          `[MediaBridge] CONFIG NOTE: Using Groq ${agent.llmModel} — high quality but ~3x slower first-token ` +
-          `than llama-3.1-8b-instant. Switch in the agent's LLM config if response latency is the priority.`
-        );
-      }
     })
     .catch((err) => {
       console.error("[MediaBridge] Credential resolution failed:", (err as Error).message);
@@ -460,17 +434,6 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
       `(1.0=normal, 0.7=medium-slow, 0.5=very slow, 1.3=fast). ` +
       `Cartesia internally clamps the equivalent slider to [-1, +1].`
     );
-  }
-
-  if (agent.conversationEngine === "gemini-live") {
-    await credsReady;
-    if (!credsResolved) {
-      console.error("[MediaBridge] Cannot start gemini-live engine — credential resolution failed");
-      ws.close(1011, "Credential error");
-      return;
-    }
-    handleGeminiSession(ws, callId, agent, creds);
-    return;
   }
 
   // Announcement agents play the welcome message once and then the call ends —
@@ -846,7 +809,8 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
             }
           }
         }
-      } else if (agent.ttsProvider === "sarvam") {
+      } else {
+        // Sarvam is the only non-Cartesia TTS provider now (ElevenLabs removed).
         log(`[MediaBridge] TTS REST (sarvam): "${text.slice(0, 60)}${text.length > 60 ? "…" : ""}"`);
         const audio = await sarvamTtsService.synthesize(text, {
           apiKey: creds.tts.apiKey,
@@ -855,18 +819,6 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
           speedRate: agent.ttsSpeedRate,
           sampleRate: agent.ttsSampleRate,
           language: sarvamLangCode(agent.language)
-        });
-        if (audio && !abortSignal.aborted) onChunk(audio);
-      } else {
-        log(`[MediaBridge] TTS REST (elevenlabs): "${text.slice(0, 60)}${text.length > 60 ? "…" : ""}"`);
-        const audio = await elevenLabsService.synthesize(text, {
-          voiceId,
-          modelId: agent.ttsModel,
-          apiKey: creds.tts.apiKey,
-          stability: agent.ttsStability,
-          similarityBoost: agent.ttsSimilarityBoost,
-          styleExaggeration: agent.ttsStyleExaggeration,
-          speedRate: agent.ttsSpeedRate
         });
         if (audio && !abortSignal.aborted) onChunk(audio);
       }
@@ -1248,14 +1200,7 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
           ? conversationHistory.slice(-HISTORY_WINDOW)
           : conversationHistory;
 
-      const llmService =
-        creds.llmProvider === "groq"
-          ? groqService
-          : creds.llmProvider === "cerebras"
-            ? cerebrasService
-            : creds.llmProvider === "gemini"
-              ? geminiLlmService
-              : openaiService;
+      const llmService = geminiLlmService;
 
       log(`[MediaBridge] LLM stream start (${creds.llmProvider}/${agent.llmModel})`);
       convo(
@@ -1344,9 +1289,6 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
       // candidate heard as an extra ~5s of dead air. 5s is still well below
       // the candidate's perception threshold for a "broken" agent.
       const STALL_DEADLINE_BY_PROVIDER: Record<string, number> = {
-        groq: 6000,
-        cerebras: 1500,
-        openai: 2500,
         gemini: 5000
       };
       const STALL_DEADLINE_MS =
@@ -1899,7 +1841,8 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
         handleUtteranceEnd,
         handleSpeechStarted
       );
-    } else if (agent.sttProvider === "cartesia") {
+    } else {
+      // Cartesia is the only non-Sarvam STT provider now (Deepgram removed).
       sttWs = cartesiaSttService.startStreamingSession(
         creds.stt.apiKey,
         agent.sttModel,
@@ -1917,28 +1860,6 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
             scheduleSttReconnect();
           }
         }
-      );
-    } else {
-      sttWs = deepgramService.startStreamingSession(
-        creds.stt.apiKey,
-        agent.sttModel,
-        (transcript, isFinal, speechFinal) => {
-          // Track interim + final words so the 1.5s silence window is anchored
-          // on real speech, not on noisy VAD events.
-          noteVoiceActivity(transcript);
-          if (isFinal || speechFinal) {
-            handleTranscriptFragment(transcript, { isFinal, speechFinal });
-          }
-        },
-        (err) => console.error("[MediaBridge] Deepgram error:", err.message),
-        () => {
-          if (!isClosed) {
-            scheduleSttReconnect();
-          }
-        },
-        Math.max(100, agent.endpointingMs),
-        handleUtteranceEnd,
-        handleSpeechStarted
       );
     }
   }
@@ -2049,9 +1970,8 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     }
 
     if (sttWs && sttWs.readyState === WebSocket.OPEN) {
-      if (agent.sttProvider === "cartesia") cartesiaSttService.close(sttWs);
-      else if (agent.sttProvider === "sarvam") sarvamSttService.close(sttWs);
-      else deepgramService.close(sttWs);
+      if (agent.sttProvider === "sarvam") sarvamSttService.close(sttWs);
+      else cartesiaSttService.close(sttWs);
     }
 
     if (ws.readyState === WebSocket.OPEN) {
@@ -2092,9 +2012,8 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
       if (sttWs) {
         const buf = raw as Buffer;
         sttBytesForwarded += buf.length;
-        if (agent.sttProvider === "cartesia") cartesiaSttService.sendAudio(sttWs, buf);
-        else if (agent.sttProvider === "sarvam") sarvamSttService.sendAudio(sttWs, buf);
-        else deepgramService.sendAudio(sttWs, buf);
+        if (agent.sttProvider === "sarvam") sarvamSttService.sendAudio(sttWs, buf);
+        else cartesiaSttService.sendAudio(sttWs, buf);
       }
       return;
     }
@@ -2137,9 +2056,8 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
             recorder?.pushCandidate(audioChunk);
             if (sttWs) {
               sttBytesForwarded += audioChunk.length;
-              if (agent.sttProvider === "cartesia") cartesiaSttService.sendAudio(sttWs, audioChunk);
-              else if (agent.sttProvider === "sarvam") sarvamSttService.sendAudio(sttWs, audioChunk);
-              else deepgramService.sendAudio(sttWs, audioChunk);
+              if (agent.sttProvider === "sarvam") sarvamSttService.sendAudio(sttWs, audioChunk);
+              else cartesiaSttService.sendAudio(sttWs, audioChunk);
             }
           }
           if (plivoMediaEventsReceived % 500 === 0) {
@@ -2183,184 +2101,6 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
   });
   ws.on("error", (err) => {
     console.error(`[MediaBridge] Plivo WebSocket error:`, err.message);
-    void endCall("error");
-  });
-}
-
-// Gemini-Live engine: speech-to-speech path, bypasses the STT/LLM/TTS pipeline.
-function handleGeminiSession(
-  ws: WebSocket,
-  callId: string,
-  agent: AgentConfig,
-  creds: ResolvedCredentials
-): void {
-  const geminiApiKey = creds.gemini.apiKey;
-  if (!geminiApiKey) {
-    console.error("[MediaBridge] Gemini API key not set — cannot use gemini-live engine");
-    ws.close(1008, "Gemini API key not configured");
-    return;
-  }
-
-  const gemini = new GeminiLiveService();
-  let isClosed = false;
-  let streamSid = "";
-  let sequenceNumber = 0;
-  let silenceTimer: ReturnType<typeof setTimeout> | null = null;
-  let callTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
-  const transcriptParts: Array<{ speaker: string; text: string }> = [];
-
-  function resetSilenceTimer(): void {
-    if (!agent.hangupOnSilence) return;
-    if (silenceTimer) clearTimeout(silenceTimer);
-    silenceTimer = setTimeout(() => {
-      if (!isClosed) void endCall("silence-timeout");
-    }, agent.hangupOnSilenceSeconds * 1000);
-  }
-
-  async function endCall(reason: string): Promise<void> {
-    if (isClosed) return;
-    isClosed = true;
-    if (silenceTimer) clearTimeout(silenceTimer);
-    if (callTimeoutTimer) clearTimeout(callTimeoutTimer);
-    gemini.close();
-    if (ws.readyState === WebSocket.OPEN) {
-      ws.close(1000, "Call ended");
-    }
-    sessionStore.remove(callId);
-    await finalizeCallRecord(callId, reason, agent);
-  }
-
-  gemini.connect(
-    {
-      apiKey: geminiApiKey,
-      model: agent.geminiModel || "gemini-2.0-flash-live-001",
-      systemPrompt: agent.systemPrompt,
-      voice: agent.geminiVoice || "Kore"
-    },
-    {
-      onAudioChunk: (mulawChunk) => {
-        if (!isClosed && ws.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({
-            event: "playAudio",
-            media: {
-              contentType: "audio/x-mulaw",
-              sampleRate: 8000,
-              payload: mulawChunk.toString("base64")
-            }
-          }));
-        }
-        resetSilenceTimer();
-      },
-      onTranscript: (text, role) => {
-        if (!text.trim()) return;
-        sequenceNumber++;
-        const speaker = role === "assistant" ? "assistant" : "user";
-        // Candidate speech resets the silence timer (agent audio also resets it
-        // in onAudioChunk), so we only hang up on genuine dead air from BOTH
-        // sides — never while the candidate is actually talking.
-        if (speaker === "user") resetSilenceTimer();
-        transcriptParts.push({ speaker, text });
-        void prisma.callTurn.create({
-          data: { callId, speaker, sequence: sequenceNumber, text }
-        }).catch((err) => console.error("[GeminiLive] Failed to save turn:", (err as Error).message));
-        sessionStore.append(callId, `${speaker === "assistant" ? "Agent" : "Candidate"}: ${text}`);
-      },
-      onInterrupted: () => {
-        log(`[GeminiLive] User interrupted agent for call ${callId}`);
-        if (!isClosed && ws.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({ event: "clearAudio", streamId: streamSid }));
-        }
-      },
-      onError: (err) => {
-        console.error(`[GeminiLive] Error for call ${callId}:`, err.message);
-        void endCall("error");
-      },
-      onClose: () => {
-        log(`[GeminiLive] Connection closed for call ${callId}`);
-        if (!isClosed) void endCall("completed");
-      }
-    }
-  );
-
-  if (agent.callTimeoutSeconds > 0) {
-    callTimeoutTimer = setTimeout(() => {
-      void endCall("timeout");
-    }, agent.callTimeoutSeconds * 1000);
-  }
-
-  let welcomeSent = false;
-  let audioChunkCount = 0;
-
-  ws.on("message", (raw, isBinary) => {
-    if (isBinary) {
-      gemini.sendAudio(raw as Buffer);
-      audioChunkCount++;
-      if (audioChunkCount === 1) log(`[GeminiLive] First binary audio chunk forwarded to Gemini`);
-      return;
-    }
-
-    try {
-      const msg = JSON.parse(raw.toString()) as PlivoMediaMessage;
-
-      switch (msg.event) {
-        case "connected":
-        case "start":
-          streamSid = msg.start?.streamSid
-            ?? (msg as unknown as Record<string, unknown>).streamId as string
-            ?? msg.streamSid ?? "";
-          sessionStore.setStreamSid(callId, streamSid);
-          log(`[GeminiLive] Plivo ${msg.event} event, stream: ${streamSid}`);
-          resetSilenceTimer();
-          break;
-
-        case "media":
-          if (!welcomeSent) {
-            welcomeSent = true;
-            streamSid = (msg as unknown as Record<string, unknown>).streamId as string
-              ?? msg.streamSid ?? streamSid;
-            if (!streamSid) sessionStore.setStreamSid(callId, streamSid);
-            log(`[GeminiLive] First media received for call ${callId}, sending welcome...`);
-
-            const sendWelcome = () => {
-              if (!gemini.isConnected) {
-                setTimeout(sendWelcome, 200);
-                return;
-              }
-              if (agent.welcomeMessage.trim()) {
-                log(`[GeminiLive] Sending welcome text to Gemini`);
-                gemini.sendText(
-                  `Start the conversation now by saying exactly: "${agent.welcomeMessage}"`
-                );
-              }
-            };
-            setTimeout(sendWelcome, 300);
-            resetSilenceTimer();
-          }
-
-          if (msg.media?.payload) {
-            const audioChunk = Buffer.from(msg.media.payload, "base64");
-            gemini.sendAudio(audioChunk);
-            audioChunkCount++;
-            if (audioChunkCount === 1) log(`[GeminiLive] First media audio chunk forwarded to Gemini`);
-          }
-          break;
-
-        case "stop":
-          log(`[GeminiLive] Plivo stop event for call ${callId}`);
-          void endCall("completed");
-          break;
-
-        default:
-          break;
-      }
-    } catch (err) {
-      console.error("[GeminiLive] message parse error:", (err as Error).message);
-    }
-  });
-
-  ws.on("close", () => { void endCall("disconnected"); });
-  ws.on("error", (err) => {
-    console.error("[GeminiLive] WebSocket error:", err.message);
     void endCall("error");
   });
 }
@@ -2437,10 +2177,10 @@ async function finalizeCallRecord(callId: string, reason: string, agent: AgentCo
 
     if (transcriptText.trim()) {
       if (agent.summarizationEnabled) {
-        summaryText = await analyticsService.buildSummary(transcriptText, agent.name);
+        summaryText = await analyticsService.buildSummary(agent.organizationId, transcriptText, agent.name);
       }
       if (agent.extractionEnabled && agent.extractionPrompt) {
-        extractedDataJson = await analyticsService.extractData(transcriptText, agent.extractionPrompt);
+        extractedDataJson = await analyticsService.extractData(agent.organizationId, transcriptText, agent.extractionPrompt);
       }
     }
 

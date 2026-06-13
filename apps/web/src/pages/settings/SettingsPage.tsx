@@ -15,8 +15,7 @@ import { Select } from "@/components/ui/Select";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import {
-  useSettings, useSaveOpenAI, useSaveGemini, useSaveCartesia,
-  useSaveDeepgram, useSaveElevenLabs, useSaveStorage,
+  useSettings, useSaveGemini, useSaveCartesia, useSaveStorage,
   useTestAI, useTestStorage, useAgentUsage, type UsagePeriod
 } from "@/hooks/useSettings";
 import { useVoices, useCreateVoice, useUpdateVoice, useDeleteVoice, type VoiceRecord } from "@/hooks/useVoices";
@@ -88,8 +87,6 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
   const deleteVoice = useDeleteVoice();
 
   // AI state
-  const [openaiKey, setOpenaiKey] = useState("");
-  const [openaiModel, setOpenaiModel] = useState("");
   const [geminiKey, setGeminiKey] = useState("");
   const [geminiModel, setGeminiModel] = useState("");
   const [geminiVoice, setGeminiVoice] = useState("");
@@ -97,10 +94,6 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
   const [cartesiaVoice, setCartesiaVoice] = useState("");
   const [cartesiaStt, setCartesiaStt] = useState("");
   const [cartesiaTts, setCartesiaTts] = useState("");
-  const [deepgramKey, setDeepgramKey] = useState("");
-  const [deepgramModel, setDeepgramModel] = useState("");
-  const [elevenKey, setElevenKey] = useState("");
-  const [elevenModel, setElevenModel] = useState("");
 
   // Storage state
   const [awsKeyId, setAwsKeyId] = useState("");
@@ -123,7 +116,7 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
   const [pendingVoiceDelete, setPendingVoiceDelete] = useState<VoiceRecord | null>(null);
 
   // Voice Library filter tabs
-  const [voiceTab, setVoiceTab] = useState<"sarvam" | "cartesia" | "elevenlabs">("sarvam");
+  const [voiceTab, setVoiceTab] = useState<"sarvam" | "cartesia">("sarvam");
   const [voiceLangFilter, setVoiceLangFilter] = useState<string>("all");
   const [voiceModelFilter, setVoiceModelFilter] = useState<"all" | "bulbul:v2" | "bulbul:v3">("all");
 
@@ -179,11 +172,8 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
   }
 
   // Mutations
-  const saveOpenAI = useSaveOpenAI();
   const saveGemini = useSaveGemini();
   const saveCartesia = useSaveCartesia();
-  const saveDeepgram = useSaveDeepgram();
-  const saveElevenLabs = useSaveElevenLabs();
   const saveStorage = useSaveStorage();
   const testAI = useTestAI();
   const testStorage = useTestStorage();
@@ -191,8 +181,6 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
   // Hydrate from server data
   useEffect(() => {
     if (!data) return;
-    setOpenaiKey(data.aiServices.openai.apiKey);
-    setOpenaiModel(data.aiServices.openai.defaultModel);
     setGeminiKey(data.aiServices.gemini?.apiKey ?? "");
     setGeminiModel(data.aiServices.gemini?.defaultModel ?? "gemini-2.0-flash-live-001");
     setGeminiVoice(data.aiServices.gemini?.defaultVoice ?? "Kore");
@@ -200,10 +188,6 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
     setCartesiaVoice(data.aiServices.cartesia?.defaultVoiceId ?? "");
     setCartesiaStt(data.aiServices.cartesia?.sttModel ?? "ink-whisper");
     setCartesiaTts(data.aiServices.cartesia?.ttsModel ?? "sonic-2");
-    setDeepgramKey(data.aiServices.deepgram.apiKey);
-    setDeepgramModel(data.aiServices.deepgram.defaultModel);
-    setElevenKey(data.aiServices.elevenlabs.apiKey);
-    setElevenModel(data.aiServices.elevenlabs.defaultModel);
     setAwsKeyId(data.storage.accessKeyId);
     setAwsSecret(data.storage.secretAccessKey);
     setAwsRegion(data.storage.region);
@@ -410,8 +394,6 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
                       placeholder={
                         vProvider === "sarvam"
                           ? "e.g. ritu, anushka, meera (lowercase)"
-                          : vProvider === "elevenlabs"
-                          ? "e.g. 21m00Tcm4TlvDq8ikWAM"
                           : "e.g. faf0731e-dfb9-4cfc-8119-..."
                       }
                       value={vId}
@@ -421,7 +403,6 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
                   <label className="field"><span>Provider</span>
                     <Select value={vProvider} onChange={(e) => setVProvider(e.target.value)} disabled={!!editingVoiceId}>
                       <option value="cartesia">Cartesia</option>
-                      <option value="elevenlabs">ElevenLabs</option>
                       <option value="sarvam">Sarvam</option>
                     </Select>
                     {editingVoiceId && <small style={{ color: "var(--text-muted)", fontSize: 11 }}>Provider can't be changed when editing.</small>}
@@ -464,10 +445,9 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
 
             {/* Provider tabs */}
             {(() => {
-              const providerTabs: Array<{ id: "sarvam" | "cartesia" | "elevenlabs"; label: string }> = [
+              const providerTabs: Array<{ id: "sarvam" | "cartesia"; label: string }> = [
                 { id: "sarvam", label: "Sarvam" },
-                { id: "cartesia", label: "Cartesia" },
-                { id: "elevenlabs", label: "ElevenLabs" }
+                { id: "cartesia", label: "Cartesia" }
               ];
               const providerCounts: Record<string, number> = voices.reduce((acc, v) => {
                 acc[v.provider] = (acc[v.provider] ?? 0) + 1;

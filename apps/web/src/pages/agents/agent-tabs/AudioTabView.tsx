@@ -25,26 +25,23 @@ const languageCodeMap: Record<string, string> = {
   marathi: "mr"
 };
 
-const sttProviders = ["cartesia", "deepgram", "sarvam"];
+const sttProviders = ["sarvam", "cartesia"];
 const sttProviderLabels: Record<string, string> = {
-  cartesia: "Cartesia",
-  deepgram: "Deepgram",
-  sarvam: "Sarvam"
+  sarvam: "Sarvam",
+  cartesia: "Cartesia"
 };
 const baseSttModels: Record<string, string[]> = {
-  cartesia: ["ink-whisper"],
-  deepgram: ["nova-3", "nova-2"],
-  sarvam: ["saaras:v3", "saarika:v2.5"]
+  sarvam: ["saaras:v3", "saarika:v2.5"],
+  cartesia: ["ink-whisper"]
 };
 
-const ttsProviders = ["cartesia", "elevenlabs", "sarvam"];
-const ttsProviderLabels: Record<string, string> = { cartesia: "Cartesia", elevenlabs: "Elevenlabs", sarvam: "Sarvam" };
+const ttsProviders = ["sarvam", "cartesia"];
+const ttsProviderLabels: Record<string, string> = { sarvam: "Sarvam", cartesia: "Cartesia" };
 const baseTtsModels: Record<string, string[]> = {
+  sarvam: ["bulbul:v2", "bulbul:v3"],
   // sonic-3 = current Cartesia model: 42-language support (incl. Telugu) and
   // better naturalness. sonic-2 / sonic-turbo are deprecated (June 1, 2026).
-  cartesia: ["sonic-3", "sonic-2", "sonic-turbo"],
-  elevenlabs: ["eleven_turbo_v2_5", "eleven_multilingual_v2"],
-  sarvam: ["bulbul:v2", "bulbul:v3"]
+  cartesia: ["sonic-3", "sonic-2", "sonic-turbo"]
 };
 
 /** Merge hardcoded defaults with models configured on credentials.
@@ -302,9 +299,7 @@ export default function AudioTabView({ agent, onAgentChange }: AudioTabViewProps
                 placeholder={
                   isCartesiaTts
                     ? "Cartesia voice UUID"
-                    : normalizedTts === "sarvam"
-                    ? "Sarvam speaker (e.g. anushka, meera, abhilash)"
-                    : "ElevenLabs voice ID"
+                    : "Sarvam speaker (e.g. anushka, meera, abhilash)"
                 }
                 onChange={(event) => onAgentChange({ ttsVoiceName: event.target.value })}
               />
@@ -396,74 +391,6 @@ export default function AudioTabView({ agent, onAgentChange }: AudioTabViewProps
             )}
           </label>
 
-          {/* ElevenLabs-specific voice controls — hidden for Cartesia */}
-          {!isCartesiaTts && (
-            <>
-              <div className="field">
-                <span>Similarity Boost</span>
-                <div className="slider-row">
-                  <Slider
-                    value={agent.ttsSimilarityBoost}
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    onChange={(value) => onAgentChange({ ttsSimilarityBoost: Number(value.toFixed(2)) })}
-                    ariaLabel="TTS similarity boost"
-                  />
-                  <Input
-                    value={agent.ttsSimilarityBoost}
-                    onChange={(event) =>
-                      onAgentChange({
-                        ttsSimilarityBoost: Number.parseFloat(event.target.value || "0")
-                      })
-                    }
-                  />
-                </div>
-              </div>
-              <div className="field">
-                <span>Stability</span>
-                <div className="slider-row">
-                  <Slider
-                    value={agent.ttsStability}
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    onChange={(value) => onAgentChange({ ttsStability: Number(value.toFixed(2)) })}
-                    ariaLabel="TTS stability"
-                  />
-                  <Input
-                    value={agent.ttsStability}
-                    onChange={(event) =>
-                      onAgentChange({
-                        ttsStability: Number.parseFloat(event.target.value || "0")
-                      })
-                    }
-                  />
-                </div>
-              </div>
-              <div className="field">
-                <span>Style Exaggeration</span>
-                <div className="slider-row">
-                  <Slider
-                    value={agent.ttsStyleExaggeration}
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    onChange={(value) => onAgentChange({ ttsStyleExaggeration: Number(value.toFixed(2)) })}
-                    ariaLabel="TTS style exaggeration"
-                  />
-                  <Input
-                    value={agent.ttsStyleExaggeration}
-                    onChange={(event) =>
-                      onAgentChange({
-                        ttsStyleExaggeration: Number.parseFloat(event.target.value || "0")
-                      })
-                    }
-                  />
-                </div>
-              </div>
-            </>
-          )}
         </div>
       </SectionCard>
     </div>

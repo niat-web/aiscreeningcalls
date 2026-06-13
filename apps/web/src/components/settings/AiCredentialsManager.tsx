@@ -15,14 +15,9 @@ import {
 import { toast } from "@/components/ui/Toast";
 
 const PROVIDERS: { id: AiProvider; label: string; description: string }[] = [
-  { id: "openai", label: "OpenAI", description: "LLM for agent responses (GPT-4o-mini, GPT-4o, etc.)" },
-  { id: "groq", label: "Groq", description: "Low-latency LLM (llama-3.1-8b-instant, llama-3.3-70b-versatile, etc.)" },
-  { id: "cerebras", label: "Cerebras", description: "Fastest LLM (~2,200 tok/s on llama3.1-8b — wafer-scale chips)" },
-  { id: "cartesia", label: "Cartesia", description: "STT (ink-whisper) + TTS (sonic-2)" },
-  { id: "elevenlabs", label: "ElevenLabs", description: "TTS with premium voices" },
-  { id: "deepgram", label: "Deepgram", description: "STT (nova-3, nova-2)" },
-  { id: "gemini", label: "Google Gemini", description: "LLM (Gemini 3.1 Flash Lite, 3.1 Pro, 2.5 Flash, etc.) + native speech-to-speech engine" },
-  { id: "sarvam", label: "Sarvam", description: "TTS optimized for Indian languages (bulbul:v2, bulbul:v3)" }
+  { id: "gemini", label: "Google Gemini", description: "LLM for agent replies, chat, ratings & summaries (Gemini 2.5 Flash, 2.5 Pro, etc.)" },
+  { id: "sarvam", label: "Sarvam", description: "STT (saaras:v3) + TTS optimized for Indian languages (bulbul:v2, bulbul:v3)" },
+  { id: "cartesia", label: "Cartesia", description: "STT (ink-whisper) + TTS (sonic-2)" }
 ];
 
 interface FormData {
@@ -39,7 +34,7 @@ interface FormData {
 }
 
 const EMPTY_FORM: FormData = {
-  provider: "openai",
+  provider: "gemini",
   name: "",
   apiKey: "",
   defaultModel: "",
@@ -274,42 +269,6 @@ export function AiCredentialsManager() {
                 />
               </label>
 
-              {(editingForm.provider === "openai" ||
-                editingForm.provider === "groq" ||
-                editingForm.provider === "cerebras" ||
-                editingForm.provider === "deepgram") && (
-                <label className="field" style={{ gridColumn: "span 2" }}>
-                  <span>Default Model</span>
-                  <Input
-                    value={editingForm.defaultModel}
-                    onChange={(e) => setEditingForm({ ...editingForm, defaultModel: e.target.value })}
-                    placeholder={
-                      editingForm.provider === "openai"
-                        ? "gpt-4o-mini"
-                        : editingForm.provider === "groq"
-                        ? "llama-3.1-8b-instant"
-                        : editingForm.provider === "cerebras"
-                        ? "llama3.1-8b"
-                        : "nova-3"
-                    }
-                  />
-                </label>
-              )}
-
-              {editingForm.provider === "deepgram" && (
-                <label className="field" style={{ gridColumn: "span 2" }}>
-                  <span>STT Model (shown in Agent dropdown)</span>
-                  <Input
-                    value={editingForm.sttModel}
-                    onChange={(e) => setEditingForm({ ...editingForm, sttModel: e.target.value })}
-                    placeholder="e.g. nova-2-phonecall, nova-3, nova-2"
-                  />
-                  <small style={{ color: "var(--text-muted)" }}>
-                    Add a model here to make it selectable in the Agent → Audio tab.
-                  </small>
-                </label>
-              )}
-
               {editingForm.provider === "cartesia" && (
                 <>
                   <label className="field">
@@ -338,26 +297,6 @@ export function AiCredentialsManager() {
                 </>
               )}
 
-              {editingForm.provider === "elevenlabs" && (
-                <>
-                  <label className="field">
-                    <span>Default Voice ID</span>
-                    <Input
-                      value={editingForm.defaultVoiceId}
-                      onChange={(e) => setEditingForm({ ...editingForm, defaultVoiceId: e.target.value })}
-                    />
-                  </label>
-                  <label className="field">
-                    <span>Model ID</span>
-                    <Input
-                      value={editingForm.modelId}
-                      onChange={(e) => setEditingForm({ ...editingForm, modelId: e.target.value })}
-                      placeholder="eleven_turbo_v2_5"
-                    />
-                  </label>
-                </>
-              )}
-
               {editingForm.provider === "sarvam" && (
                 <>
                   <label className="field">
@@ -379,26 +318,9 @@ export function AiCredentialsManager() {
                 </>
               )}
 
-              {editingForm.provider === "gemini" && (
-                <>
-                  <label className="field">
-                    <span>Default Model</span>
-                    <Input
-                      value={editingForm.defaultModel}
-                      onChange={(e) => setEditingForm({ ...editingForm, defaultModel: e.target.value })}
-                      placeholder="gemini-2.0-flash-live-001"
-                    />
-                  </label>
-                  <label className="field">
-                    <span>Default Voice</span>
-                    <Input
-                      value={editingForm.defaultVoice}
-                      onChange={(e) => setEditingForm({ ...editingForm, defaultVoice: e.target.value })}
-                      placeholder="Kore"
-                    />
-                  </label>
-                </>
-              )}
+              {/* Gemini is the LLM API key only — model is chosen per-agent in the
+                  LLM tab, and there is no voice (Cartesia/Sarvam handle TTS). So the
+                  Gemini credential needs just Name + API Key. */}
 
               <label className="field" style={{ gridColumn: "span 2", display: "flex", flexDirection: "row", alignItems: "center", gap: 8 }}>
                 <input

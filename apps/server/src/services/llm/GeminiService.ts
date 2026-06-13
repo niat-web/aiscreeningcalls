@@ -1,7 +1,7 @@
 import OpenAI from "openai";
 import { GoogleGenAI } from "@google/genai";
 import { env } from "../../config/env.js";
-import type { ConversationMessage } from "./OpenAIService.js";
+import type { ConversationMessage } from "./types.js";
 import { buildVoiceCallGuidelines } from "./voiceGuidelines.js";
 
 // Google exposes an OpenAI-compatible endpoint for Gemini models, so we can

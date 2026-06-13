@@ -1,5 +1,5 @@
 import WebSocket from "ws";
-import type { TranscriptCallback } from "./DeepgramService.js";
+import type { TranscriptCallback } from "./types.js";
 
 interface CartesiaTranscriptMessage {
   type?: string;

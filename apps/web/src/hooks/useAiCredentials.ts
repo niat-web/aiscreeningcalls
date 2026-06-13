@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 
-export type AiProvider = "openai" | "groq" | "cerebras" | "cartesia" | "elevenlabs" | "deepgram" | "gemini" | "sarvam";
+export type AiProvider = "gemini" | "sarvam" | "cartesia";
 
 export interface AiCredential {
   id: string;
@@ -51,32 +51,6 @@ export function useAiCredentials(provider?: AiProvider) {
       const url = provider ? `/ai-credentials?provider=${provider}` : "/ai-credentials";
       const response = await api.get<{ credentials: AiCredential[] }>(url);
       return response.data.credentials;
-    }
-  });
-}
-
-export interface GeminiLiveCatalog {
-  source: "google" | "fallback";
-  models: string[];
-  voicesByModel: Record<string, string[]>;
-}
-
-/**
- * Fetches the list of Gemini Live models + voices using the given
- * credential's API key. Models come from Google's live models.list; voices
- * come from the backend (Google doesn't expose a voice API). Cached for
- * 5 minutes to avoid re-hitting Google every time the user opens the tab.
- */
-export function useGeminiLiveCatalog(credentialId: string | null | undefined) {
-  return useQuery({
-    queryKey: ["gemini-live-catalog", credentialId ?? ""],
-    enabled: !!credentialId,
-    staleTime: 5 * 60 * 1000,
-    queryFn: async () => {
-      const response = await api.get<GeminiLiveCatalog>(
-        `/ai-credentials/${credentialId}/gemini-live-catalog`
-      );
-      return response.data;
     }
   });
 }

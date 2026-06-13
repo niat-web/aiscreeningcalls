@@ -1,11 +1,9 @@
-import { useEffect } from "react";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Slider } from "@/components/ui/Slider";
 import { Toggle } from "@/components/ui/Toggle";
 import { Textarea } from "@/components/ui/Textarea";
 import { SectionCard } from "@/components/agent-builder/SectionCard";
-import { useAiCredentials, useGeminiLiveCatalog } from "@/hooks/useAiCredentials";
 import type { AgentRecord } from "@/types";
 
 interface EngineTabViewProps {
@@ -15,65 +13,7 @@ interface EngineTabViewProps {
 
 const responseRates = ["Rapid", "Balanced", "Smooth"];
 
-// Minimal fallback used ONLY when no credential is selected yet so the
-// dropdowns aren't empty. The real list is fetched from the backend catalog
-// endpoint using the selected credential's API key.
-const GEMINI_MODELS_FALLBACK = ["gemini-2.5-flash-preview-native-audio-dialog"];
-const GEMINI_VOICES_FALLBACK = ["Kore", "Puck", "Charon", "Leda", "Orus"];
-
 export default function EngineTabView({ agent, onAgentChange }: EngineTabViewProps) {
-  const isGemini = agent.conversationEngine === "gemini-live";
-  const { data: geminiCredentials = [] } = useAiCredentials("gemini");
-
-  // Pick which credential the catalog fetch uses: the agent's explicitly
-  // selected credential, or fall back to the org's default Gemini credential
-  // so we can still populate options before the user picks one.
-  const defaultGeminiCred = geminiCredentials.find((c) => c.isDefault) ?? geminiCredentials[0];
-  const catalogCredentialId = agent.geminiCredentialId || defaultGeminiCred?.id || null;
-
-  const {
-    data: catalog,
-    isLoading: catalogLoading,
-    isError: catalogError
-  } = useGeminiLiveCatalog(isGemini ? catalogCredentialId : null);
-
-  const dynamicModels = catalog?.models && catalog.models.length > 0
-    ? catalog.models
-    : GEMINI_MODELS_FALLBACK;
-
-  // Voices depend on the selected model (2.0 Live has 8, 2.5 native audio has 30+).
-  const dynamicVoices = catalog?.voicesByModel?.[agent.geminiModel]
-    ?? catalog?.voicesByModel?.[dynamicModels[0]]
-    ?? GEMINI_VOICES_FALLBACK;
-
-  // Auto-correct the stored model if it's no longer in the fetched list.
-  useEffect(() => {
-    if (!isGemini) return;
-    if (!dynamicModels.includes(agent.geminiModel)) {
-      onAgentChange({ geminiModel: dynamicModels[0] });
-    }
-  }, [isGemini, dynamicModels, agent.geminiModel, onAgentChange]);
-
-  // Auto-correct the stored voice if it's not valid for the current model.
-  useEffect(() => {
-    if (!isGemini) return;
-    if (!dynamicVoices.includes(agent.geminiVoice)) {
-      onAgentChange({ geminiVoice: dynamicVoices[0] });
-    }
-  }, [isGemini, dynamicVoices, agent.geminiVoice, onAgentChange]);
-
-  // Credentials come only from the central database (no env fallback). Once
-  // the Gemini credentials load, lock in the default — or re-select if the
-  // saved one is stale (e.g. an id from the old per-org credential scheme).
-  useEffect(() => {
-    if (!isGemini || geminiCredentials.length === 0) return;
-    const valid =
-      agent.geminiCredentialId && geminiCredentials.some((c) => c.id === agent.geminiCredentialId);
-    if (valid) return;
-    const preferred = geminiCredentials.find((c) => c.isDefault) ?? geminiCredentials[0];
-    onAgentChange({ geminiCredentialId: preferred.id });
-  }, [isGemini, geminiCredentials, agent.geminiCredentialId, onAgentChange]);
-
   if (agent.conversationEngine === "announcement") {
     return (
       <div className="tab-stack">
@@ -102,95 +42,18 @@ export default function EngineTabView({ agent, onAgentChange }: EngineTabViewPro
     <div className="tab-stack">
       <SectionCard
         title="Conversation Engine"
-        description="Choose how the AI processes voice conversations. Pipeline uses separate STT + LLM + TTS. Gemini Live uses a single speech-to-speech model for lower latency."
+        description="The pipeline runs separate STT + LLM + TTS for each turn."
       >
         <div className="form-grid form-grid--2">
           <label className="field">
             <span>Engine</span>
-            <Select
-              value={agent.conversationEngine}
-              onChange={(event) => onAgentChange({ conversationEngine: event.target.value as "pipeline" | "gemini-live" })}
-            >
+            <Select value="pipeline" onChange={() => onAgentChange({ conversationEngine: "pipeline" })}>
               <option value="pipeline">Pipeline (STT + LLM + TTS)</option>
-              <option value="gemini-live">Gemini Live (Speech-to-Speech)</option>
             </Select>
           </label>
         </div>
-
-        {isGemini && (
-          <>
-            <div className="form-grid form-grid--2" style={{ marginTop: 12 }}>
-              <label className="field">
-                <span>
-                  Model
-                  {catalogLoading && <small style={{ color: "#94a3b8", marginLeft: 6 }}>(loading…)</small>}
-                </span>
-                <Select
-                  value={agent.geminiModel}
-                  onChange={(event) => onAgentChange({ geminiModel: event.target.value })}
-                  disabled={catalogLoading || !catalogCredentialId}
-                >
-                  {dynamicModels.map((model) => (
-                    <option key={model} value={model}>{model}</option>
-                  ))}
-                </Select>
-              </label>
-              <label className="field">
-                <span>
-                  Voice
-                  {catalogLoading && <small style={{ color: "#94a3b8", marginLeft: 6 }}>(loading…)</small>}
-                </span>
-                <Select
-                  value={agent.geminiVoice}
-                  onChange={(event) => onAgentChange({ geminiVoice: event.target.value })}
-                  disabled={catalogLoading || !catalogCredentialId}
-                >
-                  {dynamicVoices.map((voice) => (
-                    <option key={voice} value={voice}>{voice}</option>
-                  ))}
-                </Select>
-              </label>
-            </div>
-            {catalogError && catalogCredentialId && (
-              <small style={{ color: "#b45309", display: "block", marginTop: 6 }}>
-                Couldn't fetch live catalog from Google — showing fallback list. Check that the API key is valid.
-              </small>
-            )}
-            {catalog?.source === "fallback" && (
-              <small style={{ color: "#b45309", display: "block", marginTop: 6 }}>
-                Using fallback model list (Google API didn't respond).
-              </small>
-            )}
-            <label className="field" style={{ marginTop: 12 }}>
-              <span>API Credential</span>
-              <Select
-                value={agent.geminiCredentialId || ""}
-                onChange={(event) => onAgentChange({ geminiCredentialId: event.target.value })}
-              >
-                {geminiCredentials.length === 0 ? <option value="">No credentials</option> : null}
-                {geminiCredentials.map((cred) => (
-                  <option key={cred.id} value={cred.id}>
-                    {cred.name} {cred.isDefault ? "(default)" : ""}
-                  </option>
-                ))}
-              </Select>
-              {geminiCredentials.length === 0 && (
-                <small style={{ color: "#94a3b8" }}>
-                  No Gemini credentials added yet. Add them in Settings → AI Services.
-                </small>
-              )}
-            </label>
-          </>
-        )}
-
-        {isGemini && (
-          <div style={{ marginTop: 12, padding: "10px 14px", borderRadius: 8, background: "var(--blue-soft)", fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.5 }}>
-            Gemini Live handles STT, LLM, and TTS in a single model. The Audio and LLM tabs are not used when this engine is selected. The Agent Prompt tab still controls the system instructions.
-          </div>
-        )}
       </SectionCard>
 
-      {!isGemini && (<>
       <SectionCard title="Transcription & Interruptions">
         <div className="inline-control">
           <span>Generate precise transcript</span>
@@ -299,7 +162,6 @@ export default function EngineTabView({ agent, onAgentChange }: EngineTabViewPro
           </div>
         </div>
       </SectionCard>
-      </>)}
     </div>
   );
 }

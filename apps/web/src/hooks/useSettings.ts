@@ -76,17 +76,6 @@ export function useSaveProviders() {
   });
 }
 
-export function useSaveOpenAI() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (payload: { apiKey: string; defaultModel: string }) => {
-      const res = await api.put("/settings/openai", payload);
-      return res.data;
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["settings"] })
-  });
-}
-
 export function useSaveGemini() {
   const qc = useQueryClient();
   return useMutation({
@@ -103,28 +92,6 @@ export function useSaveCartesia() {
   return useMutation({
     mutationFn: async (payload: { apiKey: string; defaultVoiceId: string; sttModel: string; ttsModel: string }) => {
       const res = await api.put("/settings/cartesia", payload);
-      return res.data;
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["settings"] })
-  });
-}
-
-export function useSaveDeepgram() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (payload: { apiKey: string; defaultModel: string }) => {
-      const res = await api.put("/settings/deepgram", payload);
-      return res.data;
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["settings"] })
-  });
-}
-
-export function useSaveElevenLabs() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (payload: { apiKey: string; defaultModel: string }) => {
-      const res = await api.put("/settings/elevenlabs", payload);
       return res.data;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["settings"] })

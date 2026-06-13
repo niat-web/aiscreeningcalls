@@ -70,78 +70,15 @@ async function loadDefaultForProvider(
 }
 
 /**
- * Resolve OpenAI credential for an agent.
- * Priority: agent.llmCredentialId → platform org default for openai.
- */
-export async function resolveOpenAiCredential(
-  _organizationId: string,
-  credentialId?: string | null
-): Promise<ResolvedCredential> {
-  const platformOrgId = await getPlatformOrgId();
-  let config = await loadCredentialFromDb(credentialId, platformOrgId);
-  if (!config) config = await loadDefaultForProvider(platformOrgId, "openai");
-
-  if (config?.apiKey) {
-    return { apiKey: config.apiKey, defaultModel: config.defaultModel, source: "database" };
-  }
-  return { apiKey: "", source: "none" };
-}
-
-/**
- * Resolve Groq credential for an agent.
- * Priority: agent.llmCredentialId → platform org default for groq.
- */
-export async function resolveGroqCredential(
-  _organizationId: string,
-  credentialId?: string | null
-): Promise<ResolvedCredential> {
-  const platformOrgId = await getPlatformOrgId();
-  let config = await loadCredentialFromDb(credentialId, platformOrgId);
-  if (!config) config = await loadDefaultForProvider(platformOrgId, "groq");
-
-  if (config?.apiKey) {
-    return { apiKey: config.apiKey, defaultModel: config.defaultModel, source: "database" };
-  }
-  return { apiKey: "", source: "none" };
-}
-
-/**
- * Resolve Cerebras credential for an agent.
- * Priority: agent.llmCredentialId → platform org default for cerebras.
- */
-export async function resolveCerebrasCredential(
-  _organizationId: string,
-  credentialId?: string | null
-): Promise<ResolvedCredential> {
-  const platformOrgId = await getPlatformOrgId();
-  let config = await loadCredentialFromDb(credentialId, platformOrgId);
-  if (!config) config = await loadDefaultForProvider(platformOrgId, "cerebras");
-
-  if (config?.apiKey) {
-    return { apiKey: config.apiKey, defaultModel: config.defaultModel, source: "database" };
-  }
-  return { apiKey: "", source: "none" };
-}
-
-/**
- * Resolve the LLM credential for an agent based on its provider config.
- * Routes to the matching provider based on llmProvider. Defaults to OpenAI.
+ * Resolve the LLM credential for an agent. Gemini is the only supported LLM
+ * provider — the llmProvider argument is retained for call-site compatibility.
  */
 export async function resolveLlmCredential(
   organizationId: string,
-  llmProvider: string,
+  _llmProvider: string,
   credentialId?: string | null
 ): Promise<ResolvedCredential> {
-  if (llmProvider === "groq") {
-    return resolveGroqCredential(organizationId, credentialId);
-  }
-  if (llmProvider === "cerebras") {
-    return resolveCerebrasCredential(organizationId, credentialId);
-  }
-  if (llmProvider === "gemini") {
-    return resolveGeminiCredential(organizationId, credentialId);
-  }
-  return resolveOpenAiCredential(organizationId, credentialId);
+  return resolveGeminiCredential(organizationId, credentialId);
 }
 
 /**
@@ -169,28 +106,6 @@ export async function resolveCartesiaCredential(
 }
 
 /**
- * Resolve ElevenLabs credential.
- */
-export async function resolveElevenLabsCredential(
-  _organizationId: string,
-  credentialId?: string | null
-): Promise<ResolvedCredential> {
-  const platformOrgId = await getPlatformOrgId();
-  let config = await loadCredentialFromDb(credentialId, platformOrgId);
-  if (!config) config = await loadDefaultForProvider(platformOrgId, "elevenlabs");
-
-  if (config?.apiKey) {
-    return {
-      apiKey: config.apiKey,
-      defaultVoiceId: config.defaultVoiceId,
-      modelId: config.modelId,
-      source: "database"
-    };
-  }
-  return { apiKey: "", source: "none" };
-}
-
-/**
  * Resolve Sarvam credential (TTS / STT provider for Indian languages).
  */
 export async function resolveSarvamCredential(
@@ -208,23 +123,6 @@ export async function resolveSarvamCredential(
       ttsModel: config.ttsModel,
       source: "database"
     };
-  }
-  return { apiKey: "", source: "none" };
-}
-
-/**
- * Resolve Deepgram credential.
- */
-export async function resolveDeepgramCredential(
-  _organizationId: string,
-  credentialId?: string | null
-): Promise<ResolvedCredential> {
-  const platformOrgId = await getPlatformOrgId();
-  let config = await loadCredentialFromDb(credentialId, platformOrgId);
-  if (!config) config = await loadDefaultForProvider(platformOrgId, "deepgram");
-
-  if (config?.apiKey) {
-    return { apiKey: config.apiKey, defaultModel: config.defaultModel, source: "database" };
   }
   return { apiKey: "", source: "none" };
 }
@@ -262,9 +160,6 @@ export async function resolveSttCredential(
   if (sttProvider === "cartesia") {
     return resolveCartesiaCredential(organizationId, credentialId);
   }
-  if (sttProvider === "deepgram") {
-    return resolveDeepgramCredential(organizationId, credentialId);
-  }
   if (sttProvider === "sarvam") {
     return resolveSarvamCredential(organizationId, credentialId);
   }
@@ -281,9 +176,6 @@ export async function resolveTtsCredential(
 ): Promise<ResolvedCredential> {
   if (ttsProvider === "cartesia") {
     return resolveCartesiaCredential(organizationId, credentialId);
-  }
-  if (ttsProvider === "elevenlabs") {
-    return resolveElevenLabsCredential(organizationId, credentialId);
   }
   if (ttsProvider === "sarvam") {
     return resolveSarvamCredential(organizationId, credentialId);

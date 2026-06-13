@@ -125,14 +125,14 @@ function buildAgentCreateInput(payload: Record<string, unknown>) {
     welcomeMessage: readString(payload.welcomeMessage, ""),
     systemPrompt: readString(payload.prompt ?? payload.systemPrompt, ""),
     finalMessage: readNullableString(payload.finalCallMessage ?? payload.finalMessage),
-    // New-agent provider defaults — Gemini LLM + Deepgram STT + Cartesia TTS.
+    // New-agent provider defaults — Gemini LLM + Sarvam STT + Cartesia TTS.
     llmProvider: readProvider(payload.llmProvider, "gemini"),
     llmModel: readTrimmedString(payload.llmModel, "gemini-2.5-flash"),
     llmTemperature: readNumber(payload.llmTemperature, 0.2),
     llmMaxTokens: Math.max(1, Math.round(readNumber(payload.llmTokens ?? payload.llmMaxTokens, 450))),
     language: readTrimmedString(payload.language, "English"),
-    sttProvider: readProvider(payload.sttProvider, "deepgram"),
-    sttModel: readTrimmedString(payload.sttModel, "nova-3"),
+    sttProvider: readProvider(payload.sttProvider, "sarvam"),
+    sttModel: readTrimmedString(payload.sttModel, "saaras:v3"),
     keywords: readNullableString(payload.keywords),
     ttsProvider: readProvider(payload.ttsProvider, "cartesia"),
     ttsModel: readTrimmedString(payload.ttsModel, "sonic-2"),
@@ -204,8 +204,8 @@ function buildAgentUpdateInput(payload: Record<string, unknown>): Record<string,
   if (has("finalCallMessage") || has("finalMessage")) {
     update.finalMessage = readNullableString(payload.finalCallMessage ?? payload.finalMessage);
   }
-  if (has("llmProvider")) update.llmProvider = readProvider(payload.llmProvider, "openai");
-  if (has("llmModel")) update.llmModel = readTrimmedString(payload.llmModel, "gpt-4o-mini");
+  if (has("llmProvider")) update.llmProvider = readProvider(payload.llmProvider, "gemini");
+  if (has("llmModel")) update.llmModel = readTrimmedString(payload.llmModel, "gemini-2.5-flash");
   if (has("llmTemperature")) update.llmTemperature = readNumber(payload.llmTemperature, 0.2);
   if (has("llmTokens") || has("llmMaxTokens")) {
     update.llmMaxTokens = Math.max(1, Math.round(readNumber(payload.llmTokens ?? payload.llmMaxTokens, 450)));

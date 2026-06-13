@@ -4,7 +4,7 @@ import type {
   TranscriptCallback,
   UtteranceEndCallback,
   SpeechStartedCallback
-} from "./DeepgramService.js";
+} from "./types.js";
 
 interface SarvamMessage {
   type?: string;

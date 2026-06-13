@@ -34,15 +34,6 @@ export async function getPlatformOrgId(): Promise<string | null> {
 // bootstrap the platform organization on a fresh install.
 function envAiCredentials(): Array<{ provider: string; config: CredentialConfig }> {
   const out: Array<{ provider: string; config: CredentialConfig }> = [];
-  if (env.OPENAI_API_KEY) {
-    out.push({ provider: "openai", config: { apiKey: env.OPENAI_API_KEY, defaultModel: env.OPENAI_MODEL || "gpt-4o-mini" } });
-  }
-  if (env.GROQ_API_KEY) {
-    out.push({ provider: "groq", config: { apiKey: env.GROQ_API_KEY, defaultModel: env.GROQ_MODEL || "llama-3.1-8b-instant" } });
-  }
-  if (env.CEREBRAS_API_KEY) {
-    out.push({ provider: "cerebras", config: { apiKey: env.CEREBRAS_API_KEY, defaultModel: env.CEREBRAS_MODEL || "llama3.1-8b" } });
-  }
   if (env.CARTESIA_API_KEY) {
     out.push({
       provider: "cartesia",
@@ -51,16 +42,6 @@ function envAiCredentials(): Array<{ provider: string; config: CredentialConfig 
         defaultVoiceId: env.CARTESIA_DEFAULT_VOICE_ID,
         sttModel: env.CARTESIA_STT_MODEL || "ink-whisper",
         ttsModel: env.CARTESIA_TTS_MODEL || "sonic-2"
-      }
-    });
-  }
-  if (env.ELEVENLABS_API_KEY) {
-    out.push({
-      provider: "elevenlabs",
-      config: {
-        apiKey: env.ELEVENLABS_API_KEY,
-        defaultVoiceId: env.ELEVENLABS_DEFAULT_VOICE_ID,
-        modelId: env.ELEVENLABS_DEFAULT_MODEL || "eleven_turbo_v2_5"
       }
     });
   }
@@ -73,9 +54,6 @@ function envAiCredentials(): Array<{ provider: string; config: CredentialConfig 
         ttsModel: env.SARVAM_TTS_MODEL || "bulbul:v2"
       }
     });
-  }
-  if (env.DEEPGRAM_API_KEY) {
-    out.push({ provider: "deepgram", config: { apiKey: env.DEEPGRAM_API_KEY, defaultModel: env.DEEPGRAM_MODEL || "nova-3" } });
   }
   if (env.GEMINI_API_KEY) {
     out.push({

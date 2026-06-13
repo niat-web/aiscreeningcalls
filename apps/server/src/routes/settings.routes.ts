@@ -121,10 +121,6 @@ settingsRoutes.get(
         }
       },
       aiServices: {
-        openai: {
-          apiKey: maskSecret(env.OPENAI_API_KEY),
-          defaultModel: env.OPENAI_MODEL ?? ""
-        },
         gemini: {
           apiKey: maskSecret(env.GEMINI_API_KEY),
           defaultModel: env.GEMINI_MODEL ?? "gemini-2.0-flash-live-001",
@@ -135,14 +131,6 @@ settingsRoutes.get(
           defaultVoiceId: env.CARTESIA_DEFAULT_VOICE_ID ?? "",
           sttModel: env.CARTESIA_STT_MODEL ?? "ink-whisper",
           ttsModel: env.CARTESIA_TTS_MODEL ?? "sonic-2"
-        },
-        deepgram: {
-          apiKey: maskSecret(env.DEEPGRAM_API_KEY),
-          defaultModel: env.DEEPGRAM_MODEL ?? ""
-        },
-        elevenlabs: {
-          apiKey: maskSecret(env.ELEVENLABS_API_KEY),
-          defaultModel: env.ELEVENLABS_DEFAULT_MODEL ?? ""
         }
       },
       storage: storageView,
@@ -191,10 +179,6 @@ settingsRoutes.get(
   "/ai-services",
   asyncHandler(async (_req, res) => {
     res.json({
-      openai: {
-        apiKey: maskSecret(env.OPENAI_API_KEY),
-        defaultModel: env.OPENAI_MODEL ?? ""
-      },
       gemini: {
         apiKey: maskSecret(env.GEMINI_API_KEY),
         defaultModel: env.GEMINI_MODEL ?? "gemini-2.0-flash-live-001",
@@ -205,28 +189,8 @@ settingsRoutes.get(
         defaultVoiceId: env.CARTESIA_DEFAULT_VOICE_ID ?? "",
         sttModel: env.CARTESIA_STT_MODEL ?? "ink-whisper",
         ttsModel: env.CARTESIA_TTS_MODEL ?? "sonic-2"
-      },
-      deepgram: {
-        apiKey: maskSecret(env.DEEPGRAM_API_KEY),
-        defaultModel: env.DEEPGRAM_MODEL ?? ""
-      },
-      elevenlabs: {
-        apiKey: maskSecret(env.ELEVENLABS_API_KEY),
-        defaultModel: env.ELEVENLABS_DEFAULT_MODEL ?? ""
       }
     });
-  })
-);
-
-// ─── PUT OpenAI ──────────────────────────────────────────────────────────────
-settingsRoutes.put(
-  "/openai",
-  asyncHandler(async (req, res) => {
-    if (!requirePlatformAdminForGlobalEnv(req, res)) return;
-    const { apiKey, defaultModel } = req.body as Record<string, string>;
-    setEnv("OPENAI_API_KEY", apiKey);
-    setEnv("OPENAI_MODEL", defaultModel);
-    res.json({ message: "OpenAI settings updated for this session." });
   })
 );
 
@@ -254,30 +218,6 @@ settingsRoutes.put(
     setEnv("CARTESIA_STT_MODEL", sttModel);
     setEnv("CARTESIA_TTS_MODEL", ttsModel);
     res.json({ message: "Cartesia settings updated for this session." });
-  })
-);
-
-// ─── PUT Deepgram ────────────────────────────────────────────────────────────
-settingsRoutes.put(
-  "/deepgram",
-  asyncHandler(async (req, res) => {
-    if (!requirePlatformAdminForGlobalEnv(req, res)) return;
-    const { apiKey, defaultModel } = req.body as Record<string, string>;
-    setEnv("DEEPGRAM_API_KEY", apiKey);
-    setEnv("DEEPGRAM_MODEL", defaultModel);
-    res.json({ message: "Deepgram settings updated for this session." });
-  })
-);
-
-// ─── PUT ElevenLabs ──────────────────────────────────────────────────────────
-settingsRoutes.put(
-  "/elevenlabs",
-  asyncHandler(async (req, res) => {
-    if (!requirePlatformAdminForGlobalEnv(req, res)) return;
-    const { apiKey, defaultModel } = req.body as Record<string, string>;
-    setEnv("ELEVENLABS_API_KEY", apiKey);
-    setEnv("ELEVENLABS_DEFAULT_MODEL", defaultModel);
-    res.json({ message: "ElevenLabs settings updated for this session." });
   })
 );
 
@@ -653,19 +593,21 @@ settingsRoutes.post(
 settingsRoutes.post(
   "/ai-services/test",
   asyncHandler(async (_req, res) => {
-    if (!env.OPENAI_API_KEY) {
-      res.json({ success: false, message: "OpenAI API key is not configured." });
+    if (!env.GEMINI_API_KEY) {
+      res.json({ success: false, message: "Gemini API key is not configured." });
       return;
     }
 
-    const response = await fetch("https://api.openai.com/v1/models", {
-      headers: { Authorization: `Bearer ${env.OPENAI_API_KEY}` }
+    // Gemini exposes an OpenAI-compatible endpoint — hit its models list to
+    // validate the key.
+    const response = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/models", {
+      headers: { Authorization: `Bearer ${env.GEMINI_API_KEY}` }
     });
 
     if (response.ok) {
-      res.json({ success: true, message: "OpenAI API key is valid." });
+      res.json({ success: true, message: "Gemini API key is valid." });
     } else {
-      res.json({ success: false, message: `OpenAI auth failed (${response.status}).` });
+      res.json({ success: false, message: `Gemini auth failed (${response.status}).` });
     }
   })
 );

@@ -4,7 +4,6 @@ import { env } from "./config/env.js";
 import { createApp } from "./app.js";
 import { createMediaBridgeServer, prewarmWelcomeAudio } from "./websocket/MediaBridgeServer.js";
 import { mountNotificationHub } from "./websocket/NotificationHub.js";
-import { GroqService } from "./services/llm/GroqService.js";
 import { GeminiService } from "./services/llm/GeminiService.js";
 import { prisma } from "./db/prisma.js";
 import { ensurePlatformAiCredentials, getPlatformOrgId } from "./services/credentials/EnvCredentialSeeder.js";
@@ -43,7 +42,6 @@ process.on("uncaughtException", (err) => {
   // live calls, and exiting would drop all of them. Log and soldier on.
 });
 
-const groqService = new GroqService();
 const geminiService = new GeminiService();
 
 const app = createApp();
@@ -139,15 +137,7 @@ async function warmConfiguredLlmPools(): Promise<void> {
   if (providers.size === 0) return;
   await Promise.allSettled(
     Array.from(providers).map(async (provider) => {
-      if (provider === "groq") {
-        const key = await resolveProviderKey("groq", env.GROQ_API_KEY);
-        if (!key) return;
-        try {
-          await groqService.warmup(key);
-        } catch (err) {
-          console.warn(`[warmup] Groq SDK warmup failed: ${(err as Error).message}`);
-        }
-      } else if (provider === "gemini") {
+      if (provider === "gemini") {
         const key = await resolveProviderKey("gemini", env.GEMINI_API_KEY);
         if (!key) return;
         try {
