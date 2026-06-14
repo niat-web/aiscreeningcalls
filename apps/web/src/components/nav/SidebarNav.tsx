@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronRight,
   ClipboardList,
+  ExternalLink,
   Layers,
   LayoutDashboard,
   LogOut,
@@ -275,6 +276,9 @@ export function SidebarNav({ collapsed, onToggleCollapse }: SidebarNavProps) {
         >
           <BookOpen size={18} />
           <span>Documentation</span>
+          <span className="sidebar__link-trailing">
+            <ExternalLink size={14} />
+          </span>
         </a>
 
         <div className="sidebar__profile-wrap" ref={triggerWrapRef}>

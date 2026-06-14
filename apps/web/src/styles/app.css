@@ -1,3 +1,14 @@
+/* Block the browser's two-finger / horizontal-swipe back/forward navigation
+   gesture at the document root. This is the backstop: even if a horizontal
+   overscroll (e.g. a wide table reaching its edge, or a full-bleed page that
+   doesn't sit inside .app-shell__page) chains all the way up, the document
+   itself refuses to navigate. Internal horizontal scrolling inside tables is
+   a separate scroll port and is NOT affected — those keep scrolling normally. */
+html,
+body {
+  overscroll-behavior-x: none;
+}
+
 .app-shell {
   height: 100vh;
   display: grid;
