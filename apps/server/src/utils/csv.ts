@@ -8,6 +8,10 @@ export interface ContactRow {
   name: string;
   phone: string;
   email?: string;
+  // Every OTHER CSV column (lowercased header → value), e.g. { role: "React
+  // Developer", date: "12 June" }. Populated for personalized-call variables.
+  // Existing callers simply ignore this field, so behavior is unchanged.
+  metadata?: Record<string, string>;
 }
 
 // Parse a single CSV line respecting double-quoted fields.
@@ -57,6 +61,9 @@ function normalizePhone(raw: string): string {
 
 export interface CsvParseResult {
   rows: ContactRow[];
+  // All detected columns (lowercased), for the "insert variable" UI. Additive —
+  // existing callers ignore it.
+  columns?: string[];
   error?: string;
 }
 
@@ -109,11 +116,19 @@ export function parseContactCsv(buffer: Buffer): CsvParseResult {
     const phone = normalizePhone(cols[phoneIdx] ?? "");
     const email = emailIdx >= 0 ? (cols[emailIdx] ?? "").trim() || undefined : undefined;
     if (name && phone) {
-      rows.push({ name, phone, email });
+      // Capture every OTHER column as variable metadata (e.g. role, date, time)
+      // so personalized welcome/prompt can substitute {role}, {date}, etc.
+      // name/phone/email are excluded — they are first-class fields already.
+      const metadata: Record<string, string> = {};
+      headers.forEach((h, i) => {
+        if (i === nameIdx || i === phoneIdx || i === emailIdx || !h) return;
+        metadata[h] = (cols[i] ?? "").trim();
+      });
+      rows.push({ name, phone, email, metadata });
     }
   }
 
-  return { rows };
+  return { rows, columns: headers };
 }
 
 /**

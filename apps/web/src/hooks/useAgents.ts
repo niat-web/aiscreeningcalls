@@ -70,7 +70,11 @@ export function useDeleteAgent() {
 
 export function useAgentTestCall(agentId?: string) {
   return useMutation({
-    mutationFn: async (payload: { phoneNumber: string; mode: "call" | "browser" }) => {
+    mutationFn: async (payload: {
+      phoneNumber: string;
+      mode: "call" | "browser";
+      variables?: Record<string, string>;
+    }) => {
       const response = await api.post<{ message: string }>(`/agents/${agentId}/test-call`, payload);
       return response.data;
     }

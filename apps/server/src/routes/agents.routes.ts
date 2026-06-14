@@ -170,6 +170,7 @@ function buildAgentCreateInput(payload: Record<string, unknown>) {
     extractionPrompt: readNullableString(payload.extractionPrompt),
     ratingTemplate: readRatingTemplate(payload.ratingTemplate),
     knowledgeBaseIds: readStringArray(payload.knowledgeBaseIds),
+    variables: readStringArray(payload.variables),
     analyticsWebhookUrl: readNullableString(payload.analyticsWebhookUrl),
     inboundNumberId: readNullableString(payload.inboundNumberId),
     llmCredentialId: readNullableString(payload.llmCredentialId) ?? null,
@@ -263,6 +264,7 @@ function buildAgentUpdateInput(payload: Record<string, unknown>): Record<string,
   if (has("extractionPrompt")) update.extractionPrompt = readNullableString(payload.extractionPrompt);
   if (has("ratingTemplate")) update.ratingTemplate = readRatingTemplate(payload.ratingTemplate);
   if (has("knowledgeBaseIds")) update.knowledgeBaseIds = readStringArray(payload.knowledgeBaseIds);
+  if (has("variables")) update.variables = readStringArray(payload.variables);
   if (has("analyticsWebhookUrl")) update.analyticsWebhookUrl = readNullableString(payload.analyticsWebhookUrl);
   if (has("inboundNumberId")) update.inboundNumberId = readNullableString(payload.inboundNumberId);
 
@@ -641,6 +643,22 @@ agentRoutes.post(
       return;
     }
 
+    // Optional per-variable values for a personalized test call. There is no CSV
+    // for a single test dial, so the UI passes the values directly here; we store
+    // them as the call's metadataJson so the live bridge fills {name}, {role}, …
+    // exactly like a batch/campaign call would. Empty → behaves as a plain call.
+    const rawVars = payload.variables;
+    const testVariables: Record<string, string> = {};
+    if (rawVars && typeof rawVars === "object" && !Array.isArray(rawVars)) {
+      for (const [k, v] of Object.entries(rawVars as Record<string, unknown>)) {
+        const key = k.toLowerCase().trim();
+        if (key && (typeof v === "string" || typeof v === "number")) {
+          const val = String(v).trim();
+          if (val) testVariables[key] = val;
+        }
+      }
+    }
+
     // Pick a from-number: agent's telephony credential → org default credential
     // → legacy PhoneNumber record → error.
     const { resolveTelephonyCredential } = await import("../services/credentials/CredentialResolver.js");
@@ -698,10 +716,14 @@ agentRoutes.post(
       data: {
         organizationId: req.auth!.organizationId,
         agentId: agent.id,
-        targetName: "Test Caller",
+        // A typed {name}/{email} value personalizes the test too; otherwise the
+        // long-standing "Test Caller" default is preserved.
+        targetName: testVariables.name || "Test Caller",
         targetPhone: phoneNumber,
+        targetEmail: testVariables.email || null,
         telephonyProvider: agent.telephonyProvider,
-        status: "queued"
+        status: "queued",
+        ...(Object.keys(testVariables).length > 0 ? { metadataJson: testVariables } : {})
       }
     });
 

@@ -21,6 +21,7 @@ import { verifyMediaToken } from "../utils/mediaToken.js";
 import { getCallContext } from "../services/telephony/callContextCache.js";
 import { CallRecorder } from "../services/recording/CallRecorder.js";
 import { hangupCall } from "../utils/callControl.js";
+import { buildCallVariables, hasTemplateVariables, interpolateVariables } from "../utils/interpolate.js";
 
 // Real-time voice screening pipeline.
 // Load-bearing invariants:
@@ -164,6 +165,10 @@ export async function prewarmWelcomeAudio(agentId: string): Promise<void> {
     const text = (agent.welcomeMessage ?? "").trim();
     if (!text) return;
     if (agent.ttsProvider !== "cartesia") return;
+    // A welcome containing {variables} is per-candidate — it must NOT be prewarmed
+    // into the shared per-agent cache (that would cache a literal "{name}").
+    // Those welcomes are synthesized live (interpolated) inside the call session.
+    if (hasTemplateVariables(text)) return;
 
     const creds = await resolveCredentialsForAgent(agent);
     const voiceId = agent.ttsVoiceId ?? creds.tts.defaultVoiceId ?? "";
@@ -277,6 +282,10 @@ export async function getWelcomeWavForAgent(agentId: string): Promise<Buffer | n
 
     const text = (agent.welcomeMessage ?? "").trim();
     if (!text || agent.ttsProvider !== "cartesia") return null;
+    // Personalized welcomes ({name}, …) can't use the shared per-agent cache —
+    // return null so the answer webhook falls back to <Stream>, where the live
+    // session interpolates and synthesizes the per-candidate welcome.
+    if (hasTemplateVariables(text)) return null;
 
     // Voice ID is normally resolved from the org's TTS credential. We do that
     // lookup lazily and ONLY if the cache lookup needs it — we try the most
@@ -370,6 +379,27 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
 
   const agent: AgentConfig = call.agent as unknown as AgentConfig;
   sessionStore.create(callId, agent.id);
+
+  // ─── Personalized-call variables ─────────────────────────────────────────
+  // Substitute {name}, {role}, {date}… in the welcome + system prompt from this
+  // call's CSV-derived values (Call.metadataJson) plus name/phone/email. This is
+  // a strict NO-OP when the text has no {placeholders}, so agents without
+  // variables behave byte-for-byte exactly as before. `welcomeWasTemplated` is
+  // captured from the RAW welcome (before interpolation) so the per-call welcome
+  // can skip the shared per-agent audio cache (a personalized welcome is unique).
+  const callVariables = buildCallVariables(call);
+  const welcomeWasTemplated = hasTemplateVariables(agent.welcomeMessage);
+  if (welcomeWasTemplated || hasTemplateVariables(agent.systemPrompt)) {
+    const w = interpolateVariables(agent.welcomeMessage ?? "", callVariables);
+    const p = interpolateVariables(agent.systemPrompt ?? "", callVariables);
+    agent.welcomeMessage = w.text;
+    agent.systemPrompt = p.text;
+    const unresolved = Array.from(new Set([...w.missing, ...p.missing]));
+    log(
+      `[MediaBridge] Personalized call ${callId}: vars=[${Object.keys(callVariables).join(", ") || "none"}]` +
+        (unresolved.length ? ` — unresolved placeholders left literal: {${unresolved.join("}, {")}}` : "")
+    );
+  }
 
   // Capture call audio if the dial-time decision said to record. Plivo's
   // native `record:true` doesn't capture bidirectional Stream audio, so we
@@ -1012,7 +1042,9 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
       cacheVoiceId,
       agent.ttsSpeedRate ?? 1
     );
-    const cached = welcomeAudioCache.get(cacheKey);
+    // A personalized welcome (contained {variables}) is unique per candidate —
+    // never read from or write to the shared per-agent cache for it.
+    const cached = welcomeWasTemplated ? undefined : welcomeAudioCache.get(cacheKey);
 
     let result;
     if (cached && cached.length > 4_000) {
@@ -1057,7 +1089,8 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
       if (
         result.status === "completed" &&
         !ttsAbort.signal.aborted &&
-        collected.length > 0
+        collected.length > 0 &&
+        !welcomeWasTemplated
       ) {
         const fullAudio = Buffer.concat(collected);
         if (fullAudio.length > 4_000) {

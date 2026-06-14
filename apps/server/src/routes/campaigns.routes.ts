@@ -573,7 +573,7 @@ campaignRoutes.post(
       return;
     }
 
-    type StudentInput = { name: string; phone: string; email?: string };
+    type StudentInput = { name: string; phone: string; email?: string; metadata?: Record<string, string> };
     let studentsData: StudentInput[] = [];
 
     const file = (req as unknown as { file?: Express.Multer.File }).file;
@@ -622,7 +622,10 @@ campaignRoutes.post(
         name: s.name,
         phone: s.phone,
         email: s.email ?? null,
-        latestStatus: "pending"
+        latestStatus: "pending",
+        ...(s.metadata && Object.keys(s.metadata).length > 0
+          ? { metadataJson: s.metadata }
+          : {})
       }))
     });
 

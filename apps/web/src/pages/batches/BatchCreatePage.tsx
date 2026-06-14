@@ -38,6 +38,10 @@ export default function BatchCreatePage() {
   // loading text — clicking "Create Draft" should not make "Launch Batch"
   // say "Launching..." (and vice versa).
   const [action, setAction] = useState<"draft" | "launch" | null>(null);
+  // Optional scheduled start (raw datetime-local string; "" = none). When set,
+  // the batch is created + items uploaded as pending, and the batchScheduler
+  // auto-launches it at this instant — exactly like a scheduled campaign.
+  const [scheduledStartAt, setScheduledStartAt] = useState("");
 
   // Default the from-number to the first available once it loads. The agent is
   // intentionally NOT defaulted — the user picks it from "Select an agent".
@@ -47,6 +51,20 @@ export default function BatchCreatePage() {
 
   const canSubmit = name.trim() && agentId && telephonyProvider && fromNumberPhone;
   const isWorking = createBatch.isPending || startBatch.isPending || uploadBatchItems.isPending;
+  const isScheduled = scheduledStartAt.trim().length > 0;
+  // datetime-local min = local "now" so the picker blocks past times in the UI.
+  const nowLocalMin = new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 16);
+
+  // Validate + convert the optional schedule into an absolute ISO instant.
+  function resolveScheduleIso(): { iso?: string; error?: string } {
+    if (!scheduledStartAt) return {};
+    const d = new Date(scheduledStartAt);
+    if (Number.isNaN(d.getTime())) return { error: "Invalid schedule time." };
+    if (d.getTime() <= Date.now()) return { error: "Schedule time must be in the future." };
+    return { iso: d.toISOString() };
+  }
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0] ?? null;
@@ -70,10 +88,21 @@ export default function BatchCreatePage() {
       toast.error("Please fill in all required fields.");
       return;
     }
+    const sched = resolveScheduleIso();
+    if (sched.error) {
+      toast.error(sched.error);
+      return;
+    }
 
     setAction("draft");
     createBatch.mutate(
-      { name: name.trim(), agentId, telephonyProvider, fromNumber: fromNumberPhone },
+      {
+        name: name.trim(),
+        agentId,
+        telephonyProvider,
+        fromNumber: fromNumberPhone,
+        ...(sched.iso ? { scheduledStartAt: sched.iso } : {})
+      },
       {
         onSuccess: (batch) => {
           // If the user uploaded a CSV on this page, persist its rows as
@@ -86,7 +115,11 @@ export default function BatchCreatePage() {
               {
                 onSuccess: (result) => {
                   setAction(null);
-                  toast.success(`Draft created — ${result.count} item(s) uploaded.`);
+                  toast.success(
+                    sched.iso
+                      ? `Scheduled — ${result.count} item(s) uploaded. Auto-starts at the set time.`
+                      : `Draft created — ${result.count} item(s) uploaded.`
+                  );
                   navigate(`/batches/${batch.id}/items`);
                 },
                 onError: (err) => {
@@ -104,7 +137,11 @@ export default function BatchCreatePage() {
             );
           } else {
             setAction(null);
-            toast.success("Draft created.");
+            toast.success(
+              sched.iso
+                ? "Scheduled — upload items before the start time so it can launch."
+                : "Draft created."
+            );
             navigate(`/batches/${batch.id}/overview`);
           }
         },
@@ -125,12 +162,46 @@ export default function BatchCreatePage() {
       toast.error("Please upload a CSV file with name and phone columns.");
       return;
     }
+    const sched = resolveScheduleIso();
+    if (sched.error) {
+      toast.error(sched.error);
+      return;
+    }
 
     setAction("launch");
     createBatch.mutate(
-      { name: name.trim(), agentId, telephonyProvider, fromNumber: fromNumberPhone },
+      {
+        name: name.trim(),
+        agentId,
+        telephonyProvider,
+        fromNumber: fromNumberPhone,
+        ...(sched.iso ? { scheduledStartAt: sched.iso } : {})
+      },
       {
         onSuccess: (batch) => {
+          if (sched.iso) {
+            // Scheduled: upload items as PENDING (no immediate dial) — the
+            // batchScheduler auto-starts them at the chosen time.
+            uploadBatchItems.mutate(
+              { batchId: batch.id, file: csvFile },
+              {
+                onSuccess: () => {
+                  setAction(null);
+                  toast.success(`Batch scheduled for ${new Date(sched.iso!).toLocaleString()}.`);
+                  navigate(`/batches/${batch.id}/overview`);
+                },
+                onError: (err) => {
+                  setAction(null);
+                  const apiMessage =
+                    (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??
+                    "Unknown error.";
+                  toast.error(`CSV upload failed: ${apiMessage}`);
+                  navigate(`/batches/${batch.id}/overview`);
+                }
+              }
+            );
+            return;
+          }
           startBatch.mutate(
             { batchId: batch.id, file: csvFile },
             {
@@ -159,44 +230,57 @@ export default function BatchCreatePage() {
     <div className="page-stack">
       <PageHeader title="Create Batch" subtitle="Configure a one-off CSV-driven screening batch" />
       <Card className="form-card">
-        <div className="form-grid form-grid--2">
-          <label className="field">
-            <span>Batch Name</span>
-            <Input placeholder="Batch name" value={name} onChange={(e) => setName(e.target.value)} />
-          </label>
-          <div className="field">
-            <span>Select Agent</span>
-            <SearchableSelect
-              value={agentId}
-              onChange={setAgentId}
-              options={agents.map((agent) => ({ value: agent.id, label: agent.name }))}
-              includeAll={false}
-              allLabel={agents.length ? "Select an agent" : "No agents available"}
-              placeholder="Search agents…"
-              visibleRows={6}
-            />
+        <div className="form-grid form-grid--2" style={{ alignItems: "start" }}>
+          {/* Left column: name, provider, from-number, schedule */}
+          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <label className="field">
+              <span>Batch Name</span>
+              <Input placeholder="Batch name" value={name} onChange={(e) => setName(e.target.value)} />
+            </label>
+            <label className="field">
+              <span>Telephony Provider</span>
+              <Select value={telephonyProvider} onChange={(e) => setTelephonyProvider(e.target.value)}>
+                <option value="plivo">Plivo</option>
+              </Select>
+            </label>
+            <label className="field">
+              <span>From Number</span>
+              <Select value={fromNumberPhone} onChange={(e) => setFromNumberPhone(e.target.value)}>
+                {!numbers.length ? <option>No numbers available</option> : null}
+                {numbers.map((number) => (
+                  <option key={number.id} value={number.phoneNumber}>
+                    {number.phoneNumber}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            <label className="field">
+              <span>Schedule start (optional)</span>
+              <Input
+                type="datetime-local"
+                min={nowLocalMin}
+                value={scheduledStartAt}
+                onChange={(e) => setScheduledStartAt(e.target.value)}
+              />
+            </label>
           </div>
-          <label className="field">
-            <span>Telephony Provider</span>
-            <Select value={telephonyProvider} onChange={(e) => setTelephonyProvider(e.target.value)}>
-              <option value="plivo">Plivo</option>
-            </Select>
-          </label>
-          <label className="field">
-            <span>From Number</span>
-            <Select value={fromNumberPhone} onChange={(e) => setFromNumberPhone(e.target.value)}>
-              {!numbers.length ? <option>No numbers available</option> : null}
-              {numbers.map((number) => (
-                <option key={number.id} value={number.phoneNumber}>
-                  {number.phoneNumber}
-                </option>
-              ))}
-            </Select>
-          </label>
-        </div>
+          {/* Right column: agent + CSV upload */}
+          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <div className="field">
+              <span>Select Agent</span>
+              <SearchableSelect
+                value={agentId}
+                onChange={setAgentId}
+                options={agents.map((agent) => ({ value: agent.id, label: agent.name }))}
+                includeAll={false}
+                allLabel={agents.length ? "Select an agent" : "No agents available"}
+                placeholder="Search agents…"
+                visibleRows={6}
+              />
+            </div>
         <Card
           className="upload-card"
-          style={{ cursor: "pointer", textAlign: "center", padding: "1rem 1.25rem" }}
+          style={{ cursor: "pointer", textAlign: "center", padding: "1rem 1.25rem", marginTop: 0 }}
           onClick={() => fileInputRef.current?.click()}
         >
           <input
@@ -233,7 +317,7 @@ export default function BatchCreatePage() {
             </div>
           )}
         </Card>
-        <div className="template-hint">
+        <div className="template-hint" style={{ marginTop: 0 }}>
           <span>New here? Use this template to format your CSV correctly.</span>
           <div className="template-hint__actions">
             <a
@@ -257,6 +341,8 @@ export default function BatchCreatePage() {
             </a>
           </div>
         </div>
+          </div>
+        </div>
         <div className="actions-inline actions-inline--split">
           <Button onClick={() => navigate("/batches")} disabled={isWorking}>
             Cancel
@@ -275,7 +361,13 @@ export default function BatchCreatePage() {
               onClick={handleLaunch}
               disabled={isWorking || !canSubmit || !csvFile || !csvOk}
             >
-              {action === "launch" ? "Launching…" : "Launch Batch"}
+              {action === "launch"
+                ? isScheduled
+                  ? "Scheduling…"
+                  : "Launching…"
+                : isScheduled
+                  ? "Schedule Batch"
+                  : "Launch Batch"}
             </Button>
           </div>
         </div>

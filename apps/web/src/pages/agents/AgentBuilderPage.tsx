@@ -171,6 +171,53 @@ export default function AgentBuilderPage({ tab }: AgentBuilderPageProps) {
     updateDraft(agentId, changes);
   }
 
+  // Which personalization field the caret was last in — drives where the rail's
+  // Variables palette inserts a {token}. Defaults to the welcome message.
+  const [lastFocusedField, setLastFocusedField] = useState<"welcome" | "prompt">("welcome");
+
+  // Insert a {variable} token at the caret in the last-focused field (welcome or
+  // prompt). Falls back to appending if the textarea isn't currently mounted.
+  function handleInsertVariable(name: string) {
+    if (!agent) return;
+    const isPrompt = lastFocusedField === "prompt";
+    const fieldId = isPrompt ? "agent-prompt-field" : "agent-welcome-message";
+    const key = isPrompt ? "prompt" : "welcomeMessage";
+    const current = (isPrompt ? agent.prompt : agent.welcomeMessage) ?? "";
+    const token = `{${name}}`;
+    const el = document.getElementById(fieldId) as HTMLTextAreaElement | null;
+    if (el && typeof el.selectionStart === "number") {
+      const start = el.selectionStart;
+      const end = el.selectionEnd ?? start;
+      const next = current.slice(0, start) + token + current.slice(end);
+      handleAgentChange({ [key]: next } as Partial<AgentRecord>);
+      requestAnimationFrame(() => {
+        el.focus();
+        const pos = start + token.length;
+        el.setSelectionRange(pos, pos);
+      });
+    } else {
+      handleAgentChange({ [key]: current + token } as Partial<AgentRecord>);
+    }
+  }
+
+  // Add a custom personalization variable (deduped, case-insensitive). name /
+  // phone / email are always-available built-ins, never stored.
+  function handleAddVariable(rawName: string) {
+    if (!agent) return;
+    const name = rawName.trim();
+    if (!name) return;
+    const lower = name.toLowerCase();
+    if (["name", "phone", "email"].includes(lower)) return;
+    const existing = agent.variables ?? [];
+    if (existing.some((v) => v.toLowerCase() === lower)) return;
+    handleAgentChange({ variables: [...existing, name] });
+  }
+
+  function handleRemoveVariable(name: string) {
+    if (!agent) return;
+    handleAgentChange({ variables: (agent.variables ?? []).filter((v) => v !== name) });
+  }
+
   function handleSave() {
     if (!agentId || !agent) {
       return;
@@ -238,7 +285,11 @@ export default function AgentBuilderPage({ tab }: AgentBuilderPageProps) {
     navigate(`/agents/${agent.id}/inbound`);
   }
 
-  function handleRequestTest(mode: "call" | "browser", phoneNumber: string) {
+  function handleRequestTest(
+    mode: "call" | "browser",
+    phoneNumber: string,
+    variables?: Record<string, string>
+  ) {
     if (!agent?.id || !phoneNumber.trim()) {
       return;
     }
@@ -246,7 +297,8 @@ export default function AgentBuilderPage({ tab }: AgentBuilderPageProps) {
     requestTestCall.mutate(
       {
         phoneNumber: phoneNumber.trim(),
-        mode
+        mode,
+        ...(variables && Object.keys(variables).length > 0 ? { variables } : {})
       },
       {
         onSuccess: (response) => {
@@ -299,7 +351,7 @@ export default function AgentBuilderPage({ tab }: AgentBuilderPageProps) {
   }
 
   const tabContent = {
-    agent: <AgentTabView agent={agent} onAgentChange={handleAgentChange} onAiEdit={handlePromptAssist} />,
+    agent: <AgentTabView agent={agent} onAgentChange={handleAgentChange} onAiEdit={handlePromptAssist} onFieldFocus={setLastFocusedField} />,
     llm: <LLMTabView agent={agent} onAgentChange={handleAgentChange} />,
     audio: <AudioTabView agent={agent} onAgentChange={handleAgentChange} />,
     engine: <EngineTabView agent={agent} onAgentChange={handleAgentChange} />,
@@ -337,6 +389,9 @@ export default function AgentBuilderPage({ tab }: AgentBuilderPageProps) {
             onDelete={handleDelete}
             onSetInbound={handleSetInbound}
             onRequestTest={handleRequestTest}
+            onInsertVariable={handleInsertVariable}
+            onAddVariable={handleAddVariable}
+            onRemoveVariable={handleRemoveVariable}
             onToggleChat={() => setIsChatOpen(!isChatOpen)}
           />
         )}

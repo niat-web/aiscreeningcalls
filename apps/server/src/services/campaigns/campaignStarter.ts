@@ -75,7 +75,12 @@ export async function startCampaignCore(campaignId: string): Promise<StartCampai
     targetPhone: student.phone,
     telephonyProvider: campaign.telephonyProvider,
     status: "queued",
-    startedAt: new Date()
+    startedAt: new Date(),
+    // Carry the student's CSV-derived variables onto the call so the live
+    // bridge can substitute {role}, {date}, … in the welcome/prompt.
+    ...(student.metadataJson
+      ? { metadataJson: student.metadataJson as Record<string, string> }
+      : {})
   }));
   await prisma.call.createMany({ data: callRows });
 

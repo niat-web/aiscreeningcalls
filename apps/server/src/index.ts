@@ -10,6 +10,7 @@ import { getPlatformOrgId } from "./services/credentials/EnvCredentialSeeder.js"
 import { ensureSystemRatingTemplates } from "./services/ratingTemplate/RatingTemplateSeeder.js";
 import { correctMisclassifiedSilenceTimeouts } from "./workers/ratingWorker.js";
 import { startCampaignScheduler } from "./workers/campaignScheduler.js";
+import { startBatchScheduler } from "./workers/batchScheduler.js";
 import { syncOrgOutboundNumber } from "./services/telephony/numberSync.js";
 import { decryptJson } from "./utils/crypto.js";
 import { mapPool } from "./utils/pool.js";
@@ -276,6 +277,9 @@ server.listen(env.PORT, async () => {
   // Poll every 60s for campaigns with a due scheduledStartAt and auto-launch
   // them via the same start logic the POST /:id/start route uses.
   startCampaignScheduler();
+  // Poll every 60s for batches with a due scheduledStartAt and auto-launch their
+  // pending items via the same start logic the POST /:batchId/start route uses.
+  startBatchScheduler();
   await seedDefaultNumbers().catch((err) => console.error("Seed error:", err.message));
   await backfillOutboundNumbers();
 });

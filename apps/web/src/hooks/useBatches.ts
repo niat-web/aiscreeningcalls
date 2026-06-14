@@ -81,7 +81,13 @@ export function useCreateBatch() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (payload: { name: string; agentId: string; telephonyProvider: string; fromNumber: string }) => {
+    mutationFn: async (payload: {
+      name: string;
+      agentId: string;
+      telephonyProvider: string;
+      fromNumber: string;
+      scheduledStartAt?: string;
+    }) => {
       const response = await api.post<BatchRecord>("/batches", payload);
       return response.data;
     },

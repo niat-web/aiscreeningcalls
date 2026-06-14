@@ -9,11 +9,23 @@ import { parseContactCsv } from "../utils/csv.js";
 import { callQueue, callJobId, enqueueCallJobsBulk } from "../queues/callQueue.js";
 import { stopCallsForParent } from "../utils/callControl.js";
 import { checkQuota } from "../utils/quota.js";
+import { startBatchCore } from "../services/batches/batchStarter.js";
 import type { CallJobData } from "../workers/callWorker.js";
 
 export const batchRoutes = Router();
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
+
+// Parse an optional scheduledStartAt body value (ISO 8601) into a Date. Returns
+// a Date when valid, null when explicitly cleared (null / ""), or undefined when
+// absent (so it's left untouched on update). Mirrors the campaign helper.
+function parseScheduledStartAt(raw: unknown): Date | null | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === null || raw === "") return null;
+  const d = new Date(String(raw));
+  if (Number.isNaN(d.getTime())) return undefined;
+  return d;
+}
 
 interface BatchCounts {
   processedItems: number;
@@ -147,7 +159,7 @@ batchRoutes.post(
   "/",
   requireRoles(["admin", "manager", "recruiter"]),
   asyncHandler(async (req, res) => {
-    const { name, agentId, telephonyProvider, fromNumber } = req.body as Record<string, unknown>;
+    const { name, agentId, telephonyProvider, fromNumber, scheduledStartAt } = req.body as Record<string, unknown>;
 
     if (!name || !agentId || !telephonyProvider || !fromNumber) {
       res.status(400).json({ message: "name, agentId, telephonyProvider, and fromNumber are required." });
@@ -162,6 +174,8 @@ batchRoutes.post(
       return;
     }
 
+    const scheduled = parseScheduledStartAt(scheduledStartAt);
+
     const batch = await prisma.batch.create({
       data: {
         organizationId: req.auth!.organizationId,
@@ -169,7 +183,8 @@ batchRoutes.post(
         name: String(name),
         telephonyProvider: String(telephonyProvider).toLowerCase(),
         fromNumber: String(fromNumber),
-        status: "draft"
+        status: "draft",
+        ...(scheduled !== undefined ? { scheduledStartAt: scheduled } : {})
       }
     });
 
@@ -318,7 +333,7 @@ batchRoutes.post(
       return;
     }
 
-    type ItemInput = { name: string; phone: string; email?: string };
+    type ItemInput = { name: string; phone: string; email?: string; metadata?: Record<string, string> };
     let items: ItemInput[] = [];
 
     const file = (req as unknown as { file?: Express.Multer.File }).file;
@@ -328,7 +343,7 @@ batchRoutes.post(
         res.status(400).json({ message: parsed.error });
         return;
       }
-      items = parsed.rows.map((r) => ({ name: r.name, phone: r.phone, email: r.email }));
+      items = parsed.rows.map((r) => ({ name: r.name, phone: r.phone, email: r.email, metadata: r.metadata }));
     } else {
       const body = req.body as { items?: ItemInput[] };
       if (!Array.isArray(body.items) || body.items.length === 0) {
@@ -359,7 +374,10 @@ batchRoutes.post(
         targetPhone: item.phone,
         targetEmail: item.email ?? null,
         telephonyProvider: batch.telephonyProvider,
-        status: "pending"
+        status: "pending",
+        ...(item.metadata && Object.keys(item.metadata).length > 0
+          ? { metadataJson: item.metadata }
+          : {})
       }))
     });
 
@@ -393,7 +411,7 @@ batchRoutes.post(
       return;
     }
 
-    type ItemInput = { name: string; phone: string; email?: string };
+    type ItemInput = { name: string; phone: string; email?: string; metadata?: Record<string, string> };
 
     const file = (req as unknown as { file?: Express.Multer.File }).file;
     const body = req.body as { items?: ItemInput[] };
@@ -416,7 +434,7 @@ batchRoutes.post(
           res.status(400).json({ message: parsed.error });
           return;
         }
-        items = parsed.rows.map((r) => ({ name: r.name, phone: r.phone, email: r.email }));
+        items = parsed.rows.map((r) => ({ name: r.name, phone: r.phone, email: r.email, metadata: r.metadata }));
       } else {
         items = body.items!;
       }
@@ -451,7 +469,10 @@ batchRoutes.post(
         targetEmail: item.email ?? null,
         telephonyProvider: batch.telephonyProvider,
         status: "queued",
-        startedAt: new Date()
+        startedAt: new Date(),
+        ...(item.metadata && Object.keys(item.metadata).length > 0
+          ? { metadataJson: item.metadata }
+          : {})
       }));
       await prisma.call.createMany({ data: callRows });
 
@@ -480,53 +501,17 @@ batchRoutes.post(
     }
 
     // Path B: No file/items in this request — enqueue rows that were already
-    // uploaded via POST /items (status="pending"). This is the new two-step
-    // flow: upload first, launch later.
-    const pending = await prisma.call.findMany({
-      where: { batchId, status: "pending" }
-    });
-
-    if (pending.length === 0) {
-      res.status(400).json({
-        message: "No items to launch. Upload a CSV first, or include items in this request."
-      });
+    // uploaded via POST /items (status="pending"). This is the two-step flow:
+    // upload first, launch later. Shared with the scheduled-start worker via
+    // startBatchCore so behaviour never drifts (it also clears scheduledStartAt).
+    const result = await startBatchCore(batchId);
+    if (!result.ok) {
+      const status = result.code === "quota" ? 403 : result.code === "no-items" ? 400 : 400;
+      res.status(status).json({ message: result.message });
       return;
     }
 
-    // Reset the final-retry flag so this fresh run can sweep again on completion.
-    await prisma.batch.update({
-      where: { id: batchId },
-      data: { status: "active", totalItems: pending.length, finalRetryDone: false }
-    });
-
-    const launchable = pending.filter((c) => c.targetPhone && (c.agentId ?? batch.agentId));
-    if (launchable.length > 0) {
-      await prisma.call.updateMany({
-        where: { id: { in: launchable.map((c) => c.id) } },
-        data: { status: "queued", startedAt: new Date() }
-      });
-      await enqueueCallJobsBulk(
-        launchable.map((call) => ({
-          data: {
-            callId: call.id,
-            organizationId: call.organizationId,
-            agentId: call.agentId ?? batch.agentId,
-            to: call.targetPhone as string,
-            from: batch.fromNumber,
-            provider: batch.telephonyProvider
-          } satisfies CallJobData,
-          opts: {
-            attempts: 3,
-            backoff: { type: "fixed" as const, delay: 5 * 60 * 1000 },
-            removeOnComplete: 100,
-            removeOnFail: 200
-          }
-        }))
-      );
-    }
-    const queued = launchable.length;
-
-    res.json({ message: `Batch started. ${queued} call(s) queued.`, queued });
+    res.json({ message: `Batch started. ${result.queued} call(s) queued.`, queued: result.queued });
   })
 );
 

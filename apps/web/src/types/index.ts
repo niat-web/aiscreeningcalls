@@ -88,6 +88,10 @@ export interface AgentRecord {
   extractionPrompt: string;
   ratingTemplate: string;
   knowledgeBaseIds?: string[];
+  // Custom personalization variable names (e.g. ["role","date","time"]) used as
+  // {role} etc. in the welcome/prompt. name/phone/email are always-available
+  // built-ins and are NOT stored here.
+  variables?: string[];
   inboundNumberId?: string;
 }
 
@@ -168,6 +172,7 @@ export interface BatchRecord {
   successCount: number;
   failedCount: number;
   status: "Running" | "Paused" | "Completed" | "Draft";
+  scheduledStartAt?: string | null;
   createdAt: string;
 }
 

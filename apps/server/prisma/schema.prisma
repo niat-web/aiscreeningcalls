@@ -241,6 +241,12 @@ model Agent {
   ratingSkills               Json?        // ["ReactJS","NodeJS","SQLite"] — dynamic rating columns
   ratingTemplate             String       @default("screening") // screening | lead_qualification | sales | appointment | feedback
   knowledgeBaseIds           String[]     // KnowledgeBase ids whose content is injected into this agent's prompt
+  // Custom personalization variable names declared in Agent Setup (e.g.
+  // ["role","date","time"]). Used as {role} etc. in the welcome/prompt and
+  // matched to CSV column headers at batch/campaign upload. name/phone/email are
+  // always-available built-ins and are NOT stored here. Empty for agents that
+  // don't use personalization → behavior unchanged.
+  variables                  String[]
   createdAt                  DateTime     @default(now())
   updatedAt                  DateTime     @updatedAt
   campaigns                  Campaign[]
@@ -350,6 +356,10 @@ model Batch {
   processedItems    Int          @default(0)
   successCount      Int          @default(0)
   failedCount       Int          @default(0)
+  // Optional future auto-launch. When set, the batchScheduler poll starts the
+  // batch's pending items at this instant (same logic as the manual Start).
+  // Optional/additive — batches without it start immediately on Start as before.
+  scheduledStartAt  DateTime?
   // True once the end-of-window final retry sweep has run for this batch,
   // so it never fires twice.
   finalRetryDone    Boolean      @default(false)
@@ -385,6 +395,11 @@ model Call {
   transcriptText    String?
   summaryText       String?
   extractedDataJson Json?
+  // Per-call variable values for personalized welcome/prompt substitution
+  // (e.g. { role: "React Developer", date: "12 June", time: "3 PM" }). Sourced
+  // from the extra CSV columns at batch/campaign upload. Optional — calls
+  // without personalization simply leave it null and behave exactly as before.
+  metadataJson      Json?
   // Post-call sentiment + engagement, derived once alongside the summary LLM
   // call (no extra request). sentiment: positive | neutral | negative.
   sentiment         String?

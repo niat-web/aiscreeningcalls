@@ -9,9 +9,12 @@ interface AgentTabViewProps {
   agent: AgentRecord;
   onAgentChange: (changes: Partial<AgentRecord>) => void;
   onAiEdit: () => void;
+  // Reports which personalization field the cursor is in, so the right-rail
+  // "Variables" palette inserts {tokens} into the field you were last editing.
+  onFieldFocus?: (field: "welcome" | "prompt") => void;
 }
 
-export default function AgentTabView({ agent, onAgentChange, onAiEdit }: AgentTabViewProps) {
+export default function AgentTabView({ agent, onAgentChange, onAiEdit, onFieldFocus }: AgentTabViewProps) {
   const isAnnouncement = agent.conversationEngine === "announcement";
 
   return (
@@ -44,11 +47,12 @@ export default function AgentTabView({ agent, onAgentChange, onAiEdit }: AgentTa
         ) : null}
       </SectionCard>
 
-      <SectionCard title="Agent Welcome Message" description="You can define variables using {variable_name}.">
+      <SectionCard title="Agent Welcome Message" description="You can define variables using {variable_name} — add them from the Variables panel on the right.">
         <Textarea
           id="agent-welcome-message"
           value={agent.welcomeMessage}
           rows={3}
+          onFocus={() => onFieldFocus?.("welcome")}
           onChange={(event) => onAgentChange({ welcomeMessage: event.target.value })}
         />
       </SectionCard>
@@ -58,6 +62,7 @@ export default function AgentTabView({ agent, onAgentChange, onAiEdit }: AgentTa
           id="agent-prompt-field"
           value={agent.prompt}
           rows={16}
+          onFocus={() => onFieldFocus?.("prompt")}
           onChange={(event) => onAgentChange({ prompt: event.target.value })}
         />
       </SectionCard>

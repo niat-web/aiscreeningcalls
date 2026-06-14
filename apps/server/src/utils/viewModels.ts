@@ -56,6 +56,7 @@ interface AgentEntity {
   extractionPrompt: string | null;
   ratingTemplate: string | null;
   knowledgeBaseIds: string[] | null;
+  variables: string[] | null;
   inboundNumberId: string | null;
 }
 
@@ -102,6 +103,7 @@ interface BatchEntity {
   successCount: number;
   failedCount: number;
   status: string;
+  scheduledStartAt?: Date | null;
   createdAt: Date;
 }
 
@@ -315,6 +317,7 @@ export function mapAgent(agent: AgentEntity) {
     extractionPrompt: agent.extractionPrompt ?? "",
     ratingTemplate: agent.ratingTemplate ?? "screening",
     knowledgeBaseIds: agent.knowledgeBaseIds ?? [],
+    variables: agent.variables ?? [],
     inboundNumberId: agent.inboundNumberId ?? undefined
   };
 }
@@ -645,6 +648,7 @@ export function mapBatch(batch: BatchEntity, agentName?: string, liveCounts?: Ba
     successCount: liveCounts ? liveCounts.successCount : batch.successCount,
     failedCount: liveCounts ? liveCounts.failedCount : batch.failedCount,
     status: titleCase(batch.status) as "Running" | "Paused" | "Completed" | "Draft",
+    scheduledStartAt: batch.scheduledStartAt ? batch.scheduledStartAt.toISOString() : null,
     // ISO string — frontend formats it using the browser's locale + timezone
     // for an absolute date+time display ("23 May 2026, 10:53 PM").
     createdAt: batch.createdAt.toISOString()
