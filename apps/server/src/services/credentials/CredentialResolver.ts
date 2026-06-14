@@ -237,23 +237,40 @@ export async function resolveTelephonyCredential(
   if (!row) row = await loadDefaultTelephonyForProvider(organizationId, provider);
 
   if (row) {
-    const config = decryptJson<TelephonyCredentialConfig>(row.credentialsEncrypted) ?? {};
-    return {
-      provider,
-      authId: config.authId,
-      authToken: config.authToken,
-      fromNumber: row.defaultFromNumber ?? undefined,
-      source: "database"
-    };
+    const config = decryptJson<TelephonyCredentialConfig>(row.credentialsEncrypted);
+    if (config?.authId && config?.authToken) {
+      return {
+        provider,
+        authId: config.authId,
+        authToken: config.authToken,
+        fromNumber: row.defaultFromNumber ?? undefined,
+        source: "database"
+      };
+    }
+    // The row exists but its encrypted blob can't be decrypted (almost always an
+    // ENCRYPTION_KEY mismatch — look for the "[crypto] Decryption failed" log
+    // line) or it carries no auth. Returning it as-is would hand Plivo an empty
+    // Basic-auth header and EVERY dial would fail with an opaque 401
+    // ("Could not verify your access level for that URL"). Instead, log loudly so
+    // the bad row is obvious, then fall through to the env credentials below
+    // rather than masking a working env fallback with a broken DB row.
+    console.warn(
+      `[CredentialResolver] Telephony credential ${row.id} (org ${organizationId}) ` +
+        `could not be decrypted or has no auth — falling back to env Plivo credentials. ` +
+        `Re-enter this Plivo account in Settings → Providers to fix it permanently.`
+    );
   }
 
-  // Env fallback
+  // Env fallback — reached when there is no row OR the row above was unusable.
   if (env.PLIVO_AUTH_ID && env.PLIVO_AUTH_TOKEN) {
     return {
       provider,
       authId: env.PLIVO_AUTH_ID,
       authToken: env.PLIVO_AUTH_TOKEN,
-      fromNumber: env.PLIVO_DEFAULT_NUMBER,
+      // Prefer the env account's own caller-ID; fall back to the (unencrypted,
+      // still-valid) number on the broken row so a number-less env config can
+      // still dial.
+      fromNumber: env.PLIVO_DEFAULT_NUMBER ?? row?.defaultFromNumber ?? undefined,
       source: "env"
     };
   }
