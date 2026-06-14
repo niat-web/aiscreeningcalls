@@ -27,6 +27,7 @@ import { QueryState } from "@/components/ui/QueryState";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { useDashboard } from "@/hooks/useDashboard";
 import { useAnalytics } from "@/hooks/useAnalytics";
+import { useWallet } from "@/hooks/useWallet";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { usePlatformOrganizations } from "@/hooks/usePlatform";
 import { useThemeStore } from "@/stores/themeStore";
@@ -297,6 +298,7 @@ export default function DashboardPage() {
   const navigate = useNavigate();
   const { data, isLoading, isError, refetch } = useDashboard();
   const { data: currentUser } = useCurrentUser();
+  const { data: wallet } = useWallet();
 
   const now = new Date();
   const [costMonth, setCostMonth] = useState(now.getMonth());
@@ -370,6 +372,15 @@ export default function DashboardPage() {
               <button type="button" className="dboard-quick" onClick={() => navigate("/recordings")}>
                 <AudioLines size={15} /> Recordings
               </button>
+              {wallet?.ratePerMin != null ? (
+                <span
+                  className="dboard-quickbar__rate"
+                  title="Billed per answered call-minute — you only pay for connected talk time"
+                >
+                  Pay only for what you use — <strong>₹{wallet.ratePerMin}</strong>
+                  <span className="dboard-quickbar__rate-unit">/ minute</span>
+                </span>
+              ) : null}
             </div>
 
             {currentUser?.isPlatformAdmin ? <PlatformOverview /> : null}
