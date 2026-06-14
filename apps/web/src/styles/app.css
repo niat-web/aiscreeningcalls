@@ -7337,6 +7337,72 @@ button.settings-nav__item {
   flex-shrink: 0;
 }
 
+/* Analytics page layout grids. */
+.an-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.an-grid2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 14px;
+}
+/* Analytics distribution band: three compact stat panels that flow from 3 → 2
+   → 1 columns as the viewport narrows. */
+.an-grid3 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px;
+}
+/* The Analytics page is a top-to-bottom report (distribution band + a full
+   per-agent table that can be tall). Unlike the list pages, it has NO internal
+   scroll region, so it must GROW with its content and let the app-shell scroll
+   region scroll the whole page — otherwise the bottom rows + pager are clipped.
+   This overrides the default `.ch-page { height: 100% }` for this page only. */
+.ch-page.an-page {
+  height: auto;
+  min-height: 100%;
+}
+
+/* Public candidate report — report on the left, scrollable transcript on the
+   right. Collapses to one column on narrow screens. */
+.report-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.report-left {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.report-transcript {
+  position: sticky;
+  top: 20px;
+}
+.report-transcript__body {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  margin-top: 8px;
+  padding-right: 6px;
+}
+@media (max-width: 880px) {
+  .report-layout {
+    grid-template-columns: 1fr;
+  }
+  .report-transcript {
+    position: static;
+  }
+  .report-transcript__body {
+    max-height: 60vh;
+  }
+}
+
 .ch-stat {
   display: flex;
   align-items: center;

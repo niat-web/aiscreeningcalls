@@ -29,6 +29,8 @@ import { invoiceRoutes } from "./routes/invoices.routes.js";
 import { platformRoutes } from "./routes/platform.routes.js";
 import { whatsappRoutes } from "./routes/whatsapp.routes.js";
 import { recordingsRoutes } from "./routes/recordings.routes.js";
+import { analyticsRoutes } from "./routes/analytics.routes.js";
+import { publicRoutes } from "./routes/public.routes.js";
 import { env } from "./config/env.js";
 import { prisma } from "./db/prisma.js";
 import { callQueue } from "./queues/callQueue.js";
@@ -184,7 +186,11 @@ export function createApp() {
   app.use("/api/auth", authRoutes);
   app.use("/api/webhooks", webhookRoutes);
   app.use("/api/inbound", inboundRoutes);
+  // Public candidate report — NO authentication. Reachable only by the call's
+  // unguessable UUID; returns curated, report-facing fields only.
+  app.use("/api/public", publicRoutes);
   app.use("/api/dashboard", authMiddleware, maintenanceGuard, dashboardRoutes);
+  app.use("/api/analytics", authMiddleware, maintenanceGuard, analyticsRoutes);
   app.use("/api/agents", authMiddleware, maintenanceGuard, auditMiddleware, agentRoutes);
   app.use("/api/campaigns", authMiddleware, maintenanceGuard, auditMiddleware, campaignRoutes);
   app.use("/api/batches", authMiddleware, maintenanceGuard, auditMiddleware, batchRoutes);

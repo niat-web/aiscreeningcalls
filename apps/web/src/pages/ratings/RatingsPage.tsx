@@ -281,12 +281,15 @@ export default function RatingsPage() {
       "phone",
       "source",
       "agent",
+      "report_link",
       "duration",
       "end_reason",
       ...exportColumns,
       "overall",
       "remarks"
     ];
+    // Public report URL (absolute) so the link works from the exported file.
+    const reportBase = `${window.location.origin}/report`;
     const grid: string[][] = [headers];
     for (const r of exportRows) {
       const dynCells = exportColumns.map((h) => r.cells?.[h]?.value ?? "");
@@ -296,6 +299,7 @@ export default function RatingsPage() {
         r.phone,
         r.source,
         r.agentName,
+        `${reportBase}/${r.id}`,
         r.duration,
         r.endReason ?? r.callStatus,
         ...dynCells,
@@ -581,6 +585,7 @@ export default function RatingsPage() {
                 <th style={thStyle}>Phone</th>
                 <th style={thStyle}>Source</th>
                 <th style={thStyle}>Agent</th>
+                <th style={thStyle}>Report</th>
                 <th style={thStyle}>Duration</th>
                 <th style={thStyle}>End Reason</th>
                 {columns.map((h) => (
@@ -613,6 +618,18 @@ export default function RatingsPage() {
                     </span>
                   </td>
                   <td style={tdStyle}>{row.agentName}</td>
+                  <td style={tdStyle} onClick={(e) => e.stopPropagation()}>
+                    <a
+                      href={`/report/${row.id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      title="Open public candidate report in a new tab"
+                      style={reportLinkStyle}
+                    >
+                      <FileText size={12} />
+                      <span>Report</span>
+                    </a>
+                  </td>
                   <td style={tdStyle}>{row.duration}</td>
                   <td style={tdStyle}>
                     <span
@@ -1059,6 +1076,21 @@ const iconBtnStyle: React.CSSProperties = {
   background: "var(--card-bg)",
   cursor: "pointer",
   color: "var(--text-secondary)"
+};
+
+const reportLinkStyle: React.CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  gap: 4,
+  padding: "3px 8px",
+  border: "1px solid var(--card-border)",
+  borderRadius: 6,
+  background: "var(--card-bg)",
+  color: "var(--blue, #3168f4)",
+  fontSize: 12,
+  fontWeight: 500,
+  textDecoration: "none",
+  whiteSpace: "nowrap"
 };
 
 const drawerOverlayStyle: React.CSSProperties = {

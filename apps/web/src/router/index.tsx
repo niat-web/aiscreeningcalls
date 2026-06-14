@@ -45,6 +45,8 @@ const BatchCreatePage = lazyWithReload(() => import("@/pages/batches/BatchCreate
 const BatchDetailPage = lazyWithReload(() => import("@/pages/batches/BatchDetailPage"));
 const CallHistoryPage = lazyWithReload(() => import("@/pages/calls/CallHistoryPage"));
 const RatingsPage = lazyWithReload(() => import("@/pages/ratings/RatingsPage"));
+const AnalyticsPage = lazyWithReload(() => import("@/pages/analytics/AnalyticsPage"));
+const CandidateReportPage = lazyWithReload(() => import("@/pages/public/CandidateReportPage"));
 const PlatformPage = lazyWithReload(() => import("@/pages/platform/PlatformPage"));
 const OrgDetailPage = lazyWithReload(() => import("@/pages/platform/OrgDetailPage"));
 const PlatformConfigPage = lazyWithReload(() => import("@/pages/platform/PlatformConfigPage"));
@@ -80,6 +82,12 @@ export const router = createBrowserRouter([
     path: "/agents-readme/documentation",
     element: <AgentsReadmePage />
   },
+  // Public candidate report — NO authentication. Opened from the Ratings table
+  // / shared link; reachable only with the call's UUID.
+  {
+    path: "/report/:callId",
+    element: <CandidateReportPage />
+  },
   {
     element: <ProtectedRoutes />,
     children: [
@@ -109,6 +117,7 @@ export const router = createBrowserRouter([
       { path: "/calls/:callId", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter", "viewer"]}><CallHistoryPage /></RoleGuard> },
       { path: "/ratings", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter", "viewer"]}><RatingsPage /></RoleGuard> },
       { path: "/ratings/:callId", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter", "viewer"]}><RatingsPage /></RoleGuard> },
+      { path: "/analytics", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter", "viewer"]}><AnalyticsPage /></RoleGuard> },
       { path: "/numbers", element: <RoleGuard allowedRoles={["admin", "manager"]}><NumbersPage /></RoleGuard> },
       { path: "/knowledge-base", element: <RoleGuard allowedRoles={["admin", "manager"]}><KnowledgeBasePage /></RoleGuard> },
       { path: "/templates", element: <RoleGuard allowedRoles={["admin", "manager"]}><TemplatesPage /></RoleGuard> },

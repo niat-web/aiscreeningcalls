@@ -1,5 +1,6 @@
 import {
   AudioLines,
+  BarChart3,
   BookMarked,
   BookOpen,
   BotMessageSquare,
@@ -36,6 +37,7 @@ const navItems = [
   { label: "Templates", to: "/templates", icon: ClipboardList, roles: ["admin", "manager"] as UserRole[] },
   { label: "Call History", to: "/calls", icon: PhoneCall, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] },
   { label: "Ratings", to: "/ratings", icon: Star, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] },
+  { label: "Analytics", to: "/analytics", icon: BarChart3, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] },
   { label: "Recordings", to: "/recordings", icon: AudioLines, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] },
   { label: "My Numbers", to: "/numbers", icon: Phone, roles: ["admin", "manager"] as UserRole[] },
   { label: "Batches", to: "/batches", icon: Layers, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] },
