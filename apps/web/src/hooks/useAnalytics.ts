@@ -38,8 +38,8 @@ export interface AnalyticsAgentRow {
   failed: number;
   noAnswer: number;
   avgDurationSeconds: number | null;
-  over15: number;
-  over30: number;
+  le15: number;
+  le30: number;
   over60: number;
   rated: number;
   avgRating: number | null;

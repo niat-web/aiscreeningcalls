@@ -63,8 +63,8 @@ analyticsRoutes.get(
       statusGroups,
       agentStatusGroups,
       agentDurGroups,
-      agentOver15,
-      agentOver30,
+      agentLe15,
+      agentLe30,
       agentOver60,
       ratingByAgent,
       ratingScores,
@@ -93,8 +93,8 @@ analyticsRoutes.get(
       // Per-agent breakdown pieces.
       prisma.call.groupBy({ by: ["agentId", "status"], where: base, _count: { _all: true } }),
       prisma.call.groupBy({ by: ["agentId"], where: connectedWhere, _avg: { durationSeconds: true } }),
-      prisma.call.groupBy({ by: ["agentId"], where: { ...base, durationSeconds: { gte: 15 } }, _count: { _all: true } }),
-      prisma.call.groupBy({ by: ["agentId"], where: { ...base, durationSeconds: { gte: 30 } }, _count: { _all: true } }),
+      prisma.call.groupBy({ by: ["agentId"], where: { ...base, durationSeconds: { lte: 15 } }, _count: { _all: true } }),
+      prisma.call.groupBy({ by: ["agentId"], where: { ...base, durationSeconds: { lte: 30 } }, _count: { _all: true } }),
       prisma.call.groupBy({ by: ["agentId"], where: { ...base, durationSeconds: { gte: 60 } }, _count: { _all: true } }),
       prisma.callRating.groupBy({
         by: ["agentId"],
@@ -119,8 +119,8 @@ analyticsRoutes.get(
       failed: number;
       noAnswer: number;
       avgDurationSeconds: number | null;
-      over15: number;
-      over30: number;
+      le15: number;
+      le30: number;
       over60: number;
       rated: number;
       avgRating: number | null;
@@ -139,8 +139,8 @@ analyticsRoutes.get(
           failed: 0,
           noAnswer: 0,
           avgDurationSeconds: null,
-          over15: 0,
-          over30: 0,
+          le15: 0,
+          le30: 0,
           over60: 0,
           rated: 0,
           avgRating: null
@@ -160,8 +160,8 @@ analyticsRoutes.get(
     }
     for (const g of agentDurGroups) ensure(g.agentId).avgDurationSeconds =
       g._avg.durationSeconds == null ? null : Math.round(g._avg.durationSeconds);
-    for (const g of agentOver15) ensure(g.agentId).over15 = g._count._all;
-    for (const g of agentOver30) ensure(g.agentId).over30 = g._count._all;
+    for (const g of agentLe15) ensure(g.agentId).le15 = g._count._all;
+    for (const g of agentLe30) ensure(g.agentId).le30 = g._count._all;
     for (const g of agentOver60) ensure(g.agentId).over60 = g._count._all;
     for (const g of ratingByAgent) {
       const row = ensure(g.agentId);

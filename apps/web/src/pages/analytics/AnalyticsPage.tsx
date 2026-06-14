@@ -186,8 +186,8 @@ export default function AnalyticsPage() {
                   <th style={thNum}>Failed</th>
                   <th style={thNum}>No answer</th>
                   <th style={thNum}>Avg dur</th>
-                  <th style={thNum}>&gt;15s</th>
-                  <th style={thNum}>&gt;30s</th>
+                  <th style={thNum}>&le;15s</th>
+                  <th style={thNum}>&le;30s</th>
                   <th style={thNum}>&gt;60s</th>
                   <th style={thNum}>Rated</th>
                   <th style={thNum}>Avg rating</th>
@@ -205,8 +205,8 @@ export default function AnalyticsPage() {
                       <td style={tdNum}>{a.failed}</td>
                       <td style={tdNum}>{a.noAnswer}</td>
                       <td style={tdNum}>{fmtDuration(a.avgDurationSeconds)}</td>
-                      <td style={tdNum}>{a.over15}</td>
-                      <td style={tdNum}>{a.over30}</td>
+                      <td style={tdNum}>{a.le15}</td>
+                      <td style={tdNum}>{a.le30}</td>
                       <td style={tdNum}>{a.over60}</td>
                       <td style={tdNum}>{a.rated}</td>
                       <td style={tdNum}>{a.avgRating != null ? `${a.avgRating}/5` : "—"}</td>
