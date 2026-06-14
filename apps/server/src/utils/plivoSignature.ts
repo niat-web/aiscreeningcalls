@@ -23,13 +23,33 @@ import { env } from "../config/env.js";
  * traffic) but log a warning. In production the verification is strict.
  */
 
-function getFullUrl(req: Request): string {
-  // Plivo signs the URL it was CONFIGURED with — so prefer env.SERVER_URL as
-  // the canonical base over reconstructing from req (which can drift behind
-  // proxies / ngrok).
+// Plivo signs the EXACT URL it requested. Behind Fly's TLS-terminating proxy the
+// real public URL lives in the forwarded headers, but the app also configured
+// the webhook from env.SERVER_URL — so we build EVERY plausible form of the URL
+// and accept the signature if ANY of them matches. This tolerates scheme/host
+// normalization, trailing slashes and SERVER_URL drift WITHOUT weakening the
+// check: the HMAC + the account's secret must still match one genuine URL.
+function candidateUrls(req: Request): string[] {
+  const urls = new Set<string>();
+  const path = req.originalUrl; // path + query string, exactly as received
+
+  // 1) Reconstruct the exact URL Plivo hit, from proxy-forwarded headers.
+  const fwdProto = String(req.headers["x-forwarded-proto"] ?? "").split(",")[0].trim();
+  const fwdHost = String(req.headers["x-forwarded-host"] ?? "").split(",")[0].trim();
+  const host = fwdHost || String(req.headers["host"] ?? "").trim();
+  if (host) {
+    const proto = fwdProto || "https";
+    urls.add(`${proto}://${host}${path}`);
+    // Also both scheme variants in case the proxy reported the other one.
+    urls.add(`https://${host}${path}`);
+    urls.add(`http://${host}${path}`);
+  }
+
+  // 2) The configured base — what the app told Plivo to call (env.SERVER_URL).
   const base = env.SERVER_URL.replace(/\/+$/, "");
-  // req.originalUrl already includes the query string when present.
-  return `${base}${req.originalUrl}`;
+  urls.add(`${base}${path}`);
+
+  return Array.from(urls);
 }
 
 function getRawBody(req: Request): string {
@@ -71,15 +91,27 @@ export function verifyPlivoSignatureWithToken(req: Request, authToken: string): 
     return { ok: false, reason: "missing-nonce-header" };
   }
 
-  const url = getFullUrl(req);
   const body = req.method === "GET" ? "" : getRawBody(req);
-  const stringToSign = `${url}${nonce}${body}`;
+  const urls = candidateUrls(req);
 
-  const expected = computeExpectedSignature(stringToSign, authToken);
-  if (!safeEqual(expected, signature)) {
-    return { ok: false, reason: "signature-mismatch" };
+  // Accept if the signature matches the HMAC for ANY plausible URL form.
+  for (const url of urls) {
+    const expected = computeExpectedSignature(`${url}${nonce}${body}`, authToken);
+    if (safeEqual(expected, signature)) {
+      return { ok: true };
+    }
   }
-  return { ok: true };
+
+  // Opt-in diagnostics (set PLIVO_SIG_DEBUG=true): on a real Plivo request this
+  // logs exactly which URL forms we tried, so the diverging part is visible and
+  // we can correct it. The auth token / secret is NEVER logged.
+  if (process.env.PLIVO_SIG_DEBUG === "true") {
+    console.warn(
+      `[plivoSignature] no URL form matched on ${req.method} ${req.originalUrl} — ` +
+        `tried: ${urls.join(" | ")} ; nonce=${String(nonce)} bodyLen=${body.length}`
+    );
+  }
+  return { ok: false, reason: "signature-mismatch" };
 }
 
 /**
