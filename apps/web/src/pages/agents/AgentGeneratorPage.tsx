@@ -57,7 +57,8 @@ export default function AgentGeneratorPage() {
     }
     try {
       const bp = await generate.mutateAsync({ useCase: uc, personaName });
-      setAgentName(bp.agentName || "");
+      // Keep a name the user already typed; otherwise use the generated suggestion.
+      setAgentName((prev) => (prev.trim() ? prev : bp.agentName || ""));
       setWelcome(bp.welcomeMessage || "");
       setPrompt(bp.systemPrompt || "");
       setRtName(bp.ratingTemplate?.name || "");
@@ -129,11 +130,23 @@ export default function AgentGeneratorPage() {
 
       {/* ── Top: Agent name (left) · use-case + Generate (right) ─────────── */}
       <div className="an-grid2">
-        {/* LEFT: the name the agent says on the call */}
+        {/* LEFT: agent title (input) + the name the agent says on the call (dropdown) */}
         <Card style={{ padding: 16 }}>
           <label style={labelStyle}>
             <Sparkles size={14} style={{ color: "var(--blue)" }} /> Agent name
           </label>
+          <Input
+            value={agentName}
+            onChange={(e) => setAgentName(e.target.value)}
+            placeholder="e.g. Java Screening — Effigent"
+            style={{ marginTop: 8 }}
+            disabled={generating}
+          />
+          <small style={{ display: "block", marginTop: 6, fontSize: 12, color: "var(--text-muted)" }}>
+            The title for this agent, shown in your agents list.
+          </small>
+
+          <label style={{ ...labelStyle, marginTop: 16 }}>Agent name</label>
           <Select
             value={personaName}
             onChange={(e) => setPersonaName(e.target.value)}
@@ -146,7 +159,7 @@ export default function AgentGeneratorPage() {
               </option>
             ))}
           </Select>
-          <small style={{ display: "block", marginTop: 8, fontSize: 12, color: "var(--text-muted)" }}>
+          <small style={{ display: "block", marginTop: 6, fontSize: 12, color: "var(--text-muted)" }}>
             The name the agent says on the call — the welcome opens with “Hi, I'm {personaName}…”.
           </small>
         </Card>
@@ -191,9 +204,6 @@ export default function AgentGeneratorPage() {
               <div style={panelTitle}>
                 <Sparkles size={14} /> Agent
               </div>
-
-              <label style={fieldLabel}>Agent name</label>
-              <Input value={agentName} onChange={(e) => setAgentName(e.target.value)} placeholder="Agent name" />
 
               <label style={fieldLabel}>Welcome message</label>
               <Textarea
