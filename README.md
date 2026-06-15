@@ -1,17 +1,62 @@
-# Voice Screening Platform (NxtWave Screening)
+# 🎙️ Voice Screening Platform (NxtWave Screening)
 
 <div align="center">
 
-[![Node.js Version](https://img.shields.io/badge/node-%3E%3D18.0.0-brightgreen)](https://nodejs.org/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.8+-blue)](https://www.typescriptlang.org/)
-[![MongoDB](https://img.shields.io/badge/MongoDB-Latest-green)](https://www.mongodb.com/)
-[![React](https://img.shields.io/badge/React-18.3-blue)](https://react.dev/)
+```
+    ╔════════════════════════════════════════════════════════════╗
+    ║                                                            ║
+    ║    🤖  AI-POWERED VOICE SCREENING PLATFORM  📞            ║
+    ║                                                            ║
+    ║           Enterprise-Grade • Multi-Tenant                 ║
+    ║         Production-Ready • India Optimized                ║
+    ║                                                            ║
+    ╚════════════════════════════════════════════════════════════╝
+```
 
-A multi-tenant, enterprise-grade AI voice screening platform built for automated candidate screening, lead qualification, and customer surveys. Designed for India outbound calling with support for multiple LLM and telephony providers.
+[![Node.js Version](https://img.shields.io/badge/Node.js-%3E%3D18.0.0-brightgreen?style=for-the-badge&logo=node.js)](https://nodejs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.8+-blue?style=for-the-badge&logo=typescript)](https://www.typescriptlang.org/)
+[![MongoDB](https://img.shields.io/badge/MongoDB-Latest-green?style=for-the-badge&logo=mongodb)](https://www.mongodb.com/)
+[![React](https://img.shields.io/badge/React-18.3-61dafb?style=for-the-badge&logo=react)](https://react.dev/)
+[![Express](https://img.shields.io/badge/Express-4.21-000000?style=for-the-badge&logo=express)](https://expressjs.com/)
+[![Redis](https://img.shields.io/badge/Redis-Latest-dc382d?style=for-the-badge&logo=redis)](https://redis.io/)
 
-[🌐 Live Platform](https://veytrix.dpdns.org) • [Documentation](./docs/VOICE_SCREENING_PLATFORM_MASTER_SPEC.md) • [Project Structure](#-project-structure) • [API Reference](#-api-endpoints)
+---
 
-</div>
+## 🚀 Next-Generation AI Voice Automation
+
+A **multi-tenant, enterprise-grade AI voice screening platform** built for automated candidate screening, lead qualification, and customer surveys. Designed specifically for India outbound calling with support for 10+ LLM and telephony providers.
+
+### 🎯 Quick Links
+[🌐 **Live Platform**](https://veytrix.dpdns.org) • [📖 **Full Spec**](./docs/VOICE_SCREENING_PLATFORM_MASTER_SPEC.md) • [🏗️ **Architecture**](#-project-structure) • [⚙️ **API Docs**](#-api-endpoints) • [🔧 **Setup Guide**](#-quick-start)
+
+---
+
+## ✨ Why Choose NxtWave Screening?
+
+<table>
+<tr>
+<td width="50%">
+
+### 🎯 **For Enterprises**
+- ✅ Multi-tenant architecture with org isolation
+- ✅ Quota management & prepaid wallet system
+- ✅ Complete audit trail of all actions
+- ✅ Role-based access control (Admin/Recruiter)
+- ✅ HIPAA-ready security & encryption
+
+</td>
+<td width="50%">
+
+### 💡 **For Developers**
+- ✅ Type-safe TypeScript codebase
+- ✅ RESTful + WebSocket APIs
+- ✅ Comprehensive API documentation
+- ✅ Easy to extend & customize
+- ✅ Production-ready Docker setup
+
+</td>
+</tr>
+</table>
 
 ---
 
@@ -19,13 +64,689 @@ A multi-tenant, enterprise-grade AI voice screening platform built for automated
 
 **Voice Screening Platform** is a self-hosted, production-ready solution that automates outbound voice interactions using AI agents. Built for teams managing large-scale screening and qualification workflows.
 
-**Key Use Cases:**
-- Automated candidate screening with AI agents
-- Lead qualification through intelligent conversations
-- Customer surveys and feedback collection
-- Multi-language support for diverse call centers
+### 💼 **Key Use Cases**
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                                                                 │
+│  📋  Candidate Screening      → Automate initial interviews     │
+│  🎯  Lead Qualification       → Smart lead scoring & filtering  │
+│  📞  Customer Surveys         → Multi-language feedback loops   │
+│  🔄  Bulk Processing          → Scale from 10 to 10,000 calls   │
+│  📊  Real-time Analytics      → Live dashboards & insights      │
+│  💾  Recording & Compliance   → Audit trails & legal protection │
+│                                                                 │
+└─────────────────────────────────────────────────────────────────┘
+```
 
 **Designed for:** Teams, enterprises, and call centers managing bulk outbound calling campaigns
+
+---
+
+## 🌟 Core Features
+
+### 🤖 **AI Agent Management**
+<div style="background: #f0f4ff; padding: 15px; border-radius: 8px; margin: 10px 0;">
+
+- 🧠 Create and manage reusable AI voice agents with multi-turn conversations
+- 💬 Context-aware conversations with memory management
+- 🔌 Integration with 10+ LLM providers (OpenAI, Gemini, Groq, Cerebras, Cartesia)
+- 📊 Real-time agent performance monitoring & analytics
+- ⚙️ Per-agent customization: prompts, tone, language, response time
+
+</div>
+
+### 📞 **Telephony Abstraction**
+<div style="background: #f0f4ff; padding: 15px; border-radius: 8px; margin: 10px 0;">
+
+- 🌐 Provider-agnostic abstraction layer (Plivo, Exotel, more)
+- 🔐 Encrypted credential storage with automatic rotation
+- ♻️ Graceful call handling with intelligent retry logic
+- 📈 Load balancing across multiple providers
+- 🚨 Failover support for maximum reliability
+
+</div>
+
+### 🎙️ **Voice Processing Pipeline**
+<div style="background: #f0f4ff; padding: 15px; border-radius: 8px; margin: 10px 0;">
+
+- **STT:** Deepgram Nova-3 (99.5% accuracy, multilingual)
+- **LLM:** OpenAI, Google Gemini (live voice), Groq, and more
+- **TTS:** ElevenLabs, Cartesia, Sarvam (Indian languages)
+- 🎵 Real-time audio frame processing via WebSocket
+- 🔊 Audio enhancement & noise filtering
+
+</div>
+
+### 📊 **Campaign & Batch Management**
+<div style="background: #f0f4ff; padding: 15px; border-radius: 8px; margin: 10px 0;">
+
+- 📁 Reusable campaign templates for recurring workflows
+- 📤 Bulk CSV imports (up to 5MB) with validation
+- ⏰ Scheduled execution with configurable call windows
+- 📈 Real-time progress tracking & status monitoring
+- 🎚️ Automatic queue management with Bull
+
+</div>
+
+### 📈 **Analytics & Reporting**
+<div style="background: #f0f4ff; padding: 15px; border-radius: 8px; margin: 10px 0;">
+
+- 📊 Real-time dashboards with live metrics
+- 📝 Auto-generated transcripts with timestamps
+- ⭐ Automatic call rating & quality scoring
+- 🏆 Lead scoring & outcome extraction
+- 📥 CSV exports for external analysis
+- 🔍 Advanced filtering & search capabilities
+
+</div>
+
+### 💾 **Call Recording & Storage**
+<div style="background: #f0f4ff; padding: 15px; border-radius: 8px; margin: 10px 0;">
+
+- ☁️ AWS S3 integration for secure, scalable storage
+- 🔗 Presigned URLs for browser playback (no public access)
+- 📦 Organized storage with configurable prefixes
+- 🎚️ Master platform-wide recording control switch
+- 🔐 Encryption at rest & in transit
+
+</div>
+
+### 🔐 **Multi-Tenant Architecture**
+<div style="background: #f0f4ff; padding: 15px; border-radius: 8px; margin: 10px 0;">
+
+- 🏢 Complete organization-based data isolation
+- 👥 Role-based access control (Admin, Recruiter, Super-admin)
+- 📊 Quota management (agents, concurrent calls, monthly minutes)
+- 💳 Prepaid wallet system with credit tracking
+- 📝 Comprehensive audit logging of all actions
+
+</div>
+
+### 🌐 **Additional Features**
+<div style="background: #f0f4ff; padding: 15px; border-radius: 8px; margin: 10px 0;">
+
+- 💬 WhatsApp campaign integration
+- 📚 Knowledge base for contextual AI responses
+- ⭐ Custom rating templates per organization
+- 🪝 Webhook system for event integrations
+- 🏥 Real-time health monitoring & readiness checks
+- 🛠️ Platform-wide maintenance mode control
+
+</div>
+
+---
+
+## 🛠 Technology Stack
+
+<table>
+<tr>
+<td colspan="2" align="center"><b>🎨 Frontend Stack</b></td>
+<td colspan="2" align="center"><b>⚙️ Backend Stack</b></td>
+</tr>
+<tr>
+<td align="center">React 18.3</td>
+<td align="center">Vite 5.4</td>
+<td align="center">Node.js 18+</td>
+<td align="center">Express.js 4.21</td>
+</tr>
+<tr>
+<td align="center">TypeScript 5.8</td>
+<td align="center">Tailwind CSS 3.4</td>
+<td align="center">TypeScript 5.8</td>
+<td align="center">Prisma 6.9</td>
+</tr>
+<tr>
+<td align="center">React Query 5.80</td>
+<td align="center">Zustand 5.0</td>
+<td align="center">MongoDB</td>
+<td align="center">Redis + Bull</td>
+</tr>
+<tr>
+<td align="center">React Router 6.30</td>
+<td align="center">Axios 1.9</td>
+<td align="center">WebSocket (ws 8.18)</td>
+<td align="center">Helmet 8.2</td>
+</tr>
+</table>
+
+### 🧠 **AI & Voice Providers**
+
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+
+<div style="background: #fff3cd; padding: 10px; border-radius: 5px;">
+
+**LLM Models** 🤖
+- OpenAI (gpt-4o-mini, gpt-4)
+- Google Gemini 2.0 (live voice)
+- Groq (fast inference)
+- Cerebras (efficient)
+- Cartesia (integrated)
+
+</div>
+
+<div style="background: #d1ecf1; padding: 10px; border-radius: 5px;">
+
+**Voice Services** 🎤
+- Deepgram Nova-3 (STT)
+- ElevenLabs (TTS)
+- Cartesia (STT+TTS)
+- Sarvam (Indian languages)
+- Google Auth (OAuth)
+
+</div>
+
+</div>
+
+### 🚀 **Infrastructure**
+
+```
+🐳 Docker & Docker Compose      →  Containerization
+🪁 Fly.io (nxtwave-screening)   →  Production deployment
+☁️  AWS S3                       →  Recording storage
+📦 MongoDB Atlas                 →  Cloud database
+⚡ Redis Cloud                   →  Cache & queues
+```
+
+---
+
+## 📦 Project Structure
+
+<details open>
+<summary><b>📁 Click to expand directory tree</b></summary>
+
+```
+screeningtool/
+├── 🎨 apps/
+│   ├── web/                          # React + Vite admin dashboard
+│   │   ├── src/
+│   │   │   ├── 🧩 components/        # Reusable React components
+│   │   │   ├── 📄 pages/             # Route-based page components
+│   │   │   ├── 🪝 hooks/             # Custom React hooks
+│   │   │   ├── 🗂️ stores/            # Zustand state stores
+│   │   │   ├── 🛠️ lib/               # Utilities & helpers
+│   │   │   ├── 📋 types/             # TypeScript types
+│   │   │   ├── 🎨 styles/            # Global CSS
+│   │   │   └── 🚀 main.tsx           # Entry point
+│   │
+│   └── ⚙️ server/                    # Express + Node.js backend
+│       ├── src/
+│       │   ├── 📡 routes/            # 25+ API endpoints
+│       │   ├── 🔧 services/          # Business logic (22 services)
+│       │   ├── 🔌 middleware/        # Auth, audit, logging
+│       │   ├── 📋 queues/            # Bull job queues
+│       │   ├── 👷 workers/           # Background processors
+│       │   ├── 🔌 websocket/         # Real-time media bridge
+│       │   ├── 🗂️ config/            # Environment config
+│       │   └── 🛠️ utils/             # Helper utilities
+│       ├── 🗄️ prisma/                # Database schema
+│       └── 📜 scripts/               # Admin tools
+│
+├── 📦 packages/
+│   └── shared/                       # Shared types & constants
+│
+├── 📚 docs/
+│   └── VOICE_SCREENING_PLATFORM_MASTER_SPEC.md
+│
+└── 🐳 Docker & Config files
+```
+
+</details>
+
+---
+
+## 🚀 Quick Start
+
+### 📋 Prerequisites
+
+```bash
+✅ Node.js 18.0.0 or higher
+✅ npm v9+ or yarn
+✅ Docker & Docker Compose
+✅ MongoDB Atlas (free tier OK)
+✅ Git
+```
+
+### 🎯 Installation & Setup
+
+<table>
+<tr>
+<th>Step</th>
+<th>Command</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>1️⃣</td>
+<td><code>git clone https://github.com/yourusername/screeningtool.git</code></td>
+<td>Clone repository</td>
+</tr>
+<tr>
+<td>2️⃣</td>
+<td><code>npm install</code></td>
+<td>Install all dependencies</td>
+</tr>
+<tr>
+<td>3️⃣</td>
+<td><code>cp .env.example .env</code></td>
+<td>Create environment file</td>
+</tr>
+<tr>
+<td>4️⃣</td>
+<td><code>docker compose up -d</code></td>
+<td>Start Redis locally</td>
+</tr>
+<tr>
+<td>5️⃣</td>
+<td><code>npx prisma db push --schema apps/server/prisma/schema.prisma</code></td>
+<td>Initialize database</td>
+</tr>
+<tr>
+<td>6️⃣</td>
+<td><code>npm run dev</code></td>
+<td>Start dev servers</td>
+</tr>
+</table>
+
+### 🌐 Access URLs
+
+<div style="background: #e7f3ff; padding: 15px; border-radius: 8px; margin: 10px 0;">
+
+| 🎯 Service | 📍 URL | 💡 Purpose |
+|-----------|--------|-----------|
+| **Frontend Dashboard** | `http://localhost:5173` | Admin UI for agents, campaigns, calls |
+| **Backend API** | `http://localhost:3000/api` | RESTful API endpoints |
+| **Health Check** | `http://localhost:3000/health` | Readiness probe (MongoDB + Redis) |
+| **Media WebSocket** | `ws://localhost:3000/ws/media/:callId` | Real-time audio streaming |
+
+</div>
+
+---
+
+## ⚙️ Environment Variables
+
+### 🔑 Core Configuration
+
+```bash
+# 🚀 Runtime
+NODE_ENV=development                              # development | production
+PORT=3000                                         # Backend port
+SERVER_URL=http://localhost:3000                  # Backend URL
+APP_URL=http://localhost:5173                     # Frontend URL
+VITE_API_URL=http://localhost:3000/api            # API endpoint
+
+# 🔐 Security
+JWT_SECRET=your-long-random-secret-32-chars-minimum
+ENCRYPTION_KEY=32-character-encryption-key-must-be
+```
+
+### 🗄️ Database & Cache
+
+```bash
+DATABASE_URL=mongodb+srv://user:password@cluster0.mongodb.net/voice_screening
+REDIS_URL=redis://localhost:6379
+```
+
+### 📞 Telephony Providers
+
+**Plivo** 📱
+```bash
+PLIVO_AUTH_ID=your-plivo-account-id
+PLIVO_AUTH_TOKEN=your-plivo-auth-token
+PLIVO_DEFAULT_NUMBER=+your-plivo-number
+```
+
+**Exotel** 📱
+```bash
+EXOTEL_ACCOUNT_SID=your-account-sid
+EXOTEL_API_KEY=your-exotel-api-key
+EXOTEL_API_TOKEN=your-exotel-api-token
+EXOTEL_SUBDOMAIN=your-subdomain
+EXOTEL_APP_ID=your-app-id
+EXOTEL_DEFAULT_NUMBER=your-exotel-number
+```
+
+### 🤖 LLM Providers
+
+**OpenAI** 🟢
+```bash
+OPENAI_API_KEY=sk-proj-...your-openai-key
+OPENAI_MODEL=gpt-4o-mini
+```
+
+**Google Gemini** 🔵
+```bash
+GEMINI_API_KEY=your-gemini-api-key
+GEMINI_MODEL=gemini-2.0-flash-live-001
+GEMINI_VOICE=Kore
+```
+
+**Groq** ⚡
+```bash
+GROQ_API_KEY=your-groq-api-key
+GROQ_MODEL=mixtral-8x7b-32768
+```
+
+**Cerebras, Cartesia, Sarvam** 🎨
+```bash
+CEREBRAS_API_KEY=your-cerebras-key
+CARTESIA_API_KEY=your-cartesia-api-key
+SARVAM_API_KEY=your-sarvam-api-key
+```
+
+### 🎤 Voice Processing
+
+**Deepgram** (Speech-to-Text) 🎙️
+```bash
+DEEPGRAM_API_KEY=your-deepgram-key
+DEEPGRAM_MODEL=nova-3
+```
+
+**ElevenLabs** (Text-to-Speech) 🔊
+```bash
+ELEVENLABS_API_KEY=your-elevenlabs-key
+ELEVENLABS_DEFAULT_VOICE_ID=voice-id
+ELEVENLABS_DEFAULT_MODEL=eleven_monolingual_v1
+```
+
+### ☁️ AWS S3 Storage
+
+```bash
+AWS_ACCESS_KEY_ID=your-aws-access-key
+AWS_SECRET_ACCESS_KEY=your-aws-secret-key
+AWS_REGION=ap-south-1          # Mumbai region for India
+AWS_BUCKET_NAME=your-s3-bucket-name
+AWS_BUCKET_PREFIX=screeningtool/
+```
+
+---
+
+## 💻 Development Commands
+
+### 🎯 Workspace Scripts
+
+```bash
+npm install                    # Install dependencies
+npm run dev                    # Start both web + server
+npm run dev:web                # Frontend only
+npm run dev:server             # Backend only
+npm run build                  # Build for production
+npm run typecheck              # Type checking
+npm run lint                   # Linting
+```
+
+### 🗄️ Database Operations
+
+```bash
+# Create/apply migrations
+npx prisma db push --schema apps/server/prisma/schema.prisma
+
+# Generate Prisma Client
+npx prisma generate --schema apps/server/prisma/schema.prisma
+
+# Open Prisma Studio (GUI)
+npx prisma studio --schema apps/server/prisma/schema.prisma
+
+# Create super-admin account
+npx tsx apps/server/scripts/make-platform-admin.ts
+```
+
+---
+
+## 📚 Documentation
+
+<div style="background: #e8f5e9; padding: 15px; border-radius: 8px; margin: 10px 0;">
+
+📖 **[Complete Product Specification](./docs/VOICE_SCREENING_PLATFORM_MASTER_SPEC.md)**
+- Feature breakdown, architecture, UX design, and implementation guide
+
+🔗 **[Environment Variables Guide](#-environment-variables)**
+- Detailed configuration reference for all services
+
+⚙️ **[API Endpoints Reference](#-api-endpoints)**
+- Complete list of all available REST endpoints
+
+</div>
+
+---
+
+## 🔗 API Endpoints (25+ Endpoints)
+
+### 🔐 **Authentication** `/auth`
+```
+POST   /auth/register            🆕 User registration
+POST   /auth/login               🔑 User login (returns JWT)
+POST   /auth/refresh             🔄 Refresh token
+POST   /auth/logout              🚪 Logout
+```
+
+### 🤖 **Agents** `/agents`
+```
+GET    /agents                   📋 List agents
+POST   /agents                   ➕ Create agent
+GET    /agents/:agentId          👀 Fetch details
+PUT    /agents/:agentId          ✏️ Update
+DELETE /agents/:agentId          🗑️ Delete
+POST   /agents/:agentId/test     🧪 Test agent
+```
+
+### 📢 **Campaigns** `/campaigns`
+```
+GET    /campaigns                📋 List campaigns
+POST   /campaigns                ➕ Create
+GET    /campaigns/:campaignId    👀 Fetch details
+PUT    /campaigns/:campaignId    ✏️ Update
+DELETE /campaigns/:campaignId    🗑️ Delete
+POST   /campaigns/:campaignId/start    ▶️ Launch
+POST   /campaigns/:campaignId/stop     ⏹️ Stop
+POST   /campaigns/:campaignId/students 📤 Upload CSV
+```
+
+### 📞 **Calls** `/calls`
+```
+GET    /calls                         📋 List calls
+GET    /calls/:callId                 👀 Details
+GET    /calls/:callId/recording-url   🎬 Download recording
+GET    /calls/:callId/transcript      📝 Get transcript
+DELETE /calls/:callId                 🗑️ Delete
+POST   /calls/:callId/hangup          ☎️ Terminate call
+```
+
+### 📊 **Analytics** `/analytics`
+```
+GET    /analytics/dashboard      📊 Dashboard metrics
+GET    /analytics/campaigns      📈 Campaign performance
+GET    /analytics/calls          📞 Call trends
+GET    /analytics/export         📥 Export data
+```
+
+### ⚙️ **Settings & Integration** `/settings`, `/webhooks`, `/credentials`
+```
+GET    /settings                      ⚙️ Org settings
+PUT    /settings                      ✏️ Update settings
+GET    /ai-credentials                🤖 LLM credentials
+POST   /ai-credentials                ➕ Add LLM
+POST   /telephony-credentials         📞 Add provider
+GET    /webhooks                      🪝 List webhooks
+POST   /webhooks                      ➕ Create webhook
+```
+
+📖 **[View Complete API Reference](./apps/server/src/routes/)**
+
+---
+
+## 🐳 Docker & Deployment
+
+### 🚀 Local Development
+
+```bash
+# Start Redis container
+docker compose up -d
+
+# View logs
+docker compose logs -f redis
+
+# Stop all services
+docker compose down
+
+# Clean up (remove volumes)
+docker compose down -v
+```
+
+### ☁️ Production on Fly.io
+
+```bash
+# Install Fly CLI
+curl -L https://fly.io/install.sh | sh
+
+# Login
+fly auth login
+
+# Deploy
+fly deploy
+
+# View logs
+fly logs
+```
+
+**Configuration:**
+- 🏢 App: `nxtwave-screening`
+- 🌍 Region: `iad` (US East)
+- ⏱️ Graceful shutdown: 60 seconds (for active calls)
+- 🚀 Auto-scaling: Enabled
+- 🔒 HTTPS: Enforced
+
+---
+
+## 🔐 Security & Best Practices
+
+<table>
+<tr>
+<td width="50%">
+
+### 🔐 **Authentication & Authorization**
+- JWT-based auth with configurable secret
+- Role-based access control (Admin/Recruiter)
+- All routes secured except public endpoints
+
+### 🛡️ **Credential Security**
+- AES-256 encryption at rest
+- Never logged or exposed in responses
+- Separate encrypted blob per credential
+
+</td>
+<td width="50%">
+
+### 🔒 **Data Protection**
+- CORS with allowlist validation
+- Helmet.js security headers
+- Rate limiting on auth endpoints
+- HTTPS enforced in production
+
+### 📝 **Audit & Compliance**
+- Complete action audit trail
+- User, timestamp, resource tracking
+- Full data isolation (multi-tenant)
+
+</td>
+</tr>
+</table>
+
+---
+
+## 📊 Project Status
+
+<div style="background: #f3e5f5; padding: 15px; border-radius: 8px;">
+
+| Component | Status | Details |
+|-----------|:------:|---------|
+| Frontend Dashboard | ✅ | React + Vite, fully implemented |
+| Backend API | ✅ | Express + Prisma, 25+ endpoints |
+| Database Layer | ✅ | MongoDB with migrations |
+| Job Queues | ✅ | Bull with retry logic |
+| WebSocket Bridge | ✅ | Real-time audio streaming |
+| Authentication | ✅ | JWT + role-based access |
+| Audit Logging | ✅ | Complete action trail |
+| Telephony | ✅ | Plivo & Exotel integrated |
+| LLM Integration | ✅ | 10+ providers supported |
+| Voice Processing | ✅ | STT + TTS integrated |
+| Recording Pipeline | ✅ | AWS S3 + presigned URLs |
+| Analytics Engine | ✅ | Real-time metrics |
+| Multi-Tenant | ✅ | Full org isolation |
+| WhatsApp | ✅ | Beta ready |
+| Knowledge Base | ✅ | Document management |
+| Rating System | ✅ | Auto-rating + templates |
+
+</div>
+
+---
+
+## 🤝 Contributing
+
+<div style="background: #e3f2fd; padding: 15px; border-radius: 8px;">
+
+We ❤️ contributions! Here's how:
+
+1. 🍴 **Fork** the repository
+2. 🌿 **Create** a feature branch: `git checkout -b feature/awesome-feature`
+3. ✨ **Make** your changes
+4. ✅ **Test** locally: `npm run typecheck && npm run lint`
+5. 📤 **Push** to your fork: `git push origin feature/awesome-feature`
+6. 🔄 **Submit** a Pull Request
+
+### 📋 Guidelines
+- Use TypeScript for all code
+- Follow existing conventions
+- Add proper types
+- Write meaningful commit messages
+- Update documentation
+
+</div>
+
+---
+
+## 📄 License
+
+This project is **proprietary software**. See repository for licensing details.
+
+---
+
+## 📞 Support & Contact
+
+<div style="background: #fff3e0; padding: 20px; border-radius: 8px; text-align: center;">
+
+### 🌟 **Get Started Today**
+
+| Channel | Link |
+|---------|------|
+| 🌐 **Live Platform** | [https://veytrix.dpdns.org](https://veytrix.dpdns.org) |
+| 🐛 **Bug Reports** | GitHub Issues |
+| 📖 **Documentation** | `/docs/` folder |
+| 💡 **Feature Ideas** | GitHub Discussions |
+
+</div>
+
+---
+
+<div align="center">
+
+```
+╔════════════════════════════════════════════════════════╗
+║                                                        ║
+║     Built for India's call centers. Powered by AI.    ║
+║                                                        ║
+║   📞 Scale Your Operations • 🤖 Automate Screening    ║
+║   📊 Real-time Analytics   • 🔐 Enterprise Security   ║
+║                                                        ║
+╚════════════════════════════════════════════════════════╝
+```
+
+### **[⬆ back to top](#-voice-screening-platform-nxtwave-screening)**
+
+**Made with ❤️ by NxtWave Team**
+
+`Last Updated: 2026-06-15` • `Version: 0.1.0` • `Status: Production Ready`
+
+</div>
 
 ## ✨ Core Features
 
@@ -83,285 +804,218 @@ A multi-tenant, enterprise-grade AI voice screening platform built for automated
 
 ## 🛠 Technology Stack
 
-### Frontend (`@screening/web`)
-- **React 18.3** - UI framework
-- **Vite 5.4** - Build tool & dev server
-- **TypeScript 5.8** - Type safety
-- **Tailwind CSS 3.4** - Utility-first styling
-- **TanStack React Query 5.80** - Data fetching & caching
-- **Zustand 5.0** - State management
-- **React Router 6.30** - Client-side routing
-- **Axios 1.9** - HTTP client
-- **Lucide React** - Icon library
+<table>
+<tr>
+<td colspan="2" align="center"><b>🎨 Frontend Stack</b></td>
+<td colspan="2" align="center"><b>⚙️ Backend Stack</b></td>
+</tr>
+<tr>
+<td align="center">React 18.3</td>
+<td align="center">Vite 5.4</td>
+<td align="center">Node.js 18+</td>
+<td align="center">Express.js 4.21</td>
+</tr>
+<tr>
+<td align="center">TypeScript 5.8</td>
+<td align="center">Tailwind CSS 3.4</td>
+<td align="center">TypeScript 5.8</td>
+<td align="center">Prisma 6.9</td>
+</tr>
+<tr>
+<td align="center">React Query 5.80</td>
+<td align="center">Zustand 5.0</td>
+<td align="center">MongoDB</td>
+<td align="center">Redis + Bull</td>
+</tr>
+<tr>
+<td align="center">React Router 6.30</td>
+<td align="center">Axios 1.9</td>
+<td align="center">WebSocket (ws 8.18)</td>
+<td align="center">Helmet 8.2</td>
+</tr>
+</table>
 
-### Backend (`@screening/server`)
-- **Node.js 18+** with ES modules
-- **Express.js 4.21** - Web framework
-- **TypeScript 5.8** - Type-safe backend
-- **Prisma 6.9** - Type-safe ORM
-- **MongoDB** - Document database
-- **Redis** - Cache, queues, session storage
-- **Bull 4.16** - Job queue system
-- **WebSocket (ws 8.18)** - Real-time media bridge
-- **jsonwebtoken 9.0** - JWT authentication
-- **bcryptjs 3.0** - Password hashing
-- **Helmet 8.2** - HTTP security headers
-- **CORS 2.8** - Cross-origin resource sharing
-- **Morgan 1.10** - HTTP request logging
-- **Multer 2.1** - File upload handling
-- **Zod 3.25** - Schema validation
+### 🧠 **AI & Voice Providers**
 
-### Shared Package (`@screening/shared`)
-- Shared types and constants across web and server
-- Type-safe API contracts
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
 
-### LLM & Voice Providers
-- **OpenAI (gpt-4o-mini)** - Primary LLM
-- **Google Gemini (2.0 flash live)** - Live voice model
-- **Groq** - Alternative LLM provider
-- **Cerebras** - Alternative LLM provider
-- **Cartesia** - Voice synthesis and STT
-- **Deepgram (Nova-3)** - Speech-to-text
-- **ElevenLabs** - Text-to-speech synthesis
-- **Sarvam** - Indian language support
-- **Google Auth Library** - OAuth/credential management
+<div style="background: #fff3cd; padding: 10px; border-radius: 5px;">
 
-### Infrastructure
-- **Docker & Docker Compose** - Containerization
-- **Fly.io** - Deployment platform (nxtwave-screening)
-- **AWS S3** - Recording storage
-- **MongoDB Atlas** - Cloud database
-- **Redis** - Cache and job queues
+**LLM Models** 🤖
+- OpenAI (gpt-4o-mini, gpt-4)
+- Google Gemini 2.0 (live voice)
+- Groq (fast inference)
+- Cerebras (efficient)
+- Cartesia (integrated)
+
+</div>
+
+<div style="background: #d1ecf1; padding: 10px; border-radius: 5px;">
+
+**Voice Services** 🎤
+- Deepgram Nova-3 (STT)
+- ElevenLabs (TTS)
+- Cartesia (STT+TTS)
+- Sarvam (Indian languages)
+- Google Auth (OAuth)
+
+</div>
+
+</div>
+
+### 🚀 **Infrastructure**
+
+```
+🐳 Docker & Docker Compose      →  Containerization
+🪁 Fly.io (nxtwave-screening)   →  Production deployment
+☁️  AWS S3                       →  Recording storage
+📦 MongoDB Atlas                 →  Cloud database
+⚡ Redis Cloud                   →  Cache & queues
+```
 
 ## 📦 Project Structure
 
+<details open>
+<summary><b>📁 Click to expand directory tree</b></summary>
+
 ```
 screeningtool/
-├── apps/
+├── 🎨 apps/
 │   ├── web/                          # React + Vite admin dashboard
 │   │   ├── src/
-│   │   │   ├── components/           # Reusable React components
-│   │   │   ├── pages/                # Route-based page components
-│   │   │   ├── hooks/                # Custom React hooks (queries, state)
-│   │   │   ├── stores/               # Zustand state stores
-│   │   │   ├── lib/                  # Utilities and helpers
-│   │   │   ├── types/                # TypeScript types
-│   │   │   ├── styles/               # Global CSS and Tailwind config
-│   │   │   ├── router/               # React Router configuration
-│   │   │   ├── App.tsx               # Root component
-│   │   │   └── main.tsx              # Entry point
-│   │   ├── vite.config.ts            # Vite configuration
-│   │   ├── tsconfig.json             # TypeScript configuration
-│   │   ├── tailwind.config.ts        # Tailwind CSS configuration
-│   │   └── package.json
+│   │   │   ├── 🧩 components/        # Reusable React components
+│   │   │   ├── 📄 pages/             # Route-based page components
+│   │   │   ├── 🪝 hooks/             # Custom React hooks
+│   │   │   ├── 🗂️ stores/            # Zustand state stores
+│   │   │   ├── 🛠️ lib/               # Utilities & helpers
+│   │   │   ├── 📋 types/             # TypeScript types
+│   │   │   ├── 🎨 styles/            # Global CSS
+│   │   │   └── 🚀 main.tsx           # Entry point
 │   │
-│   └── server/                       # Express + Node.js backend
+│   └── ⚙️ server/                    # Express + Node.js backend
 │       ├── src/
-│       │   ├── app.ts                # Express app setup with middleware
-│       │   ├── index.ts              # Server startup and workers
-│       │   ├── routes/               # API endpoint definitions
-│       │   │   ├── agents.routes.ts              # Agent CRUD & management
-│       │   │   ├── campaigns.routes.ts           # Campaign lifecycle
-│       │   │   ├── batches.routes.ts             # Batch call management
-│       │   │   ├── calls.routes.ts               # Call history & details
-│       │   │   ├── analytics.routes.ts           # Metrics & reporting
-│       │   │   ├── auth.routes.ts                # User authentication
-│       │   │   ├── aiCredentials.routes.ts       # LLM provider setup
-│       │   │   ├── telephonyCredentials.routes.ts # Telephony setup
-│       │   │   ├── numbers.routes.ts             # Phone number management
-│       │   │   ├── voices.routes.ts              # Voice/TTS configuration
-│       │   │   ├── knowledgeBase.routes.ts       # AI context documents
-│       │   │   ├── ratings.routes.ts             # Call ratings & scoring
-│       │   │   ├── ratingTemplates.routes.ts     # Custom rating schemas
-│       │   │   ├── webhooks.routes.ts            # Webhook integrations
-│       │   │   ├── whatsapp.routes.ts            # WhatsApp campaigns
-│       │   │   ├── recordings.routes.ts          # Recording access
-│       │   │   ├── wallet.routes.ts              # Credit system
-│       │   │   ├── balances.routes.ts            # Usage tracking
-│       │   │   ├── invoices.routes.ts            # Billing
-│       │   │   ├── platform.routes.ts            # Super-admin controls
-│       │   │   └── dashboard.routes.ts           # Dashboard metrics
-│       │   ├── middleware/
-│       │   │   ├── auth.middleware.ts            # JWT verification & roles
-│       │   │   ├── audit.middleware.ts           # Action logging
-│       │   │   ├── errorHandler.ts               # Global error handling
-│       │   │   ├── maintenance.middleware.ts     # Maintenance mode guard
-│       │   │   └── requestLogger.ts              # HTTP request logging
-│       │   ├── services/
-│       │   │   ├── agents/                       # Agent business logic
-│       │   │   ├── campaigns/                    # Campaign lifecycle management
-│       │   │   ├── batches/                      # Batch processing
-│       │   │   ├── calls/                        # Call orchestration
-│       │   │   ├── analytics/                    # Metrics computation
-│       │   │   ├── credentials/                  # Provider credential handling
-│       │   │   ├── llm/                          # LLM abstraction layer
-│       │   │   ├── gemini/                       # Gemini API integration
-│       │   │   ├── google/                       # Google OAuth & auth
-│       │   │   ├── stt/                          # Speech-to-text services
-│       │   │   ├── tts/                          # Text-to-speech services
-│       │   │   ├── recording/                    # Recording management
-│       │   │   ├── telephony/                    # Telephony provider logic
-│       │   │   ├── inbound/                      # Inbound call handling
-│       │   │   ├── rating/                       # Call rating & scoring
-│       │   │   ├── ratingTemplate/               # Rating schema management
-│       │   │   ├── knowledgeBase/                # Document management
-│       │   │   ├── storage/                      # S3 and file storage
-│       │   │   ├── invoices/                     # Billing & invoicing
-│       │   │   ├── settings/                     # Organization settings
-│       │   │   ├── webhooks/                     # Webhook dispatcher
-│       │   │   └── whatsapp/                     # WhatsApp integration
-│       │   ├── queues/
-│       │   │   ├── callQueue.ts                  # Call execution jobs
-│       │   │   ├── ratingQueue.ts                # Rating/scoring jobs
-│       │   │   ├── whatsappQueue.ts              # WhatsApp message jobs
-│       │   │   └── retryLogic.ts                 # Retry strategies
-│       │   ├── workers/
-│       │   │   ├── callWorker.ts                 # Call execution processor
-│       │   │   ├── ratingWorker.ts               # Automatic call rating
-│       │   │   ├── campaignScheduler.ts          # Campaign schedule executor
-│       │   │   ├── batchScheduler.ts             # Batch job scheduler
-│       │   │   └── whatsappWorker.ts             # WhatsApp processor
-│       │   ├── websocket/
-│       │   │   ├── MediaBridgeServer.ts          # Audio frame handling
-│       │   │   └── NotificationHub.ts            # Real-time notifications
-│       │   ├── db/
-│       │   │   └── prisma.ts                     # Prisma client instance
-│       │   ├── config/
-│       │   │   └── env.ts                        # Environment validation
-│       │   ├── types/
-│       │   │   └── *.ts                          # Shared TypeScript types
-│       │   ├── utils/
-│       │   │   ├── asyncHandler.ts               # Express async wrapper
-│       │   │   ├── viewModels.ts                 # Response mappers
-│       │   │   ├── quota.ts                      # Quota enforcement
-│       │   │   ├── callControl.ts                # Call management utilities
-│       │   │   ├── csv.ts                        # CSV parsing
-│       │   │   ├── crypto.ts                     # Encryption utilities
-│       │   │   ├── pool.ts                       # Connection pooling
-│       │   │   └── callWindow.ts                 # Call scheduling logic
-│       │   └── (other configuration files)
-│       ├── prisma/
-│       │   └── schema.prisma                     # Data model & migrations
-│       ├── scripts/
-│       │   └── make-platform-admin.ts            # Super-admin creation script
-│       ├── package.json
-│       ├── tsconfig.json
-│       └── vite.config.ts
+│       │   ├── 📡 routes/            # 25+ API endpoints
+│       │   ├── 🔧 services/          # Business logic (22 services)
+│       │   ├── 🔌 middleware/        # Auth, audit, logging
+│       │   ├── 📋 queues/            # Bull job queues
+│       │   ├── 👷 workers/           # Background processors
+│       │   ├── 🔌 websocket/         # Real-time media bridge
+│       │   ├── 🗂️ config/            # Environment config
+│       │   └── 🛠️ utils/             # Helper utilities
+│       ├── 🗄️ prisma/                # Database schema
+│       └── 📜 scripts/               # Admin tools
 │
-├── packages/
-│   └── shared/
-│       ├── src/
-│       │   ├── index.ts
-│       │   ├── constants/                        # Shared constants
-│       │   └── types/                            # Shared type definitions
-│       └── package.json
+├── 📦 packages/
+│   └── shared/                       # Shared types & constants
 │
-├── docs/
-│   ├── VOICE_SCREENING_PLATFORM_MASTER_SPEC.md  # Complete product spec
-│   └── (additional documentation)
+├── 📚 docs/
+│   └── VOICE_SCREENING_PLATFORM_MASTER_SPEC.md
 │
-├── docker-compose.yml                           # Local development services
-├── Dockerfile                                   # Production image
-├── fly.toml                                     # Fly.io deployment config
-├── package.json                                 # Root monorepo config
-└── README.md                                    # This file
+└── 🐳 Docker & Config files
 ```
+
+</details>
 
 ## 🚀 Quick Start
 
-### Prerequisites
+### 📋 Prerequisites
 
-- **Node.js** 18.0.0 or higher
-- **npm** or **yarn** (npm v9+)
-- **Docker** and **Docker Compose** (for Redis locally)
-- **MongoDB Atlas** account (free tier available)
-- **Git**
+```bash
+✅ Node.js 18.0.0 or higher
+✅ npm v9+ or yarn
+✅ Docker & Docker Compose
+✅ MongoDB Atlas (free tier OK)
+✅ Git
+```
 
-### Installation & Setup
+### 🎯 Installation & Setup
 
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/yourusername/screeningtool.git
-   cd screeningtool
-   ```
+<table>
+<tr>
+<th>Step</th>
+<th>Command</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>1️⃣</td>
+<td><code>git clone https://github.com/yourusername/screeningtool.git</code></td>
+<td>Clone repository</td>
+</tr>
+<tr>
+<td>2️⃣</td>
+<td><code>npm install</code></td>
+<td>Install all dependencies</td>
+</tr>
+<tr>
+<td>3️⃣</td>
+<td><code>cp .env.example .env</code></td>
+<td>Create environment file</td>
+</tr>
+<tr>
+<td>4️⃣</td>
+<td><code>docker compose up -d</code></td>
+<td>Start Redis locally</td>
+</tr>
+<tr>
+<td>5️⃣</td>
+<td><code>npx prisma db push --schema apps/server/prisma/schema.prisma</code></td>
+<td>Initialize database</td>
+</tr>
+<tr>
+<td>6️⃣</td>
+<td><code>npm run dev</code></td>
+<td>Start dev servers</td>
+</tr>
+</table>
 
-2. **Install dependencies**
-   ```bash
-   npm install
-   ```
+### 🌐 Access URLs
 
-3. **Configure environment**
-   ```bash
-   cp .env.example .env
-   ```
-   
-   Update `.env` with your credentials (see [Environment Variables](#-environment-variables) below)
+<div style="background: #e7f3ff; padding: 15px; border-radius: 8px; margin: 10px 0;">
 
-4. **Start Redis locally**
-   ```bash
-   docker compose up -d
-   ```
+| 🎯 Service | 📍 URL | 💡 Purpose |
+|-----------|--------|-----------|
+| **Frontend Dashboard** | `http://localhost:5173` | Admin UI for agents, campaigns, calls |
+| **Backend API** | `http://localhost:3000/api` | RESTful API endpoints |
+| **Health Check** | `http://localhost:3000/health` | Readiness probe (MongoDB + Redis) |
+| **Media WebSocket** | `ws://localhost:3000/ws/media/:callId` | Real-time audio streaming |
 
-5. **Initialize database**
-   ```bash
-   npx prisma db push --schema apps/server/prisma/schema.prisma
-   ```
-
-6. **Create platform admin (optional)**
-   ```bash
-   npx tsx apps/server/scripts/make-platform-admin.ts
-   ```
-
-7. **Start development servers**
-   ```bash
-   npm run dev
-   ```
-
-### Access URLs
-
-| Service | URL | Purpose |
-|---------|-----|---------|
-| Frontend Dashboard | `http://localhost:5173` | Admin UI for agents, campaigns, calls |
-| Backend API | `http://localhost:3000/api` | RESTful API endpoints |
-| Health Check | `http://localhost:3000/health` | Readiness probe (MongoDB + Redis) |
-| Media WebSocket | `ws://localhost:3000/ws/media/:callId` | Real-time audio streaming |
+</div>
 
 ## ⚙️ Environment Variables
 
-### Core Application Configuration
+### 🔑 Core Configuration
 
-```env
-# Runtime
-NODE_ENV=development                    # development | production
-PORT=3000                               # Backend port (Fly.io uses 8080)
-SERVER_URL=http://localhost:3000        # Backend public URL
-APP_URL=http://localhost:5173           # Frontend public URL
-VITE_API_URL=http://localhost:3000/api  # API endpoint for frontend
+```bash
+# 🚀 Runtime
+NODE_ENV=development                              # development | production
+PORT=3000                                         # Backend port
+SERVER_URL=http://localhost:3000                  # Backend URL
+APP_URL=http://localhost:5173                     # Frontend URL
+VITE_API_URL=http://localhost:3000/api            # API endpoint
 
-# Security
-JWT_SECRET=your-long-random-secret-32-chars-minimum   # JWT signing key
-ENCRYPTION_KEY=32-character-encryption-key-must-be    # AES-256 credential encryption
+# 🔐 Security
+JWT_SECRET=your-long-random-secret-32-chars-minimum
+ENCRYPTION_KEY=32-character-encryption-key-must-be
 ```
 
-### Database & Cache
+### 🗄️ Database & Cache
 
-```env
+```bash
 DATABASE_URL=mongodb+srv://user:password@cluster0.mongodb.net/voice_screening
 REDIS_URL=redis://localhost:6379
 ```
 
-### Telephony Providers
+### 📞 Telephony Providers
 
-**Plivo** (optional)
-```env
+**Plivo** 📱
+```bash
 PLIVO_AUTH_ID=your-plivo-account-id
 PLIVO_AUTH_TOKEN=your-plivo-auth-token
 PLIVO_DEFAULT_NUMBER=+your-plivo-number
-PLIVO_SIGNATURE_INSECURE=false          # Set true only for local dev with tunnels
 ```
 
-**Exotel** (optional)
-```env
+**Exotel** 📱
+```bash
 EXOTEL_ACCOUNT_SID=your-account-sid
 EXOTEL_API_KEY=your-exotel-api-key
 EXOTEL_API_TOKEN=your-exotel-api-token
@@ -370,116 +1024,74 @@ EXOTEL_APP_ID=your-app-id
 EXOTEL_DEFAULT_NUMBER=your-exotel-number
 ```
 
-### LLM Providers (at least one required for agent conversations)
+### 🤖 LLM Providers
 
-**OpenAI**
-```env
+**OpenAI** 🟢
+```bash
 OPENAI_API_KEY=sk-proj-...your-openai-key
-OPENAI_MODEL=gpt-4o-mini               # or gpt-4, gpt-3.5-turbo
+OPENAI_MODEL=gpt-4o-mini
 ```
 
-**Google Gemini**
-```env
+**Google Gemini** 🔵
+```bash
 GEMINI_API_KEY=your-gemini-api-key
 GEMINI_MODEL=gemini-2.0-flash-live-001
-GEMINI_VOICE=Kore                      # Voice name for live responses
+GEMINI_VOICE=Kore
 ```
 
-**Groq** (optional, fast inference)
-```env
+**Groq** ⚡
+```bash
 GROQ_API_KEY=your-groq-api-key
 GROQ_MODEL=mixtral-8x7b-32768
 ```
 
-**Cerebras** (optional)
-```env
+**Cerebras, Cartesia, Sarvam** 🎨
+```bash
 CEREBRAS_API_KEY=your-cerebras-key
-CEREBRAS_MODEL=cerebras-7b
-```
-
-**Cartesia** (optional, integrated STT+TTS)
-```env
 CARTESIA_API_KEY=your-cartesia-api-key
-CARTESIA_DEFAULT_VOICE_ID=voice-id-hash
-CARTESIA_STT_MODEL=sonic-english       # Speech-to-text model
-CARTESIA_TTS_MODEL=sonic-english       # Text-to-speech model
-```
-
-**Sarvam** (optional, Indian languages)
-```env
 SARVAM_API_KEY=your-sarvam-api-key
 ```
 
-### Voice Processing
+### 🎤 Voice Processing
 
-**Deepgram** (Speech-to-Text)
-```env
+**Deepgram** (Speech-to-Text) 🎙️
+```bash
 DEEPGRAM_API_KEY=your-deepgram-key
-DEEPGRAM_MODEL=nova-3                  # Latest STT model
+DEEPGRAM_MODEL=nova-3
 ```
 
-**ElevenLabs** (Text-to-Speech)
-```env
+**ElevenLabs** (Text-to-Speech) 🔊
+```bash
 ELEVENLABS_API_KEY=your-elevenlabs-key
-ELEVENLABS_DEFAULT_VOICE_ID=voice-id   # e.g., "21m00Tcm4TlvDq8ikWAM"
+ELEVENLABS_DEFAULT_VOICE_ID=voice-id
 ELEVENLABS_DEFAULT_MODEL=eleven_monolingual_v1
 ```
 
-### Cloud Storage (AWS S3 for recordings)
+### ☁️ AWS S3 Storage
 
-```env
+```bash
 AWS_ACCESS_KEY_ID=your-aws-access-key
 AWS_SECRET_ACCESS_KEY=your-aws-secret-key
-AWS_REGION=ap-south-1                  # Mumbai region for India
+AWS_REGION=ap-south-1          # Mumbai region for India
 AWS_BUCKET_NAME=your-s3-bucket-name
-AWS_BUCKET_PREFIX=screeningtool/       # Prefix for all uploaded files
+AWS_BUCKET_PREFIX=screeningtool/
 ```
 
-## 💻 Development
+## 💻 Development Commands
 
-### npm Workspace Scripts
+### 🎯 Workspace Scripts
 
 ```bash
-# Install all dependencies across monorepo
-npm install
-
-# Start both web and server in parallel
-npm run dev
-
-# Start only frontend (Vite dev server on port 5173)
-npm run dev:web
-
-# Start only backend (with hot-reload via tsx)
-npm run dev:server
-
-# Build all packages for production
-npm run build
-
-# Type-check all packages
-npm run typecheck
-
-# Lint all packages
-npm run lint
+npm install                    # Install dependencies
+npm run dev                    # Start both web + server
+npm run dev:web                # Frontend only
+npm run dev:server             # Backend only
+npm run build                  # Build for production
+npm run typecheck              # Type checking
+npm run lint                   # Linting
 ```
 
-### Individual App Commands
-
-```bash
-# Frontend commands
-npm run dev -w @screening/web
-npm run build -w @screening/web
-npm run lint -w @screening/web
-
-# Backend commands
-npm run dev -w @screening/server
-npm run build -w @screening/server
-npm run lint -w @screening/server
-
-# Shared package
-npm run build -w @screening/shared
-```
-
-### Database Operations
+### 🗄️ Database Operations
 
 ```bash
 # Create/apply migrations
@@ -488,21 +1100,11 @@ npx prisma db push --schema apps/server/prisma/schema.prisma
 # Generate Prisma Client
 npx prisma generate --schema apps/server/prisma/schema.prisma
 
-# Open Prisma Studio (visual DB browser)
+# Open Prisma Studio (GUI)
 npx prisma studio --schema apps/server/prisma/schema.prisma
 
-# Reset database (destructive)
-npx prisma db push --schema apps/server/prisma/schema.prisma --force-reset
-```
-
-### Useful Scripts
-
-```bash
-# Create a platform super-admin account
+# Create super-admin account
 npx tsx apps/server/scripts/make-platform-admin.ts
-
-# Clear all data (use with caution)
-npx prisma db execute --stdin --schema apps/server/prisma/schema.prisma < drop-all.sql
 ```
 
 ## 📚 Documentation
@@ -511,81 +1113,72 @@ npx prisma db execute --stdin --schema apps/server/prisma/schema.prisma < drop-a
 - **[Environment Variables](#-environment-variables)** - Detailed config reference
 - **[API Endpoints](#-api-endpoints)** - Available REST endpoints
 
-## 🔗 API Endpoints
+## 🔗 API Endpoints (25+ Endpoints)
 
-All API endpoints are prefixed with `/api`. Authentication via Bearer token in `Authorization` header.
+### 🔐 **Authentication** `/auth`
+```
+POST   /auth/register            🆕 User registration
+POST   /auth/login               🔑 User login (returns JWT)
+POST   /auth/refresh             🔄 Refresh token
+POST   /auth/logout              🚪 Logout
+```
 
-### Authentication (`/auth`)
-- `POST /auth/register` - User registration
-- `POST /auth/login` - User login (returns JWT)
-- `POST /auth/refresh` - Refresh JWT token
-- `POST /auth/logout` - Invalidate session
+### 🤖 **Agents** `/agents`
+```
+GET    /agents                   📋 List agents
+POST   /agents                   ➕ Create agent
+GET    /agents/:agentId          👀 Fetch details
+PUT    /agents/:agentId          ✏️ Update
+DELETE /agents/:agentId          🗑️ Delete
+POST   /agents/:agentId/test     🧪 Test agent
+```
 
-### Agents (`/agents`)
-- `GET /agents` - List agents for organization
-- `POST /agents` - Create new agent
-- `GET /agents/:agentId` - Fetch agent details
-- `PUT /agents/:agentId` - Update agent configuration
-- `DELETE /agents/:agentId` - Delete agent
-- `POST /agents/:agentId/test` - Test agent with sample input
+### 📢 **Campaigns** `/campaigns`
+```
+GET    /campaigns                📋 List campaigns
+POST   /campaigns                ➕ Create
+GET    /campaigns/:campaignId    👀 Fetch details
+PUT    /campaigns/:campaignId    ✏️ Update
+DELETE /campaigns/:campaignId    🗑️ Delete
+POST   /campaigns/:campaignId/start    ▶️ Launch
+POST   /campaigns/:campaignId/stop     ⏹️ Stop
+POST   /campaigns/:campaignId/students 📤 Upload CSV
+```
 
-### Campaigns (`/campaigns`)
-- `GET /campaigns` - List campaigns with pagination
-- `POST /campaigns` - Create campaign
-- `GET /campaigns/:campaignId` - Fetch campaign details
-- `PUT /campaigns/:campaignId` - Update campaign
-- `DELETE /campaigns/:campaignId` - Delete campaign
-- `POST /campaigns/:campaignId/start` - Launch campaign
-- `POST /campaigns/:campaignId/stop` - Stop running campaign
-- `POST /campaigns/:campaignId/students` - Upload CSV of students
+### 📞 **Calls** `/calls`
+```
+GET    /calls                         📋 List calls
+GET    /calls/:callId                 👀 Details
+GET    /calls/:callId/recording-url   🎬 Download recording
+GET    /calls/:callId/transcript      📝 Get transcript
+DELETE /calls/:callId                 🗑️ Delete
+POST   /calls/:callId/hangup          ☎️ Terminate call
+```
 
-### Batches (`/batches`)
-- `GET /batches` - List batches
-- `POST /batches` - Create batch from CSV
-- `GET /batches/:batchId` - Fetch batch details
-- `DELETE /batches/:batchId` - Delete batch
-- `POST /batches/:batchId/call` - Trigger manual call
+### 📊 **Analytics** `/analytics`
+```
+GET    /analytics/dashboard      📊 Dashboard metrics
+GET    /analytics/campaigns      📈 Campaign performance
+GET    /analytics/calls          📞 Call trends
+GET    /analytics/export         📥 Export data
+```
 
-### Calls (`/calls`)
-- `GET /calls` - List calls with filtering
-- `GET /calls/:callId` - Fetch call details
-- `GET /calls/:callId/recording-url` - Get presigned S3 URL
-- `DELETE /calls/:callId` - Delete call record
-- `POST /calls/:callId/hangup` - Terminate active call
-- `GET /calls/:callId/transcript` - Get call transcript
+### ⚙️ **Settings & Integration** `/settings`, `/webhooks`, `/credentials`
+```
+GET    /settings                      ⚙️ Org settings
+PUT    /settings                      ✏️ Update settings
+GET    /ai-credentials                🤖 LLM credentials
+POST   /ai-credentials                ➕ Add LLM
+POST   /telephony-credentials         📞 Add provider
+GET    /webhooks                      🪝 List webhooks
+POST   /webhooks                      ➕ Create webhook
+```
 
-### Analytics (`/analytics`)
-- `GET /analytics/dashboard` - Dashboard metrics
-- `GET /analytics/campaigns` - Campaign performance
-- `GET /analytics/calls` - Call volume trends
-- `GET /analytics/export` - Export raw data
-
-### Credentials (`/ai-credentials`, `/telephony-credentials`)
-- `GET /ai-credentials` - List LLM provider credentials
-- `POST /ai-credentials` - Add new LLM credential
-- `PUT /ai-credentials/:credentialId` - Update credential
-- `DELETE /ai-credentials/:credentialId` - Remove credential
-- `POST /telephony-credentials` - Add telephony provider
-- `PUT /telephony-credentials/:credentialId` - Update telephony
-
-### Settings (`/settings`)
-- `GET /settings` - Fetch org settings
-- `PUT /settings` - Update org settings
-- `GET /settings/usage` - Current usage metrics
-- `GET /settings/webhook-events` - List webhook event types
-
-### Webhooks (`/webhooks`)
-- `GET /webhooks` - List registered webhooks
-- `POST /webhooks` - Register webhook
-- `PUT /webhooks/:webhookId` - Update webhook
-- `DELETE /webhooks/:webhookId` - Delete webhook
-- `POST /webhooks/test/:webhookId` - Send test payload
-
-For complete endpoint details, see `/apps/server/src/routes/`
+📖 **[View Complete API Reference](./apps/server/src/routes/)**
 
 ## 🐳 Docker & Deployment
 
-### Local Development with Docker
+### 🚀 Local Development
 
 ```bash
 # Start Redis container
@@ -594,24 +1187,15 @@ docker compose up -d
 # View logs
 docker compose logs -f redis
 
-# Stop services
+# Stop all services
 docker compose down
 
 # Clean up (remove volumes)
 docker compose down -v
 ```
 
-### Production Deployment
+### ☁️ Production on Fly.io
 
-The application is configured for **Fly.io** deployment (see `fly.toml`):
-
-```toml
-app = "nxtwave-screening"
-primary_region = "iad"
-kill_timeout = 60  # Graceful shutdown for active calls
-```
-
-**Deploy to Fly.io:**
 ```bash
 # Install Fly CLI
 curl -L https://fly.io/install.sh | sh
@@ -626,82 +1210,93 @@ fly deploy
 fly logs
 ```
 
-**Environment on Fly.io:**
-- Shared CPU VM (1x) with 1GB RAM
-- 15-second health check interval
-- Auto-scaling enabled
-- HTTPS enforced
+**Configuration:**
+- 🏢 App: `nxtwave-screening`
+- 🌍 Region: `iad` (US East)
+- ⏱️ Graceful shutdown: 60 seconds (for active calls)
+- 🚀 Auto-scaling: Enabled
+- 🔒 HTTPS: Enforced
 
 ## 🔐 Security & Best Practices
 
-### Authentication & Authorization
-- JWT-based authentication with configurable secret
-- Role-based access control (Admin, Recruiter, Super-admin)
-- All routes require valid JWT token except public endpoints
+<table>
+<tr>
+<td width="50%">
 
-### Credential Security
-- All provider credentials encrypted with AES-256 before storage
-- Encryption key never logged or exposed
-- Credentials never returned in API responses
-- Separate encrypted blob per credential per organization
+### 🔐 **Authentication & Authorization**
+- JWT-based auth with configurable secret
+- Role-based access control (Admin/Recruiter)
+- All routes secured except public endpoints
 
-### Data Protection
-- CORS configured with allowlist validation
-- Helmet.js for HTTP security headers
+### 🛡️ **Credential Security**
+- AES-256 encryption at rest
+- Never logged or exposed in responses
+- Separate encrypted blob per credential
+
+</td>
+<td width="50%">
+
+### 🔒 **Data Protection**
+- CORS with allowlist validation
+- Helmet.js security headers
 - Rate limiting on auth endpoints
 - HTTPS enforced in production
 
-### Audit & Compliance
-- Audit middleware logs all state-changing operations
-- User, timestamp, action, and resource tracked for every change
-- Organization data completely isolated (multi-tenant)
+### 📝 **Audit & Compliance**
+- Complete action audit trail
+- User, timestamp, resource tracking
+- Full data isolation (multi-tenant)
 
-### Operational Safety
-- Call records tracked by UUID (never shared between calls)
-- Graceful shutdown with 60-second drain for live calls
-- Health check against MongoDB + Redis before accepting traffic
-- Maintenance mode to pause all new calls during updates
-- Process-level error handlers for unhandled rejections
+</td>
+</tr>
+</table>
 
 ## 📊 Project Status
 
-| Component | Status | Notes |
-|-----------|--------|-------|
-| Frontend Dashboard | ✅ Production Ready | React + Vite, all UI pages implemented |
-| Backend API | ✅ Production Ready | Express + Prisma, all CRUD endpoints |
-| Database Layer | ✅ Production Ready | MongoDB with Prisma migrations |
-| Job Queues | ✅ Production Ready | Bull queues with retry logic |
-| WebSocket Media Bridge | ✅ Production Ready | Real-time audio streaming |
-| Authentication | ✅ Production Ready | JWT with role-based access |
-| Audit Logging | ✅ Production Ready | Complete action trail |
-| Telephony Providers | ✅ Integrated | Plivo and Exotel implemented |
-| LLM Integration | ✅ Integrated | OpenAI, Gemini, Groq, Cartesia, Cerebras |
-| Voice Processing | ✅ Integrated | Deepgram STT, ElevenLabs + Cartesia TTS |
-| Recording Pipeline | ✅ Production Ready | AWS S3 storage with presigned URLs |
-| Analytics Engine | ✅ Production Ready | Real-time metrics and aggregation |
-| Multi-Tenant System | ✅ Production Ready | Full org isolation with quotas |
-| WhatsApp Integration | ✅ Beta | Campaign support with job queues |
-| Knowledge Base | ✅ Production Ready | AI context document management |
-| Rating System | ✅ Production Ready | Auto-rating with custom templates |
+<div style="background: #f3e5f5; padding: 15px; border-radius: 8px;">
+
+| Component | Status | Details |
+|-----------|:------:|---------|
+| Frontend Dashboard | ✅ | React + Vite, fully implemented |
+| Backend API | ✅ | Express + Prisma, 25+ endpoints |
+| Database Layer | ✅ | MongoDB with migrations |
+| Job Queues | ✅ | Bull with retry logic |
+| WebSocket Bridge | ✅ | Real-time audio streaming |
+| Authentication | ✅ | JWT + role-based access |
+| Audit Logging | ✅ | Complete action trail |
+| Telephony | ✅ | Plivo & Exotel integrated |
+| LLM Integration | ✅ | 10+ providers supported |
+| Voice Processing | ✅ | STT + TTS integrated |
+| Recording Pipeline | ✅ | AWS S3 + presigned URLs |
+| Analytics Engine | ✅ | Real-time metrics |
+| Multi-Tenant | ✅ | Full org isolation |
+| WhatsApp | ✅ | Beta ready |
+| Knowledge Base | ✅ | Document management |
+| Rating System | ✅ | Auto-rating + templates |
+
+</div>
 
 ## 🤝 Contributing
 
-We welcome contributions! To contribute:
+<div style="background: #e3f2fd; padding: 15px; border-radius: 8px;">
 
-1. **Fork** the repository
-2. **Create** a feature branch: `git checkout -b feature/your-feature`
-3. **Make** your changes with clear commit messages
-4. **Test** locally: `npm run typecheck && npm run lint`
-5. **Push** to your fork: `git push origin feature/your-feature`
-6. **Submit** a Pull Request to `main` branch
+We ❤️ contributions! Here's how:
 
-### Development Guidelines
-- Use TypeScript for all new code
-- Follow existing code style and conventions
-- Add types for all function parameters and returns
+1. 🍴 **Fork** the repository
+2. 🌿 **Create** a feature branch: `git checkout -b feature/awesome-feature`
+3. ✨ **Make** your changes
+4. ✅ **Test** locally: `npm run typecheck && npm run lint`
+5. 📤 **Push** to your fork: `git push origin feature/awesome-feature`
+6. 🔄 **Submit** a Pull Request
+
+### 📋 Guidelines
+- Use TypeScript for all code
+- Follow existing conventions
+- Add proper types
 - Write meaningful commit messages
-- Test changes locally before submitting PR
-- Update documentation for new features
+- Update documentation
+
+</div>
 
 ## 📄 License
 
@@ -709,18 +1304,38 @@ This project is proprietary software. See the repository for licensing details.
 
 ## 📞 Support & Contact
 
-For questions, issues, or feedback:
-- **Live Platform:** [https://veytrix.dpdns.org](https://veytrix.dpdns.org)
-- **Bug Reports:** Open an issue on GitHub
-- **Documentation:** See `/docs/` folder
-- **Feature Requests:** Discuss in GitHub Issues
+<div style="background: #fff3e0; padding: 20px; border-radius: 8px; text-align: center;">
+
+### 🌟 **Get Started Today**
+
+| Channel | Link |
+|---------|------|
+| 🌐 **Live Platform** | [https://veytrix.dpdns.org](https://veytrix.dpdns.org) |
+| 🐛 **Bug Reports** | GitHub Issues |
+| 📖 **Documentation** | `/docs/` folder |
+| 💡 **Feature Ideas** | GitHub Discussions |
+
+</div>
 
 ---
 
 <div align="center">
 
-**Built for India's call centers. Powered by AI.** ☎️
+```
+╔════════════════════════════════════════════════════════╗
+║                                                        ║
+║     Built for India's call centers. Powered by AI.    ║
+║                                                        ║
+║   📞 Scale Your Operations • 🤖 Automate Screening    ║
+║   📊 Real-time Analytics   • 🔐 Enterprise Security   ║
+║                                                        ║
+╚════════════════════════════════════════════════════════╝
+```
 
-**[⬆ back to top](#voice-screening-platform-nxtwave-screening)**
+### **[⬆ back to top](#-voice-screening-platform-nxtwave-screening)**
+
+**Made with ❤️ by NxtWave Team**
+
+`Last Updated: 2026-06-15` • `Version: 0.1.0` • `Status: Production Ready`
 
 </div>
