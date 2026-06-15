@@ -99,6 +99,13 @@ export default function LoginPage() {
         <Button variant="primary" fullWidth type="submit" disabled={isSubmitting || !email || !password}>
           {isSubmitting ? "Signing in..." : "Sign in"}
         </Button>
+
+        <p
+          className="auth-card__note"
+          style={{ marginTop: 14, fontSize: 12, color: "#64748b", textAlign: "center", lineHeight: 1.5 }}
+        >
+          For your security, please don't share these credentials with anyone.
+        </p>
       </form>
     </div>
   );
