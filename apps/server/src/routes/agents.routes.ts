@@ -624,6 +624,7 @@ agentRoutes.post(
   requireRoles(["admin", "manager"]),
   asyncHandler(async (req, res) => {
     const useCase = typeof req.body?.useCase === "string" ? req.body.useCase.trim() : "";
+    const personaName = typeof req.body?.personaName === "string" ? req.body.personaName.trim() : "";
     if (useCase.length < 3) {
       res.status(400).json({ message: "Describe the agent's use case first." });
       return;
@@ -643,7 +644,7 @@ agentRoutes.post(
       "../services/llm/agentGenerator.js"
     );
     try {
-      const blueprint = await generateAgentBlueprint(useCase, apiKey);
+      const blueprint = await generateAgentBlueprint(useCase, apiKey, personaName || undefined);
       res.json(blueprint);
     } catch (err) {
       res.status(502).json({

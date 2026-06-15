@@ -56,8 +56,8 @@ export interface GeneratedAgentBlueprint {
 // via useCreateRatingTemplate + useCreateAgent after the user reviews/edits.
 export function useGenerateAgent() {
   return useMutation({
-    mutationFn: async (useCase: string) => {
-      const response = await api.post<GeneratedAgentBlueprint>("/agents/generate", { useCase });
+    mutationFn: async (input: { useCase: string; personaName?: string }) => {
+      const response = await api.post<GeneratedAgentBlueprint>("/agents/generate", input);
       return response.data;
     }
   });

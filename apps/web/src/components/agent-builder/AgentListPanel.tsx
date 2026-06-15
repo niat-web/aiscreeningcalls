@@ -14,7 +14,15 @@ import { CloneAgentModal } from "./CloneAgentModal";
 export function AgentListPanel() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { data: agents = [], isLoading } = useAgents();
+  const { data: rawAgents = [], isLoading } = useAgents();
+  // Show newest agents first, by creation date (the date shown on each row).
+  // The API returns them ordered by updatedAt, which doesn't match the
+  // displayed created date — sort a copy so the list reads recent → oldest.
+  const agents = [...rawAgents].sort((a, b) => {
+    const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+    const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+    return tb - ta;
+  });
   const { data: org } = useOrganization();
   const { data: currentUser } = useCurrentUser();
   const deleteAgent = useDeleteAgent();

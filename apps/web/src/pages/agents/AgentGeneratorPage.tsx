@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
 import { toast } from "@/components/ui/Toast";
 import { useGenerateAgent, useCreateAgent } from "@/hooks/useAgents";
@@ -22,6 +23,9 @@ function errMsg(e: unknown, fallback: string): string {
 const EXAMPLE =
   "e.g. A short technical screening call for Java + Spring Boot developers for Effigent Software Solutions — ask 10 questions and rate their answers.";
 
+// The names the agent can introduce itself as on the call. Default = Isha.
+const PERSONA_NAMES = ["Isha", "Arun"];
+
 export default function AgentGeneratorPage() {
   const navigate = useNavigate();
   const generate = useGenerateAgent();
@@ -29,6 +33,8 @@ export default function AgentGeneratorPage() {
   const createAgent = useCreateAgent();
 
   const [useCase, setUseCase] = useState("");
+  // The name the agent SAYS on the call (woven into the welcome + prompt).
+  const [personaName, setPersonaName] = useState(PERSONA_NAMES[0]);
   const [ready, setReady] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -50,7 +56,7 @@ export default function AgentGeneratorPage() {
       return;
     }
     try {
-      const bp = await generate.mutateAsync(uc);
+      const bp = await generate.mutateAsync({ useCase: uc, personaName });
       setAgentName(bp.agentName || "");
       setWelcome(bp.welcomeMessage || "");
       setPrompt(bp.systemPrompt || "");
@@ -121,37 +127,60 @@ export default function AgentGeneratorPage() {
         </div>
       </div>
 
-      {/* ── Use-case input ─────────────────────────────────────────────── */}
-      <Card style={{ padding: 16 }}>
-        <label style={labelStyle}>
-          <Sparkles size={14} style={{ color: "var(--blue)" }} /> What kind of agent do you need?
-        </label>
-        <Textarea
-          value={useCase}
-          onChange={(e) => setUseCase(e.target.value)}
-          placeholder={EXAMPLE}
-          rows={3}
-          style={{ marginTop: 8, width: "100%", resize: "vertical" }}
-          disabled={generating}
-        />
-        <div style={{ display: "flex", gap: 10, marginTop: 12, alignItems: "center", flexWrap: "wrap" }}>
-          <Button variant="primary" onClick={runGenerate} disabled={generating}>
-            <Wand2 size={15} />
-            <span>{generating ? "Generating…" : ready ? "Regenerate" : "Generate"}</span>
-          </Button>
-          {ready ? (
-            <Button onClick={cancel} disabled={generating || saving}>
-              <X size={14} />
-              <span>Cancel</span>
+      {/* ── Top: Agent name (left) · use-case + Generate (right) ─────────── */}
+      <div className="an-grid2">
+        {/* LEFT: the name the agent says on the call */}
+        <Card style={{ padding: 16 }}>
+          <label style={labelStyle}>
+            <Sparkles size={14} style={{ color: "var(--blue)" }} /> Agent name
+          </label>
+          <Select
+            value={personaName}
+            onChange={(e) => setPersonaName(e.target.value)}
+            disabled={generating}
+            style={{ marginTop: 8 }}
+          >
+            {PERSONA_NAMES.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </Select>
+          <small style={{ display: "block", marginTop: 8, fontSize: 12, color: "var(--text-muted)" }}>
+            The name the agent says on the call — the welcome opens with “Hi, I'm {personaName}…”.
+          </small>
+        </Card>
+
+        {/* RIGHT: use-case + Generate button (bottom-right) */}
+        <Card style={{ padding: 16, display: "flex", flexDirection: "column" }}>
+          <label style={labelStyle}>What kind of agent do you need?</label>
+          <Textarea
+            value={useCase}
+            onChange={(e) => setUseCase(e.target.value)}
+            placeholder={EXAMPLE}
+            rows={3}
+            style={{ marginTop: 8, width: "100%", resize: "vertical" }}
+            disabled={generating}
+          />
+          <div style={{ display: "flex", gap: 10, marginTop: 12, alignItems: "center", justifyContent: "flex-end", flexWrap: "wrap" }}>
+            {generating ? (
+              <span style={{ fontSize: 13, color: "var(--text-muted)", marginRight: "auto" }}>
+                Thinking through the call flow, questions, and rubric…
+              </span>
+            ) : null}
+            {ready ? (
+              <Button onClick={cancel} disabled={generating || saving}>
+                <X size={14} />
+                <span>Cancel</span>
+              </Button>
+            ) : null}
+            <Button variant="primary" onClick={runGenerate} disabled={generating}>
+              <Wand2 size={15} />
+              <span>{generating ? "Generating…" : ready ? "Regenerate" : "Generate"}</span>
             </Button>
-          ) : null}
-          {generating ? (
-            <span style={{ fontSize: 13, color: "var(--text-muted)" }}>
-              Thinking through the call flow, questions, and rubric…
-            </span>
-          ) : null}
-        </div>
-      </Card>
+          </div>
+        </Card>
+      </div>
 
       {/* ── Generated, editable result ─────────────────────────────────── */}
       {ready ? (

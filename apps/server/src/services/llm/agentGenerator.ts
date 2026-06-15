@@ -123,7 +123,8 @@ function coerceStringArray(value: unknown): string[] {
  */
 export async function generateAgentBlueprint(
   useCase: string,
-  apiKey: string
+  apiKey: string,
+  personaName?: string
 ): Promise<GeneratedAgentBlueprint> {
   const client = new OpenAI({
     apiKey,
@@ -132,11 +133,19 @@ export async function generateAgentBlueprint(
     maxRetries: 1
   });
 
+  // The agent's spoken name (chosen in the AI Agent Builder, e.g. Isha/Arun).
+  // When provided, the welcome MUST open with this exact name and the agent
+  // must refer to itself by it everywhere — never invent a different one.
+  const persona = (personaName ?? "").trim();
+  const personaLine = persona
+    ? `\n\nAGENT NAME (the name the agent says on the call): "${persona}". The welcome message MUST introduce the agent with this exact name (e.g. "Hey, I am ${persona}..."), and the agent must refer to itself by this name everywhere it speaks. Do NOT invent a different name.`
+    : "";
+
   const completion = await client.chat.completions.create({
     model: "gemini-2.5-flash",
     messages: [
       { role: "system", content: SYSTEM_INSTRUCTION },
-      { role: "user", content: `USE CASE:\n${useCase.trim()}` }
+      { role: "user", content: `USE CASE:\n${useCase.trim()}${personaLine}` }
     ],
     temperature: 0.6,
     // Roomy: Gemini 2.5 Flash spends "thinking" tokens out of this budget, and
