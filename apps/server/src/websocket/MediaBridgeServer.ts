@@ -1593,17 +1593,20 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
       }
     }
 
-    // Pick the silence window from grammatical completeness — NOT answer
-    // length. A finished-sounding sentence ends the turn after 1.5s; a phrase
-    // that clearly cut off mid-thought waits 3.0s so a pausing candidate is
-    // never chopped. Either way, any new word refreshes lastVoiceAt and the
-    // candidate keeps the floor.
-    const complete = looksComplete(pendingUtterance);
-    const silenceNeeded = complete ? END_OF_TURN_SILENCE_MS : END_OF_TURN_SILENCE_INCOMPLETE_MS;
+    // Pick the silence window by INTENT, not grammar. Only a short confirmation
+    // ("yes", "okay", "done") gets the snappy COMPLETE window — a fast reply
+    // feels natural there. EVERY substantive answer gets the patient INCOMPLETE
+    // window so a candidate who pauses 1-2s mid-thought is never chopped: the
+    // teacher waits for the student to finish. (A finished-sounding sentence is
+    // no longer fast-pathed — candidates routinely end a clause with "." then
+    // keep going.) Any new word refreshes lastVoiceAt and the candidate keeps
+    // the floor; for Sarvam the VAD speech-start hold above also keeps it open.
+    const isConfirm = isShortConfirmation(pendingUtterance);
+    const silenceNeeded = isConfirm ? END_OF_TURN_SILENCE_MS : END_OF_TURN_SILENCE_INCOMPLETE_MS;
 
     const sinceVoice = lastVoiceAt > 0 ? Date.now() - lastVoiceAt : Number.POSITIVE_INFINITY;
     if (sinceVoice < silenceNeeded) {
-      log(`[MediaBridge] Turn-end held — candidate spoke ${sinceVoice}ms ago (< ${silenceNeeded}ms silence, ${complete ? "complete" : "incomplete"})`);
+      log(`[MediaBridge] Turn-end held — candidate spoke ${sinceVoice}ms ago (< ${silenceNeeded}ms silence, ${isConfirm ? "confirmation" : "answer"})`);
       utteranceTimer = setTimeout(fireTurnIfReady, silenceNeeded - sinceVoice + 30);
       return;
     }
@@ -1613,7 +1616,7 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     candidateSpeaking = false;
     const continuation = pendingFromContinuationBargeIn;
     pendingFromContinuationBargeIn = false;
-    log(`[MediaBridge] End-of-turn (${silenceNeeded}ms continuous silence, ${complete ? "complete" : "incomplete"}, ${continuation ? "continuation" : "new turn"}): "${full}"`);
+    log(`[MediaBridge] End-of-turn (${silenceNeeded}ms continuous silence, ${isConfirm ? "confirmation" : "answer"}, ${continuation ? "continuation" : "new turn"}): "${full}"`);
     void processUserUtterance(full, continuation);
   }
 
@@ -1802,6 +1805,29 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     candidateSpeaking = true;
 
     if (phase === "thinking") {
+      // Sarvam emits no interim words, so VAD speech-start is the ONLY signal
+      // that the candidate resumed talking. During "thinking" the agent has not
+      // produced any audio yet (firstAudioSentAt === 0), so there is no agent
+      // echo to cause a phantom — a speech-start here is the candidate genuinely
+      // continuing their answer (e.g. they paused 1-2s mid-thought). Yield like
+      // a teacher waiting for a student: abort the half-formed reply so we never
+      // speak a stale line over them. The resumed words buffer and re-fire as
+      // one complete turn (the partial answer is already in history for context).
+      // Kill-switch: MEDIABRIDGE_SARVAM_BARGE_IN=0 restores the old buffer-only
+      // behaviour. Deepgram speech-start stays informational (it fires on noise).
+      if (
+        agent.sttProvider === "sarvam" &&
+        activeResponse &&
+        !activeResponse.aborted &&
+        process.env.MEDIABRIDGE_SARVAM_BARGE_IN !== "0"
+      ) {
+        log(`[MediaBridge] Sarvam speech-start during thinking — candidate resumed; aborting half-formed reply to answer their complete thought`);
+        activeResponse.aborted = true;
+        activeResponse.llmAbort.abort();
+        activeResponse.ttsAbort.abort();
+        // No clearPlivoAudio — nothing has reached the candidate yet.
+        return;
+      }
       log(`[MediaBridge] Speech-start during thinking — buffering (no abort)`);
       return;
     }

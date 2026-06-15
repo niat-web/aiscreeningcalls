@@ -66,11 +66,13 @@ const envSchema = z.object({
   // Raise back toward 18 if Sarvam starts cutting sentences in half.
   SARVAM_NEGATIVE_FRAMES_COUNT: z.coerce.number().int().default(12),
   SARVAM_NEGATIVE_FRAMES_WINDOW: z.coerce.number().int().default(16),
-  // App-side end-of-turn silence wait after the candidate's last word, split by
-  // whether the sentence sounds finished. Lower = snappier replies; raise if
-  // the agent starts talking over a candidate who paused mid-thought.
+  // App-side end-of-turn silence wait after the candidate's last word. COMPLETE
+  // is used ONLY for short confirmations ("yes", "okay", "done") so they reply
+  // snappily; every substantive ANSWER uses INCOMPLETE so a candidate who pauses
+  // 1-2s mid-thought is never chopped (the teacher waits for the student). Lower
+  // INCOMPLETE for snappier answers; raise if the agent still cuts people off.
   TURN_SILENCE_COMPLETE_MS: z.coerce.number().int().default(400),
-  TURN_SILENCE_INCOMPLETE_MS: z.coerce.number().int().default(900),
+  TURN_SILENCE_INCOMPLETE_MS: z.coerce.number().int().default(1100),
   // ─── Strict barge-in (Sarvam) ────────────────────────────────────────────
   // Sarvam emits no interim words, so a barge-in fires on its VAD speech-start.
   // A speech-start WITHIN this window after the agent's first audio is treated
