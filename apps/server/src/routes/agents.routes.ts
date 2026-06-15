@@ -163,8 +163,8 @@ function buildAgentCreateInput(payload: Record<string, unknown>) {
     dtmfEnabled: readBoolean(payload.dtmfEnabled, false),
     autoReschedule: readBoolean(payload.autoReschedule, false),
     hangupOnSilence: readBoolean(payload.hangupOnSilence, true),
-    hangupOnSilenceSeconds: Math.max(0, Math.round(readNumber(payload.hangupOnSilenceSeconds, 20))),
-    callTimeoutSeconds: Math.max(0, Math.round(readNumber(payload.callTimeoutSeconds, 600))),
+    hangupOnSilenceSeconds: Math.max(0, Math.round(readNumber(payload.hangupOnSilenceSeconds, 30))),
+    callTimeoutSeconds: Math.max(0, Math.round(readNumber(payload.callTimeoutSeconds, 900))),
     summarizationEnabled: readBoolean(payload.summarizationEnabled, false),
     extractionEnabled: readBoolean(payload.extractionEnabled, false),
     extractionPrompt: readNullableString(payload.extractionPrompt),
@@ -254,10 +254,10 @@ function buildAgentUpdateInput(payload: Record<string, unknown>): Record<string,
   if (has("autoReschedule")) update.autoReschedule = readBoolean(payload.autoReschedule, false);
   if (has("hangupOnSilence")) update.hangupOnSilence = readBoolean(payload.hangupOnSilence, true);
   if (has("hangupOnSilenceSeconds")) {
-    update.hangupOnSilenceSeconds = Math.max(0, Math.round(readNumber(payload.hangupOnSilenceSeconds, 20)));
+    update.hangupOnSilenceSeconds = Math.max(0, Math.round(readNumber(payload.hangupOnSilenceSeconds, 30)));
   }
   if (has("callTimeoutSeconds")) {
-    update.callTimeoutSeconds = Math.max(0, Math.round(readNumber(payload.callTimeoutSeconds, 600)));
+    update.callTimeoutSeconds = Math.max(0, Math.round(readNumber(payload.callTimeoutSeconds, 900)));
   }
   if (has("summarizationEnabled")) update.summarizationEnabled = readBoolean(payload.summarizationEnabled, false);
   if (has("extractionEnabled")) update.extractionEnabled = readBoolean(payload.extractionEnabled, false);
@@ -611,6 +611,45 @@ agentRoutes.post(
       return;
     }
     res.json({ prompt: updated });
+  })
+);
+
+// ─── AI Agent Builder: generate a full agent (welcome + structured prompt +
+// rating template) from a plain-English use case, using Gemini 2.5 Flash.
+// Admin/manager only (burns API credits). Returns the editable blueprint — it
+// does NOT persist anything; the client saves via POST /rating-templates +
+// POST /agents after the user reviews/edits.
+agentRoutes.post(
+  "/generate",
+  requireRoles(["admin", "manager"]),
+  asyncHandler(async (req, res) => {
+    const useCase = typeof req.body?.useCase === "string" ? req.body.useCase.trim() : "";
+    if (useCase.length < 3) {
+      res.status(400).json({ message: "Describe the agent's use case first." });
+      return;
+    }
+
+    const { resolveGeminiCredential } = await import(
+      "../services/credentials/CredentialResolver.js"
+    );
+    const cred = await resolveGeminiCredential(req.auth!.organizationId, null);
+    const apiKey = cred.apiKey || env.GEMINI_API_KEY;
+    if (!apiKey) {
+      res.status(400).json({ message: "Gemini API key is not configured." });
+      return;
+    }
+
+    const { generateAgentBlueprint } = await import(
+      "../services/llm/agentGenerator.js"
+    );
+    try {
+      const blueprint = await generateAgentBlueprint(useCase, apiKey);
+      res.json(blueprint);
+    } catch (err) {
+      res.status(502).json({
+        message: (err as Error).message || "Generation failed. Please try again."
+      });
+    }
   })
 );
 

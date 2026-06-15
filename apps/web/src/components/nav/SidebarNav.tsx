@@ -19,7 +19,9 @@ import {
   Phone,
   PhoneCall,
   ShieldCheck,
+  Sparkles,
   Star,
+  type LucideIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -28,21 +30,48 @@ import { api } from "@/lib/api";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useAuthStore } from "@/stores/authStore";
 import { BarsLogo } from "@/components/brand/BarsLogo";
+import { SidebarSubmenu } from "@/components/nav/SidebarSubmenu";
 import type { UserRole } from "@/types";
 
-const navItems = [
-  { label: "Dashboard", to: "/dashboard", icon: LayoutDashboard, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] },
-  { label: "Agent Setup", to: "/agents", icon: BotMessageSquare, roles: ["admin", "manager"] as UserRole[] },
-  { label: "Knowledge Base", to: "/knowledge-base", icon: BookMarked, roles: ["admin", "manager"] as UserRole[] },
-  { label: "Templates", to: "/templates", icon: ClipboardList, roles: ["admin", "manager"] as UserRole[] },
-  { label: "Call History", to: "/calls", icon: PhoneCall, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] },
-  { label: "Ratings", to: "/ratings", icon: Star, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] },
-  { label: "Analytics", to: "/analytics", icon: BarChart3, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] },
-  { label: "Recordings", to: "/recordings", icon: AudioLines, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] },
-  { label: "My Numbers", to: "/numbers", icon: Phone, roles: ["admin", "manager"] as UserRole[] },
-  { label: "Batches", to: "/batches", icon: Layers, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] },
-  { label: "Campaigns", to: "/campaigns", icon: Megaphone, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] },
-  { label: "WhatsApp", to: "/whatsapp", icon: MessageCircle, roles: ["admin", "manager", "recruiter", "viewer"] as UserRole[] }
+interface NavItem {
+  label: string;
+  to: string;
+  icon: LucideIcon;
+  roles: UserRole[];
+}
+
+// Top-level menu items (the "Platform" section).
+const navItems: NavItem[] = [
+  { label: "Dashboard", to: "/dashboard", icon: LayoutDashboard, roles: ["admin", "manager", "recruiter", "viewer"] },
+  { label: "Agent Setup", to: "/agents", icon: BotMessageSquare, roles: ["admin", "manager"] },
+  { label: "AI Agent Builder", to: "/agent-builder", icon: Sparkles, roles: ["admin", "manager"] },
+  { label: "Knowledge Base", to: "/knowledge-base", icon: BookMarked, roles: ["admin", "manager"] },
+  { label: "Templates", to: "/templates", icon: ClipboardList, roles: ["admin", "manager"] },
+  { label: "Call History", to: "/calls", icon: PhoneCall, roles: ["admin", "manager", "recruiter", "viewer"] },
+  { label: "Ratings", to: "/ratings", icon: Star, roles: ["admin", "manager", "recruiter", "viewer"] }
+];
+
+// Collapsible parents — same Platform section, rendered below the items. Each
+// flies out a submenu to the right on click (see SidebarSubmenu).
+const navGroups: { label: string; icon: LucideIcon; children: NavItem[] }[] = [
+  {
+    label: "Outreach",
+    icon: Megaphone,
+    children: [
+      { label: "Batches", to: "/batches", icon: Layers, roles: ["admin", "manager", "recruiter", "viewer"] },
+      { label: "Campaigns", to: "/campaigns", icon: Megaphone, roles: ["admin", "manager", "recruiter", "viewer"] },
+      { label: "WhatsApp", to: "/whatsapp", icon: MessageCircle, roles: ["admin", "manager", "recruiter", "viewer"] },
+      { label: "My Numbers", to: "/numbers", icon: Phone, roles: ["admin", "manager"] }
+    ]
+  },
+  {
+    label: "Insights",
+    icon: BarChart3,
+    children: [
+      { label: "Analytics", to: "/analytics", icon: BarChart3, roles: ["admin", "manager", "recruiter", "viewer"] },
+      { label: "Recordings", to: "/recordings", icon: AudioLines, roles: ["admin", "manager", "recruiter", "viewer"] }
+    ]
+  }
 ];
 
 const accountItems = [
@@ -144,6 +173,17 @@ export function SidebarNav({ collapsed, onToggleCollapse }: SidebarNavProps) {
     () => navItems.filter((item) => item.roles.includes(normalizedRole as UserRole)),
     [normalizedRole]
   );
+  const visibleGroups = useMemo(
+    () =>
+      navGroups
+        .map((g) => ({
+          label: g.label,
+          icon: g.icon,
+          children: g.children.filter((c) => c.roles.includes(normalizedRole as UserRole))
+        }))
+        .filter((g) => g.children.length > 0),
+    [normalizedRole]
+  );
   const visibleAccountItems = useMemo(
     () => accountItems.filter((item) => item.roles.includes(normalizedRole as UserRole)),
     [normalizedRole]
@@ -218,7 +258,9 @@ export function SidebarNav({ collapsed, onToggleCollapse }: SidebarNavProps) {
           </button>
         </div>
 
-        {visibleNavItems.length > 0 ? <div className="sidebar__section-label">Platform</div> : null}
+        {visibleNavItems.length > 0 || visibleGroups.length > 0 ? (
+          <div className="sidebar__section-label">Platform</div>
+        ) : null}
         <nav className="sidebar__nav">
           {visibleNavItems.map(({ label, to, icon: Icon }) => (
             <NavLink
@@ -230,6 +272,9 @@ export function SidebarNav({ collapsed, onToggleCollapse }: SidebarNavProps) {
               <Icon size={18} />
               <span>{label}</span>
             </NavLink>
+          ))}
+          {visibleGroups.map((g) => (
+            <SidebarSubmenu key={g.label} label={g.label} icon={g.icon} items={g.children} />
           ))}
         </nav>
 

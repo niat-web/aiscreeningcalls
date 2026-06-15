@@ -231,8 +231,8 @@ model Agent {
   dtmfEnabled                Boolean      @default(false)
   autoReschedule             Boolean      @default(false)
   hangupOnSilence            Boolean      @default(true)
-  hangupOnSilenceSeconds     Int          @default(20)
-  callTimeoutSeconds         Int          @default(600)
+  hangupOnSilenceSeconds     Int          @default(30)
+  callTimeoutSeconds         Int          @default(900)
   summarizationEnabled       Boolean      @default(false)
   extractionEnabled          Boolean      @default(false)
   extractionPrompt           String?

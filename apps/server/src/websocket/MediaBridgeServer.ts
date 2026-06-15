@@ -72,11 +72,16 @@ interface PlivoMediaMessage {
   event: string;
   sequenceNumber?: string;
   streamSid?: string;
+  streamId?: string; // Plivo uses streamId; Twilio-style payloads use streamSid
   start?: {
-    streamSid: string;
-    callSid: string;
-    tracks: string[];
-    mediaFormat: { encoding: string; sampleRate: number; channels: number };
+    // Plivo sends streamId / callId (camelCase "Id"). Keep the Twilio-style
+    // streamSid / callSid as optional fallbacks for other providers.
+    streamId?: string;
+    streamSid?: string;
+    callId?: string;
+    callSid?: string;
+    tracks?: string[];
+    mediaFormat?: { encoding: string; sampleRate: number; channels: number };
   };
   media?: {
     track: string;
@@ -491,6 +496,10 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
   let silenceTimer: ReturnType<typeof setTimeout> | null = null;
   let callTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
   let checkInTimer: ReturnType<typeof setTimeout> | null = null;
+  // Re-check timer for a Sarvam VAD speech-start that landed inside the echo
+  // window: if the candidate is still speaking once the window closes, it was a
+  // real interruption — barge in then instead of waiting for the full transcript.
+  let echoRecheckTimer: ReturnType<typeof setTimeout> | null = null;
   let sttWs: WebSocket | null = null;
   let isClosed = false;
   let isTerminating = false;
@@ -747,8 +756,20 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
   }
 
   function clearPlivoAudio(): void {
-    if (isClosed || ws.readyState !== WebSocket.OPEN || !streamSid) return;
-    ws.send(JSON.stringify({ event: "clearAudio", streamId: streamSid }));
+    if (isClosed || ws.readyState !== WebSocket.OPEN) return;
+    // Flush Plivo's playout buffer so barge-in cuts the agent's voice
+    // immediately. We forward TTS to Plivo faster than real-time, so several
+    // seconds of audio can sit buffered ahead of what the candidate is actually
+    // hearing — aborting our TTS only stops us sending MORE; this drops what
+    // Plivo already holds. Send the event even when we never captured a
+    // streamId (Plivo accepts the bare event): the old `!streamSid` gate could
+    // silently disable barge-in cut-through (audio still plays without an id, so
+    // the failure was invisible). Logged so every barge-in's flush is verifiable
+    // in the call logs.
+    const payload: Record<string, unknown> = { event: "clearAudio" };
+    if (streamSid) payload.streamId = streamSid;
+    ws.send(JSON.stringify(payload));
+    log(`[MediaBridge] clearAudio → Plivo (flush playout buffer, streamId=${streamSid || "none"})`);
   }
 
   async function streamSentenceToPlivo(
@@ -1477,6 +1498,7 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
 
   function bargeInCurrentResponse(reason: string, countAsInterruption = true): void {
     if (!activeResponse) return;
+    if (echoRecheckTimer) { clearTimeout(echoRecheckTimer); echoRecheckTimer = null; }
     if (countAsInterruption) interruptionCount++;
     log(`[MediaBridge] Barge-in detected: ${reason} → aborting LLM + TTS, clearing Plivo audio`);
     activeResponse.aborted = true;
@@ -1809,6 +1831,25 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
           bargeInCurrentResponse(`Sarvam VAD speech-start +${elapsed}ms`);
         } else {
           log(`[MediaBridge] Sarvam speech-start ignored — within ${SARVAM_BARGE_PROTECT_MS}ms echo-protection window (elapsed=${elapsed}ms)`);
+          // We can't yet tell if this speech-start is the agent's own echo or a
+          // real interruption that simply began early. Re-check just after the
+          // echo window closes: a brief echo phantom will have ended by then
+          // (handleUtteranceEnd clears candidateSpeaking), but a real candidate
+          // is still talking. If so, barge in NOW — otherwise the cut waits for
+          // Sarvam's full transcript (~1s later), so the agent talks over the
+          // candidate for a noticeable beat.
+          if (echoRecheckTimer) clearTimeout(echoRecheckTimer);
+          const recheckIn = Math.max(0, SARVAM_BARGE_PROTECT_MS - elapsed) + 60;
+          echoRecheckTimer = setTimeout(() => {
+            echoRecheckTimer = null;
+            if (isClosed || isTerminating) return;
+            if (phase === "speaking" && candidateSpeaking && activeResponse && !activeResponse.aborted) {
+              const el = activeResponse.firstAudioSentAt > 0 ? Date.now() - activeResponse.firstAudioSentAt : 0;
+              log(`[MediaBridge] Sarvam VAD barge-in (post-echo-window re-check): still speaking +${el}ms after first audio`);
+              convo(`[STT] SARVAM BARGE-IN via VAD still-speaking past echo window (+${el}ms)`);
+              bargeInCurrentResponse(`Sarvam VAD still-speaking +${el}ms`);
+            }
+          }, recheckIn);
         }
         return;
       }
@@ -1971,6 +2012,7 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     if (callTimeoutTimer) clearTimeout(callTimeoutTimer);
     if (utteranceTimer) clearTimeout(utteranceTimer);
     if (checkInTimer) clearTimeout(checkInTimer);
+    if (echoRecheckTimer) clearTimeout(echoRecheckTimer);
     clearInterval(plivoKeepaliveTimer);
 
     // Finalize the call recording (if recording was enabled at dial time).
@@ -2057,9 +2099,14 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
       switch (msg.event) {
         case "connected":
         case "start": {
-          streamSid = msg.start?.streamSid
-            ?? (msg as unknown as Record<string, unknown>).streamId as string
-            ?? msg.streamSid ?? "";
+          // Plivo nests the stream id as start.streamId (camelCase "Id"); other
+          // providers use streamSid or a top-level field. Try all so clearAudio
+          // (the barge-in flush) can target the right stream.
+          streamSid = msg.start?.streamId
+            ?? msg.start?.streamSid
+            ?? msg.streamId
+            ?? msg.streamSid
+            ?? "";
           sessionStore.setStreamSid(callId, streamSid);
           log(`[MediaBridge] Plivo ${msg.event} — streamSid=${streamSid}`);
           if (!welcomeSent) void streamWelcomeMessage();
@@ -2074,8 +2121,7 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
           if (firstMediaAt === 0) firstMediaAt = Date.now();
           lastMediaAt = Date.now();
           if (!welcomeSent) {
-            streamSid = (msg as unknown as Record<string, unknown>).streamId as string
-              ?? msg.streamSid ?? streamSid;
+            streamSid = msg.streamId ?? msg.streamSid ?? streamSid;
             sessionStore.setStreamSid(callId, streamSid);
             log(`[MediaBridge] First media — streamSid=${streamSid} — triggering welcome`);
             void streamWelcomeMessage();

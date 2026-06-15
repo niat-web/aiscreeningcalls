@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Download, FileText, History, RefreshCw, Star } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { Select } from "@/components/ui/Select";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Pagination } from "@/components/ui/Pagination";
 import { RatingDetailDrawer } from "@/components/ratings/RatingDetailDrawer";
@@ -58,6 +59,9 @@ export function EmbeddedRatingsTable({
 }: EmbeddedRatingsTableProps) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
+  // Sort by the Overall rating. "normal" = server default (newest first).
+  const [sortOrder, setSortOrder] = useState<"normal" | "rating_desc" | "rating_asc">("normal");
+  const sorting = sortOrder !== "normal";
   // Selected call shown in the right-side detail drawer (no navigation away).
   const [detailCallId, setDetailCallId] = useState<string | null>(null);
   // Export dropdown (CSV / Sheet), matching the standalone Ratings page.
@@ -79,8 +83,11 @@ export function EmbeddedRatingsTable({
   const { data, isLoading } = useRatings({
     batchId,
     campaignId,
-    page,
-    limit: pageSize
+    // While a rating sort is active, pull the whole batch onto one page (capped
+    // at the API max of 200) and sort client-side — so the order AND the export
+    // cover every rating, not just the current page.
+    page: sorting ? 1 : page,
+    limit: sorting ? 200 : pageSize
   });
   const reload = useReloadRatings();
   const regenerate = useRegenerateRating();
@@ -89,6 +96,21 @@ export function EmbeddedRatingsTable({
   const total = data?.total ?? 0;
   const dynamicColumns = data?.columnHeaders ?? [];
   const pendingCount = data?.pendingCount ?? 0;
+
+  // Apply the Overall-rating sort. Unrated calls (no overall) always sink to the
+  // bottom regardless of direction. Both the table and the CSV/Sheet export read
+  // from this list, so the export order always matches what's on screen.
+  const displayRows = useMemo(() => {
+    if (!sorting) return rows;
+    return [...rows].sort((a, b) => {
+      const av = a.overallRating;
+      const bv = b.overallRating;
+      if (av == null && bv == null) return 0;
+      if (av == null) return 1;
+      if (bv == null) return -1;
+      return sortOrder === "rating_desc" ? bv - av : av - bv;
+    });
+  }, [rows, sorting, sortOrder]);
 
   // Fall back to scanning rows if backend didn't supply columnHeaders.
   const columns = useMemo(() => {
@@ -120,7 +142,7 @@ export function EmbeddedRatingsTable({
       "remarks"
     ];
     const grid: string[][] = [headers];
-    for (const r of rows) {
+    for (const r of displayRows) {
       const dynCells = columns.map((h) => r.cells?.[h]?.value ?? "");
       grid.push([
         r.startedAtIso,
@@ -203,7 +225,19 @@ export function EmbeddedRatingsTable({
             {total} total{pendingCount > 0 ? ` · ${pendingCount} pending` : ""}
           </span>
         </div>
-        <div style={{ display: "flex", gap: 8 }}>
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <Select
+            value={sortOrder}
+            onChange={(e) => {
+              setSortOrder(e.target.value as "normal" | "rating_desc" | "rating_asc");
+              setPage(1);
+            }}
+            style={{ height: 32, fontSize: 12, width: 170 }}
+          >
+            <option value="normal">Sort: Default</option>
+            <option value="rating_desc">Rating: High → Low</option>
+            <option value="rating_asc">Rating: Low → High</option>
+          </Select>
           <Button onClick={handleReload} disabled={reload.isPending}>
             <RefreshCw size={13} className={reload.isPending ? "spin" : ""} />
             <span>{reload.isPending ? "Reloading…" : "Reload"}</span>
@@ -295,7 +329,7 @@ export function EmbeddedRatingsTable({
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
+              {displayRows.map((row) => (
                 <tr
                   key={row.id}
                   onClick={() => setDetailCallId(row.id)}
@@ -395,8 +429,9 @@ export function EmbeddedRatingsTable({
         )}
       </div>
 
-      {/* Pagination — only when there's more than one page worth. */}
-      {!isLoading && total > pageSize ? (
+      {/* Pagination — only when there's more than one page worth. Hidden while
+          sorting, since we load the whole batch (≤200) onto one page. */}
+      {!isLoading && !sorting && total > pageSize ? (
         <Pagination
           page={page}
           pageSize={pageSize}

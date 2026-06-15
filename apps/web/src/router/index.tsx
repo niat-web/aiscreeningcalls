@@ -36,6 +36,7 @@ const RegisterPage = lazyWithReload(() => import("@/pages/auth/RegisterPage"));
 const DashboardPage = lazyWithReload(() => import("@/pages/dashboard/DashboardPage"));
 const AgentsIndexPage = lazyWithReload(() => import("@/pages/agents/AgentsIndexPage"));
 const AgentBuilderPage = lazyWithReload(() => import("@/pages/agents/AgentBuilderPage"));
+const AgentGeneratorPage = lazyWithReload(() => import("@/pages/agents/AgentGeneratorPage"));
 const AgentsReadmePage = lazyWithReload(() => import("@/pages/agents/AgentsReadmePage"));
 const CampaignsPage = lazyWithReload(() => import("@/pages/campaigns/CampaignsPage"));
 const CampaignCreatePage = lazyWithReload(() => import("@/pages/campaigns/CampaignCreatePage"));
@@ -94,6 +95,7 @@ export const router = createBrowserRouter([
       { path: "/dashboard", element: <DashboardPage /> },
       { path: "/agents", element: <RoleGuard allowedRoles={["admin", "manager"]}><AgentsIndexPage /></RoleGuard> },
       { path: "/agents/new", element: <RoleGuard allowedRoles={["admin", "manager"]}><AgentBuilderPage tab="agent" /></RoleGuard> },
+      { path: "/agent-builder", element: <RoleGuard allowedRoles={["admin", "manager"]}><AgentGeneratorPage /></RoleGuard> },
       { path: "/agents/:agentId", element: <Navigate to="agent" replace /> },
       { path: "/agents/:agentId/agent", element: <RoleGuard allowedRoles={["admin", "manager"]}><AgentBuilderPage tab="agent" /></RoleGuard> },
       { path: "/agents/:agentId/llm", element: <RoleGuard allowedRoles={["admin", "manager"]}><AgentBuilderPage tab="llm" /></RoleGuard> },

@@ -4,6 +4,7 @@ import { Menu, Wrench, X } from "lucide-react";
 import { SidebarNav } from "@/components/nav/SidebarNav";
 import { BarsLogo } from "@/components/brand/BarsLogo";
 import { RouteFallback } from "@/components/ui/RouteFallback";
+import { DesktopAlertsBanner } from "@/components/ui/DesktopAlertsBanner";
 import { usePlatformStatus } from "@/hooks/usePlatform";
 import { useNotifications } from "@/hooks/useNotifications";
 
@@ -63,6 +64,7 @@ export function AppLayout() {
 
       <SidebarNav collapsed={sidebarCollapsed} onToggleCollapse={toggleSidebar} />
       <div className="app-shell__content">
+        <DesktopAlertsBanner />
         {platformStatus?.maintenanceMode ? (
           <div className="app-maintenance-banner">
             <Wrench size={14} />

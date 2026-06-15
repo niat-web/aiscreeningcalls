@@ -38,6 +38,31 @@ export function useCreateAgent() {
   });
 }
 
+// AI Agent Builder: the editable blueprint returned by POST /agents/generate.
+export interface GeneratedAgentBlueprint {
+  agentName: string;
+  welcomeMessage: string;
+  systemPrompt: string;
+  ratingTemplate: {
+    name: string;
+    description: string;
+    prompt: string;
+    columnHeaders: string[];
+  };
+}
+
+// Generate a full agent (welcome + structured prompt + rating template) from a
+// plain-English use case via Gemini 2.5 Flash. Persists NOTHING — the page saves
+// via useCreateRatingTemplate + useCreateAgent after the user reviews/edits.
+export function useGenerateAgent() {
+  return useMutation({
+    mutationFn: async (useCase: string) => {
+      const response = await api.post<GeneratedAgentBlueprint>("/agents/generate", { useCase });
+      return response.data;
+    }
+  });
+}
+
 export function useUpdateAgent(agentId: string) {
   const queryClient = useQueryClient();
 

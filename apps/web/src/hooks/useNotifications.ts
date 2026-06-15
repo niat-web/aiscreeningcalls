@@ -94,14 +94,20 @@ function maybeShowBrowserNotification(
   event: NotificationEvent,
   navigate: (path: string) => void
 ): void {
-  // Only fire when the tab isn't being looked at — otherwise the in-app
-  // toast is enough.
-  if (typeof document === "undefined" || !document.hidden) return;
+  if (typeof document === "undefined") return;
   if (!("Notification" in window)) return;
 
   // Quiet events (every single call ending) would be too noisy as desktop
   // notifications. Limit to higher-signal events.
   if (event.type === "call.terminal") return;
+
+  // Batch & campaign completion are high-signal: the person who launched the
+  // run is usually working in another tab or app, so fire a desktop notification
+  // even when this tab is focused. Every other event only pops a desktop
+  // notification when the tab is hidden — while the user is looking at the
+  // dashboard, the in-app toast is enough (and avoids double-notifying).
+  const highSignal = event.type === "batch.completed" || event.type === "campaign.completed";
+  if (!highSignal && !document.hidden) return;
 
   const requestAndShow = (): void => {
     const { title, ...opts } = buildOptions(event);
