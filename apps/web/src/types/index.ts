@@ -228,6 +228,9 @@ export interface RatingRow {
   cells: Record<string, RatingCellValue>;
   columnHeaders: string[];
   remarks: string;
+  // Transcript-derived follow-up fields (blank for attended/scored candidates).
+  followUpStatus: string; // "Call Status" column — why the candidate was unavailable
+  callBack: string;       // "Call Back" column — short phrase of when to call back
   overallRating: number | null;
   ratingModel: string;
   ratingError: string | null;

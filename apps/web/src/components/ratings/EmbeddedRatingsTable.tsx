@@ -139,6 +139,8 @@ export function EmbeddedRatingsTable({
       "end_reason",
       ...columns,
       "overall",
+      "call_status",
+      "call_back",
       "remarks"
     ];
     const grid: string[][] = [headers];
@@ -153,6 +155,8 @@ export function EmbeddedRatingsTable({
         r.endReason ?? r.callStatus,
         ...dynCells,
         r.overallRating?.toFixed(2) ?? "",
+        r.followUpStatus ?? "",
+        r.callBack ?? "",
         r.remarks ?? ""
       ].map((v) => String(v ?? "")));
     }
@@ -285,9 +289,9 @@ export function EmbeddedRatingsTable({
           <div style={{ padding: "12px 16px" }}>
             <div className="skeleton-stack">
               {Array.from({ length: 5 }).map((_, rowIdx) => {
-                // 9 fixed columns (Date, Candidate, Phone, Agent, Duration,
-                // End Reason, Overall, Remarks, Actions) + N dynamic.
-                const colCount = 9 + columns.length;
+                // 11 fixed columns (Date, Candidate, Phone, Agent, Duration,
+                // End Reason, Overall, Call Status, Call Back, Remarks, Actions) + N dynamic.
+                const colCount = 11 + columns.length;
                 return (
                   <div key={rowIdx} className="skeleton-row" style={{ paddingBlock: 6 }}>
                     {Array.from({ length: colCount }).map((__, colIdx) => (
@@ -324,6 +328,8 @@ export function EmbeddedRatingsTable({
                   </th>
                 ))}
                 <th style={thStyle}>Overall</th>
+                <th style={thStyle}>Call Status</th>
+                <th style={thStyle}>Call Back</th>
                 <th style={thStyle}>Remarks</th>
                 <th style={thStyle}>Actions</th>
               </tr>
@@ -373,6 +379,20 @@ export function EmbeddedRatingsTable({
                   <td style={tdStyle}>
                     {row.overallRating != null ? (
                       <StarRating value={row.overallRating} />
+                    ) : (
+                      <span style={mutedStyle}>—</span>
+                    )}
+                  </td>
+                  <td style={tdStyle}>
+                    {row.followUpStatus ? (
+                      <span style={{ ...chipStyle, background: "#fef3c7", color: "#92400e" }}>{row.followUpStatus}</span>
+                    ) : (
+                      <span style={mutedStyle}>—</span>
+                    )}
+                  </td>
+                  <td style={tdStyle}>
+                    {row.callBack ? (
+                      <span style={{ fontSize: 12, fontWeight: 500, color: "#92400e" }}>{row.callBack}</span>
                     ) : (
                       <span style={mutedStyle}>—</span>
                     )}

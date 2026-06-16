@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Plus, Trash2, BookText, Pencil, X, Upload } from "lucide-react";
+import { Plus, Trash2, BookText, Pencil, X, Upload, Download } from "lucide-react";
+import { api } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -36,6 +37,31 @@ export default function KnowledgeBasePage() {
 
   // Delete-confirmation state (in-app ConfirmDialog instead of window.confirm).
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
+  // Which row is currently fetching its content for download (disables that button).
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+
+  // Download a knowledge base's content as a .txt file named after the KB. The
+  // list omits content, so fetch the full record first, then save the text.
+  async function handleDownload(id: string, kbName: string) {
+    setDownloadingId(id);
+    try {
+      const res = await api.get<{ name: string; content: string }>(`/knowledge-base/${id}`);
+      const blob = new Blob([res.data.content ?? ""], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const safeName =
+        (kbName || "knowledge-base").trim().replace(/[^a-z0-9._-]+/gi, "_").replace(/^_+|_+$/g, "") ||
+        "knowledge-base";
+      a.href = url;
+      a.download = `${safeName}.txt`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast.error("Couldn't download this knowledge base.");
+    } finally {
+      setDownloadingId(null);
+    }
+  }
 
   // Client-side search across name + description. Knowledge bases stay small
   // (typically <30 per org) so in-memory filter is the right tool.
@@ -218,7 +244,7 @@ export default function KnowledgeBasePage() {
                   <th style={thStyle}>Size</th>
                   <th style={thStyle}>Source</th>
                   <th style={thStyle}>Created</th>
-                  <th style={{ ...thStyle, width: 90, textAlign: "right" }}>Actions</th>
+                  <th style={{ ...thStyle, width: 130, textAlign: "right" }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -257,6 +283,15 @@ export default function KnowledgeBasePage() {
                       style={{ ...tdStyle, textAlign: "right", whiteSpace: "nowrap" }}
                       onClick={(e) => e.stopPropagation()}
                     >
+                      <button
+                        type="button"
+                        title="Download as .txt"
+                        onClick={() => handleDownload(kb.id, kb.name)}
+                        disabled={downloadingId === kb.id}
+                        style={{ ...iconBtnStyle, marginRight: 6 }}
+                      >
+                        <Download size={14} />
+                      </button>
                       <button type="button" title="Edit knowledge base" onClick={() => openEdit(kb.id)} style={iconBtnStyle}>
                         <Pencil size={14} />
                       </button>

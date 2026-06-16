@@ -7412,11 +7412,11 @@ button.settings-nav__item {
   min-height: 100%;
 }
 
-/* Public candidate report — report on the left, scrollable transcript on the
-   right. Collapses to one column on narrow screens. */
+/* Public candidate report — transcript on the left, scrollable report (rating
+   cards) on the right. Collapses to one column on narrow screens. */
 .report-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
   gap: 16px;
   align-items: start;
 }
@@ -7429,6 +7429,8 @@ button.settings-nav__item {
 .report-transcript {
   position: sticky;
   top: 20px;
+  /* Render in the LEFT column without reordering the markup. */
+  order: -1;
 }
 .report-transcript__body {
   overflow-y: auto;
@@ -7443,6 +7445,8 @@ button.settings-nav__item {
   }
   .report-transcript {
     position: static;
+    /* On a single column, show the report first (transcript below). */
+    order: 0;
   }
   .report-transcript__body {
     max-height: 60vh;

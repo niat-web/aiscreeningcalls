@@ -458,6 +458,8 @@ export interface CallRatingEntity {
   cells: unknown;
   columnHeaders: string[];
   remarks: string | null;
+  followUpStatus: string | null;
+  callBack: string | null;
   overallRating: number | null;
   model: string;
   status: string;
@@ -594,6 +596,8 @@ export function mapRatedCall(call: RatedCallEntity) {
     cells,
     columnHeaders,
     remarks: call.rating?.remarks ?? "",
+    followUpStatus: call.rating?.followUpStatus ?? "",
+    callBack: call.rating?.callBack ?? "",
     overallRating: call.rating?.overallRating ?? null,
     ratingModel: call.rating?.model ?? "",
     ratingError: call.rating?.errorMessage ?? null,

@@ -286,6 +286,8 @@ export default function RatingsPage() {
       "end_reason",
       ...exportColumns,
       "overall",
+      "call_status",
+      "call_back",
       "remarks"
     ];
     // Public report URL (absolute) so the link works from the exported file.
@@ -304,6 +306,8 @@ export default function RatingsPage() {
         r.endReason ?? r.callStatus,
         ...dynCells,
         r.overallRating?.toFixed(2) ?? "",
+        r.followUpStatus ?? "",
+        r.callBack ?? "",
         r.remarks ?? ""
       ];
       grid.push(cells.map((v) => String(v ?? "")));
@@ -551,9 +555,9 @@ export default function RatingsPage() {
               <div style={{ padding: "12px 16px" }}>
                 <div className="skeleton-stack">
                   {Array.from({ length: 8 }).map((_, rowIdx) => {
-                    // 10 fixed columns (Date, Candidate, Phone, Source, Agent,
-                    // Duration, End Reason, Overall, Remarks, Actions) + N dynamic.
-                    const colCount = 10 + columns.length;
+                    // 12 fixed columns (Date, Candidate, Phone, Source, Agent,
+                    // Duration, End Reason, Overall, Call Status, Call Back, Remarks, Actions) + N dynamic.
+                    const colCount = 12 + columns.length;
                     return (
                       <div key={rowIdx} className="skeleton-row" style={{ paddingBlock: 6 }}>
                         {Array.from({ length: colCount }).map((__, colIdx) => (
@@ -592,6 +596,8 @@ export default function RatingsPage() {
                   <th key={h} style={thStyle}>{h}</th>
                 ))}
                 <th style={thStyle}>Overall</th>
+                <th style={thStyle}>Call Status</th>
+                <th style={thStyle}>Call Back</th>
                 <th style={thStyle}>Remarks</th>
                 <th style={thStyle}>Actions</th>
               </tr>
@@ -659,6 +665,20 @@ export default function RatingsPage() {
                   ))}
                   <td style={tdStyle}>
                     {row.overallRating != null ? <StarRating value={row.overallRating} /> : <span style={mutedStyle}>—</span>}
+                  </td>
+                  <td style={tdStyle}>
+                    {row.followUpStatus ? (
+                      <span style={{ ...chipStyle, background: "#fef3c7", color: "#92400e" }}>{row.followUpStatus}</span>
+                    ) : (
+                      <span style={mutedStyle}>—</span>
+                    )}
+                  </td>
+                  <td style={tdStyle}>
+                    {row.callBack ? (
+                      <span style={{ fontSize: 12, fontWeight: 500, color: "#92400e" }}>{row.callBack}</span>
+                    ) : (
+                      <span style={mutedStyle}>—</span>
+                    )}
                   </td>
                   <td style={{ ...tdStyle, maxWidth: 240 }}>
                     {row.remarks ? (
