@@ -110,7 +110,15 @@ webhookRoutes.get(
       return;
     }
 
+    // NOTE: Announcement `<Play>` fast-path is currently disabled — Plivo's
+    // `<Play>` element rejected our generated PCM-16 WAV with HangupSource
+    // "Answer XML" / Duration=3 (full investigation needed). We fall straight
+    // through to `<Stream>` (the same proven path used by conversational
+    // engines). With the Mumbai region move, `<Stream>` bootstrap is fast
+    // enough that the `<Play>` shortcut isn't critical.
     void engine;
+    void agentIdForAnnouncement;
+    void getWelcomeWavForAgent;
 
     // Issue a short-lived media token bound to this callId. The WebSocket
     // upgrade handler in MediaBridgeServer rejects any connection that
@@ -118,63 +126,9 @@ webhookRoutes.get(
     // a callId could stream audio into our bridge.
     const mediaToken = signMediaToken(callId);
     const wsUrl = env.SERVER_URL.replace(/^http/, "ws");
+    const mediaStreamUrl = `${wsUrl}/ws/media/${callId}?t=${mediaToken}`;
 
     res.setHeader("Content-Type", "application/xml");
-
-    // ─── Welcome <Play> fast-path (opt-in per agent) ───────────────────────
-    // For allow-listed agents that have a cached, non-templated Cartesia
-    // welcome, return <Play> of the pre-rendered WAV (Plivo plays it the instant
-    // it reads this XML — before the media WS opens) FOLLOWED by <Stream> for the
-    // conversation. This shaves the media-WS bootstrap (~1s) off the welcome.
-    // The `wp=1` flag on the stream URL tells MediaBridge the welcome was already
-    // played, so it runs the welcome BOOKKEEPING only (no audio) and proceeds
-    // straight to listening — every later turn is byte-for-byte the same path.
-    // SAFETY: any agent not listed, or whose welcome isn't cached / is
-    // personalized ({variables}) / isn't Cartesia, gets null from
-    // getWelcomeWavForAgent and falls through to the proven <Stream>-only path.
-    const fastPathAgentIds = env.WELCOME_PLAY_FASTPATH_AGENT_IDS
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    // "*" (or "all") enables the fast-path for EVERY agent — the production-wide
-    // switch. A specific id list scopes it to those agents (e.g. for a staged
-    // rollout). Empty = off for everyone (proven <Stream> path).
-    const fastPathAll = fastPathAgentIds.includes("*") || fastPathAgentIds.includes("all");
-    let welcomeWav: Buffer | null = null;
-    if (agentIdForAnnouncement && (fastPathAll || fastPathAgentIds.includes(agentIdForAnnouncement))) {
-      try {
-        welcomeWav = await getWelcomeWavForAgent(agentIdForAnnouncement);
-      } catch (err) {
-        console.warn(
-          `[webhook/plivo/answer/${callId}] welcome WAV lookup failed — falling back to <Stream>: ${(err as Error).message}`
-        );
-        welcomeWav = null;
-      }
-    }
-
-    if (welcomeWav) {
-      // Plivo fetches this WAV over HTTP and plays it immediately. The token is
-      // the same media-token, so the URL is unguessable and expires in minutes.
-      const playUrl = `${env.SERVER_URL}/api/webhooks/audio/welcome/${callId}.wav?t=${mediaToken}`;
-      // NOTE: `&` must be XML-escaped as `&amp;` inside the XML body; Plivo
-      // decodes it back to `&` before connecting, so MediaBridge sees `wp=1`.
-      const mediaStreamUrl = `${wsUrl}/ws/media/${callId}?t=${mediaToken}&amp;wp=1`;
-      console.log(
-        `[webhook/plivo/answer/${callId}] <Play> fast-path welcome (${welcomeWav.length}B WAV) + <Stream>`
-      );
-      res.send(
-        `<?xml version="1.0" encoding="UTF-8"?>\n` +
-          `<Response>\n` +
-          `  <Play>${playUrl}</Play>\n` +
-          `  <Stream streamTimeout="86400" keepCallAlive="true" bidirectional="true" contentType="audio/x-mulaw;rate=8000">\n` +
-          `    ${mediaStreamUrl}\n` +
-          `  </Stream>\n` +
-          `</Response>`
-      );
-      return;
-    }
-
-    const mediaStreamUrl = `${wsUrl}/ws/media/${callId}?t=${mediaToken}`;
     res.send(
       `<?xml version="1.0" encoding="UTF-8"?>\n` +
         `<Response>\n` +
@@ -223,30 +177,6 @@ webhookRoutes.get(
     }
     res.setHeader("Content-Type", "audio/wav");
     res.setHeader("Cache-Control", "no-store");
-    // Advertise range support — Plivo's <Play> media fetcher commonly issues a
-    // `Range:` request, and a server that ignores it (plain 200 with no
-    // Accept-Ranges) was the likely cause of the earlier "<Play> rejected /
-    // Duration=3" hangup. Honor partial requests with a proper 206 so Plivo can
-    // stream the WAV reliably.
-    res.setHeader("Accept-Ranges", "bytes");
-
-    const range = req.headers.range;
-    if (range) {
-      const m = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
-      if (m && (m[1] || m[2])) {
-        const start = m[1] ? parseInt(m[1], 10) : 0;
-        const end = m[2] ? parseInt(m[2], 10) : wav.length - 1;
-        if (Number.isFinite(start) && start >= 0 && start < wav.length && start <= end) {
-          const safeEnd = Math.min(end, wav.length - 1);
-          res.status(206);
-          res.setHeader("Content-Range", `bytes ${start}-${safeEnd}/${wav.length}`);
-          res.setHeader("Content-Length", String(safeEnd - start + 1));
-          res.end(wav.subarray(start, safeEnd + 1));
-          return;
-        }
-      }
-    }
-
     res.setHeader("Content-Length", String(wav.length));
     res.end(wav);
   })
