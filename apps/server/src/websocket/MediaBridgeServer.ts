@@ -342,6 +342,10 @@ export function createMediaBridgeServer(server: Server) {
     const callId = callIdRaw || "unknown";
     const queryParams = new URLSearchParams(queryString ?? "");
     const token = queryParams.get("t");
+    // `wp=1` is set by the answer webhook when it used the <Play> fast-path:
+    // Plivo already played the pre-rendered welcome WAV before this WS opened,
+    // so the bridge must do welcome bookkeeping ONLY (no audio replay).
+    const welcomeViaPlay = queryParams.get("wp") === "1";
 
     const verification = verifyMediaToken(token, callId);
     if (!verification.ok) {
@@ -360,7 +364,7 @@ export function createMediaBridgeServer(server: Server) {
     }
 
     wss.handleUpgrade(request, socket, head, (ws) => {
-      void handleCallSession(ws, callId);
+      void handleCallSession(ws, callId, welcomeViaPlay);
     });
   });
 
@@ -370,7 +374,7 @@ export function createMediaBridgeServer(server: Server) {
 // ============================================================================
 // Pipeline call session
 // ============================================================================
-async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
+async function handleCallSession(ws: WebSocket, callId: string, welcomeViaPlay = false): Promise<void> {
   const call = await prisma.call.findUnique({
     where: { id: callId },
     include: { agent: true }
@@ -1153,6 +1157,62 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
       }
     } else {
       log(`[MediaBridge] Welcome interrupted by candidate`);
+    }
+
+    resetSilenceTimer();
+  }
+
+  // <Play> fast-path counterpart to streamWelcomeMessage(). When the answer
+  // webhook returned <Play> of the pre-rendered welcome WAV, Plivo plays it
+  // BEFORE this media WS opens — so by the time we get here the welcome has
+  // already been heard. We therefore do NOT stream any audio; we run only the
+  // exact same post-welcome BOOKKEEPING streamWelcomeMessage() does on success:
+  // persist the assistant turn, seed conversationHistory (so the LLM knows it
+  // already greeted the candidate), set the answering-a-question end-of-turn
+  // window, remember the welcome text for echo filtering, and arm the check-in
+  // + silence timers. Everything downstream (STT/LLM/TTS/barge-in) is then
+  // byte-for-byte the normal path. Only reached for non-templated cached
+  // welcomes (the answer webhook guarantees that before emitting <Play>).
+  function markWelcomePlayedExternally(): void {
+    if (welcomeSent) return;
+    welcomeSent = true;
+
+    const text = (agent.welcomeMessage ?? "").trim();
+    log(
+      `[MediaBridge] Welcome via <Play> fast-path — bookkeeping only, no WS audio: ` +
+      `"${text.slice(0, 60)}${text.length > 60 ? "…" : ""}"`
+    );
+    convo(`[AGENT WELCOME] via <Play> (Plivo played pre-rendered WAV before WS opened) — "${text}"`);
+
+    // The welcome already finished playing on Plivo's side, so we're listening
+    // now. Seed the echo filter with the welcome text + stamp lastSpeechEndedAt
+    // so any welcome-tail echo bleeding into the mic is dropped for the guard
+    // window, exactly as the streamed path does.
+    rememberAgentSpeech(text);
+    welcomeStreaming = false;
+    lastSpeechEndedAt = Date.now();
+    phase = "listening";
+
+    if (text) {
+      sequenceNumber++;
+      const seq = sequenceNumber;
+      prisma.callTurn.create({
+        data: { callId, speaker: "assistant", sequence: seq, text }
+      }).catch((err) => console.error("[MediaBridge] DB write error:", (err as Error).message));
+      sessionStore.append(callId, `Agent: ${text}`);
+      conversationHistory.push({ role: "assistant", content: text });
+      welcomeFinishedAt = Date.now();
+      // If the welcome ends on a question, the candidate's first reply is an
+      // answer-to-a-question → give it the patient end-of-turn window.
+      candidateAnsweringQuestion = /\?\s*$/.test(text);
+    }
+
+    if (isAnnouncement) {
+      log(`[MediaBridge] Announcement delivered via <Play> — ending call`);
+      setTimeout(() => { void endCall("completed"); }, 1000);
+    } else {
+      log(`[MediaBridge] Welcome (<Play>) done — listening, check-in armed at ${POST_WELCOME_CHECKIN_MS}ms`);
+      armCheckInTimer();
     }
 
     resetSilenceTimer();
@@ -2135,7 +2195,12 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
             ?? "";
           sessionStore.setStreamSid(callId, streamSid);
           log(`[MediaBridge] Plivo ${msg.event} — streamSid=${streamSid}`);
-          if (!welcomeSent) void streamWelcomeMessage();
+          if (!welcomeSent) {
+            // <Play> fast-path: Plivo already played the welcome before this WS
+            // opened → bookkeeping only. Otherwise stream the welcome as usual.
+            if (welcomeViaPlay) markWelcomePlayedExternally();
+            else void streamWelcomeMessage();
+          }
           // NOTE: do NOT arm the silence timer here. The candidate is still
           // listening to the welcome — that's not silence. The timer arms
           // when the welcome finishes (see streamWelcomeMessage → resetSilenceTimer).
@@ -2150,7 +2215,8 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
             streamSid = msg.streamId ?? msg.streamSid ?? streamSid;
             sessionStore.setStreamSid(callId, streamSid);
             log(`[MediaBridge] First media — streamSid=${streamSid} — triggering welcome`);
-            void streamWelcomeMessage();
+            if (welcomeViaPlay) markWelcomePlayedExternally();
+            else void streamWelcomeMessage();
             // Silence timer intentionally NOT armed here either — see "start"
             // above. Polite candidates who listen to a 7s welcome would
             // otherwise lose 7s of their hangup-on-silence budget.

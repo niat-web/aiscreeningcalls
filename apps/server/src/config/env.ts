@@ -90,6 +90,17 @@ const envSchema = z.object({
   // filtered separately by agent-echo word-overlap matching. Raise to 2 if
   // phantom single words start cutting the agent off.
   BARGE_MIN_WORDS: z.coerce.number().int().default(1),
+  // ─── Welcome <Play> fast-path (opt-in, per-agent) ────────────────────────
+  // Comma-separated Agent IDs for which the Plivo answer webhook returns a
+  // <Play> of the pre-rendered welcome WAV (played the instant Plivo reads the
+  // answer XML) followed by <Stream> for the conversation — shaving the media-WS
+  // bootstrap (~1s) off the welcome. EMPTY (default) = every agent uses the
+  // proven <Stream>-only path exactly as before (zero behavior change). Only
+  // ever applies to agents WITH a cached, non-templated Cartesia welcome; any
+  // agent not listed here, or with a personalized/uncached welcome, falls back
+  // to <Stream>. Hot-dialable via Fly secret — set to one test agent id first,
+  // verify, then expand. Clear it to instantly revert everyone.
+  WELCOME_PLAY_FASTPATH_AGENT_IDS: z.string().default(""),
   // Google service-account JSON (Sheets + Drive API enabled) used to create the
   // "Export to Sheet" spreadsheets from the Ratings page.
   GOOGLE_SERVICE_ACCOUNT_JSON: z.string().optional(),

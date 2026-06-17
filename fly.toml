@@ -1,5 +1,5 @@
 app = "nxtwave-screening"
-primary_region = "iad"
+primary_region = "bom"
 
 # Give the process up to 60s after SIGTERM to drain live calls and run graceful
 # shutdown before Fly sends SIGKILL (default is 5s, which would cut calls off).
