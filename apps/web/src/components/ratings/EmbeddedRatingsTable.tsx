@@ -236,7 +236,7 @@ export function EmbeddedRatingsTable({
               setSortOrder(e.target.value as "normal" | "rating_desc" | "rating_asc");
               setPage(1);
             }}
-            style={{ height: 32, fontSize: 12, width: 170 }}
+            style={{ fontSize: 12, width: 190, padding: "7px 28px 7px 10px" }}
           >
             <option value="normal">Sort: Default</option>
             <option value="rating_desc">Rating: High → Low</option>
