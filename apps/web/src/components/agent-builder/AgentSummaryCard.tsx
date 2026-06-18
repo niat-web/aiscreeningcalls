@@ -1,7 +1,6 @@
 import { useRef, useState } from "react";
-import { Copy, Check, Share2, Cpu, CircleCheck, Circle, Pencil } from "lucide-react";
+import { Copy, Check, Share2, CircleCheck, Circle, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { useTelephonyCredentials } from "@/hooks/useTelephonyCredentials";
 import type { AgentRecord } from "@/types";
 
 interface AgentSummaryCardProps {
@@ -15,15 +14,6 @@ export function AgentSummaryCard({ agent, onAgentChange, onCopyId, onShare }: Ag
   const [idCopied, setIdCopied] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
-  const { data: telephonyCreds = [] } = useTelephonyCredentials(agent.telephonyProvider);
-  const activeCred =
-    telephonyCreds.find((c) => c.id === agent.telephonyCredentialId) ??
-    telephonyCreds.find((c) => c.isDefault) ??
-    null;
-  const providerLabel = "Plivo";
-  const telephonyChip = activeCred
-    ? `${providerLabel} · ${activeCred.name} (${activeCred.phoneNumber})`
-    : providerLabel;
 
   function handleCopyId() {
     onCopyId();
@@ -66,22 +56,6 @@ export function AgentSummaryCard({ agent, onAgentChange, onCopyId, onShare }: Ag
           <Button onClick={handleShare}>
             {shareCopied ? <><Check size={14} /><span>Copied</span></> : <><Share2 size={14} /><span>Share</span></>}
           </Button>
-        </div>
-      </div>
-
-      <div className="ab-summary__chips">
-        <div className="ab-summary__chip ab-summary__chip--provider">
-          <Cpu size={13} />
-          <span>{telephonyChip}</span>
-        </div>
-        <div className="ab-summary__chip">
-          <span>{agent.llmProvider} / {agent.llmModel}</span>
-        </div>
-        <div className="ab-summary__chip">
-          <span>STT: {agent.sttProvider}</span>
-        </div>
-        <div className="ab-summary__chip">
-          <span>TTS: {agent.ttsProvider}</span>
         </div>
       </div>
 
