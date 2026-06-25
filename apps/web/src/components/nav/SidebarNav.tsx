@@ -5,6 +5,7 @@ import {
   BookOpen,
   BotMessageSquare,
   Building2,
+  CalendarCheck,
   ChevronDown,
   ChevronRight,
   ClipboardList,
@@ -47,6 +48,7 @@ const navItems: NavItem[] = [
   { label: "AI Agent Builder", to: "/agent-builder", icon: Sparkles, roles: ["admin", "manager"] },
   { label: "Knowledge Base", to: "/knowledge-base", icon: BookMarked, roles: ["admin", "manager"] },
   { label: "Templates", to: "/templates", icon: ClipboardList, roles: ["admin", "manager"] },
+  { label: "Integrations", to: "/integrations", icon: CalendarCheck, roles: ["admin", "manager"] },
   { label: "Call History", to: "/calls", icon: PhoneCall, roles: ["admin", "manager", "recruiter", "viewer"] },
   { label: "Ratings", to: "/ratings", icon: Star, roles: ["admin", "manager", "recruiter", "viewer"] }
 ];

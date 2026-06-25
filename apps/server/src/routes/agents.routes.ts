@@ -173,6 +173,11 @@ function buildAgentCreateInput(payload: Record<string, unknown>) {
     variables: readStringArray(payload.variables),
     analyticsWebhookUrl: readNullableString(payload.analyticsWebhookUrl),
     inboundNumberId: readNullableString(payload.inboundNumberId),
+    calendarEnabled: readBoolean(payload.calendarEnabled, false),
+    calendarCredentialId: readNullableString(payload.calendarCredentialId),
+    calendarHostEmail: readNullableString(payload.calendarHostEmail),
+    calendarEventName: readNullableString(payload.calendarEventName),
+    calendarEventDurationMinutes: Math.max(5, Math.round(readNumber(payload.calendarEventDurationMinutes, 30))),
     llmCredentialId: readNullableString(payload.llmCredentialId) ?? null,
     sttCredentialId: readNullableString(payload.sttCredentialId) ?? null,
     ttsCredentialId: readNullableString(payload.ttsCredentialId) ?? null,
@@ -267,6 +272,13 @@ function buildAgentUpdateInput(payload: Record<string, unknown>): Record<string,
   if (has("variables")) update.variables = readStringArray(payload.variables);
   if (has("analyticsWebhookUrl")) update.analyticsWebhookUrl = readNullableString(payload.analyticsWebhookUrl);
   if (has("inboundNumberId")) update.inboundNumberId = readNullableString(payload.inboundNumberId);
+  if (has("calendarEnabled")) update.calendarEnabled = readBoolean(payload.calendarEnabled, false);
+  if (has("calendarCredentialId")) update.calendarCredentialId = readNullableString(payload.calendarCredentialId);
+  if (has("calendarHostEmail")) update.calendarHostEmail = readNullableString(payload.calendarHostEmail);
+  if (has("calendarEventName")) update.calendarEventName = readNullableString(payload.calendarEventName);
+  if (has("calendarEventDurationMinutes")) {
+    update.calendarEventDurationMinutes = Math.max(5, Math.round(readNumber(payload.calendarEventDurationMinutes, 30)));
+  }
 
   return update;
 }

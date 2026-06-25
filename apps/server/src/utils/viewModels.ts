@@ -58,6 +58,11 @@ interface AgentEntity {
   knowledgeBaseIds: string[] | null;
   variables: string[] | null;
   inboundNumberId: string | null;
+  calendarEnabled: boolean;
+  calendarCredentialId: string | null;
+  calendarHostEmail: string | null;
+  calendarEventName: string | null;
+  calendarEventDurationMinutes: number;
 }
 
 interface PhoneNumberEntity {
@@ -318,7 +323,13 @@ export function mapAgent(agent: AgentEntity) {
     ratingTemplate: agent.ratingTemplate ?? "screening",
     knowledgeBaseIds: agent.knowledgeBaseIds ?? [],
     variables: agent.variables ?? [],
-    inboundNumberId: agent.inboundNumberId ?? undefined
+    inboundNumberId: agent.inboundNumberId ?? undefined,
+    calendarEnabled: (agent as unknown as { calendarEnabled?: boolean }).calendarEnabled ?? false,
+    calendarCredentialId: agent.calendarCredentialId ?? "",
+    calendarHostEmail: agent.calendarHostEmail ?? "",
+    calendarEventName: agent.calendarEventName ?? "",
+    calendarEventDurationMinutes:
+      (agent as unknown as { calendarEventDurationMinutes?: number }).calendarEventDurationMinutes ?? 30
   };
 }
 

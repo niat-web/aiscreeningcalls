@@ -93,6 +93,12 @@ export interface AgentRecord {
   // built-ins and are NOT stored here.
   variables?: string[];
   inboundNumberId?: string;
+  // Google Calendar tool (Agent Setup → Tools).
+  calendarEnabled: boolean;
+  calendarCredentialId: string;
+  calendarHostEmail: string;
+  calendarEventName: string;
+  calendarEventDurationMinutes: number;
 }
 
 export interface RatingTemplateRecord {

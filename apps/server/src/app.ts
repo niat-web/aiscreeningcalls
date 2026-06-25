@@ -19,6 +19,7 @@ import { voiceRoutes } from "./routes/voices.routes.js";
 import { webhookRoutes } from "./routes/webhooks.routes.js";
 import { aiCredentialRoutes } from "./routes/aiCredentials.routes.js";
 import { telephonyCredentialRoutes } from "./routes/telephonyCredentials.routes.js";
+import { integrationCredentialRoutes } from "./routes/integrationCredentials.routes.js";
 import { ratingRoutes } from "./routes/ratings.routes.js";
 import { balanceRoutes } from "./routes/balances.routes.js";
 import { inboundRoutes } from "./routes/inbound.routes.js";
@@ -207,6 +208,7 @@ export function createApp() {
   app.use("/api/voices", authMiddleware, maintenanceGuard, auditMiddleware, voiceRoutes);
   app.use("/api/ai-credentials", authMiddleware, maintenanceGuard, requireRoles(["admin", "manager"]), auditMiddleware, aiCredentialRoutes);
   app.use("/api/telephony-credentials", authMiddleware, maintenanceGuard, requireRoles(["admin", "manager"]), auditMiddleware, telephonyCredentialRoutes);
+  app.use("/api/integrations", authMiddleware, maintenanceGuard, requireRoles(["admin", "manager"]), auditMiddleware, integrationCredentialRoutes);
   app.use("/api/settings", authMiddleware, maintenanceGuard, requireRoles(["admin"]), auditMiddleware, settingsRoutes);
   app.use("/api/balances", authMiddleware, maintenanceGuard, balanceRoutes);
   // Platform admins bypass the maintenance guard (it short-circuits for them),

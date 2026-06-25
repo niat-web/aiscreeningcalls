@@ -10,6 +10,11 @@ kill_timeout = 60
 [env]
   PORT = "8080"
   NODE_ENV = "production"
+  # Turn-end silence wait for substantive answers. Lowered 1100 -> 700 to cut
+  # felt response latency to ~1.5-2s. Held high enough to survive a normal
+  # mid-answer breath (candidates pause ~0.5-1s while thinking). Barge-in
+  # logic is untouched. Revert to 1100 if the agent starts cutting people off.
+  TURN_SILENCE_INCOMPLETE_MS = "700"
 
 [http_service]
   internal_port = 8080

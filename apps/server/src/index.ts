@@ -21,6 +21,7 @@ import { whatsappQueue } from "./queues/whatsappQueue.js";
 import "./workers/callWorker.js";
 import "./workers/ratingWorker.js";
 import "./workers/whatsappWorker.js";
+import "./workers/calendarWorker.js";
 
 // Force IPv4. Indian ISPs sometimes return broken IPv6 routes for AWS-fronted
 // APIs (Groq/Cartesia), and Node tries v6 first by default — stalling cold

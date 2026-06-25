@@ -64,6 +64,7 @@ const WhatsappQuickSendPage = lazyWithReload(() => import("@/pages/whatsapp/What
 const RecordingsPage = lazyWithReload(() => import("@/pages/recordings/RecordingsPage"));
 const AddMoreFundsPage = lazyWithReload(() => import("@/pages/funds/AddMoreFundsPage"));
 const SettingsPage = lazyWithReload(() => import("@/pages/settings/SettingsPage"));
+const IntegrationsPage = lazyWithReload(() => import("@/pages/integrations/IntegrationsPage"));
 const NotFoundPage = lazyWithReload(() => import("@/pages/NotFoundPage"));
 
 export const router = createBrowserRouter([
@@ -104,6 +105,7 @@ export const router = createBrowserRouter([
       { path: "/agents/:agentId/call", element: <RoleGuard allowedRoles={["admin", "manager"]}><AgentBuilderPage tab="call" /></RoleGuard> },
       { path: "/agents/:agentId/analytics", element: <RoleGuard allowedRoles={["admin", "manager"]}><AgentBuilderPage tab="analytics" /></RoleGuard> },
       { path: "/agents/:agentId/inbound", element: <RoleGuard allowedRoles={["admin", "manager"]}><AgentBuilderPage tab="inbound" /></RoleGuard> },
+      { path: "/agents/:agentId/tools", element: <RoleGuard allowedRoles={["admin", "manager"]}><AgentBuilderPage tab="tools" /></RoleGuard> },
       { path: "/campaigns", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter", "viewer"]}><CampaignsPage /></RoleGuard> },
       { path: "/campaigns/new", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter"]}><CampaignCreatePage /></RoleGuard> },
       { path: "/campaigns/:campaignId", element: <Navigate to="overview" replace /> },
@@ -121,6 +123,7 @@ export const router = createBrowserRouter([
       { path: "/ratings/:callId", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter", "viewer"]}><RatingsPage /></RoleGuard> },
       { path: "/analytics", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter", "viewer"]}><AnalyticsPage /></RoleGuard> },
       { path: "/numbers", element: <RoleGuard allowedRoles={["admin", "manager"]}><NumbersPage /></RoleGuard> },
+      { path: "/integrations", element: <RoleGuard allowedRoles={["admin", "manager"]}><IntegrationsPage /></RoleGuard> },
       { path: "/knowledge-base", element: <RoleGuard allowedRoles={["admin", "manager"]}><KnowledgeBasePage /></RoleGuard> },
       { path: "/templates", element: <RoleGuard allowedRoles={["admin", "manager"]}><TemplatesPage /></RoleGuard> },
       { path: "/whatsapp", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter", "viewer"]}><WhatsappCampaignsPage /></RoleGuard> },

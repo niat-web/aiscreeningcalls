@@ -55,14 +55,17 @@ const SYSTEM_TEMPLATES: SystemTemplateSeed[] = [
   {
     slug: "appointment",
     name: "Appointment Confirmation",
-    description: "Confirmation call rubric: outcome and attendance likelihood.",
+    description: "Confirmation call rubric: outcome, attendance likelihood, and the agreed date/time slot (used by the Google Calendar tool to auto-create the meeting).",
     prompt: [
       "You are evaluating an appointment-confirmation call. Determine the outcome and whether the candidate will attend.",
       "Outcome → Confirmed / Rescheduled / Cancelled / No response. Will attend → Likely / Unsure / Unlikely.",
-      "If a column was never discussed, return value 'Unknown'.",
+      "Available Date → the meeting date the candidate agreed to, output STRICTLY as YYYY-MM-DD in Asia/Kolkata (IST). Resolve relative phrases (e.g. \"tomorrow\", \"next Monday\") against the call date.",
+      "Available Time → the meeting time the candidate agreed to, output STRICTLY as HH:MM in 24-hour Asia/Kolkata (IST) time (e.g. 15:00 for 3 PM).",
+      "For Available Date and Available Time, if no clear date or time was confirmed, return value 'N/A'.",
+      "If any other column was never discussed, return value 'Unknown'.",
       "Keep reasons short — one sentence, <= 25 words."
     ].join(" "),
-    columnHeaders: ["Outcome", "Will attend"]
+    columnHeaders: ["Outcome", "Will attend", "Available Date", "Available Time"]
   },
   {
     slug: "feedback",

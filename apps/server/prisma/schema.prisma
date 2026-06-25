@@ -247,6 +247,16 @@ model Agent {
   // always-available built-ins and are NOT stored here. Empty for agents that
   // don't use personalization → behavior unchanged.
   variables                  String[]
+  // Google Calendar tool (Agent Setup → Tools). When enabled, a calendar event
+  // with a Meet link is auto-created ~30s after the call is rated, using the
+  // host's connected service-account credential (domain-wide delegation) and the
+  // date/time the candidate confirmed (read from the rating's Available Date /
+  // Available Time cells). All disabled/empty by default → behaviour unchanged.
+  calendarEnabled              Boolean      @default(false)
+  calendarCredentialId         String?      // FK → IntegrationCredential (google_calendar). Empty → org default.
+  calendarHostEmail            String?      // the Workspace user whose calendar the event is created on (the impersonated subject)
+  calendarEventName            String?      // event title template (e.g. "Interview with {name}")
+  calendarEventDurationMinutes Int          @default(30)
   createdAt                  DateTime     @default(now())
   updatedAt                  DateTime     @updatedAt
   campaigns                  Campaign[]
@@ -410,6 +420,13 @@ model Call {
   // How many times the rating worker has attempted this call — lets the
   // worker stop retrying permanently-failing transcripts.
   ratingAttempts    Int          @default(0)
+  // Google Calendar auto-scheduling result (set by the calendar worker ~30s
+  // after rating, only when the agent has the calendar tool enabled). null for
+  // calls that never triggered scheduling.
+  calendarStatus    String?      // pending | created | failed | skipped
+  calendarEventId   String?
+  calendarEventUrl  String?      // htmlLink / Meet link for quick access from the UI
+  calendarError     String?
   createdAt         DateTime     @default(now())
   updatedAt         DateTime     @updatedAt
   turns             CallTurn[]
@@ -548,6 +565,28 @@ model ApiKey {
   createdAt      DateTime  @default(now())
 
   @@index([organizationId])
+}
+
+// Per-org third-party integration credential (Sidebar → Integrations). Today
+// the only provider is "google_calendar": the encrypted blob holds a Google
+// service-account JSON used with domain-wide delegation to create events on a
+// host's Workspace calendar. Multiple accounts per org are supported (e.g. one
+// per Workspace domain). Relation-less organizationId, mirroring ApiKey.
+model IntegrationCredential {
+  id                   String   @id @default(uuid()) @map("_id")
+  organizationId       String
+  provider             String   // "google_calendar"
+  name                 String   // human label shown in the UI
+  credentialsEncrypted String   // encryptJson({ serviceAccountJson })
+  serviceAccountEmail  String?  // client_email, surfaced for display only (non-secret)
+  projectId            String?  // service-account project_id, display only (non-secret)
+  isDefault            Boolean  @default(false)
+  status               String   @default("active")
+  createdById          String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@index([organizationId, provider])
 }
 
 model WebhookSubscription {

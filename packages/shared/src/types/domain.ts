@@ -7,7 +7,8 @@ export type AgentTabKey =
   | "engine"
   | "call"
   | "analytics"
-  | "inbound";
+  | "inbound"
+  | "tools";
 
 export interface AgentSummary {
   id: string;

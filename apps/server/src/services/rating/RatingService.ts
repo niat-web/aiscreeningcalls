@@ -757,6 +757,22 @@ ${transcript}`;
         /* best-effort */
       }
 
+      // Auto-schedule a Google Calendar event if this agent has the calendar
+      // tool enabled. Fire ~30s later via a dedicated queue so any post-rating
+      // settling is done first. Deterministic jobId collapses re-rate duplicates;
+      // CalendarEventService also guards on Call.calendarStatus === "created".
+      try {
+        if ((call.agent as unknown as { calendarEnabled?: boolean })?.calendarEnabled) {
+          const { calendarQueue } = await import("../../queues/calendarQueue.js");
+          void calendarQueue.add(
+            { callId },
+            { delay: 30_000, jobId: `calendar:${callId}`, removeOnComplete: 100, removeOnFail: 200 }
+          );
+        }
+      } catch {
+        /* best-effort — calendar scheduling must never fail the rating */
+      }
+
       return { status: "rated" };
     } catch (err) {
       const msg = (err as Error).message;

@@ -406,6 +406,23 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     );
   }
 
+  // ─── Google Calendar tool: scheduling guidance ───────────────────────────
+  // When the agent has the calendar tool enabled, ensure it captures an
+  // unambiguous date + time during the call so the post-rating job can create
+  // the event. Appended to the system prompt HERE — before the Gemini warm-up
+  // captures the prefix (below) and before the KB fold-in — so the cached prompt
+  // stays byte-for-byte identical to what each real turn sends.
+  if ((agent as unknown as { calendarEnabled?: boolean }).calendarEnabled) {
+    agent.systemPrompt =
+      agent.systemPrompt +
+      "\n\n--- Scheduling ---\n" +
+      "Before ending the call, confirm a specific meeting date AND time with the candidate. " +
+      "Read it back explicitly as a concrete weekday + date and a clock time " +
+      '(for example, "so that\'s Tuesday the 24th at 4 PM, correct?") and get a clear yes. ' +
+      'Do not accept vague answers like "sometime next week" — ask for the exact day and time. ' +
+      "All dates and times are in India Standard Time (IST).";
+  }
+
   // Capture call audio if the dial-time decision said to record. Plivo's
   // native `record:true` doesn't capture bidirectional Stream audio, so we
   // accumulate both legs here and upload a stereo WAV when the call ends.

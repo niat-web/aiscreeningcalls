@@ -1,4 +1,4 @@
-import { Bot, ChartLine, Cog, Languages, Phone, PhoneIncoming, ScrollText } from "lucide-react";
+import { Bot, ChartLine, Cog, Languages, Phone, PhoneIncoming, ScrollText, Wrench } from "lucide-react";
 import { NavLink } from "react-router-dom";
 import type { AgentTabKey } from "@screening/shared";
 
@@ -9,7 +9,8 @@ const tabs: Array<{ key: AgentTabKey; label: string; icon: typeof ScrollText }> 
   { key: "engine", label: "Engine", icon: Bot },
   { key: "call", label: "Call", icon: Phone },
   { key: "analytics", label: "Analytics", icon: ChartLine },
-  { key: "inbound", label: "Inbound", icon: PhoneIncoming }
+  { key: "inbound", label: "Inbound", icon: PhoneIncoming },
+  { key: "tools", label: "Tools", icon: Wrench }
 ];
 
 interface AgentBuilderTabsProps {

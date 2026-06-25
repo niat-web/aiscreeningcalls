@@ -20,6 +20,7 @@ import EngineTabView from "./agent-tabs/EngineTabView";
 import CallTabView from "./agent-tabs/CallTabView";
 import AnalyticsTabView from "./agent-tabs/AnalyticsTabView";
 import InboundTabView from "./agent-tabs/InboundTabView";
+import ToolsTabView from "./agent-tabs/ToolsTabView";
 import type { AgentTabKey } from "@screening/shared";
 import { toast } from "@/components/ui/Toast";
 
@@ -83,7 +84,12 @@ function createDraftAgent(): AgentRecord {
     summarizationEnabled: false,
     extractionEnabled: false,
     extractionPrompt: "",
-    ratingTemplate: ""
+    ratingTemplate: "",
+    calendarEnabled: false,
+    calendarCredentialId: "",
+    calendarHostEmail: "",
+    calendarEventName: "",
+    calendarEventDurationMinutes: 30
   };
 }
 
@@ -357,7 +363,8 @@ export default function AgentBuilderPage({ tab }: AgentBuilderPageProps) {
     engine: <EngineTabView agent={agent} onAgentChange={handleAgentChange} />,
     call: <CallTabView agent={agent} onAgentChange={handleAgentChange} />,
     analytics: <AnalyticsTabView agent={agent} onAgentChange={handleAgentChange} />,
-    inbound: <InboundTabView agent={agent} />
+    inbound: <InboundTabView agent={agent} />,
+    tools: <ToolsTabView agent={agent} onAgentChange={handleAgentChange} />
   }[tab];
 
   return (
