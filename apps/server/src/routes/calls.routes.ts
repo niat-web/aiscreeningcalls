@@ -270,7 +270,7 @@ callRoutes.post(
     // Reset call status
     await prisma.call.update({
       where: { id: callId },
-      data: { status: "queued", errorMessage: null, errorCode: null, endedAt: null }
+      data: { status: "queued", errorMessage: null, errorCode: null, endedAt: null, durationSeconds: null }
     });
 
     const jobData: CallJobData = {

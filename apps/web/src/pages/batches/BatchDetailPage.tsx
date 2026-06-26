@@ -80,6 +80,15 @@ function statusBadgeTone(status: CallRecord["status"]): "success" | "danger" | "
   }
 }
 
+// A call that hasn't actually connected yet must never show talk-time. A
+// re-queued retry can still carry the previous attempt's duration in the DB,
+// which would render as a misleading "Queued · 0m 7s". Blank the duration for
+// any non-terminal status so the row reads "—" until it really connects.
+function displayDuration(item: CallRecord): string {
+  if (item.status === "Queued" || item.status === "Pending") return "—";
+  return item.duration || "—";
+}
+
 // Parse the "Nm Ms" duration string the API returns (formatDuration in
 // viewModels.ts produces strings like "0m 44s" / "12m 5s"). Returns 0 for
 // anything unparseable so dashes and nulls don't poison the sum.
@@ -585,7 +594,7 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
                   <span>
                     <StatusBadge tone={statusBadgeTone(item.status)}>{item.status}</StatusBadge>
                   </span>
-                  <span className="batch-items__duration">{item.duration || "—"}</span>
+                  <span className="batch-items__duration">{displayDuration(item)}</span>
                   <span className="batch-items__started">{item.startedAt}</span>
                   <span className="batch-items__id">{item.id.slice(0, 8)}</span>
                 </div>

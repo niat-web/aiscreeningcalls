@@ -116,6 +116,9 @@ async function triggerFinalRetryIfBatchDone(batchId: string): Promise<void> {
         subStatus: "final-retry",
         startedAt: new Date(),
         endedAt: null,
+        // Clear the prior attempt's duration so a re-queued call shows "--"
+        // (not a stale "0m 7s") while it waits to be re-dialed.
+        durationSeconds: null,
         errorMessage: null
       }
     });
@@ -204,6 +207,9 @@ async function triggerFinalRetryIfCampaignDone(campaignId: string): Promise<void
         subStatus: "final-retry",
         startedAt: new Date(),
         endedAt: null,
+        // Clear the prior attempt's duration so a re-queued call shows "--"
+        // (not a stale "0m 7s") while it waits to be re-dialed.
+        durationSeconds: null,
         errorMessage: null
       }
     });

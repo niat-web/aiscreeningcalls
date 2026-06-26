@@ -612,7 +612,7 @@ batchRoutes.post(
     if (resumable.length > 0) {
       await prisma.call.updateMany({
         where: { id: { in: resumable.map((c) => c.id) } },
-        data: { status: "queued" }
+        data: { status: "queued", durationSeconds: null }
       });
       await enqueueCallJobsBulk(
         resumable.map((call) => ({
@@ -707,7 +707,7 @@ batchRoutes.post(
       // later). Also clear any prior error message.
       await prisma.call.updateMany({
         where: { id: { in: eligible.map((c) => c.id) } },
-        data: { status: "queued", subStatus: null, startedAt: new Date(), endedAt: null, errorMessage: null }
+        data: { status: "queued", subStatus: null, startedAt: new Date(), endedAt: null, durationSeconds: null, errorMessage: null }
       });
       await enqueueCallJobsBulk(
         eligible.map((call) => ({
