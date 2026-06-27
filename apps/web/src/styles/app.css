@@ -91,14 +91,16 @@ body {
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
-  opacity: 0;
+  /* Always visible (previously revealed only on masthead hover). */
+  opacity: 1;
   transition: opacity 140ms ease, background 140ms ease, color 140ms ease;
 }
 
-/* Revealed only when the sidebar top is hovered (or the button is focused). */
+/* Subtle emphasis when the sidebar top is hovered or the button is focused. */
 .sidebar__masthead:hover .sidebar__collapse-btn,
 .sidebar__collapse-btn:focus-visible {
   opacity: 1;
+  color: var(--text-primary);
 }
 
 .sidebar__collapse-btn:hover {
