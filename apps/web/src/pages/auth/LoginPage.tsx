@@ -90,6 +90,12 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const googleBtnRef = useRef<HTMLDivElement>(null);
   const [lineIdx, setLineIdx] = useState(0);
+  // True from the very first render when we're returning from the Google redirect
+  // with a token in the URL — lets us show a clean "Signing you in…" loader
+  // instead of flashing the login form while we exchange the token.
+  const [finalizing, setFinalizing] = useState(
+    () => typeof window !== "undefined" && /[#&]gauth=/.test(window.location.hash)
+  );
 
   // Cycle the showcase tagline every few seconds.
   useEffect(() => {
@@ -115,6 +121,7 @@ export default function LoginPage() {
 
     if (gerror) {
       setError(GOOGLE_ERROR_MESSAGES[gerror] ?? "Google sign-in failed. Please try again.");
+      setFinalizing(false);
       // Strip the query so a refresh doesn't re-show the error.
       window.history.replaceState(null, "", window.location.pathname);
       return;
@@ -136,6 +143,7 @@ export default function LoginPage() {
       })
       .catch(() => {
         setError("Google sign-in could not be completed. Please try again.");
+        setFinalizing(false);
       })
       .finally(() => setIsSubmitting(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -223,6 +231,19 @@ export default function LoginPage() {
 
   if (isAuthenticated) {
     return <Navigate to="/dashboard" replace />;
+  }
+
+  // Returning from Google with a token → show a clean full-screen loader (not the
+  // login form) while we exchange it, so the user goes "straight into" the app.
+  if (finalizing && !error) {
+    return (
+      <div className="auth-shell auth-finalizing">
+        <div className="auth-finalizing__inner">
+          <span className="auth-finalizing__spinner" aria-hidden="true" />
+          <p className="auth-finalizing__text">Signing you in…</p>
+        </div>
+      </div>
+    );
   }
 
   return (
