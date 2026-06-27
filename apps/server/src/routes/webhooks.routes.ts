@@ -4,7 +4,7 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { env } from "../config/env.js";
 import { resolveS3Service } from "../services/storage/S3StorageService.js";
 import { notifyCallCompleted } from "../workers/callCompletion.js";
-import { verifyPlivoSignatureLenient } from "../utils/plivoSignature.js";
+import { verifyPlivoSignatureLenient, verifyPlivoSignatureLenientMulti } from "../utils/plivoSignature.js";
 import { resolveTelephonyCredential } from "../services/credentials/CredentialResolver.js";
 import { signMediaToken, verifyMediaToken } from "../utils/mediaToken.js";
 import { publishNotification } from "../websocket/NotificationHub.js";
@@ -21,22 +21,63 @@ export const webhookRoutes = Router();
  * back to the platform env's auth-token if the call isn't in our DB yet
  * (rare race: Plivo can fire a webhook before our DB write commits).
  */
-async function resolveAuthTokenForWebhook(providerCallId: string | undefined): Promise<string | undefined> {
-  if (providerCallId) {
+/**
+ * Build the FULL set of Plivo auth-tokens a webhook for `call` could legitimately
+ * be signed with. Plivo signs with whichever credential actually placed the call:
+ *   - the agent's specific telephony credential (if the agent has one), OR
+ *   - the org's default Plivo credential, OR
+ *   - the platform env token.
+ * The single-token resolver above only checked the org default, so any call
+ * placed with an agent-specific credential (or a cross-machine answer webhook
+ * that missed the in-memory call context) failed verification. Returning every
+ * candidate and accepting if ANY matches fixes that without weakening security.
+ * `extraToken` lets a caller seed a token it already knows (e.g. the in-memory
+ * call-context token on the answer webhook).
+ */
+async function collectPlivoAuthTokens(
+  call: { organizationId: string; agentId: string | null } | null,
+  extraToken?: string | null
+): Promise<string[]> {
+  const tokens = new Set<string>();
+  if (extraToken) tokens.add(extraToken);
+  if (call) {
     try {
-      const call = await prisma.call.findFirst({
-        where: { providerCallId },
-        select: { organizationId: true }
-      });
-      if (call) {
-        const cred = await resolveTelephonyCredential(call.organizationId, "plivo");
-        if (cred.authToken) return cred.authToken;
+      if (call.agentId) {
+        const agent = await prisma.agent.findUnique({
+          where: { id: call.agentId },
+          select: { telephonyCredentialId: true }
+        });
+        const agentCred = await resolveTelephonyCredential(
+          call.organizationId,
+          "plivo",
+          agent?.telephonyCredentialId ?? null
+        );
+        if (agentCred.authToken) tokens.add(agentCred.authToken);
       }
+      const orgCred = await resolveTelephonyCredential(call.organizationId, "plivo");
+      if (orgCred.authToken) tokens.add(orgCred.authToken);
     } catch {
-      // fall through to env fallback below
+      // fall through to env token below
     }
   }
-  return env.PLIVO_AUTH_TOKEN;
+  if (env.PLIVO_AUTH_TOKEN) tokens.add(env.PLIVO_AUTH_TOKEN);
+  return Array.from(tokens);
+}
+
+/** Resolve all candidate auth-tokens for a webhook keyed by Plivo's CallUUID. */
+async function resolveAuthTokensForWebhook(providerCallId: string | undefined): Promise<string[]> {
+  let call: { organizationId: string; agentId: string | null } | null = null;
+  if (providerCallId) {
+    try {
+      call = await prisma.call.findFirst({
+        where: { providerCallId },
+        select: { organizationId: true, agentId: true }
+      });
+    } catch {
+      /* fall through — collectPlivoAuthTokens still returns the env token */
+    }
+  }
+  return collectPlivoAuthTokens(call);
 }
 
 /**
@@ -78,30 +119,28 @@ webhookRoutes.get(
     // in-memory cache first; only fall back to the DB if the cache is empty
     // (server restart between dial and answer, etc.).
     const ctx = getCallContext(callId);
-    let authToken: string | undefined;
     let engine: string | null = ctx?.engine ?? null;
     let agentIdForAnnouncement: string | null = ctx?.agentId ?? null;
 
-    if (ctx) {
-      authToken = ctx.authToken;
-    } else {
-      const call = await prisma.call.findUnique({
-        where: { id: callId },
-        select: { organizationId: true, agentId: true }
+    // Always load the call (org + agent) so signature verification can try the
+    // agent-specific token, the org default, AND the in-memory ctx token. The
+    // ctx is per-machine, so a cross-machine answer webhook would otherwise miss
+    // the dial token and fail; trying all candidates closes that gap.
+    const call = await prisma.call.findUnique({
+      where: { id: callId },
+      select: { organizationId: true, agentId: true }
+    });
+    if (!ctx && call?.agentId) {
+      const a = await prisma.agent.findUnique({
+        where: { id: call.agentId },
+        select: { conversationEngine: true, id: true }
       });
-      const cred = call ? await resolveTelephonyCredential(call.organizationId, "plivo") : null;
-      authToken = cred?.authToken ?? env.PLIVO_AUTH_TOKEN;
-      if (call?.agentId) {
-        const a = await prisma.agent.findUnique({
-          where: { id: call.agentId },
-          select: { conversationEngine: true, id: true }
-        });
-        engine = a?.conversationEngine ?? null;
-        agentIdForAnnouncement = a?.id ?? null;
-      }
+      engine = a?.conversationEngine ?? null;
+      agentIdForAnnouncement = a?.id ?? null;
     }
 
-    const sig = verifyPlivoSignatureLenient(req, authToken);
+    const authTokens = await collectPlivoAuthTokens(call, ctx?.authToken);
+    const sig = verifyPlivoSignatureLenientMulti(req, authTokens);
     if (!sig.ok) {
       console.warn(`[webhook/plivo/answer/${callId}] Rejected — ${sig.reason}`);
       res.status(401).type("application/xml").send(
@@ -193,9 +232,10 @@ webhookRoutes.post(
     const providerCallId = body.CallUUID ?? body.RequestUUID;
 
     // Verify Plivo HMAC. We respond 401 BEFORE acknowledging anything so a
-    // forged status webhook can't overwrite a call's status.
-    const authToken = await resolveAuthTokenForWebhook(providerCallId);
-    const sig = verifyPlivoSignatureLenient(req, authToken);
+    // forged status webhook can't overwrite a call's status. Try every credential
+    // the call could have been placed with (agent-specific / org default / env).
+    const authTokens = await resolveAuthTokensForWebhook(providerCallId);
+    const sig = verifyPlivoSignatureLenientMulti(req, authTokens);
     if (!sig.ok) {
       console.warn(`[webhook/plivo/status] Rejected — ${sig.reason}`);
       res.status(401).json({ message: "Invalid signature" });
@@ -484,9 +524,10 @@ webhookRoutes.post(
     const providerCallId = body.CallUUID;
     const recordingUrl = body.RecordingUrl;
 
-    // Verify signature before any side-effects (S3 upload, DB write).
-    const authToken = await resolveAuthTokenForWebhook(providerCallId);
-    const sig = verifyPlivoSignatureLenient(req, authToken);
+    // Verify signature before any side-effects (S3 upload, DB write). Try every
+    // credential the call could have been placed with.
+    const authTokens = await resolveAuthTokensForWebhook(providerCallId);
+    const sig = verifyPlivoSignatureLenientMulti(req, authTokens);
     if (!sig.ok) {
       console.warn(`[webhook/plivo/recording] Rejected — ${sig.reason}`);
       res.status(401).json({ message: "Invalid signature" });

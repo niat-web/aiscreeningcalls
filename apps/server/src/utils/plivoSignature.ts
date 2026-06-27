@@ -140,3 +140,48 @@ export function verifyPlivoSignatureLenient(req: Request, authToken: string | un
   );
   return { ok: true, reason: `insecure-bypass:${result.reason}` };
 }
+
+/**
+ * Verify against SEVERAL candidate auth tokens, accepting if ANY matches.
+ *
+ * A call may be placed with an agent-specific Plivo credential, the org's
+ * default credential, or the platform env token — and Plivo signs the webhook
+ * with whichever one actually placed the call. The webhook handler can't always
+ * know which (e.g. the in-memory call context lives on the machine that dialed,
+ * so a cross-machine webhook misses it). Trying every plausible token closes
+ * that gap WITHOUT weakening security: an attacker holds none of these secrets,
+ * so a forged request still matches nothing.
+ */
+export function verifyPlivoSignatureWithTokens(
+  req: Request,
+  authTokens: Array<string | undefined | null>
+): PlivoSignatureResult {
+  const tokens = Array.from(
+    new Set(authTokens.filter((t): t is string => typeof t === "string" && t.length > 0))
+  );
+  if (tokens.length === 0) return { ok: false, reason: "no-auth-token" };
+  let lastReason = "signature-mismatch";
+  for (const token of tokens) {
+    const r = verifyPlivoSignatureWithToken(req, token);
+    if (r.ok) return r;
+    lastReason = r.reason ?? lastReason;
+  }
+  return { ok: false, reason: lastReason };
+}
+
+/**
+ * Multi-token variant of verifyPlivoSignatureLenient: tries every candidate
+ * token, and only on total failure applies the PLIVO_SIGNATURE_INSECURE bypass.
+ */
+export function verifyPlivoSignatureLenientMulti(
+  req: Request,
+  authTokens: Array<string | undefined | null>
+): PlivoSignatureResult {
+  const result = verifyPlivoSignatureWithTokens(req, authTokens);
+  if (result.ok) return result;
+  if (!env.PLIVO_SIGNATURE_INSECURE) return result;
+  console.warn(
+    `[plivoSignature] WARNING: signature check failed (${result.reason}) on ${req.method} ${req.originalUrl} — accepting because PLIVO_SIGNATURE_INSECURE=true.`
+  );
+  return { ok: true, reason: `insecure-bypass:${result.reason}` };
+}
