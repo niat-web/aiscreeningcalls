@@ -637,8 +637,15 @@ agentRoutes.post(
   "/generate",
   requireRoles(["admin", "manager"]),
   asyncHandler(async (req, res) => {
-    const useCase = typeof req.body?.useCase === "string" ? req.body.useCase.trim() : "";
-    const personaName = typeof req.body?.personaName === "string" ? req.body.personaName.trim() : "";
+    const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+    const useCase = str(req.body?.useCase);
+    const personaName = str(req.body?.personaName);
+    // Optional structured hints from the builder form (all may be empty).
+    const callingFromCompany = str(req.body?.callingFromCompany);
+    const roleTitle = str(req.body?.roleTitle);
+    const clientCompany = str(req.body?.clientCompany);
+    const questionCount = str(req.body?.questionCount);
+    const focusAreas = str(req.body?.focusAreas);
     if (useCase.length < 3) {
       res.status(400).json({ message: "Describe the agent's use case first." });
       return;
@@ -658,7 +665,14 @@ agentRoutes.post(
       "../services/llm/agentGenerator.js"
     );
     try {
-      const blueprint = await generateAgentBlueprint(useCase, apiKey, personaName || undefined);
+      const blueprint = await generateAgentBlueprint(useCase, apiKey, {
+        personaName: personaName || undefined,
+        callingFromCompany: callingFromCompany || undefined,
+        roleTitle: roleTitle || undefined,
+        clientCompany: clientCompany || undefined,
+        questionCount: questionCount || undefined,
+        focusAreas: focusAreas || undefined
+      });
       res.json(blueprint);
     } catch (err) {
       res.status(502).json({

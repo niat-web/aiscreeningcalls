@@ -1,14 +1,76 @@
 import { useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router-dom";
-import { Sparkles, ArrowLeft, RefreshCw, Save, Wand2, X } from "lucide-react";
+import { Sparkles, ArrowLeft, RefreshCw, Save, Wand2, X, Lightbulb, ChevronRight } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
+import { Modal } from "@/components/ui/Modal";
 import { toast } from "@/components/ui/Toast";
 import { useGenerateAgent, useCreateAgent } from "@/hooks/useAgents";
 import { useCreateRatingTemplate } from "@/hooks/useRatingTemplates";
+
+// Ready-made use-case descriptions shown in the "Examples" modal. New users
+// often don't know what to type — clicking one drops a solid starting point into
+// the "Describe the screening call" box, which they can then tweak and Generate.
+interface UseCaseExample {
+  title: string;
+  category: string;
+  text: string;
+}
+
+const USE_CASE_EXAMPLES: UseCaseExample[] = [
+  {
+    title: "Technical screening (MERN)",
+    category: "Technical screening",
+    text:
+      "A technical screening call for Full Stack (MERN) developers — ReactJS, NodeJS, Express, and MongoDB. " +
+      "Ask 5 questions covering core concepts and one practical scenario, then rate each answer plus overall communication."
+  },
+  {
+    title: "Technical screening (Java + Spring Boot)",
+    category: "Technical screening",
+    text:
+      "A short technical screening call for Java + Spring Boot backend developers at Effigent Software Solutions. " +
+      "Ask 8 questions on Java fundamentals, OOP, Spring Boot, and REST APIs, and rate technical depth and clarity."
+  },
+  {
+    title: "Communication-only screening",
+    category: "Communication screening",
+    text:
+      "A communication screening call for the Implementation Engineer role at MoEngage. " +
+      "Ask 5 situational and communication questions to assess spoken English, fluency, and clarity of thought — no coding."
+  },
+  {
+    title: "Drive / availability confirmation",
+    category: "Logistics",
+    text:
+      "A short call to confirm whether the candidate can attend the offline drive on 24th July. " +
+      "Capture their availability (yes/no), preferred date and time if not, and any blockers."
+  },
+  {
+    title: "Interview scheduling / callback",
+    category: "Scheduling",
+    text:
+      "A scheduling call to book a technical interview. Ask the candidate for a preferred day and time, " +
+      "confirm their email, and capture the agreed slot so we can send a calendar invite."
+  },
+  {
+    title: "Internship interest check",
+    category: "Lead qualification",
+    text:
+      "A quick interest-check call for a 6-month software internship. Confirm the candidate is still interested, " +
+      "ask about their current status and notice period, and capture how soon they can start."
+  },
+  {
+    title: "Offer / joining confirmation",
+    category: "Follow-up",
+    text:
+      "A follow-up call to confirm the candidate has received the offer letter, whether they intend to accept, " +
+      "and their expected joining date. Capture any concerns blocking them from accepting."
+  }
+];
 
 function errMsg(e: unknown, fallback: string): string {
   if (typeof e === "object" && e && "response" in e) {
@@ -34,8 +96,16 @@ export default function AgentGeneratorPage() {
   const [useCase, setUseCase] = useState("");
   // The name the agent SAYS on the call (woven into the welcome + prompt).
   const [personaName, setPersonaName] = useState(PERSONA_NAMES[0]);
+  // Optional structured details — all blank-able. "Calling from" defaults to
+  // NxtWave and is spoken in the opener ("...calling from NxtWave...").
+  const [callingFromCompany, setCallingFromCompany] = useState("NxtWave");
+  const [roleTitle, setRoleTitle] = useState("");
+  const [clientCompany, setClientCompany] = useState("");
+  const [questionCount, setQuestionCount] = useState("");
+  const [focusAreas, setFocusAreas] = useState("");
   const [ready, setReady] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [examplesOpen, setExamplesOpen] = useState(false);
 
   // Editable generated fields.
   const [agentName, setAgentName] = useState("");
@@ -55,7 +125,15 @@ export default function AgentGeneratorPage() {
       return;
     }
     try {
-      const bp = await generate.mutateAsync({ useCase: uc, personaName });
+      const bp = await generate.mutateAsync({
+        useCase: uc,
+        personaName,
+        callingFromCompany: callingFromCompany.trim() || undefined,
+        roleTitle: roleTitle.trim() || undefined,
+        clientCompany: clientCompany.trim() || undefined,
+        questionCount: questionCount.trim() || undefined,
+        focusAreas: focusAreas.trim() || undefined
+      });
       // Keep a name the user already typed; otherwise use the generated suggestion.
       setAgentName((prev) => (prev.trim() ? prev : bp.agentName || ""));
       setWelcome(bp.welcomeMessage || "");
@@ -112,13 +190,27 @@ export default function AgentGeneratorPage() {
     }
   }
 
+  function applyExample(text: string) {
+    setUseCase(text);
+    setExamplesOpen(false);
+    // Drop any previously generated result — the new use case supersedes it.
+    setReady(false);
+    toast("Example applied — tweak it, then Generate.");
+  }
+
   return (
     <div className="ch-page page-compact an-page">
-      {/* Back link — top-left */}
-      <button type="button" onClick={() => navigate("/agents")} style={backLinkStyle}>
-        <ArrowLeft size={15} />
-        <span>Back to agents</span>
-      </button>
+      {/* Header row — back link (left) · Examples button (right) */}
+      <div style={headerRow}>
+        <button type="button" onClick={() => navigate("/agents")} style={backLinkStyle}>
+          <ArrowLeft size={15} />
+          <span>Back to agents</span>
+        </button>
+        <Button onClick={() => setExamplesOpen(true)} disabled={generating}>
+          <Lightbulb size={15} />
+          <span>Examples</span>
+        </Button>
+      </div>
 
 
       {/* ── Step 1: name + describe ─────────────────────────────────────── */}
@@ -173,6 +265,60 @@ export default function AgentGeneratorPage() {
           <small style={helperText}>
             Mention the role, company, how many questions, and what to evaluate — the more specific, the better the result.
           </small>
+
+          {/* Optional structured details — all optional, sharpen the result */}
+          <div style={optionalHeader}>Optional details (leave blank if not needed)</div>
+          <div style={optionalGrid}>
+            <label style={optField}>
+              <span style={optLabel}>Calling from (company)</span>
+              <Input
+                value={callingFromCompany}
+                onChange={(e) => setCallingFromCompany(e.target.value)}
+                placeholder="NxtWave"
+                disabled={generating}
+              />
+            </label>
+            <label style={optField}>
+              <span style={optLabel}>Role / position</span>
+              <Input
+                value={roleTitle}
+                onChange={(e) => setRoleTitle(e.target.value)}
+                placeholder="e.g. Full Stack Developer"
+                disabled={generating}
+              />
+            </label>
+            <label style={optField}>
+              <span style={optLabel}>Client / hiring company</span>
+              <Input
+                value={clientCompany}
+                onChange={(e) => setClientCompany(e.target.value)}
+                placeholder="e.g. MoEngage"
+                disabled={generating}
+              />
+            </label>
+            <label style={optField}>
+              <span style={optLabel}>Number of questions</span>
+              <Input
+                value={questionCount}
+                onChange={(e) => setQuestionCount(e.target.value)}
+                placeholder="e.g. 5"
+                disabled={generating}
+              />
+            </label>
+          </div>
+          <label style={{ ...optField, marginTop: 10 }}>
+            <span style={optLabel}>Focus areas / skills to evaluate</span>
+            <Input
+              value={focusAreas}
+              onChange={(e) => setFocusAreas(e.target.value)}
+              placeholder="e.g. ReactJS, NodeJS, MongoDB, communication"
+              disabled={generating}
+            />
+          </label>
+          <small style={helperText}>
+            &ldquo;Calling from&rdquo; is spoken in the opener — &ldquo;Hi, I&rsquo;m {personaName}, calling from {callingFromCompany || "…"}&hellip;&rdquo;.
+          </small>
+
           <div
             style={{
               display: "flex",
@@ -283,10 +429,108 @@ export default function AgentGeneratorPage() {
           </Card>
         </>
       ) : null}
+
+      {/* ── Examples modal: pick a ready-made use case ───────────────────── */}
+      <Modal
+        open={examplesOpen}
+        onClose={() => setExamplesOpen(false)}
+        title="Example use cases"
+        subtitle="Pick one to drop a starting description into the box, then tweak it before generating."
+        width={620}
+      >
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          {USE_CASE_EXAMPLES.map((ex) => (
+            <button
+              key={ex.title}
+              type="button"
+              onClick={() => applyExample(ex.text)}
+              style={exampleCardStyle}
+              onMouseEnter={(e) => (e.currentTarget.style.borderColor = "var(--blue)")}
+              onMouseLeave={(e) => (e.currentTarget.style.borderColor = "var(--card-border)")}
+            >
+              <div style={{ flex: 1 }}>
+                <div style={exampleTitleStyle}>
+                  <span style={exampleTagStyle}>{ex.category}</span>
+                  {ex.title}
+                </div>
+                <div style={exampleTextStyle}>{ex.text}</div>
+              </div>
+              <ChevronRight size={18} style={{ color: "var(--text-muted)", flex: "none", marginTop: 2 }} />
+            </button>
+          ))}
+        </div>
+      </Modal>
     </div>
   );
 }
 
+const headerRow: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: 12,
+  marginBottom: 16
+};
+const optionalHeader: CSSProperties = {
+  marginTop: 16,
+  marginBottom: 8,
+  fontSize: 12,
+  fontWeight: 700,
+  textTransform: "uppercase",
+  letterSpacing: 0.4,
+  color: "var(--text-muted)"
+};
+const optionalGrid: CSSProperties = {
+  display: "grid",
+  gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+  gap: 10
+};
+const optField: CSSProperties = {
+  display: "flex",
+  flexDirection: "column",
+  gap: 5
+};
+const optLabel: CSSProperties = {
+  fontSize: 12,
+  fontWeight: 600,
+  color: "var(--text-secondary)"
+};
+const exampleCardStyle: CSSProperties = {
+  display: "flex",
+  alignItems: "flex-start",
+  gap: 12,
+  width: "100%",
+  textAlign: "left",
+  padding: "12px 14px",
+  border: "1px solid var(--card-border)",
+  borderRadius: 10,
+  background: "var(--card-bg, transparent)",
+  cursor: "pointer",
+  transition: "border-color 140ms ease"
+};
+const exampleTitleStyle: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  gap: 8,
+  flexWrap: "wrap",
+  fontSize: 14,
+  fontWeight: 600,
+  color: "var(--text-primary)"
+};
+const exampleTagStyle: CSSProperties = {
+  fontSize: 11,
+  fontWeight: 600,
+  color: "var(--blue)",
+  background: "var(--blue-soft, rgba(59,130,246,0.12))",
+  padding: "2px 8px",
+  borderRadius: 999
+};
+const exampleTextStyle: CSSProperties = {
+  marginTop: 6,
+  fontSize: 12.5,
+  lineHeight: 1.5,
+  color: "var(--text-muted)"
+};
 const backLinkStyle: CSSProperties = {
   display: "inline-flex",
   alignItems: "center",

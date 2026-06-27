@@ -100,6 +100,10 @@ const envSchema = z.object({
   // Google service-account JSON (Sheets + Drive API enabled) used to create the
   // "Export to Sheet" spreadsheets from the Ratings page.
   GOOGLE_SERVICE_ACCOUNT_JSON: z.string().optional(),
+  // Google OAuth Web Client ID for "Sign in with Google" on the login page.
+  // When unset, the Google login button is hidden and email/password login is
+  // unchanged. The backend verifies the Google ID token's audience against this.
+  GOOGLE_OAUTH_CLIENT_ID: z.string().optional(),
   // Shared Drive ID the exported sheets are created in (the service account
   // must be a member). Service accounts can't create files in "My Drive".
   // Defaults to the Veytrix ratings-exports Shared Drive; override via env if

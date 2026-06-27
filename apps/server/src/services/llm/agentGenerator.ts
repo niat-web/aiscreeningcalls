@@ -23,6 +23,19 @@ export interface GeneratedAgentBlueprint {
   ratingTemplate: GeneratedRatingTemplate;
 }
 
+// Optional structured hints from the AI Agent Builder form. All optional — when
+// provided they sharpen the generated welcome/prompt; when blank, generation
+// behaves exactly as before (use case text only). `callingFromCompany` is the
+// company the agent says it is calling from in the opener (defaults to NxtWave).
+export interface AgentGenerationOptions {
+  personaName?: string;
+  callingFromCompany?: string;
+  roleTitle?: string;
+  clientCompany?: string;
+  questionCount?: string;
+  focusAreas?: string;
+}
+
 // The meta-prompt. It pins the welcome + system-prompt skeleton to the proven
 // example so every generated agent is structured identically; only the content
 // adapts to the use case.
@@ -124,7 +137,7 @@ function coerceStringArray(value: unknown): string[] {
 export async function generateAgentBlueprint(
   useCase: string,
   apiKey: string,
-  personaName?: string
+  options?: AgentGenerationOptions
 ): Promise<GeneratedAgentBlueprint> {
   const client = new OpenAI({
     apiKey,
@@ -136,16 +149,44 @@ export async function generateAgentBlueprint(
   // The agent's spoken name (chosen in the AI Agent Builder, e.g. Isha/Arun).
   // When provided, the welcome MUST open with this exact name and the agent
   // must refer to itself by it everywhere — never invent a different one.
-  const persona = (personaName ?? "").trim();
+  const persona = (options?.personaName ?? "").trim();
   const personaLine = persona
     ? `\n\nAGENT NAME (the name the agent says on the call): "${persona}". The welcome message MUST introduce the agent with this exact name (e.g. "Hey, I am ${persona}..."), and the agent must refer to itself by this name everywhere it speaks. Do NOT invent a different name.`
     : "";
+
+  // Optional structured details from the form. Each is woven in only when given.
+  // The "calling from" company is the org the agent names in the opener.
+  const callingFrom = (options?.callingFromCompany ?? "").trim();
+  const roleTitle = (options?.roleTitle ?? "").trim();
+  const clientCompany = (options?.clientCompany ?? "").trim();
+  const questionCount = (options?.questionCount ?? "").trim();
+  const focusAreas = (options?.focusAreas ?? "").trim();
+
+  const detailLines: string[] = [];
+  if (callingFrom) {
+    detailLines.push(
+      `CALLING FROM COMPANY: "${callingFrom}". The welcome message MUST say the agent is calling from "${callingFrom}" (e.g. "...calling from ${callingFrom}..."). Use this exact company name; do not invent another.`
+    );
+  }
+  if (roleTitle) {
+    detailLines.push(`ROLE BEING SCREENED FOR: "${roleTitle}". Tailor the questions and the welcome to this role.`);
+  }
+  if (clientCompany) {
+    detailLines.push(`CLIENT / HIRING COMPANY: "${clientCompany}". This is the company the candidate is being screened for (may differ from the calling-from company).`);
+  }
+  if (questionCount) {
+    detailLines.push(`NUMBER OF QUESTIONS: ${questionCount}. Generate exactly this many screening questions.`);
+  }
+  if (focusAreas) {
+    detailLines.push(`FOCUS AREAS / SKILLS TO EVALUATE: ${focusAreas}. Center the questions and rating columns on these.`);
+  }
+  const detailsBlock = detailLines.length ? `\n\nADDITIONAL DETAILS (use these, do not contradict them):\n- ${detailLines.join("\n- ")}` : "";
 
   const completion = await client.chat.completions.create({
     model: "gemini-2.5-flash",
     messages: [
       { role: "system", content: SYSTEM_INSTRUCTION },
-      { role: "user", content: `USE CASE:\n${useCase.trim()}${personaLine}` }
+      { role: "user", content: `USE CASE:\n${useCase.trim()}${personaLine}${detailsBlock}` }
     ],
     temperature: 0.6,
     // Roomy: Gemini 2.5 Flash spends "thinking" tokens out of this budget, and

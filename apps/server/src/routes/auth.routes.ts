@@ -214,6 +214,78 @@ authRoutes.post(
   })
 );
 
+// ─── Sign in with Google ─────────────────────────────────────────────────────
+// Verifies a Google ID token (issued by Google Identity Services on the client),
+// then signs the user in IF their verified email already exists as an ACTIVE
+// user. This NEVER creates a new account — emails that aren't already in the DB
+// are rejected with a clear "not registered" message. Email/password login is
+// completely untouched; this is an additional, optional sign-in method gated on
+// GOOGLE_OAUTH_CLIENT_ID being configured.
+authRoutes.post(
+  "/google",
+  asyncHandler(async (req, res) => {
+    const clientId = env.GOOGLE_OAUTH_CLIENT_ID;
+    if (!clientId) {
+      res.status(503).json({ message: "Google sign-in is not enabled. Use your email and password." });
+      return;
+    }
+
+    const credential = typeof req.body?.credential === "string" ? req.body.credential.trim() : "";
+    if (!credential) {
+      res.status(400).json({ message: "Missing Google credential." });
+      return;
+    }
+
+    // Verify the ID token's signature, audience (our client id) and expiry with
+    // Google. Anything invalid → reject. We never trust the email otherwise.
+    const { OAuth2Client } = await import("google-auth-library");
+    const oauthClient = new OAuth2Client(clientId);
+    let email = "";
+    let emailVerified = false;
+    try {
+      const ticket = await oauthClient.verifyIdToken({ idToken: credential, audience: clientId });
+      const tokenPayload = ticket.getPayload();
+      email = (tokenPayload?.email ?? "").toLowerCase();
+      emailVerified = Boolean(tokenPayload?.email_verified);
+    } catch {
+      res.status(401).json({ message: "Google sign-in could not be verified. Please try again." });
+      return;
+    }
+
+    if (!email || !emailVerified) {
+      res.status(401).json({ message: "Your Google email could not be verified." });
+      return;
+    }
+
+    // Only an existing, active user may sign in. No auto-provisioning.
+    const user = await prisma.user.findUnique({
+      where: { email },
+      select: selectUserWithOrganization()
+    });
+    if (!user || !user.isActive) {
+      res.status(403).json({
+        message: "This email is not registered. Please contact your administrator to get access."
+      });
+      return;
+    }
+
+    const token = signAuthToken({
+      userId: user.id,
+      organizationId: user.organizationId,
+      role: normalizeRole(user.role),
+      tv: user.tokenVersion
+    });
+
+    res.json({
+      token,
+      user: {
+        ...user,
+        role: normalizeRole(user.role)
+      }
+    });
+  })
+);
+
 // /logout sits behind authMiddleware so req.auth carries the jti/exp of the
 // token being revoked. We push the jti into Redis with TTL = remaining
 // lifetime so the same token can't be reused even though JWTs are stateless.

@@ -54,9 +54,20 @@ export interface GeneratedAgentBlueprint {
 // Generate a full agent (welcome + structured prompt + rating template) from a
 // plain-English use case via Gemini 2.5 Flash. Persists NOTHING — the page saves
 // via useCreateRatingTemplate + useCreateAgent after the user reviews/edits.
+export interface GenerateAgentInput {
+  useCase: string;
+  personaName?: string;
+  // Optional structured hints from the builder form.
+  callingFromCompany?: string;
+  roleTitle?: string;
+  clientCompany?: string;
+  questionCount?: string;
+  focusAreas?: string;
+}
+
 export function useGenerateAgent() {
   return useMutation({
-    mutationFn: async (input: { useCase: string; personaName?: string }) => {
+    mutationFn: async (input: GenerateAgentInput) => {
       const response = await api.post<GeneratedAgentBlueprint>("/agents/generate", input);
       return response.data;
     }
