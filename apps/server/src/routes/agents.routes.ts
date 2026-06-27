@@ -162,6 +162,7 @@ function buildAgentCreateInput(payload: Record<string, unknown>) {
     voicemailDetection: readBoolean(payload.voicemailDetection, false),
     dtmfEnabled: readBoolean(payload.dtmfEnabled, false),
     autoReschedule: readBoolean(payload.autoReschedule, false),
+    autoCallbackEnabled: readBoolean(payload.autoCallbackEnabled, false),
     hangupOnSilence: readBoolean(payload.hangupOnSilence, true),
     hangupOnSilenceSeconds: Math.max(0, Math.round(readNumber(payload.hangupOnSilenceSeconds, 30))),
     callTimeoutSeconds: Math.max(0, Math.round(readNumber(payload.callTimeoutSeconds, 900))),
@@ -257,6 +258,7 @@ function buildAgentUpdateInput(payload: Record<string, unknown>): Record<string,
   if (has("voicemailDetection")) update.voicemailDetection = readBoolean(payload.voicemailDetection, false);
   if (has("dtmfEnabled")) update.dtmfEnabled = readBoolean(payload.dtmfEnabled, false);
   if (has("autoReschedule")) update.autoReschedule = readBoolean(payload.autoReschedule, false);
+  if (has("autoCallbackEnabled")) update.autoCallbackEnabled = readBoolean(payload.autoCallbackEnabled, false);
   if (has("hangupOnSilence")) update.hangupOnSilence = readBoolean(payload.hangupOnSilence, true);
   if (has("hangupOnSilenceSeconds")) {
     update.hangupOnSilenceSeconds = Math.max(0, Math.round(readNumber(payload.hangupOnSilenceSeconds, 30)));

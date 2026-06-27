@@ -78,6 +78,7 @@ export interface AgentRecord {
   voicemailDetection: boolean;
   dtmfEnabled: boolean;
   autoReschedule: boolean;
+  autoCallbackEnabled: boolean;
   finalCallMessage: string;
   hangupOnSilence: boolean;
   hangupOnSilenceSeconds: number;

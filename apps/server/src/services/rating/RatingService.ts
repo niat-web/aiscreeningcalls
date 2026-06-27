@@ -4,6 +4,7 @@ import { prisma } from "../../db/prisma.js";
 import { resolveGeminiCredential } from "../credentials/CredentialResolver.js";
 import { getPlatformOrgId } from "../credentials/EnvCredentialSeeder.js";
 import { publishNotification } from "../../websocket/NotificationHub.js";
+import { parseCallbackTime } from "../../utils/callbackTime.js";
 
 // Gemini exposes an OpenAI-compatible endpoint, so the OpenAI SDK below works
 // unchanged — only the base URL, key and model differ from the old Groq setup.
@@ -771,6 +772,43 @@ ${transcript}`;
         }
       } catch {
         /* best-effort — calendar scheduling must never fail the rating */
+      }
+
+      // Auto-schedule a callback dial when the agent has the auto-callback tool
+      // enabled and the candidate asked to be called back at a specific time
+      // (captured above as `callBack`). We only stamp the SOURCE call here with
+      // a resolved datetime; callbackScheduler places the actual dial when due.
+      // Best-effort + fully guarded so it can never fail or alter the rating:
+      //   - skip if this call is itself a callback (no infinite chains)
+      //   - skip if a callback decision was already made (idempotent on re-rate)
+      //   - skip if there is no callback phrase or it can't be parsed
+      try {
+        const agentAutoCallback = (call.agent as unknown as { autoCallbackEnabled?: boolean })
+          ?.autoCallbackEnabled;
+        const alreadyDecided = (call as unknown as { callbackStatus?: string | null }).callbackStatus;
+        const thisIsCallback = (call as unknown as { isCallback?: boolean }).isCallback;
+        if (agentAutoCallback && !thisIsCallback && !alreadyDecided && callBack) {
+          const reference = call.endedAt ?? call.startedAt ?? new Date();
+          const when = parseCallbackTime(callBack, reference);
+          if (when) {
+            await prisma.call.update({
+              where: { id: callId },
+              data: { callbackStatus: "scheduled", callbackScheduledFor: when, callbackError: null }
+            });
+            console.log(
+              `[RatingService] Auto-callback scheduled for call ${callId} at ${when.toISOString()} (from "${callBack}")`
+            );
+          } else {
+            await prisma.call.update({
+              where: { id: callId },
+              data: { callbackStatus: "skipped", callbackError: `Could not parse callback time: "${callBack}"` }
+            });
+          }
+        }
+      } catch (e) {
+        console.warn(
+          `[RatingService] Auto-callback scheduling failed for ${callId}: ${(e as Error).message}`
+        );
       }
 
       return { status: "rated" };

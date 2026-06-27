@@ -125,6 +125,16 @@ export default function CallTabView({ agent, onAgentChange }: CallTabViewProps) 
             />
           </div>
           <div className="inline-control">
+            <span title="When a candidate asks to be called back at a specific time (e.g. &quot;tomorrow around 12&quot;), the agent automatically dials them again at that time after the call is rated.">
+              Auto Callback
+            </span>
+            <Toggle
+              checked={Boolean(agent.autoCallbackEnabled)}
+              onChange={(checked) => onAgentChange({ autoCallbackEnabled: checked })}
+              ariaLabel="Auto callback at the candidate's requested time"
+            />
+          </div>
+          <div className="inline-control">
             <span>
               Record Calls{" "}
               {!platformRecordingsOn ? (

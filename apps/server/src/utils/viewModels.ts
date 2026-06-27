@@ -46,6 +46,7 @@ interface AgentEntity {
   voicemailDetection: boolean;
   dtmfEnabled: boolean;
   autoReschedule: boolean;
+  autoCallbackEnabled: boolean;
   hangupOnSilence: boolean;
   hangupOnSilenceSeconds: number;
   callTimeoutSeconds: number;
@@ -312,6 +313,7 @@ export function mapAgent(agent: AgentEntity) {
     voicemailDetection: agent.voicemailDetection,
     dtmfEnabled: agent.dtmfEnabled,
     autoReschedule: agent.autoReschedule,
+    autoCallbackEnabled: (agent as unknown as { autoCallbackEnabled?: boolean }).autoCallbackEnabled ?? false,
     finalCallMessage: agent.finalMessage ?? "",
     hangupOnSilence: agent.hangupOnSilence,
     hangupOnSilenceSeconds: agent.hangupOnSilenceSeconds,

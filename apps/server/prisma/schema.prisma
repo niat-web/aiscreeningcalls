@@ -257,6 +257,12 @@ model Agent {
   calendarHostEmail            String?      // the Workspace user whose calendar the event is created on (the impersonated subject)
   calendarEventName            String?      // event title template (e.g. "Interview with {name}")
   calendarEventDurationMinutes Int          @default(30)
+  // Auto-callback tool (Agent Setup → Call). When enabled, if a candidate asks
+  // to be called back at a particular time (captured as CallRating.callBack),
+  // the system parses that phrase into a real date/time and auto-dials the
+  // candidate then — no manual re-dial. Disabled by default → behaviour
+  // unchanged for every existing agent.
+  autoCallbackEnabled          Boolean      @default(false)
   createdAt                  DateTime     @default(now())
   updatedAt                  DateTime     @updatedAt
   campaigns                  Campaign[]
@@ -427,6 +433,16 @@ model Call {
   calendarEventId   String?
   calendarEventUrl  String?      // htmlLink / Meet link for quick access from the UI
   calendarError     String?
+  // Auto-callback scheduling (set on the ORIGINAL call by RatingService when the
+  // agent has autoCallbackEnabled and the candidate asked to be called back at a
+  // specific time). callbackScheduler polls callbackStatus="scheduled" and, when
+  // callbackScheduledFor is due, creates a fresh callback Call (isCallback=true)
+  // and dials it. All null/false by default → behaviour unchanged.
+  callbackStatus       String?    // scheduled | placing | placed | skipped | failed (on the source call)
+  callbackScheduledFor DateTime?  // when the auto-callback should be placed (UTC)
+  callbackError        String?    // skip/fail reason for visibility
+  isCallback           Boolean    @default(false) // true on a call that IS an auto-placed callback
+  callbackSourceCallId String?    // on a callback call → the original call it came from
   createdAt         DateTime     @default(now())
   updatedAt         DateTime     @updatedAt
   turns             CallTurn[]
@@ -452,6 +468,8 @@ model Call {
   @@index([organizationId, agentId, startedAt])
   // Covers org-scoped batch progress queries filtered by status.
   @@index([organizationId, batchId, status])
+  // Covers the callback scheduler poll: "any due scheduled callback?".
+  @@index([callbackStatus, callbackScheduledFor])
 }
 
 model CallRating {

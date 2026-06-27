@@ -76,6 +76,7 @@ function createDraftAgent(): AgentRecord {
     voicemailDetection: false,
     dtmfEnabled: false,
     autoReschedule: false,
+    autoCallbackEnabled: false,
     finalCallMessage: "",
     hangupOnSilence: true,
     hangupOnSilenceSeconds: 30,
