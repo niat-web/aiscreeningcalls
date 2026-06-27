@@ -15,6 +15,11 @@ kill_timeout = 60
   # mid-answer breath (candidates pause ~0.5-1s while thinking). Barge-in
   # logic is untouched. Revert to 1100 if the agent starts cutting people off.
   TURN_SILENCE_INCOMPLETE_MS = "700"
+  # Turn-end silence wait for SHORT confirmations only ("yes" / "done" / "okay").
+  # Lowered 400 -> 250 so confirmations reply ~150ms faster. Safe because these
+  # utterances are clearly finished — unlike full answers, they have no
+  # mid-sentence pauses to protect. Full answers still use INCOMPLETE (700).
+  TURN_SILENCE_COMPLETE_MS = "250"
 
 [http_service]
   internal_port = 8080
