@@ -10,6 +10,10 @@ import { buildVoiceCallGuidelines } from "./voiceGuidelines.js";
 // Docs: https://ai.google.dev/gemini-api/docs/openai
 const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/";
 
+// Cheap, broadly-available model used only to prime the HTTP connection in
+// warmup() — never user-facing. Same family the calls/ratings already use.
+const WARMUP_MODEL = "gemini-2.5-flash";
+
 // Stable, fast non-crypto hash (djb2) used to key the per-prompt cache registry.
 function hashPrompt(s: string): string {
   let h = 5381;
@@ -49,7 +53,18 @@ export class GeminiService {
     const key = apiKey || env.GEMINI_API_KEY;
     if (!key) return;
     const client = this.getClient(key);
-    await client.models.list();
+    // Do NOT use client.models.list() here: Gemini's OpenAI-compatible endpoint
+    // rejects API-key auth on the /models route (401 "expected OAuth2 access
+    // token"), which floods the logs on every keep-alive tick even though the
+    // key is perfectly valid for actual calls. A 1-token chat completion warms
+    // the exact HTTP path real turns use and authenticates correctly with the
+    // API key, so the connection is primed without the spurious 401.
+    await client.chat.completions.create({
+      model: WARMUP_MODEL,
+      messages: [{ role: "user", content: "ping" }],
+      max_tokens: 1,
+      temperature: 0
+    });
   }
 
   // ─── Explicit context caching (native @google/genai) ─────────────────────
