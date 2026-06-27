@@ -2479,7 +2479,7 @@ button.settings-nav__item {
   width: 100%;
   min-height: 100vh;
   display: grid;
-  grid-template-columns: 1.5fr 1fr; /* ~60 / 40 */
+  grid-template-columns: 1fr 1fr; /* 50 / 50 */
 }
 .auth-right {
   position: relative;
