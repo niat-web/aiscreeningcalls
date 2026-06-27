@@ -90,6 +90,13 @@ const envSchema = z.object({
   // filtered separately by agent-echo word-overlap matching. Raise to 2 if
   // phantom single words start cutting the agent off.
   BARGE_MIN_WORDS: z.coerce.number().int().default(1),
+  // ─── Call concurrency ─────────────────────────────────────────────────────
+  // Platform-wide ceiling on simultaneous live calls per worker process. Bounds
+  // RAM (each call holds warm LLM/STT/TTS sessions) and the telephony account's
+  // total channel limit. Per-org fairness within this cap is enforced by each
+  // Organization.maxConcurrentCalls. Default 1 = the old strictly-sequential
+  // behaviour; raise (e.g. 5) once RAM is sized and the telephony plan allows it.
+  CALL_WORKER_CONCURRENCY: z.coerce.number().int().min(1).default(1),
   // Google service-account JSON (Sheets + Drive API enabled) used to create the
   // "Export to Sheet" spreadsheets from the Ratings page.
   GOOGLE_SERVICE_ACCOUNT_JSON: z.string().optional(),

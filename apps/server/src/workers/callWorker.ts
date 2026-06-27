@@ -7,7 +7,7 @@ import { prewarmWelcomeAudio } from "../websocket/MediaBridgeServer.js";
 import { waitForCallCompletion } from "./callCompletion.js";
 import { setCallContext } from "../services/telephony/callContextCache.js";
 import { checkQuota } from "../utils/quota.js";
-import { acquireOrgQuotaLock } from "../utils/redisLock.js";
+import { acquireOrgQuotaLock, tryAcquireOrgCallSlot, releaseOrgCallSlot } from "../utils/redisLock.js";
 
 export interface CallJobData {
   callId: string;
@@ -25,6 +25,26 @@ export interface CallJobData {
 // time to release the channel before the next dial. Doesn't apply to one-off
 // test calls (no batchId / campaignId), which can fire immediately.
 const BATCH_CALL_GAP_MS = 15_000;
+
+// Platform-wide ceiling on how many calls this worker process will run at once.
+// This is the absolute cap across ALL orgs on a single machine — it bounds RAM
+// (each live call holds warm LLM/STT/TTS sessions + audio buffers) and protects
+// the telephony account's total concurrent-channel limit. Per-org fairness is
+// enforced separately by each org's Organization.maxConcurrentCalls (below).
+// Tune via CALL_WORKER_CONCURRENCY; default 1 preserves the old strictly-
+// sequential behaviour until it's deliberately raised.
+const CALL_WORKER_CONCURRENCY = Math.max(1, env.CALL_WORKER_CONCURRENCY ?? 1);
+
+// When an org is at its concurrency ceiling, this worker re-checks for a freed
+// slot on this interval (holding its own worker slot meanwhile). Short enough to
+// claim a slot promptly, long enough not to hammer Redis.
+const ORG_CONCURRENCY_REQUEUE_DELAY_MS = 3_000;
+
+// Hard cap on how long a single job will wait for an org slot before giving up
+// and deferring the call back to the queue. Bounds how long one worker slot can
+// be tied up waiting (CALL_WORKER_CONCURRENCY slots are finite). Comfortably
+// shorter than the 10-minute call cap so a busy org's backlog keeps cycling.
+const ORG_CONCURRENCY_MAX_WAIT_MS = 60_000;
 
 // Statuses that mean "the candidate never had a real conversation" — these
 // are the ones eligible for the final retry pass after the initial run.
@@ -234,10 +254,12 @@ async function triggerFinalRetryIfCampaignDone(campaignId: string): Promise<void
   );
 }
 
-// Process calls strictly sequentially: one call must fully complete (success
-// or failure) before the next job starts. Avoids provider rate-limits and
-// keeps the media-bridge load predictable.
-callQueue.process(1, async (job) => {
+// Concurrency is platform-wide (CALL_WORKER_CONCURRENCY) and per-org fairness is
+// enforced below via Organization.maxConcurrentCalls + a shared Redis counter.
+// With CALL_WORKER_CONCURRENCY=1 this is identical to the old strictly-
+// sequential behaviour. Raising it lets independent calls (across orgs, or
+// within one org up to its ceiling) run at the same time on this machine.
+callQueue.process(CALL_WORKER_CONCURRENCY, async (job) => {
   const data = job.data as CallJobData;
   const { callId, studentId, agentId, to, from, provider } = data;
 
@@ -247,6 +269,11 @@ callQueue.process(1, async (job) => {
   // too if the dial throws before the normal release. Defaults to a no-op until
   // the lock is actually acquired below.
   let releaseQuotaLockOnce: () => Promise<void> = async () => {};
+
+  // Per-org live-call concurrency slot release. Hoisted like the quota lock so
+  // both the success path and the outer catch release exactly once. No-op until
+  // a slot is actually reserved below.
+  let releaseCallSlotOnce: () => Promise<void> = async () => {};
 
   try {
     // Per-batch / per-campaign pause: if the parent batch or campaign is
@@ -347,6 +374,62 @@ callQueue.process(1, async (job) => {
       await releaseQuotaLockOnce();
       return { success: true, skipped: "quota_exceeded" };
     }
+
+    // ─── Per-org live-call concurrency gate ──────────────────────────────────
+    // Reserve one of this org's concurrency slots (shared across machines via
+    // Redis). The ceiling is the super-admin-controlled
+    // Organization.maxConcurrentCalls. When the org is already at its ceiling we
+    // do NOT re-enqueue (that would collide with this job's deterministic
+    // "call:<id>" jobId while it's still active) — instead we hold this worker
+    // slot and re-check until a slot frees or a cap is hit. The dial-time quota
+    // lock is released first so waiting here never blocks other dials for this
+    // org. Fails open (slot granted immediately) when Redis is down, exactly
+    // like the quota lock.
+    const orgRow = await prisma.organization.findUnique({
+      where: { id: data.organizationId },
+      select: { maxConcurrentCalls: true }
+    });
+    const orgConcurrencyLimit = Math.max(1, orgRow?.maxConcurrentCalls ?? 1);
+
+    let slotGranted = await tryAcquireOrgCallSlot(data.organizationId, orgConcurrencyLimit);
+    if (!slotGranted) {
+      // Release the quota lock before waiting so a queued call for THIS org isn't
+      // blocked on the lock while we wait for one of its in-flight calls to end.
+      await releaseQuotaLockOnce();
+      const waitDeadline = Date.now() + ORG_CONCURRENCY_MAX_WAIT_MS;
+      while (!slotGranted && Date.now() < waitDeadline) {
+        // Bail out early if the parent batch/campaign was paused while we waited.
+        if (callRow?.batchId) {
+          const b = await prisma.batch.findUnique({ where: { id: callRow.batchId }, select: { status: true } });
+          if (b?.status === "paused") {
+            await prisma.call.update({ where: { id: callId }, data: { status: "paused" } }).catch(() => {});
+            return { success: true, skipped: "batch_paused_while_waiting" };
+          }
+        }
+        await new Promise((r) => setTimeout(r, ORG_CONCURRENCY_REQUEUE_DELAY_MS));
+        slotGranted = await tryAcquireOrgCallSlot(data.organizationId, orgConcurrencyLimit);
+      }
+      if (!slotGranted) {
+        // Still no slot after the cap — leave the call dialable and let the next
+        // queue drain / final-retry pass pick it up rather than dialing over the
+        // org's ceiling. Re-acquire the quota lock path is unnecessary here.
+        console.warn(
+          `[callWorker] Org ${data.organizationId} still at concurrency limit (${orgConcurrencyLimit}) ` +
+          `after ${ORG_CONCURRENCY_MAX_WAIT_MS}ms — deferring call ${callId}`
+        );
+        await prisma.call.update({ where: { id: callId }, data: { status: "queued" } }).catch(() => {});
+        await enqueueCallJob(data, { delay: ORG_CONCURRENCY_REQUEUE_DELAY_MS }).catch(() => {});
+        return { success: true, skipped: "org_concurrency_limit" };
+      }
+    }
+    // Slot reserved — ensure it's released exactly once when the call settles
+    // (success path below) or on any error (outer catch).
+    let callSlotReleased = false;
+    releaseCallSlotOnce = async () => {
+      if (callSlotReleased) return;
+      callSlotReleased = true;
+      await releaseOrgCallSlot(data.organizationId);
+    };
 
     // Mark call as ringing
     await prisma.call.update({
@@ -463,6 +546,12 @@ callQueue.process(1, async (job) => {
     });
     console.log(`[callWorker] Call ${callId} settled with status=${finalStatus} — ready for next job`);
 
+    // Call is off the line — free this org's concurrency slot immediately so a
+    // waiting call for the same org can dial, even while we hold the pacing gap
+    // below. (The gap only paces THIS worker slot; releasing the org counter now
+    // is what lets the org run up to maxConcurrentCalls in parallel.)
+    await releaseCallSlotOnce();
+
     // For batch / campaign calls, hold the worker for BATCH_CALL_GAP_MS
     // before returning so the NEXT dial is paced — Bull only picks up the
     // next job once this one's processor resolves. Test calls (no batchId /
@@ -503,6 +592,10 @@ callQueue.process(1, async (job) => {
     // Release the per-org quota lock if the dial threw before its normal
     // release (idempotent — no-op if already released or never acquired).
     await releaseQuotaLockOnce();
+
+    // Release the per-org concurrency slot too (idempotent — no-op if never
+    // reserved or already released on the success path).
+    await releaseCallSlotOnce();
 
     // Re-read the current state. If the call already reached a real outcome
     // (candidate answered, or a terminal status was set by the webhook/bridge),
