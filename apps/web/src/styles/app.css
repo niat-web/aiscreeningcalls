@@ -2412,9 +2412,13 @@ button.settings-nav__item {
   display: grid;
   place-items: center;
   padding: 32px 16px;
-  background: radial-gradient(circle at 20% 10%, #f5f3ff 0%, transparent 45%),
-    radial-gradient(circle at 90% 90%, #fce7f3 0%, transparent 50%),
-    linear-gradient(180deg, #f8fafc 0%, #eef2ff 100%);
+  /* Clean, airy light wash like the landing page: mostly white with very soft
+     lavender (top-left) and pink (bottom-right) tints. Kept subtle so the page
+     reads bright and premium rather than murky. */
+  background:
+    radial-gradient(900px 700px at 0% 0%, rgba(167, 139, 250, 0.14) 0%, transparent 60%),
+    radial-gradient(900px 700px at 100% 100%, rgba(244, 114, 182, 0.12) 0%, transparent 60%),
+    linear-gradient(180deg, #ffffff 0%, #fafaff 100%);
   overflow: hidden;
 }
 
@@ -2460,12 +2464,11 @@ button.settings-nav__item {
   flex-direction: column;
   gap: 18px;
   padding: 32px 28px 28px;
-  background: rgba(255, 255, 255, 0.92);
+  background: #ffffff;
   backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.6);
+  border: 1px solid rgba(226, 232, 240, 0.9);
   border-radius: 20px;
-  /* Shadow removed for a flat login card. */
-  box-shadow: none;
+  box-shadow: 0 12px 40px -12px rgba(99, 102, 241, 0.18), 0 4px 12px -4px rgba(15, 23, 42, 0.05);
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -2501,11 +2504,11 @@ button.settings-nav__item {
   flex-direction: column;
   justify-content: center;
   padding: 56px clamp(40px, 6vw, 88px);
-  color: #e8ecff;
-  background:
-    radial-gradient(1200px 600px at 10% 0%, #1e1b4b 0%, transparent 60%),
-    radial-gradient(900px 500px at 100% 100%, #3b0764 0%, transparent 55%),
-    linear-gradient(135deg, #0b1024 0%, #131a3a 50%, #1a1140 100%);
+  color: #475569;
+  /* Transparent so the shared page gradient (.auth-shell) flows seamlessly
+     across BOTH halves — left and right then look identical. The aurora blobs
+     and grid below sit on top as subtle decoration. */
+  background: transparent;
   isolation: isolate;
 }
 
@@ -2513,11 +2516,11 @@ button.settings-nav__item {
 .aside-aurora {
   position: absolute;
   border-radius: 50%;
-  filter: blur(70px);
-  opacity: 0.5;
+  filter: blur(90px);
+  opacity: 0.18;
   z-index: 0;
   pointer-events: none;
-  mix-blend-mode: screen;
+  mix-blend-mode: normal;
   will-change: transform;
 }
 .aside-aurora--1 {
@@ -2555,8 +2558,8 @@ button.settings-nav__item {
   z-index: 0;
   pointer-events: none;
   background-image:
-    linear-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+    linear-gradient(rgba(99, 102, 241, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(99, 102, 241, 0.07) 1px, transparent 1px);
   background-size: 44px 44px;
   mask-image: radial-gradient(circle at 40% 50%, #000 0%, transparent 75%);
   -webkit-mask-image: radial-gradient(circle at 40% 50%, #000 0%, transparent 75%);
@@ -2585,7 +2588,7 @@ button.settings-nav__item {
   font-size: 22px;
   font-weight: 800;
   letter-spacing: 0.2px;
-  color: #fff;
+  color: #0f172a;
   margin-bottom: 28px;
 }
 .aside-brand__bars {
@@ -2614,11 +2617,11 @@ button.settings-nav__item {
   line-height: 1.12;
   font-weight: 800;
   margin: 0 0 16px;
-  color: #f5f7ff;
+  color: #0f172a;
   letter-spacing: -0.5px;
 }
 .aside-grad {
-  background: linear-gradient(90deg, #a5b4fc, #f0abfc, #67e8f9, #a5b4fc);
+  background: linear-gradient(90deg, #6366f1, #d946ef, #0891b2, #6366f1);
   background-size: 300% 100%;
   -webkit-background-clip: text;
   background-clip: text;
@@ -2639,7 +2642,7 @@ button.settings-nav__item {
   position: absolute;
   inset: 0;
   font-size: 15px;
-  color: #c7d2fe;
+  color: #64748b;
   opacity: 0;
   transform: translateY(8px);
   transition: opacity 0.5s ease, transform 0.5s ease;
@@ -2690,8 +2693,8 @@ button.settings-nav__item {
   width: 86px;
   justify-content: center;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(99, 102, 241, 0.35), rgba(99, 102, 241, 0.05));
-  box-shadow: 0 0 32px rgba(129, 140, 248, 0.45), inset 0 0 18px rgba(255, 255, 255, 0.08);
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.18), rgba(99, 102, 241, 0.04));
+  box-shadow: 0 8px 28px rgba(129, 140, 248, 0.35), inset 0 0 18px rgba(255, 255, 255, 0.6);
 }
 .scene-eq i {
   width: 4px;
@@ -2720,12 +2723,17 @@ button.settings-nav__item {
   flex: 1;
   min-width: 240px;
 }
+/* The BOX itself never moves. Only the icon inside bobs when it is the active
+   stage. One shared 8s loop is divided into 4 equal slots (Call → Listen →
+   Think → Speak); each icon bobs TWICE + lights up during its 2s slot, then
+   rests, so the activity reads as a sequence travelling down the pipeline. */
 .pipe-node {
+  position: relative;
+  z-index: 1; /* boxes sit ABOVE the connecting line so it shows only between them */
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  animation: nodeGlow 2s ease-in-out infinite;
 }
 .pipe-node__icon {
   display: grid;
@@ -2733,65 +2741,70 @@ button.settings-nav__item {
   width: 46px;
   height: 46px;
   border-radius: 14px;
-  color: #e0e7ff;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #4f46e5;
+  background: rgba(255, 255, 255, 0.75);
+  border: 1px solid rgba(99, 102, 241, 0.18);
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.1);
   backdrop-filter: blur(4px);
+  will-change: transform;
 }
 .pipe-node__label {
   font-size: 12px;
-  color: #a5b4fc;
+  color: #6366f1;
   font-weight: 600;
 }
-@keyframes nodeGlow {
-  0%, 100% { transform: translateY(0); }
-  50% {
-    transform: translateY(-4px);
+/* Each icon shares one 8s loop; its slot is offset via an inline animationDelay
+   (0s, 2s, 4s, 6s) set in the JSX, so it bobs in sequence Call→Listen→Think→Speak. */
+.pipe-node__icon { animation: iconActive 8s ease-in-out infinite; }
+/* Two bobs (with a glow) inside the first ~25% of the loop, then rest. */
+@keyframes iconActive {
+  0%, 25%, 100% {
+    transform: translateY(0);
+    box-shadow: 0 4px 12px rgba(99, 102, 241, 0.1);
+    border-color: rgba(99, 102, 241, 0.18);
+    color: #4f46e5;
   }
+  6% { transform: translateY(-9px); box-shadow: 0 0 22px rgba(139, 92, 246, 0.55); border-color: rgba(139, 92, 246, 0.7); color: #7c3aed; }
+  12% { transform: translateY(0); }
+  18% { transform: translateY(-9px); box-shadow: 0 0 22px rgba(139, 92, 246, 0.55); border-color: rgba(139, 92, 246, 0.7); color: #7c3aed; }
 }
-.pipe-node:nth-child(1) .pipe-node__icon { animation: iconLit 4s ease-in-out infinite; }
-.pipe-node:nth-child(2) .pipe-node__icon { animation: iconLit 4s ease-in-out 1s infinite; }
-.pipe-node:nth-child(3) .pipe-node__icon { animation: iconLit 4s ease-in-out 2s infinite; }
-.pipe-node:nth-child(4) .pipe-node__icon { animation: iconLit 4s ease-in-out 3s infinite; }
-@keyframes iconLit {
-  0%, 75%, 100% {
-    box-shadow: none;
-    border-color: rgba(255, 255, 255, 0.12);
-    color: #e0e7ff;
-  }
-  12% {
-    box-shadow: 0 0 22px rgba(167, 139, 250, 0.8);
-    border-color: rgba(167, 139, 250, 0.9);
-    color: #fff;
-  }
-}
-.pipe-track {
-  position: absolute;
-  left: 46px;
-  right: 6px;
-  top: 23px;
+
+/* Connecting line as 3 DISTINCT segments — one in each gap between boxes
+   (Call–Listen, Listen–Think, Think–Speak). Each segment is its own flex item
+   that stretches to fill the gap and carries its own comet. The comets fire in
+   sequence (offset via inline animationDelay in JSX), so the light travels gap
+   by gap, each just before the next icon bobs. */
+.pipe-seg {
+  position: relative;
+  align-self: flex-start;
+  margin-top: 22px; /* line up with the icon row's vertical centre */
+  flex: 1;
+  min-width: 18px;
   height: 2px;
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.06));
   border-radius: 2px;
+  background: linear-gradient(90deg, rgba(99, 102, 241, 0.18), rgba(99, 102, 241, 0.18));
   overflow: hidden;
 }
 .pipe-comet {
   position: absolute;
-  top: -2px;
+  top: -3px;
   left: 0;
-  width: 26px;
-  height: 6px;
-  border-radius: 6px;
+  width: 22px;
+  height: 8px;
+  border-radius: 8px;
   background: linear-gradient(90deg, transparent, #a78bfa, #f0abfc);
-  filter: blur(0.5px);
-  animation: cometRun 2.4s linear infinite;
+  box-shadow: 0 0 12px rgba(167, 139, 250, 0.7);
+  filter: blur(0.3px);
+  opacity: 0;
+  animation: segComet 8s linear infinite;
 }
-.pipe-comet--2 { animation-delay: 1.2s; background: linear-gradient(90deg, transparent, #67e8f9, #a5b4fc); }
-@keyframes cometRun {
-  from { transform: translateX(-30px); opacity: 0; }
-  10% { opacity: 1; }
-  90% { opacity: 1; }
-  to { transform: translateX(420px); opacity: 0; }
+/* Comet sweeps its own gap in the first ~16% of the loop, then stays hidden
+   until its next turn. Per-segment delay (in JSX) sequences them. */
+@keyframes segComet {
+  0% { left: -25%; opacity: 0; }
+  2% { opacity: 1; }
+  15% { left: 100%; opacity: 1; }
+  18%, 100% { left: 100%; opacity: 0; }
 }
 
 /* Floating feature chips */
@@ -2807,14 +2820,15 @@ button.settings-nav__item {
   padding: 8px 14px;
   font-size: 13px;
   font-weight: 600;
-  color: #e0e7ff;
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #475569;
+  background: rgba(255, 255, 255, 0.7);
+  border: 1px solid rgba(99, 102, 241, 0.16);
   border-radius: 999px;
+  box-shadow: 0 4px 14px rgba(99, 102, 241, 0.08);
   backdrop-filter: blur(6px);
   animation: chipFloat 4.5s ease-in-out infinite;
 }
-.aside-chip svg { color: #c4b5fd; }
+.aside-chip svg { color: #7c3aed; }
 @keyframes chipFloat {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-6px); }

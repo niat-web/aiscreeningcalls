@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { PhoneCall, AudioLines, Sparkles, Volume2, CalendarCheck, Star, Globe2, Gauge } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -270,16 +270,21 @@ export default function LoginPage() {
                 {PIPELINE.map((node, i) => {
                   const Icon = node.icon;
                   return (
-                    <div className="pipe-node" key={node.label} style={{ animationDelay: `${i * 0.5}s` }}>
-                      <span className="pipe-node__icon"><Icon size={18} /></span>
-                      <span className="pipe-node__label">{node.label}</span>
-                    </div>
+                    <Fragment key={node.label}>
+                      <div className="pipe-node">
+                        <span className="pipe-node__icon" style={{ animationDelay: `${i * 2}s` }}>
+                          <Icon size={18} />
+                        </span>
+                        <span className="pipe-node__label">{node.label}</span>
+                      </div>
+                      {i < PIPELINE.length - 1 && (
+                        <span className="pipe-seg">
+                          <span className="pipe-comet" style={{ animationDelay: `${0.4 + i * 2}s` }} />
+                        </span>
+                      )}
+                    </Fragment>
                   );
                 })}
-                <div className="pipe-track">
-                  <span className="pipe-comet" />
-                  <span className="pipe-comet pipe-comet--2" />
-                </div>
               </div>
             </div>
 
@@ -296,12 +301,8 @@ export default function LoginPage() {
           </div>
         </aside>
 
-        {/* ── RIGHT: login card (40%) ─────────────────────────────────────── */}
+        {/* ── RIGHT: login card (50%) ─────────────────────────────────────── */}
         <div className="auth-right">
-          <div className="auth-shell__glow auth-shell__glow--violet" aria-hidden="true" />
-          <div className="auth-shell__glow auth-shell__glow--pink" aria-hidden="true" />
-          <div className="auth-shell__glow auth-shell__glow--cyan" aria-hidden="true" />
-
           <form className="auth-card" onSubmit={handleSubmit}>
         <div className="auth-card__brand">
           <BarsLogo size="lg" hideLeftBars />
