@@ -2464,8 +2464,8 @@ button.settings-nav__item {
   backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.6);
   border-radius: 20px;
-  box-shadow: 0 24px 64px -12px rgba(15, 23, 42, 0.2),
-    0 8px 16px -4px rgba(15, 23, 42, 0.06);
+  /* Shadow removed for a flat login card. */
+  box-shadow: none;
 }
 
 .auth-card__brand {

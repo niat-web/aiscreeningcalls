@@ -210,7 +210,7 @@ export default function LoginPage() {
                 display: "flex",
                 alignItems: "center",
                 gap: 12,
-                margin: "18px 0 14px",
+                margin: "-8px 0 -6px",
                 color: "#94a3b8",
                 fontSize: 12
               }}
