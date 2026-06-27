@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
+import { PhoneCall, AudioLines, Sparkles, Volume2, CalendarCheck, Star, Globe2, Gauge } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { api } from "@/lib/api";
@@ -7,6 +8,30 @@ import { useAuthStore } from "@/stores/authStore";
 import { setDocumentTheme } from "@/stores/themeStore";
 import { BarsLogo } from "@/components/brand/BarsLogo";
 import type { CurrentUser } from "@/types";
+
+// Rotating one-liners shown under the headline in the animated showcase panel.
+const SHOWCASE_LINES = [
+  "Places real phone calls and talks naturally — in 20+ languages.",
+  "Understands answers live, then auto-scores every transcript.",
+  "Books interviews on Google Calendar and calls back on time.",
+  "Scales from 10 to thousands of calls a day."
+];
+
+// The four stages of a live call turn, animated as a flowing pipeline.
+const PIPELINE = [
+  { icon: PhoneCall, label: "Call" },
+  { icon: AudioLines, label: "Listen" },
+  { icon: Sparkles, label: "Think" },
+  { icon: Volume2, label: "Speak" }
+];
+
+// Floating feature chips that drift in the showcase.
+const SHOWCASE_CHIPS = [
+  { icon: Gauge, text: "~2s responses" },
+  { icon: Globe2, text: "20+ languages" },
+  { icon: CalendarCheck, text: "Auto-scheduling" },
+  { icon: Star, text: "Auto-rated calls" }
+];
 
 // Google Identity Services client id (Web). When unset, the Google button is
 // hidden and email/password login is unchanged.
@@ -64,6 +89,13 @@ export default function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
   const googleBtnRef = useRef<HTMLDivElement>(null);
+  const [lineIdx, setLineIdx] = useState(0);
+
+  // Cycle the showcase tagline every few seconds.
+  useEffect(() => {
+    const t = setInterval(() => setLineIdx((i) => (i + 1) % SHOWCASE_LINES.length), 3200);
+    return () => clearInterval(t);
+  }, []);
 
   // The login page always renders in light theme (the per-account dark theme
   // applies only inside the signed-in app).
@@ -194,12 +226,83 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="auth-shell">
-      <div className="auth-shell__glow auth-shell__glow--violet" aria-hidden="true" />
-      <div className="auth-shell__glow auth-shell__glow--pink" aria-hidden="true" />
-      <div className="auth-shell__glow auth-shell__glow--cyan" aria-hidden="true" />
+    <div className="auth-shell auth-shell--split">
+      <div className="auth-split">
+        {/* ── LEFT: animated product showcase (60%) ───────────────────────── */}
+        <aside className="auth-aside" aria-hidden="true">
+          <div className="aside-aurora aside-aurora--1" />
+          <div className="aside-aurora aside-aurora--2" />
+          <div className="aside-aurora aside-aurora--3" />
+          <div className="aside-grid" />
 
-      <form className="auth-card" onSubmit={handleSubmit}>
+          <div className="aside-content">
+            <div className="aside-brand">
+              <span className="aside-brand__bars">
+                <i /><i /><i /><i />
+              </span>
+              Veytrix
+            </div>
+
+            <h2 className="aside-headline">
+              Voice AI that <span className="aside-grad">screens, scores &amp; schedules</span> — at scale.
+            </h2>
+
+            <div className="aside-rotator">
+              {SHOWCASE_LINES.map((line, i) => (
+                <span key={line} className={`aside-rotator__line${i === lineIdx ? " is-active" : ""}`}>
+                  {line}
+                </span>
+              ))}
+            </div>
+
+            {/* Live-call scene: pulsing mic + equalizer, flowing pipeline */}
+            <div className="aside-scene">
+              <div className="scene-orb">
+                <span className="scene-ring" />
+                <span className="scene-ring" />
+                <span className="scene-ring" />
+                <span className="scene-eq">
+                  <i /><i /><i /><i /><i /><i /><i />
+                </span>
+              </div>
+
+              <div className="scene-pipeline">
+                {PIPELINE.map((node, i) => {
+                  const Icon = node.icon;
+                  return (
+                    <div className="pipe-node" key={node.label} style={{ animationDelay: `${i * 0.5}s` }}>
+                      <span className="pipe-node__icon"><Icon size={18} /></span>
+                      <span className="pipe-node__label">{node.label}</span>
+                    </div>
+                  );
+                })}
+                <div className="pipe-track">
+                  <span className="pipe-comet" />
+                  <span className="pipe-comet pipe-comet--2" />
+                </div>
+              </div>
+            </div>
+
+            <div className="aside-chips">
+              {SHOWCASE_CHIPS.map((chip, i) => {
+                const Icon = chip.icon;
+                return (
+                  <span className="aside-chip" key={chip.text} style={{ animationDelay: `${i * 0.6}s` }}>
+                    <Icon size={14} /> {chip.text}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        </aside>
+
+        {/* ── RIGHT: login card (40%) ─────────────────────────────────────── */}
+        <div className="auth-right">
+          <div className="auth-shell__glow auth-shell__glow--violet" aria-hidden="true" />
+          <div className="auth-shell__glow auth-shell__glow--pink" aria-hidden="true" />
+          <div className="auth-shell__glow auth-shell__glow--cyan" aria-hidden="true" />
+
+          <form className="auth-card" onSubmit={handleSubmit}>
         <div className="auth-card__brand">
           <BarsLogo size="lg" hideLeftBars />
         </div>
@@ -269,7 +372,9 @@ export default function LoginPage() {
         >
           For your security, please don't share these credentials with anyone.
         </p>
-      </form>
+          </form>
+        </div>
+      </div>
     </div>
   );
 }
