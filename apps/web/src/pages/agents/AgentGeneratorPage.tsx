@@ -1,7 +1,6 @@
 import { useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router-dom";
 import { Sparkles, ArrowLeft, RefreshCw, Save, Wand2, X } from "lucide-react";
-import { PageHeader } from "@/components/ui/PageHeader";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -115,43 +114,49 @@ export default function AgentGeneratorPage() {
 
   return (
     <div className="ch-page page-compact an-page">
-      <div className="ch-header">
-        <PageHeader
-          title="AI Agent Builder"
-          subtitle="Describe your use case — Gemini writes the welcome message, the call prompt, and a rating template."
-        />
-        <div className="ch-header__actions">
-          <Button onClick={() => navigate("/agents")}>
-            <ArrowLeft size={14} />
-            <span>Back to agents</span>
-          </Button>
-        </div>
+      {/* Back link — top-left */}
+      <button type="button" onClick={() => navigate("/agents")} style={backLinkStyle}>
+        <ArrowLeft size={15} />
+        <span>Back to agents</span>
+      </button>
+
+      {/* Title block */}
+      <div style={{ marginTop: 6, marginBottom: 20 }}>
+        <h1 style={titleStyle}>
+          <span style={iconBadge}><Sparkles size={18} /></span>
+          AI Agent Builder
+        </h1>
+        <p style={subtitleStyle}>
+          Describe the screening call you want. Gemini writes the welcome message, the full call
+          prompt, and a matching rating template — review and tweak them, then save a ready-to-run
+          screening agent.
+        </p>
       </div>
 
-      {/* ── Top: Agent name (left) · use-case + Generate (right) ─────────── */}
+      {/* ── Step 1: name + describe ─────────────────────────────────────── */}
       <div className="an-grid2">
-        {/* LEFT: agent title (input) + the name the agent says on the call (dropdown) */}
-        <Card style={{ padding: 16 }}>
-          <label style={labelStyle}>
-            <Sparkles size={14} style={{ color: "var(--blue)" }} /> Agent name
-          </label>
+        {/* LEFT: agent title (input) + spoken/persona name (dropdown) */}
+        <Card style={cardStyle}>
+          <div style={stepHeader}>
+            <span style={stepBadge}>1</span> Name your agent
+          </div>
+
+          <label style={fieldLabel}>Agent title</label>
           <Input
             value={agentName}
             onChange={(e) => setAgentName(e.target.value)}
             placeholder="e.g. Java Screening — Effigent"
-            style={{ marginTop: 8 }}
             disabled={generating}
           />
-          <small style={{ display: "block", marginTop: 6, fontSize: 12, color: "var(--text-muted)" }}>
-            The title for this agent, shown in your agents list.
+          <small style={helperText}>
+            Internal label shown in your agents list — candidates never hear this.
           </small>
 
-          <label style={{ ...labelStyle, marginTop: 16 }}>Agent name</label>
+          <label style={{ ...fieldLabel, marginTop: 18 }}>Agent&rsquo;s spoken name (voice persona)</label>
           <Select
             value={personaName}
             onChange={(e) => setPersonaName(e.target.value)}
             disabled={generating}
-            style={{ marginTop: 8 }}
           >
             {PERSONA_NAMES.map((name) => (
               <option key={name} value={name}>
@@ -159,26 +164,40 @@ export default function AgentGeneratorPage() {
               </option>
             ))}
           </Select>
-          <small style={{ display: "block", marginTop: 6, fontSize: 12, color: "var(--text-muted)" }}>
-            The name the agent says on the call — the welcome opens with “Hi, I'm {personaName}…”.
+          <small style={helperText}>
+            The name the agent says on the call — the welcome opens with &ldquo;Hi, I&rsquo;m {personaName}&hellip;&rdquo;.
           </small>
         </Card>
 
-        {/* RIGHT: use-case + Generate button (bottom-right) */}
-        <Card style={{ padding: 16, display: "flex", flexDirection: "column" }}>
-          <label style={labelStyle}>What kind of agent do you need?</label>
+        {/* RIGHT: use-case + Generate */}
+        <Card style={{ ...cardStyle, display: "flex", flexDirection: "column" }}>
+          <div style={stepHeader}>
+            <span style={stepBadge}>2</span> Describe the screening call
+          </div>
           <Textarea
             value={useCase}
             onChange={(e) => setUseCase(e.target.value)}
             placeholder={EXAMPLE}
-            rows={3}
-            style={{ marginTop: 8, width: "100%", resize: "vertical" }}
+            rows={5}
+            style={{ width: "100%", resize: "vertical", flex: 1 }}
             disabled={generating}
           />
-          <div style={{ display: "flex", gap: 10, marginTop: 12, alignItems: "center", justifyContent: "flex-end", flexWrap: "wrap" }}>
+          <small style={helperText}>
+            Mention the role, company, how many questions, and what to evaluate — the more specific, the better the result.
+          </small>
+          <div
+            style={{
+              display: "flex",
+              gap: 10,
+              marginTop: 14,
+              alignItems: "center",
+              justifyContent: "flex-end",
+              flexWrap: "wrap"
+            }}
+          >
             {generating ? (
               <span style={{ fontSize: 13, color: "var(--text-muted)", marginRight: "auto" }}>
-                Thinking through the call flow, questions, and rubric…
+                Thinking through the call flow, questions, and rubric&hellip;
               </span>
             ) : null}
             {ready ? (
@@ -195,14 +214,18 @@ export default function AgentGeneratorPage() {
         </Card>
       </div>
 
-      {/* ── Generated, editable result ─────────────────────────────────── */}
+      {/* ── Step 3: review the generated agent + rating template ─────────── */}
       {ready ? (
         <>
-          <div className="an-grid2" style={{ marginTop: 14 }}>
+          <div style={{ ...stepHeader, marginTop: 22 }}>
+            <span style={stepBadge}>3</span> Review &amp; edit, then save
+          </div>
+
+          <div className="an-grid2" style={{ marginTop: 10 }}>
             {/* LEFT: agent welcome + prompt */}
-            <Card style={{ padding: 16 }}>
+            <Card style={cardStyle}>
               <div style={panelTitle}>
-                <Sparkles size={14} /> Agent
+                <Sparkles size={14} /> Conversation
               </div>
 
               <label style={fieldLabel}>Welcome message</label>
@@ -213,7 +236,7 @@ export default function AgentGeneratorPage() {
                 style={{ width: "100%", resize: "vertical" }}
               />
 
-              <label style={fieldLabel}>Agent prompt</label>
+              <label style={fieldLabel}>Call prompt</label>
               <Textarea
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
@@ -223,7 +246,7 @@ export default function AgentGeneratorPage() {
             </Card>
 
             {/* RIGHT: rating template */}
-            <Card style={{ padding: 16 }}>
+            <Card style={cardStyle}>
               <div style={panelTitle}>
                 <Save size={14} /> Rating template
               </div>
@@ -253,10 +276,11 @@ export default function AgentGeneratorPage() {
             </Card>
           </div>
 
-          {/* ── Save ─────────────────────────────────────────────────────── */}
+          {/* ── Save bar ─────────────────────────────────────────────────── */}
           <Card style={{ padding: 16, marginTop: 14, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-            <div style={{ fontSize: 13, color: "var(--text-muted)" }}>
-              Saving creates a new draft agent (Gemini 2.5 Flash · Sarvam · Cartesia · Plivo) plus this rating template. You'll finish by attaching a phone number.
+            <div style={{ fontSize: 13, color: "var(--text-muted)", maxWidth: 520 }}>
+              Saving creates a real screening agent (Gemini 2.5 Flash · Sarvam · Cartesia · Plivo) plus this rating template.
+              You&rsquo;ll finish setup by attaching a phone number and a voice.
             </div>
             <div style={{ display: "flex", gap: 10 }}>
               <Button onClick={runGenerate} disabled={generating || saving}>
@@ -275,13 +299,75 @@ export default function AgentGeneratorPage() {
   );
 }
 
-const labelStyle: CSSProperties = {
-  display: "flex",
+const backLinkStyle: CSSProperties = {
+  display: "inline-flex",
   alignItems: "center",
   gap: 6,
-  fontSize: 14,
+  padding: "6px 10px 6px 6px",
+  fontSize: 13,
   fontWeight: 600,
-  color: "var(--text-secondary)"
+  color: "var(--text-secondary)",
+  background: "transparent",
+  border: "none",
+  borderRadius: 8,
+  cursor: "pointer"
+};
+const titleStyle: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  gap: 10,
+  fontSize: 24,
+  fontWeight: 700,
+  margin: 0,
+  color: "var(--text-primary)"
+};
+const subtitleStyle: CSSProperties = {
+  margin: "8px 0 0",
+  fontSize: 14,
+  lineHeight: 1.5,
+  color: "var(--text-muted)",
+  maxWidth: 680
+};
+const iconBadge: CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  width: 34,
+  height: 34,
+  borderRadius: 10,
+  background: "var(--blue-soft, rgba(59,130,246,0.12))",
+  color: "var(--blue)"
+};
+const cardStyle: CSSProperties = {
+  padding: 18
+};
+const stepHeader: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  gap: 10,
+  fontSize: 15,
+  fontWeight: 700,
+  color: "var(--text-primary)",
+  marginBottom: 14
+};
+const stepBadge: CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  width: 24,
+  height: 24,
+  borderRadius: "50%",
+  background: "var(--blue)",
+  color: "#fff",
+  fontSize: 13,
+  fontWeight: 700,
+  flex: "none"
+};
+const helperText: CSSProperties = {
+  display: "block",
+  marginTop: 6,
+  fontSize: 12,
+  color: "var(--text-muted)"
 };
 const panelTitle: CSSProperties = {
   display: "flex",
