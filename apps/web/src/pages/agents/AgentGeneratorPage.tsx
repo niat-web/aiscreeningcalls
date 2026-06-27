@@ -120,13 +120,6 @@ export default function AgentGeneratorPage() {
         <span>Back to agents</span>
       </button>
 
-      {/* Title block */}
-      <div style={{ marginTop: 6, marginBottom: 20 }}>
-        <h1 style={titleStyle}>
-          <span style={iconBadge}><Sparkles size={18} /></span>
-          AI Agent Builder
-        </h1>
-      </div>
 
       {/* ── Step 1: name + describe ─────────────────────────────────────── */}
       <div className="an-grid2">
