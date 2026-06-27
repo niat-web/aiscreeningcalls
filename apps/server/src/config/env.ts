@@ -9,6 +9,9 @@ const envSchema = z.object({
   NODE_ENV: z.string().default("development"),
   PORT: z.coerce.number().default(3000),
   SERVER_URL: z.string().default("http://localhost:3000"),
+  // Frontend (SPA) base URL — where the Google full-page redirect login returns
+  // the browser to. Set to the production web origin (e.g. https://veytrix.dpdns.org).
+  APP_URL: z.string().default("http://localhost:5173"),
   DATABASE_URL: z
     .string()
     .default("mongodb+srv://username:password@cluster.mongodb.net/voice_screening?appName=Screening"),

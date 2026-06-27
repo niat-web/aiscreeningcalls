@@ -286,6 +286,74 @@ authRoutes.post(
   })
 );
 
+// Full-page (redirect) variant of "Sign in with Google". Google Identity
+// Services in ux_mode="redirect" navigates the whole tab to its account chooser,
+// then POSTs the credential (form-encoded) back to THIS url with a double-submit
+// CSRF token (cookie + body). We verify everything, then redirect the browser
+// back to the SPA: on success with the JWT in the URL fragment (#gauth=…, which
+// the frontend reads then strips), or with ?gerror=… so the login page can show
+// a clear message. Same DB-only rule as /auth/google — no auto-provisioning.
+function readCookie(header: string | undefined, name: string): string {
+  if (!header) return "";
+  for (const part of header.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx === -1) continue;
+    if (part.slice(0, idx).trim() === name) return part.slice(idx + 1).trim();
+  }
+  return "";
+}
+
+authRoutes.post(
+  "/google/redirect",
+  asyncHandler(async (req, res) => {
+    const appUrl = env.APP_URL.replace(/\/+$/, "");
+    const fail = (reason: string) => res.redirect(`${appUrl}/login?gerror=${encodeURIComponent(reason)}`);
+
+    const clientId = env.GOOGLE_OAUTH_CLIENT_ID;
+    if (!clientId) return fail("disabled");
+
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const credential = typeof body.credential === "string" ? body.credential.trim() : "";
+    // Double-submit CSRF: Google sets g_csrf_token as a cookie AND in the body;
+    // they must match, proving the POST really came from the Google redirect.
+    const bodyCsrf = typeof body.g_csrf_token === "string" ? body.g_csrf_token : "";
+    const cookieCsrf = readCookie(req.headers.cookie, "g_csrf_token");
+    if (!credential) return fail("missing");
+    if (!bodyCsrf || !cookieCsrf || bodyCsrf !== cookieCsrf) return fail("csrf");
+
+    const { OAuth2Client } = await import("google-auth-library");
+    const oauthClient = new OAuth2Client(clientId);
+    let email = "";
+    let emailVerified = false;
+    try {
+      const ticket = await oauthClient.verifyIdToken({ idToken: credential, audience: clientId });
+      const tokenPayload = ticket.getPayload();
+      email = (tokenPayload?.email ?? "").toLowerCase();
+      emailVerified = Boolean(tokenPayload?.email_verified);
+    } catch {
+      return fail("invalid");
+    }
+    if (!email || !emailVerified) return fail("unverified");
+
+    const user = await prisma.user.findUnique({
+      where: { email },
+      select: selectUserWithOrganization()
+    });
+    if (!user || !user.isActive) return fail("not_registered");
+
+    const token = signAuthToken({
+      userId: user.id,
+      organizationId: user.organizationId,
+      role: normalizeRole(user.role),
+      tv: user.tokenVersion
+    });
+
+    // Token in the fragment (not query) so it isn't sent to servers / logged;
+    // the SPA reads it on load and immediately clears the hash.
+    return res.redirect(`${appUrl}/login#gauth=${encodeURIComponent(token)}`);
+  })
+);
+
 // /logout sits behind authMiddleware so req.auth carries the jti/exp of the
 // token being revoked. We push the jti into Redis with TTL = remaining
 // lifetime so the same token can't be reused even though JWTs are stateless.

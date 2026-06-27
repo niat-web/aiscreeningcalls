@@ -20,12 +20,28 @@ interface GoogleCredentialResponse {
 interface GoogleIdApi {
   initialize: (config: {
     client_id: string;
-    callback: (response: GoogleCredentialResponse) => void;
+    callback?: (response: GoogleCredentialResponse) => void;
     ux_mode?: "popup" | "redirect";
+    login_uri?: string;
     use_fedcm_for_prompt?: boolean;
   }) => void;
   renderButton: (parent: HTMLElement, options: Record<string, unknown>) => void;
 }
+
+// Backend base for the Google redirect target (where Google POSTs the credential
+// on a full-page sign-in). Mirrors the api client's base URL.
+const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:3000/api";
+const GOOGLE_REDIRECT_URI = `${API_BASE.replace(/\/+$/, "")}/auth/google/redirect`;
+
+// Human-readable messages for the ?gerror=… the backend redirect appends.
+const GOOGLE_ERROR_MESSAGES: Record<string, string> = {
+  not_registered: "This email is not registered. Please contact your administrator to get access.",
+  invalid: "Google sign-in could not be verified. Please try again.",
+  unverified: "Your Google email could not be verified.",
+  csrf: "Google sign-in expired. Please try again.",
+  missing: "Google sign-in was incomplete. Please try again.",
+  disabled: "Google sign-in is not enabled. Use your email and password."
+};
 function getGoogleId(): GoogleIdApi | undefined {
   return (window as unknown as { google?: { accounts?: { id?: GoogleIdApi } } }).google?.accounts?.id;
 }
@@ -55,28 +71,43 @@ export default function LoginPage() {
     setDocumentTheme("light");
   }, []);
 
-  // Exchange a Google ID token for our session. Only emails already in the DB
-  // are accepted; the backend returns 403 "not registered" otherwise, which we
-  // surface verbatim so the user knows exactly why sign-in failed.
-  async function handleGoogleCredential(credential: string) {
-    setError("");
-    setIsSubmitting(true);
-    try {
-      const response = await api.post<{ token: string; user: CurrentUser | null }>("/auth/google", {
-        credential
-      });
-      if (!response.data.user) {
-        setError("This email is not registered. Please contact your administrator.");
-        return;
-      }
-      setSession(response.data.user, response.data.token);
-      navigate("/dashboard", { replace: true });
-    } catch (err) {
-      setError(readApiError(err, "Google sign-in failed. Please try again."));
-    } finally {
-      setIsSubmitting(false);
+  const setToken = useAuthStore((state) => state.setToken);
+
+  // Handle the return from the full-page Google redirect. The backend sends the
+  // browser back to /login with either #gauth=<jwt> (success) or ?gerror=<reason>
+  // (failure). On success we store the token, fetch the user, and go in.
+  useEffect(() => {
+    const hash = window.location.hash;
+    const params = new URLSearchParams(window.location.search);
+    const gerror = params.get("gerror");
+
+    if (gerror) {
+      setError(GOOGLE_ERROR_MESSAGES[gerror] ?? "Google sign-in failed. Please try again.");
+      // Strip the query so a refresh doesn't re-show the error.
+      window.history.replaceState(null, "", window.location.pathname);
+      return;
     }
-  }
+
+    const match = /[#&]gauth=([^&]+)/.exec(hash);
+    if (!match) return;
+    const token = decodeURIComponent(match[1]);
+    // Clear the fragment immediately so the token never lingers in the URL.
+    window.history.replaceState(null, "", window.location.pathname);
+
+    setIsSubmitting(true);
+    setToken(token);
+    api
+      .get<CurrentUser>("/auth/me")
+      .then((res) => {
+        setSession(res.data, token);
+        navigate("/dashboard", { replace: true });
+      })
+      .catch(() => {
+        setError("Google sign-in could not be completed. Please try again.");
+      })
+      .finally(() => setIsSubmitting(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Load the Google Identity Services script once and render the official button.
   // No-op (button simply absent) when no client id is configured.
@@ -89,12 +120,11 @@ export default function LoginPage() {
       if (cancelled || !gid || !googleBtnRef.current) return;
       gid.initialize({
         client_id: GOOGLE_CLIENT_ID as string,
-        // Open the Google account chooser as a POPUP (stays on this page) rather
-        // than navigating away to a full redirect page.
-        ux_mode: "popup",
-        callback: (resp) => {
-          if (resp.credential) void handleGoogleCredential(resp.credential);
-        }
+        // Full-page redirect (not a popup): the whole tab navigates to Google's
+        // account chooser, then Google POSTs the credential to login_uri (our
+        // backend), which redirects the browser back to /login.
+        ux_mode: "redirect",
+        login_uri: GOOGLE_REDIRECT_URI
       });
       googleBtnRef.current.innerHTML = "";
       gid.renderButton(googleBtnRef.current, {
