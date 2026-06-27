@@ -21,6 +21,8 @@ interface GoogleIdApi {
   initialize: (config: {
     client_id: string;
     callback: (response: GoogleCredentialResponse) => void;
+    ux_mode?: "popup" | "redirect";
+    use_fedcm_for_prompt?: boolean;
   }) => void;
   renderButton: (parent: HTMLElement, options: Record<string, unknown>) => void;
 }
@@ -87,6 +89,9 @@ export default function LoginPage() {
       if (cancelled || !gid || !googleBtnRef.current) return;
       gid.initialize({
         client_id: GOOGLE_CLIENT_ID as string,
+        // Open the Google account chooser as a POPUP (stays on this page) rather
+        // than navigating away to a full redirect page.
+        ux_mode: "popup",
         callback: (resp) => {
           if (resp.credential) void handleGoogleCredential(resp.credential);
         }
@@ -221,7 +226,9 @@ export default function LoginPage() {
             </div>
             <div
               ref={googleBtnRef}
-              style={{ display: "flex", justifyContent: "center", minHeight: 44 }}
+              // Fixed height reserves the button's space so the card doesn't
+              // jump/shift when the Google button finishes loading.
+              style={{ display: "flex", justifyContent: "center", alignItems: "center", height: 44 }}
             />
           </>
         ) : null}
