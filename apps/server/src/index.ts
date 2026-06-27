@@ -110,7 +110,10 @@ async function seedDefaultNumbers() {
 }
 
 async function resolveProviderKey(provider: string, envFallback?: string): Promise<string | null> {
-  if (envFallback) return envFallback;
+  // DB FIRST: warm with the same credential real calls use. The env var is only
+  // a last-resort fallback — the platform's env GEMINI_API_KEY can be stale/
+  // invalid while every org's stored key is valid, which made the old
+  // env-first order warm with a bad key and 401 on every keep-alive tick.
   try {
     const cred =
       (await prisma.aiCredential.findFirst({ where: { provider, isDefault: true } })) ||
@@ -122,7 +125,7 @@ async function resolveProviderKey(provider: string, envFallback?: string): Promi
   } catch (err) {
     console.warn(`[warmup] Could not resolve ${provider} key from DB: ${(err as Error).message}`);
   }
-  return null;
+  return envFallback ?? null;
 }
 
 async function getProvidersInUse(): Promise<Set<string>> {
