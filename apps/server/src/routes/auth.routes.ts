@@ -314,12 +314,19 @@ authRoutes.post(
 
     const body = (req.body ?? {}) as Record<string, unknown>;
     const credential = typeof body.credential === "string" ? body.credential.trim() : "";
-    // Double-submit CSRF: Google sets g_csrf_token as a cookie AND in the body;
-    // they must match, proving the POST really came from the Google redirect.
+    if (!credential) return fail("missing");
+
+    // Double-submit CSRF (defense-in-depth): Google sets g_csrf_token as a cookie
+    // AND in the body. We reject only when BOTH are present and DON'T match. We do
+    // NOT hard-fail when the cookie is absent, because the cross-site POST from
+    // accounts.google.com to this (different) backend domain often has the cookie
+    // stripped by the browser (third-party-cookie blocking / incognito) — which
+    // would otherwise make every sign-in fail with "expired". The real security
+    // gate is verifyIdToken below (signature + audience + expiry), which a forged
+    // request cannot satisfy.
     const bodyCsrf = typeof body.g_csrf_token === "string" ? body.g_csrf_token : "";
     const cookieCsrf = readCookie(req.headers.cookie, "g_csrf_token");
-    if (!credential) return fail("missing");
-    if (!bodyCsrf || !cookieCsrf || bodyCsrf !== cookieCsrf) return fail("csrf");
+    if (bodyCsrf && cookieCsrf && bodyCsrf !== cookieCsrf) return fail("csrf");
 
     const { OAuth2Client } = await import("google-auth-library");
     const oauthClient = new OAuth2Client(clientId);
