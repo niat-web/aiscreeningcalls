@@ -126,11 +126,6 @@ export default function AgentGeneratorPage() {
           <span style={iconBadge}><Sparkles size={18} /></span>
           AI Agent Builder
         </h1>
-        <p style={subtitleStyle}>
-          Describe the screening call you want. Gemini writes the welcome message, the full call
-          prompt, and a matching rating template — review and tweak them, then save a ready-to-run
-          screening agent.
-        </p>
       </div>
 
       {/* ── Step 1: name + describe ─────────────────────────────────────── */}
