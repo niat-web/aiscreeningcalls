@@ -21,10 +21,11 @@ const CHAPTERS: { id: string; label: string }[] = [
   { id: "audio-tab", label: "4 · Audio tab" },
   { id: "engine-tab", label: "5 · Engine tab" },
   { id: "call-tab", label: "6 · Call tab" },
-  { id: "analytics-tab", label: "7 · Analytics tab" },
-  { id: "inbound-tab", label: "8 · Inbound tab" },
-  { id: "save-test", label: "9 · Save & test" },
-  { id: "recipes", label: "10 · Use-case recipes" }
+  { id: "tools-tab", label: "7 · Tools tab" },
+  { id: "analytics-tab", label: "8 · Analytics tab" },
+  { id: "inbound-tab", label: "9 · Inbound tab" },
+  { id: "save-test", label: "10 · Save & test" },
+  { id: "recipes", label: "11 · Use-case recipes" }
 ];
 
 function GuideImage({ src, alt, caption }: { src: string; alt: string; caption: string }) {
@@ -236,6 +237,22 @@ export default function AgentsReadmePage() {
                 alt="Agent Builder showing the available configuration tabs"
                 caption="The builder is organized into tabs. Complete each required tab before using the agent in campaigns, batches, or inbound calls."
               />
+
+              <h3>Faster: build with AI</h3>
+              <p>
+                Don&rsquo;t want to write the prompt by hand? Open <strong>AI Agent Builder</strong> from the
+                sidebar and describe the screening call in plain English. It generates the welcome message,
+                the full call prompt, and a matching rating template for you to review and save.
+              </p>
+              <ol className="docs2__steps">
+                <li>Enter an <strong>agent title</strong> and pick the agent&rsquo;s <strong>spoken name</strong> (e.g. Isha).</li>
+                <li>Describe the call in the box. New to this? Click <strong>Examples</strong> (top-right) for ready-made descriptions you can apply and edit.</li>
+                <li>Optionally fill <strong>Calling from</strong> (company named in the opener — defaults to NxtWave), <strong>Role</strong>, <strong>Client / hiring company</strong>, <strong>Number of questions</strong>, and <strong>Focus areas</strong>. All optional.</li>
+                <li>Click <strong>Generate</strong>, review &amp; tweak, then <strong>Save this agent</strong> — and finish by attaching a number and a voice.</li>
+              </ol>
+              <div className="docs2__note docs2__note--tip">
+                <p>&ldquo;Calling from&rdquo; is spoken in the opener — e.g. &ldquo;Hi, I&rsquo;m Isha, calling from NxtWave&hellip;&rdquo;.</p>
+              </div>
             </section>
 
             <section id="agent-tab">
@@ -362,13 +379,36 @@ export default function AgentsReadmePage() {
                 <li><strong>Account / Number</strong> — the phone number shown as the caller ID on outbound calls.</li>
                 <li><strong>Ambient Noise</strong> — optional background ambience.</li>
                 <li><strong>Noise Cancellation / Voicemail Detection / Keypad Input (DTMF) / Auto Reschedule</strong> — optional toggles.</li>
+                <li><strong>Auto Callback</strong> — when ON, if a candidate asks to be called back at a specific time (e.g. &ldquo;tomorrow around 12&rdquo;, &ldquo;after 20 minutes&rdquo;, &ldquo;evening 5 pm&rdquo;), the agent automatically dials them again at that time after the call is rated. Vague times like &ldquo;later&rdquo; are skipped. Off by default.</li>
                 <li><strong>Final Call Message</strong> — an optional closing line spoken before the call ends.</li>
               </ul>
               <p>Manage accounts &amp; numbers under <strong>Settings → Providers</strong> and <strong>My Numbers</strong>.</p>
             </section>
 
+            <section id="tools-tab">
+              <h2>7 · Tools tab — Google Calendar</h2>
+              <p>
+                Turn on <strong>Google Calendar</strong> to automatically create a calendar event with a
+                Google Meet link shortly after the call is rated — using the date &amp; time the candidate
+                confirmed on the call. The candidate is invited automatically.
+              </p>
+              <ul>
+                <li><strong>Calendar account</strong> — which connected Google account to use, or the org default. Connect accounts under <strong>Integrations</strong>.</li>
+                <li><strong>Host email</strong> — the Workspace user whose calendar the event is created on (must be in your Google Workspace).</li>
+                <li><strong>Event name</strong> — title template; supports personalization like {"{name}"} / {"{role}"}.</li>
+                <li><strong>Event duration</strong> — length of the event in minutes.</li>
+              </ul>
+              <div className="docs2__note docs2__note--tip">
+                <p>
+                  The agent&rsquo;s rating template must capture an <strong>Available Date</strong> and
+                  <strong> Available Time</strong> (the built-in &ldquo;Appointment Confirmation&rdquo; template
+                  has them), and a Google Calendar account must be connected under <strong>Integrations</strong>.
+                </p>
+              </div>
+            </section>
+
             <section id="analytics-tab">
-              <h2>7 · Analytics tab — rating, summary &amp; extraction</h2>
+              <h2>8 · Analytics tab — rating, summary &amp; extraction</h2>
               <GuideImage
                 src="/docs/agents/analytics-tab.webp.png"
                 alt="Analytics tab showing rating, summarization, extraction, and webhook settings"
@@ -407,7 +447,7 @@ export default function AgentsReadmePage() {
             </section>
 
             <section id="inbound-tab">
-              <h2>8 · Inbound tab — receiving calls</h2>
+              <h2>9 · Inbound tab — receiving calls</h2>
               <GuideImage
                 src="/docs/agents/inbound-tab.webp.png"
                 alt="Inbound tab showing phone number assignment for inbound calls"
@@ -418,7 +458,7 @@ export default function AgentsReadmePage() {
             </section>
 
             <section id="save-test">
-              <h2>9 · Save &amp; test the agent</h2>
+              <h2>10 · Save &amp; test the agent</h2>
               <GuideImage
                 src="/docs/agents/test-call.webp.png"
                 alt="Test call panel for placing a test call from the agent"
@@ -435,7 +475,7 @@ export default function AgentsReadmePage() {
             </section>
 
             <section id="recipes">
-              <h2>10 · Use-case recipes</h2>
+              <h2>11 · Use-case recipes</h2>
               <p>Practical end-to-end settings for the most common agent types.</p>
 
               <h3>A · English candidate-screening interviewer</h3>

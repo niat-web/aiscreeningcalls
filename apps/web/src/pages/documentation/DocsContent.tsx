@@ -168,6 +168,12 @@ export function DocsGettingStarted() {
         teammates from <strong>Settings &gt; Team</strong> and control provider credentials, usage,
         storage, developer access, and billing-related settings.
       </p>
+      <p>
+        You can sign in with your <strong>email and password</strong>, or use <strong>Sign in with
+        Google</strong> on the login page. Google sign-in only works for emails that are already
+        registered as a user — if the email isn&rsquo;t in the workspace, you&rsquo;ll see &ldquo;This
+        email is not registered&rdquo;. It never creates new accounts.
+      </p>
 
       <h2>2. Configure providers</h2>
       <p>Before calling, make sure these settings are ready:</p>
@@ -176,6 +182,7 @@ export function DocsGettingStarted() {
         <li><strong>Settings &gt; AI Services</strong> - add credentials for the LLM, STT, and TTS providers your agents use.</li>
         <li><strong>Settings &gt; Storage</strong> - configure S3 if you plan to store call recordings.</li>
         <li><strong>Settings &gt; Usage</strong> - check monthly minute allowance and wallet balance before large runs.</li>
+        <li><strong>Integrations</strong> - connect Google Calendar account(s) if you want agents to auto-book interview slots (see the Tools tab in <Link to="/documentation/build-agent">Build an Agent</Link>).</li>
       </ul>
 
       <h2>3. Add a phone number</h2>
@@ -262,9 +269,27 @@ export function DocsAgents() {
         <li>Open <strong>Agent Setup</strong> from the sidebar.</li>
         <li>Click <strong>New agent</strong>. The app creates a draft agent with safe defaults.</li>
         <li>Rename the agent from the summary header so it is easy to select later in campaigns and batches.</li>
-        <li>Fill the Agent, LLM, Audio, Engine, Call, Analytics, and Inbound tabs.</li>
+        <li>Fill the Agent, LLM, Audio, Engine, Call, Analytics, Inbound, and Tools tabs.</li>
         <li>Click <strong>Save</strong> from the action rail before using the agent at scale.</li>
       </ol>
+
+      <h2>Build with AI (AI Agent Builder)</h2>
+      <p>
+        Instead of writing everything by hand, open <strong>AI Agent Builder</strong> and describe the
+        screening call in plain English. The system generates a complete agent — welcome message, full
+        call prompt, and a matching rating template — that you review, tweak, and save.
+      </p>
+      <ol className="docs2__steps">
+        <li>Give the agent a <strong>title</strong> and pick its <strong>spoken name</strong> (e.g. Isha) — the name the agent says on the call.</li>
+        <li>In <strong>Describe the screening call</strong>, type what you need (role, skills, number of questions, what to evaluate). Not sure what to write? Click <strong>Examples</strong> (top-right) to drop in a ready-made description.</li>
+        <li>Optionally fill the structured fields: <strong>Calling from</strong> (the company the agent names in the opener — defaults to NxtWave), <strong>Role</strong>, <strong>Client / hiring company</strong>, <strong>Number of questions</strong>, and <strong>Focus areas</strong>. All optional — they sharpen the result.</li>
+        <li>Click <strong>Generate</strong>, review the welcome / prompt / rating template, then <strong>Save this agent</strong>.</li>
+        <li>Finish by attaching a phone number and a voice.</li>
+      </ol>
+      <Note type="tip">
+        The <strong>Calling from</strong> value is spoken in the opener — e.g. &ldquo;Hi, I&rsquo;m Isha,
+        calling from NxtWave&hellip;&rdquo;. Change it to the company the candidate should hear.
+      </Note>
 
       <h2>Agent tab</h2>
       <p>This tab controls the conversation purpose.</p>
@@ -340,12 +365,20 @@ End politely after all required questions are complete.`}</Code>
             <tr><td>Noise cancellation</td><td>Attempts to reduce caller-side background noise.</td></tr>
             <tr><td>Voicemail detection</td><td>Helps identify voicemail instead of a live candidate.</td></tr>
             <tr><td>Record calls</td><td>Records only when the platform recording switch and agent toggle are both enabled.</td></tr>
+            <tr><td>Auto Reschedule</td><td>Automatically re-dials no-answer / failed calls one more time.</td></tr>
+            <tr><td>Auto Callback</td><td>When a candidate asks to be called back at a specific time (e.g. &ldquo;tomorrow around 12&rdquo; or &ldquo;after 20 minutes&rdquo;), the agent automatically dials them again at that time after the call is rated. Off by default.</td></tr>
             <tr><td>Final call message</td><td>What the agent says before ending the call.</td></tr>
             <tr><td>Hangup on user silence</td><td>Ends the call when the caller stays silent longer than the configured seconds.</td></tr>
             <tr><td>Total call timeout</td><td>Maximum total call length.</td></tr>
           </tbody>
         </table>
       </div>
+
+      <Note type="tip">
+        <strong>Auto Callback</strong> needs nothing extra to set up — just turn it on. The agent reads the
+        time the candidate said (today, tomorrow, a weekday, &ldquo;after an hour&rdquo;, &ldquo;evening 5 pm&rdquo;,
+        etc.) and schedules a fresh call automatically. Vague times like &ldquo;later&rdquo; are skipped (no guessing).
+      </Note>
 
       <h2>Analytics tab</h2>
       <ul>
@@ -361,6 +394,29 @@ End politely after all required questions are complete.`}</Code>
         agent, and numbers already assigned to other agents are hidden. Manage the full number list
         from <strong>My Numbers</strong>.
       </p>
+
+      <h2>Tools tab — Google Calendar</h2>
+      <p>
+        Turn on <strong>Google Calendar</strong> to auto-create a calendar event (with a Google Meet
+        link) shortly after a call is rated — using the date and time the candidate confirmed during
+        the call. The event is created on a host&rsquo;s Workspace calendar and the candidate is invited.
+      </p>
+      <div className="docs2__table-wrap">
+        <table className="docs2__table">
+          <thead><tr><th>Field</th><th>What it does</th></tr></thead>
+          <tbody>
+            <tr><td>Calendar account</td><td>Which connected Google Calendar account to use (or the org default). Add accounts under <strong>Integrations</strong>.</td></tr>
+            <tr><td>Host email</td><td>The Workspace user whose calendar the event is created on (e.g. recruiter@yourdomain). Must be in your Google Workspace.</td></tr>
+            <tr><td>Event name</td><td>Event title template — supports personalization like {"{name}"} or {"{role}"}.</td></tr>
+            <tr><td>Event duration</td><td>Length of the created event, in minutes.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <Note type="tip">
+        For this to work the agent&rsquo;s rating template must capture an <strong>Available Date</strong> and
+        <strong> Available Time</strong> (the built-in &ldquo;Appointment Confirmation&rdquo; template has them),
+        and a Google Calendar account must be connected under <strong>Integrations</strong>.
+      </Note>
 
       <h2>Key settings</h2>
       <div className="docs2__table-wrap">
