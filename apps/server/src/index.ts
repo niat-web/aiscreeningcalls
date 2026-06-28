@@ -12,6 +12,7 @@ import { correctMisclassifiedSilenceTimeouts } from "./workers/ratingWorker.js";
 import { startCampaignScheduler } from "./workers/campaignScheduler.js";
 import { startBatchScheduler } from "./workers/batchScheduler.js";
 import { startCallbackScheduler } from "./workers/callbackScheduler.js";
+import { startCallQueueReconciler } from "./workers/callQueueReconciler.js";
 import { syncOrgOutboundNumber } from "./services/telephony/numberSync.js";
 import { decryptJson } from "./utils/crypto.js";
 import { mapPool } from "./utils/pool.js";
@@ -156,24 +157,31 @@ async function warmConfiguredLlmPools(): Promise<void> {
   );
 }
 
-// Mark any call left non-terminal from a previous (crashed / restarted) session
-// as "failed" so it stops blocking new dials and the dashboard shows accurate
-// state. Boundary: anything older than 5 minutes is presumed dead.
+// Mark calls left mid-DIAL from a previous (crashed / restarted) session as
+// "failed" so a dead provider call doesn't block the dashboard. Boundary: older
+// than the cutoffs below.
+//
+// IMPORTANT: we deliberately do NOT reap "queued" calls here. A "queued" call
+// just means "waiting to be dialed" — on a sequential batch that legitimately
+// takes hours, and every `fly deploy` is a rolling restart, so failing queued
+// calls at boot would silently kill the whole pending queue mid-batch. Orphaned
+// "queued" calls (DB says queued but the Bull job was dropped) are instead
+// RE-ENQUEUED automatically by the callQueueReconciler — recovered, not failed.
 async function reapStaleCallsAtBoot(): Promise<void> {
   try {
     const now = Date.now();
-    // queued/ringing never legitimately persist for minutes — a 5-minute-old
-    // one is dead. Reap aggressively so the queue isn't blocked.
-    const shortCutoff = new Date(now - 5 * 60_000);
-    // in-progress could be a genuinely long LIVE call (Plivo time_limit is
+    // "ringing" means a dial was placed but never reached a terminal webhook —
+    // from a crashed process that's almost certainly dead. 5 min is safe.
+    const ringingCutoff = new Date(now - 5 * 60_000);
+    // "in-progress" could be a genuinely long LIVE call (Plivo time_limit is
     // 1 hour) belonging to the OLD process during a rolling redeploy. Only reap
     // ones older than the max possible call duration so we never kill a live
     // call and lose its transcript/rating.
     const longCutoff = new Date(now - 65 * 60_000);
 
-    const [shortReap, longReap] = await Promise.all([
+    const [ringingReap, longReap] = await Promise.all([
       prisma.call.updateMany({
-        where: { status: { in: ["queued", "ringing"] }, createdAt: { lt: shortCutoff } },
+        where: { status: "ringing", createdAt: { lt: ringingCutoff } },
         data: { status: "failed", endedAt: new Date() }
       }),
       prisma.call.updateMany({
@@ -182,9 +190,9 @@ async function reapStaleCallsAtBoot(): Promise<void> {
       })
     ]);
 
-    const count = shortReap.count + longReap.count;
+    const count = ringingReap.count + longReap.count;
     if (count > 0) {
-      console.log(`[boot] Reaped ${count} stale non-terminal call(s) from a previous session`);
+      console.log(`[boot] Reaped ${count} stale in-flight call(s) from a previous session`);
     }
   } catch (err) {
     console.warn(`[boot] Stale-call reap failed: ${(err as Error).message}`);
@@ -288,6 +296,10 @@ server.listen(env.PORT, async () => {
   // Poll every 60s for due auto-callbacks (candidate asked to be called back at a
   // specific time) and place the dial automatically.
   startCallbackScheduler();
+  // Poll every 60s to re-enqueue orphaned "queued" calls (DB says queued but the
+  // Bull job was dropped by a Redis/worker blip) so batches self-heal instead of
+  // stranding calls.
+  startCallQueueReconciler();
   await seedDefaultNumbers().catch((err) => console.error("Seed error:", err.message));
   await backfillOutboundNumbers();
 });
