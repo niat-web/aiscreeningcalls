@@ -1502,9 +1502,47 @@ export function DocsApiKeys() {
       <Code>{`acai_db3e3994f7be9340728e64ecb993eb08f3742e30894b90aa`}</Code>
 
       <h3>Use a key</h3>
-      <p>Send it as a Bearer token in the <code>Authorization</code> header of your requests:</p>
-      <Code>{`curl https://nxtwave-screening.fly.dev/api/... \\
-  -H "Authorization: Bearer acai_db3e3994f7be9340728e64ecb993eb08f3742e30894b90aa"`}</Code>
+      <p>
+        Send it as a Bearer token in the <code>Authorization</code> header of your requests — exactly
+        like an OpenAI or Gemini key. No login session is needed; the key authenticates each request as
+        your workspace.
+      </p>
+      <Code>{`# Read recent calls
+curl https://nxtwave-screening.fly.dev/api/calls \\
+  -H "Authorization: Bearer acai_db3e3994f7be9340728e64ecb993eb08f3742e30894b90aa"
+
+# Trigger a batch of screening calls from your own backend
+curl -X POST https://nxtwave-screening.fly.dev/api/batches \\
+  -H "Authorization: Bearer acai_…" \\
+  -H "Content-Type: application/json" \\
+  -d '{ "agentId": "…", "fromNumber": "+91…", "contacts": [{"name":"Asha","phone":"+9198…"}] }'`}</Code>
+
+      <h3>What a key can access (scope)</h3>
+      <p>
+        An API key is scoped to the <strong>programmatic surface</strong> — triggering calls and reading
+        results — and acts within your workspace only. Sensitive areas (workspace settings, provider
+        credentials, integrations, and platform admin) are <strong>not</strong> reachable with a key and
+        return <code>403</code>; use a logged-in session for those.
+      </p>
+      <div className="docs2__table-wrap">
+        <table className="docs2__table">
+          <thead><tr><th>Area</th><th>Endpoints</th><th>API key</th></tr></thead>
+          <tbody>
+            <tr><td>Agents</td><td><code>/api/agents</code></td><td>✅</td></tr>
+            <tr><td>Campaigns &amp; Batches</td><td><code>/api/campaigns</code>, <code>/api/batches</code></td><td>✅</td></tr>
+            <tr><td>Calls &amp; Recordings</td><td><code>/api/calls</code>, <code>/api/recordings</code></td><td>✅</td></tr>
+            <tr><td>Ratings</td><td><code>/api/ratings</code></td><td>✅</td></tr>
+            <tr><td>Dashboard &amp; Analytics</td><td><code>/api/dashboard</code>, <code>/api/analytics</code></td><td>✅</td></tr>
+            <tr><td>Usage &amp; Wallet</td><td><code>/api/wallet</code>, <code>/api/balances</code></td><td>✅</td></tr>
+            <tr><td>Phone Numbers</td><td><code>/api/numbers</code></td><td>✅</td></tr>
+            <tr><td>Settings / Credentials / Platform</td><td><code>/api/settings</code>, <code>/api/integrations</code>, …</td><td>⛔ 403</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        Each key&rsquo;s <strong>last used</strong> time is tracked and shown in Settings → Developer, so
+        you can spot unused or stale keys.
+      </p>
 
       <Note type="warn">
         Treat keys like passwords. Never commit them to git or expose them in frontend code. If a key

@@ -11,6 +11,8 @@ import { getOrgUsage, checkQuota } from "../utils/quota.js";
 import { encryptJson, decryptJson } from "../utils/crypto.js";
 import { S3StorageService } from "../services/storage/S3StorageService.js";
 import { INVOICE_RATE_PER_MIN, istRangeForPeriod, minutesFromSeconds, type UsagePeriod } from "../utils/billing.js";
+import { istDateKey, istMonthRange } from "../utils/apiUsage.js";
+import { getPlatformConfig } from "../utils/platformConfig.js";
 
 export const settingsRoutes = Router();
 
@@ -702,6 +704,8 @@ settingsRoutes.get(
         keyPrefix: k.keyPrefix,
         lastUsedAt: k.lastUsedAt ? k.lastUsedAt.toISOString() : null,
         revokedAt: k.revokedAt ? k.revokedAt.toISOString() : null,
+        dailyLimit: k.dailyLimit ?? null,
+        monthlyLimit: k.monthlyLimit ?? null,
         createdAt: k.createdAt.toISOString()
       }))
     );
@@ -742,8 +746,9 @@ settingsRoutes.post(
   })
 );
 
-// Rename an API key. The key value itself is immutable (and only shown once);
-// only its label can change.
+// Update an API key. The key value itself is immutable (and only shown once);
+// the label and the per-key rate limits can change. Limits accept a positive
+// integer (override) or null (inherit the org/env default).
 settingsRoutes.patch(
   "/api-keys/:keyId",
   asyncHandler(async (req, res) => {
@@ -753,21 +758,58 @@ settingsRoutes.patch(
       res.status(404).json({ message: "API key not found." });
       return;
     }
-    const { name } = req.body as { name?: string };
-    if (!name || !name.trim()) {
-      res.status(400).json({ message: "A key name is required." });
+    const body = (req.body ?? {}) as { name?: string; dailyLimit?: unknown; monthlyLimit?: unknown };
+
+    // Normalize a limit field: undefined = leave unchanged; null/""/0 = inherit
+    // default; positive number = override. Reject anything else.
+    function parseLimit(v: unknown, label: string): number | null | undefined {
+      if (v === undefined) return undefined;
+      if (v === null || v === "") return null;
+      const n = Number(v);
+      if (!Number.isFinite(n) || !Number.isInteger(n) || n < 1) {
+        throw new Error(`${label} must be a whole number of at least 1, or empty to use the default.`);
+      }
+      return n;
+    }
+
+    const data: { name?: string; dailyLimit?: number | null; monthlyLimit?: number | null } = {};
+    if (typeof body.name === "string") {
+      if (!body.name.trim()) {
+        res.status(400).json({ message: "A key name is required." });
+        return;
+      }
+      data.name = body.name.trim();
+    }
+
+    // Rate limits are platform-governance: only a super-admin may change them.
+    // Org admins can rename a key but not alter its caps.
+    const wantsLimitChange = body.dailyLimit !== undefined || body.monthlyLimit !== undefined;
+    if (wantsLimitChange && !req.auth!.isPlatformAdmin) {
+      res.status(403).json({
+        message: "Only a platform administrator can change API rate limits."
+      });
       return;
     }
-    const updated = await prisma.apiKey.update({
-      where: { id: keyId },
-      data: { name: name.trim() }
-    });
+
+    try {
+      const daily = parseLimit(body.dailyLimit, "Daily limit");
+      const monthly = parseLimit(body.monthlyLimit, "Monthly limit");
+      if (daily !== undefined) data.dailyLimit = daily;
+      if (monthly !== undefined) data.monthlyLimit = monthly;
+    } catch (err) {
+      res.status(400).json({ message: (err as Error).message });
+      return;
+    }
+
+    const updated = await prisma.apiKey.update({ where: { id: keyId }, data });
     res.json({
       id: updated.id,
       name: updated.name,
       keyPrefix: updated.keyPrefix,
       lastUsedAt: updated.lastUsedAt ? updated.lastUsedAt.toISOString() : null,
       revokedAt: updated.revokedAt ? updated.revokedAt.toISOString() : null,
+      dailyLimit: updated.dailyLimit ?? null,
+      monthlyLimit: updated.monthlyLimit ?? null,
       createdAt: updated.createdAt.toISOString()
     });
   })
@@ -784,6 +826,153 @@ settingsRoutes.delete(
     }
     await prisma.apiKey.delete({ where: { id: keyId } });
     res.status(204).send();
+  })
+);
+
+// ─── API usage analytics (Developer → API Usage) ───────────────────────────────
+// Aggregates the ApiUsageDaily counters for the org into: range totals, a
+// date-bucketed series for the bar chart, and a per-key breakdown with effective
+// limits + remaining quota (today / this month). All windows are IST.
+const USAGE_RANGES: Record<string, { days: number; bucket: "day" | "month" }> = {
+  today: { days: 1, bucket: "day" },
+  "24h": { days: 2, bucket: "day" },
+  "7d": { days: 7, bucket: "day" },
+  "30d": { days: 30, bucket: "day" },
+  year: { days: 365, bucket: "month" }
+};
+
+function shiftDateKey(daysBack: number): string {
+  return istDateKey(new Date(Date.now() - daysBack * 24 * 60 * 60 * 1000));
+}
+
+/** All IST "YYYY-MM-DD" keys from `from` to `to` inclusive. */
+function dayKeysBetween(from: string, to: string): string[] {
+  const keys: string[] = [];
+  const start = new Date(`${from}T00:00:00Z`);
+  const end = new Date(`${to}T00:00:00Z`);
+  for (let t = start.getTime(); t <= end.getTime(); t += 24 * 60 * 60 * 1000) {
+    keys.push(new Date(t).toISOString().slice(0, 10));
+  }
+  return keys;
+}
+
+settingsRoutes.get(
+  "/api-usage",
+  asyncHandler(async (req, res) => {
+    const orgId = req.auth!.organizationId;
+    const rangeKey = String(req.query.range ?? "7d");
+    const range = USAGE_RANGES[rangeKey] ?? USAGE_RANGES["7d"];
+
+    const today = istDateKey();
+    const from = range.days <= 1 ? today : shiftDateKey(range.days - 1);
+    const { from: monthFrom, to: monthTo } = istMonthRange(today);
+
+    // Super-admin defaults (apply to all orgs unless a key overrides them).
+    const cfg = await getPlatformConfig();
+    const defaultDaily = cfg.apiKeyDailyLimitDefault ?? env.API_KEY_DAILY_LIMIT;
+    const defaultMonthly = cfg.apiKeyMonthlyLimitDefault ?? env.API_KEY_MONTHLY_LIMIT;
+
+    // Pull keys + the usage docs we need (selected range, and the current month
+    // for today/month remaining — which may sit outside the range).
+    const [keys, rangeDocs, monthDocs] = await Promise.all([
+      prisma.apiKey.findMany({
+        where: { organizationId: orgId },
+        orderBy: { createdAt: "desc" }
+      }),
+      prisma.apiUsageDaily.findMany({
+        where: { organizationId: orgId, date: { gte: from, lte: today } }
+      }),
+      prisma.apiUsageDaily.findMany({
+        where: { organizationId: orgId, date: { gte: monthFrom, lte: monthTo } }
+      })
+    ]);
+
+    // ── Series (bar chart) ──────────────────────────────────────────────────
+    const blank = () => ({ total: 0, success: 0, failed: 0, rateLimited: 0 });
+    const byBucket = new Map<string, ReturnType<typeof blank>>();
+    const bucketOf = (date: string) => (range.bucket === "month" ? date.slice(0, 7) : date);
+
+    // Seed buckets so the chart shows empty days/months too.
+    if (range.bucket === "month") {
+      for (let i = 11; i >= 0; i--) {
+        const d = new Date();
+        d.setUTCMonth(d.getUTCMonth() - i);
+        byBucket.set(d.toISOString().slice(0, 7), blank());
+      }
+    } else {
+      for (const k of dayKeysBetween(from, today)) byBucket.set(k, blank());
+    }
+
+    for (const doc of rangeDocs) {
+      const b = byBucket.get(bucketOf(doc.date));
+      if (!b) continue;
+      b.total += doc.total;
+      b.success += doc.success;
+      b.failed += doc.failed;
+      b.rateLimited += doc.rateLimited;
+    }
+
+    const series = Array.from(byBucket.entries())
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([label, v]) => ({ label, ...v }));
+
+    const totals = series.reduce(
+      (acc, s) => {
+        acc.total += s.total;
+        acc.success += s.success;
+        acc.failed += s.failed;
+        acc.rateLimited += s.rateLimited;
+        return acc;
+      },
+      blank()
+    );
+
+    // ── Per-key breakdown ───────────────────────────────────────────────────
+    const sumFor = (docs: typeof rangeDocs, keyId: string, field: "total" | "success" | "failed" | "rateLimited") =>
+      docs.reduce((n, d) => (d.apiKeyId === keyId ? n + d[field] : n), 0);
+
+    const keyRows = keys.map((k) => {
+      const dailyLimit = k.dailyLimit ?? defaultDaily;
+      const monthlyLimit = k.monthlyLimit ?? defaultMonthly;
+      const usedToday = monthDocs
+        .filter((d) => d.apiKeyId === k.id && d.date === today)
+        .reduce((n, d) => n + d.total, 0);
+      const usedMonth = sumFor(monthDocs, k.id, "total");
+      return {
+        id: k.id,
+        name: k.name,
+        keyPrefix: k.keyPrefix,
+        revoked: Boolean(k.revokedAt),
+        lastUsedAt: k.lastUsedAt ? k.lastUsedAt.toISOString() : null,
+        dailyLimit,
+        monthlyLimit,
+        hasCustomDaily: k.dailyLimit != null,
+        hasCustomMonthly: k.monthlyLimit != null,
+        usedToday,
+        usedMonth,
+        remainingToday: Math.max(0, dailyLimit - usedToday),
+        remainingMonth: Math.max(0, monthlyLimit - usedMonth),
+        // In selected range:
+        total: sumFor(rangeDocs, k.id, "total"),
+        success: sumFor(rangeDocs, k.id, "success"),
+        failed: sumFor(rangeDocs, k.id, "failed"),
+        rateLimited: sumFor(rangeDocs, k.id, "rateLimited")
+      };
+    });
+
+    res.json({
+      range: rangeKey,
+      bucket: range.bucket,
+      from,
+      to: today,
+      defaults: { dailyLimit: defaultDaily, monthlyLimit: defaultMonthly },
+      totals: {
+        ...totals,
+        successRate: totals.total > 0 ? Math.round((totals.success / totals.total) * 1000) / 10 : null
+      },
+      series,
+      keys: keyRows
+    });
   })
 );
 

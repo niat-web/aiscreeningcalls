@@ -7,6 +7,8 @@ export interface ApiKeyRecord {
   keyPrefix: string;
   lastUsedAt: string | null;
   revokedAt: string | null;
+  dailyLimit: number | null;
+  monthlyLimit: number | null;
   createdAt: string;
 }
 
@@ -60,6 +62,33 @@ export function useRenameApiKey() {
       return res.data;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["settings", "api-keys"] })
+  });
+}
+
+// Update a key's per-key rate limits. Pass a number to override, or null to fall
+// back to the workspace default.
+export function useUpdateApiKeyLimits() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      keyId,
+      dailyLimit,
+      monthlyLimit
+    }: {
+      keyId: string;
+      dailyLimit: number | null;
+      monthlyLimit: number | null;
+    }) => {
+      const res = await api.patch<ApiKeyRecord>(`/settings/api-keys/${keyId}`, {
+        dailyLimit,
+        monthlyLimit
+      });
+      return res.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["settings", "api-keys"] });
+      qc.invalidateQueries({ queryKey: ["settings", "api-usage"] });
+    }
   });
 }
 
@@ -126,5 +155,71 @@ export function useDeleteWebhook() {
       await api.delete(`/settings/webhooks/${hookId}`);
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["settings", "webhooks"] })
+  });
+}
+
+// ─── API usage analytics (Developer → API Usage) ───────────────────────────
+export type ApiUsageRange = "today" | "24h" | "7d" | "30d" | "year";
+
+export const API_USAGE_RANGE_OPTIONS: { value: ApiUsageRange; label: string }[] = [
+  { value: "today", label: "Today" },
+  { value: "24h", label: "Last 24 hours" },
+  { value: "7d", label: "Last 7 days" },
+  { value: "30d", label: "Last 30 days" },
+  { value: "year", label: "Last 12 months" }
+];
+
+export interface ApiUsageBucket {
+  label: string;
+  total: number;
+  success: number;
+  failed: number;
+  rateLimited: number;
+}
+
+export interface ApiUsageKeyRow {
+  id: string;
+  name: string;
+  keyPrefix: string;
+  revoked: boolean;
+  lastUsedAt: string | null;
+  dailyLimit: number;
+  monthlyLimit: number;
+  hasCustomDaily: boolean;
+  hasCustomMonthly: boolean;
+  usedToday: number;
+  usedMonth: number;
+  remainingToday: number;
+  remainingMonth: number;
+  total: number;
+  success: number;
+  failed: number;
+  rateLimited: number;
+}
+
+export interface ApiUsageResponse {
+  range: ApiUsageRange;
+  bucket: "day" | "month";
+  from: string;
+  to: string;
+  defaults: { dailyLimit: number; monthlyLimit: number };
+  totals: {
+    total: number;
+    success: number;
+    failed: number;
+    rateLimited: number;
+    successRate: number | null;
+  };
+  series: ApiUsageBucket[];
+  keys: ApiUsageKeyRow[];
+}
+
+export function useApiUsage(range: ApiUsageRange) {
+  return useQuery({
+    queryKey: ["settings", "api-usage", range],
+    queryFn: async () => {
+      const res = await api.get<ApiUsageResponse>("/settings/api-usage", { params: { range } });
+      return res.data;
+    }
   });
 }

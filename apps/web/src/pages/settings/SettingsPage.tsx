@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
 import {
   Plus, Trash2, X, Save, CheckCircle, FlaskConical, Edit2,
-  Building2, BarChart3, ReceiptText, PhoneCall, Sparkles, Database, Users, Code2
+  Building2, BarChart3, ReceiptText, PhoneCall, Sparkles, Database, Users, Code2, Gauge
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -24,12 +24,14 @@ import { usePlatformStatus } from "@/hooks/usePlatform";
 import { AiCredentialsManager } from "@/components/settings/AiCredentialsManager";
 import { TelephonyCredentialsManager } from "@/components/settings/TelephonyCredentialsManager";
 import { DeveloperPanel } from "@/components/settings/DeveloperPanel";
+import { ApiUsagePanel } from "@/components/settings/ApiUsagePanel";
+import { API_USAGE_RANGE_OPTIONS, type ApiUsageRange } from "@/hooks/useDeveloper";
 import { InvoicesPanel } from "@/components/settings/InvoicesPanel";
 import { OrganizationPlanCard } from "@/components/settings/OrganizationPlanCard";
 import { toast } from "@/components/ui/Toast";
 
 interface SettingsPageProps {
-  tab: "workspace" | "usage" | "invoices" | "providers" | "ai-services" | "storage" | "team" | "developer";
+  tab: "workspace" | "usage" | "invoices" | "providers" | "ai-services" | "storage" | "team" | "developer" | "api-usage";
 }
 
 // Title + subtitle shown at the top of the right-hand content column, per tab.
@@ -41,7 +43,8 @@ const SETTINGS_PAGE_META: Record<SettingsPageProps["tab"], { title: string; subt
   "ai-services": { title: "AI Services", subtitle: "LLM, speech-to-text, text-to-speech & voices." },
   storage: { title: "Storage", subtitle: "Call-recording storage (AWS S3)." },
   team: { title: "Users & Roles", subtitle: "Workspace members and their access." },
-  developer: { title: "Developer", subtitle: "API keys and webhooks." }
+  developer: { title: "Developer", subtitle: "API keys and webhooks." },
+  "api-usage": { title: "API Usage", subtitle: "Request volume, success rate, and per-key rate limits." }
 };
 
 // Voice language code → display label, for the Voice Library filter chips.
@@ -116,6 +119,8 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
   const [pendingVoiceDelete, setPendingVoiceDelete] = useState<VoiceRecord | null>(null);
 
   // Voice Library filter tabs
+  // API Usage period — lifted here so the dropdown can live in the page header.
+  const [apiUsageRange, setApiUsageRange] = useState<ApiUsageRange>("24h");
   const [voiceTab, setVoiceTab] = useState<"sarvam" | "cartesia">("sarvam");
   const [voiceLangFilter, setVoiceLangFilter] = useState<string>("all");
   const [voiceModelFilter, setVoiceModelFilter] = useState<"all" | "bulbul:v2" | "bulbul:v3">("all");
@@ -294,10 +299,16 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
             ) : null}
             <NavLink to="/settings/storage" className={({ isActive }) => (isActive ? "settings-nav__item settings-nav__item--active" : "settings-nav__item")}><Database size={16} /><span>Storage</span></NavLink>
             <NavLink to="/settings/team" className={({ isActive }) => (isActive ? "settings-nav__item settings-nav__item--active" : "settings-nav__item")}><Users size={16} /><span>Users &amp; Roles</span></NavLink>
-            {canSeeDeveloper ? (
-              <NavLink to="/settings/developer" className={({ isActive }) => (isActive ? "settings-nav__item settings-nav__item--active" : "settings-nav__item")}><Code2 size={16} /><span>Developer</span></NavLink>
-            ) : null}
           </div>
+
+          {/* Developers — API keys, webhooks and usage analytics. */}
+          {canSeeDeveloper ? (
+            <div className="settings-nav__group">
+              <div className="settings-nav__label">Developers</div>
+              <NavLink to="/settings/developer" className={({ isActive }) => (isActive ? "settings-nav__item settings-nav__item--active" : "settings-nav__item")}><Code2 size={16} /><span>Developer</span></NavLink>
+              <NavLink to="/settings/api-usage" className={({ isActive }) => (isActive ? "settings-nav__item settings-nav__item--active" : "settings-nav__item")}><Gauge size={16} /><span>API Usage</span></NavLink>
+            </div>
+          ) : null}
         </aside>
 
         <div className="settings-content">
@@ -310,6 +321,19 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
               <Button variant="primary" onClick={() => setShowUserForm(true)}>
                 <Plus size={14} /> Add User
               </Button>
+            ) : null}
+            {tab === "api-usage" && canSeeDeveloper ? (
+              <label className="apiu__period">
+                <span>Period</span>
+                <Select
+                  value={apiUsageRange}
+                  onChange={(e) => setApiUsageRange(e.target.value as ApiUsageRange)}
+                >
+                  {API_USAGE_RANGE_OPTIONS.map((r) => (
+                    <option key={r.value} value={r.value}>{r.label}</option>
+                  ))}
+                </Select>
+              </label>
             ) : null}
           </div>
           <div className="settings-content__body">
@@ -357,6 +381,8 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
 
       {/* ─── Developer ─────────────────────────────────────────────── */}
       {tab === "developer" && canSeeDeveloper ? <DeveloperPanel /> : null}
+
+      {tab === "api-usage" && canSeeDeveloper ? <ApiUsagePanel range={apiUsageRange} /> : null}
 
       {/* ─── Providers ─────────────────────────────────────────────── */}
       {tab === "providers" && canSeeInfra ? (

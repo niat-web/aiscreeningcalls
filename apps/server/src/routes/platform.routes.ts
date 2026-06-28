@@ -769,6 +769,8 @@ function shapeConfig(config: {
   ratingsAutoRefreshEnabled: boolean;
   ratingsAutoRefreshIntervalMinutes: number;
   recordingsEnabled: boolean;
+  apiKeyDailyLimitDefault: number;
+  apiKeyMonthlyLimitDefault: number;
 }) {
   return {
     registrationEnabled: config.registrationEnabled,
@@ -777,7 +779,9 @@ function shapeConfig(config: {
     maintenanceMode: config.maintenanceMode,
     ratingsAutoRefreshEnabled: config.ratingsAutoRefreshEnabled,
     ratingsAutoRefreshIntervalMinutes: config.ratingsAutoRefreshIntervalMinutes,
-    recordingsEnabled: config.recordingsEnabled
+    recordingsEnabled: config.recordingsEnabled,
+    apiKeyDailyLimitDefault: config.apiKeyDailyLimitDefault,
+    apiKeyMonthlyLimitDefault: config.apiKeyMonthlyLimitDefault
   };
 }
 
@@ -808,6 +812,14 @@ platformRoutes.patch(
           RATINGS_INTERVAL_MIN,
           Math.min(RATINGS_INTERVAL_MAX, Math.round(raw))
         );
+      }
+    }
+
+    // Numeric: default API-key limits — whole number ≥ 1 (applies to all orgs).
+    for (const key of ["apiKeyDailyLimitDefault", "apiKeyMonthlyLimitDefault"] as const) {
+      if (body[key] !== undefined) {
+        const raw = Number(body[key]);
+        if (Number.isFinite(raw) && raw >= 1) data[key] = Math.round(raw);
       }
     }
 

@@ -145,6 +145,7 @@ export const router = createBrowserRouter([
       { path: "/settings/storage", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="storage" /></RoleGuard> },
       { path: "/settings/team", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="team" /></RoleGuard> },
       { path: "/settings/developer", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="developer" /></RoleGuard> },
+      { path: "/settings/api-usage", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="api-usage" /></RoleGuard> },
       { path: "/platform", element: <PlatformPage /> },
       { path: "/revenue-pricings", element: <RevenuePricingsPage /> },
       { path: "/platform/config", element: <PlatformConfigPage /> },

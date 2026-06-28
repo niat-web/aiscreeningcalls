@@ -111,7 +111,12 @@ const envSchema = z.object({
   // must be a member). Service accounts can't create files in "My Drive".
   // Defaults to the Veytrix ratings-exports Shared Drive; override via env if
   // you ever move it.
-  GOOGLE_SHEETS_SHARED_DRIVE_ID: z.string().default("0AB-aqhxZ51IjUk9PVA")
+  GOOGLE_SHEETS_SHARED_DRIVE_ID: z.string().default("0AB-aqhxZ51IjUk9PVA"),
+  // Default per-API-key rate limits (DB-enforced, IST calendar windows). A key
+  // with its own dailyLimit/monthlyLimit overrides these. Tune up/down per your
+  // tolerance; these are generous defaults sized for ATS/CRM integration usage.
+  API_KEY_DAILY_LIMIT: z.coerce.number().int().min(1).default(5000),
+  API_KEY_MONTHLY_LIMIT: z.coerce.number().int().min(1).default(100000)
 });
 
 export const env = envSchema.parse(process.env);

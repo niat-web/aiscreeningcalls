@@ -67,6 +67,12 @@ model PlatformConfig {
   // settings — acts as a platform-wide kill switch the super-admin controls.
   // When true, recording is still per-agent opt-in (Agent.recordingEnabled).
   recordingsEnabled                Boolean @default(false)
+  // ─── Default API-key rate limits (apply to ALL organizations) ────────────
+  // Super-admin governance: the daily / monthly request caps every org's API
+  // keys inherit, unless a specific key sets its own override. Enforced from
+  // ApiUsageDaily counters in auth.middleware. Seeded to the env defaults.
+  apiKeyDailyLimitDefault   Int @default(5000)
+  apiKeyMonthlyLimitDefault Int @default(100000)
   updatedAt              DateTime @updatedAt
 }
 
@@ -580,9 +586,35 @@ model ApiKey {
   keyHash        String
   lastUsedAt     DateTime?
   revokedAt      DateTime?
+  // Per-key rate limits. null = inherit the org/env default. Enforced from
+  // ApiUsageDaily counters (DB-only, no Redis) in auth.middleware.
+  dailyLimit     Int?
+  monthlyLimit   Int?
   createdAt      DateTime  @default(now())
 
   @@index([organizationId])
+}
+
+// Daily-aggregate usage counters per API key. ONE doc per (apiKeyId, date) — the
+// single source of truth for BOTH rate-limit enforcement (sum the current day /
+// month) and the Developer → API Usage dashboard (success/failed/429 over time).
+// Bounded (~31 docs/key/month) and updated with atomic $inc, so it is race-safe
+// across machines without Redis. `date` is an IST "YYYY-MM-DD" string so daily
+// buckets line up with the rest of the product's IST reporting.
+model ApiUsageDaily {
+  id             String   @id @default(uuid()) @map("_id")
+  organizationId String
+  apiKeyId       String
+  date           String   // IST "YYYY-MM-DD"
+  total          Int      @default(0)
+  success        Int      @default(0) // 2xx responses
+  failed         Int      @default(0) // 4xx/5xx (excluding 429)
+  rateLimited    Int      @default(0) // 429 responses
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([apiKeyId, date])
+  @@index([organizationId, date])
 }
 
 // Per-org third-party integration credential (Sidebar → Integrations). Today

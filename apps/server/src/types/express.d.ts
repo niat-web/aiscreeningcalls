@@ -10,6 +10,10 @@ declare global {
         tokenExp?: number;
         /** Cached user email — lets the audit logger avoid a per-request DB lookup. */
         email?: string;
+        /** True when the request authenticated with an API key (not a login session). */
+        viaApiKey?: boolean;
+        /** The ApiKey record id when viaApiKey is true. */
+        apiKeyId?: string;
       };
     }
   }

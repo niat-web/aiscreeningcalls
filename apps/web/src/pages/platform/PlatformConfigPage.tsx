@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
-import { ArrowLeft, ShieldCheck, UserPlus, Server, Code2, Wrench, Star, Mic } from "lucide-react";
+import { ArrowLeft, ShieldCheck, UserPlus, Server, Code2, Wrench, Star, Mic, Gauge } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
@@ -11,7 +11,7 @@ import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { usePlatformConfig, useUpdatePlatformConfig, type PlatformConfig } from "@/hooks/usePlatform";
 
 type BooleanConfigKey = {
-  [K in keyof PlatformConfig]: PlatformConfig[K] extends boolean ? K : never;
+  [K in keyof PlatformConfig]-?: PlatformConfig[K] extends boolean ? K : never;
 }[keyof PlatformConfig];
 
 interface ConfigItem {
@@ -83,6 +83,17 @@ export default function PlatformConfigPage() {
     }
   }, [config?.ratingsAutoRefreshIntervalMinutes]);
 
+  // Default API-key rate limits (applied to every org's keys unless a key
+  // overrides). Kept as local inputs so typing doesn't fire a save per keystroke.
+  const [dailyLimitInput, setDailyLimitInput] = useState<string>("");
+  const [monthlyLimitInput, setMonthlyLimitInput] = useState<string>("");
+  useEffect(() => {
+    if (config?.apiKeyDailyLimitDefault != null) setDailyLimitInput(String(config.apiKeyDailyLimitDefault));
+  }, [config?.apiKeyDailyLimitDefault]);
+  useEffect(() => {
+    if (config?.apiKeyMonthlyLimitDefault != null) setMonthlyLimitInput(String(config.apiKeyMonthlyLimitDefault));
+  }, [config?.apiKeyMonthlyLimitDefault]);
+
   // Guard: super-admins only.
   if (!userLoading && currentUser && !currentUser.isPlatformAdmin) {
     return <Navigate to="/dashboard" replace />;
@@ -118,10 +129,38 @@ export default function PlatformConfigPage() {
     );
   }
 
+  function handleLimitsSave() {
+    const daily = Number(dailyLimitInput);
+    const monthly = Number(monthlyLimitInput);
+    if (!Number.isFinite(daily) || !Number.isInteger(daily) || daily < 1) {
+      toast.error("Daily limit must be a whole number of at least 1.");
+      return;
+    }
+    if (!Number.isFinite(monthly) || !Number.isInteger(monthly) || monthly < 1) {
+      toast.error("Monthly limit must be a whole number of at least 1.");
+      return;
+    }
+    if (monthly < daily) {
+      toast.error("Monthly limit should be greater than or equal to the daily limit.");
+      return;
+    }
+    updateConfig.mutate(
+      { apiKeyDailyLimitDefault: daily, apiKeyMonthlyLimitDefault: monthly },
+      {
+        onSuccess: () => toast.success("Default API rate limits updated for all organizations."),
+        onError: () => toast.error("Failed to update API rate limits.")
+      }
+    );
+  }
+
   const ratingsEnabled = Boolean(config?.ratingsAutoRefreshEnabled);
   const intervalDirty =
     config?.ratingsAutoRefreshIntervalMinutes != null &&
     intervalInput !== String(config.ratingsAutoRefreshIntervalMinutes);
+  const limitsDirty =
+    config != null &&
+    (dailyLimitInput !== String(config.apiKeyDailyLimitDefault ?? "") ||
+      monthlyLimitInput !== String(config.apiKeyMonthlyLimitDefault ?? ""));
 
   return (
     <div className="page-stack page-compact plat-config-page">
@@ -190,6 +229,51 @@ export default function PlatformConfigPage() {
                 variant="primary"
                 onClick={handleIntervalSave}
                 disabled={!intervalDirty || updateConfig.isPending}
+              >
+                {updateConfig.isPending ? "Saving…" : "Save"}
+              </Button>
+            </div>
+          </Card>
+
+          {/* Default API-key rate limits — apply to EVERY organization unless a
+              specific key sets its own override (Settings → API Usage). */}
+          <Card className="form-card plat-config-row">
+            <div className="plat-config-row__icon">
+              <Gauge size={18} />
+            </div>
+            <div className="plat-config-row__text">
+              <h3>Default API rate limits</h3>
+              <p>
+                The daily and monthly request caps every organization&rsquo;s API keys inherit. A
+                specific key can still be given its own override in <strong>Settings → API Usage</strong>;
+                this is the default applied to all keys that don&rsquo;t. Currently{" "}
+                <strong>{(config.apiKeyDailyLimitDefault ?? 0).toLocaleString("en-IN")}/day</strong> ·{" "}
+                <strong>{(config.apiKeyMonthlyLimitDefault ?? 0).toLocaleString("en-IN")}/month</strong>.
+              </p>
+            </div>
+            <div className="plat-config-control plat-config-control--stack">
+              <label className="plat-limit-field">
+                <span>Daily</span>
+                <Input
+                  value={dailyLimitInput}
+                  onChange={(e) => setDailyLimitInput(e.target.value)}
+                  style={{ width: 110, textAlign: "right" }}
+                  aria-label="Default daily API-key limit"
+                />
+              </label>
+              <label className="plat-limit-field">
+                <span>Monthly</span>
+                <Input
+                  value={monthlyLimitInput}
+                  onChange={(e) => setMonthlyLimitInput(e.target.value)}
+                  style={{ width: 110, textAlign: "right" }}
+                  aria-label="Default monthly API-key limit"
+                />
+              </label>
+              <Button
+                variant="primary"
+                onClick={handleLimitsSave}
+                disabled={!limitsDirty || updateConfig.isPending}
               >
                 {updateConfig.isPending ? "Saving…" : "Save"}
               </Button>

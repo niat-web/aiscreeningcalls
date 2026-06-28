@@ -7,6 +7,8 @@ export interface PlatformConfigShape {
   maintenanceMode: boolean;
   ratingsAutoRefreshEnabled: boolean;
   ratingsAutoRefreshIntervalMinutes: number;
+  apiKeyDailyLimitDefault: number;
+  apiKeyMonthlyLimitDefault: number;
 }
 
 // The platform config is a single row that changes rarely (only when a
