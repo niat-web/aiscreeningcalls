@@ -1544,6 +1544,40 @@ curl -X POST https://nxtwave-screening.fly.dev/api/batches \\
         you can spot unused or stale keys.
       </p>
 
+      <h2 id="endpoints">Endpoints reference</h2>
+      <p>
+        The table above shows the <strong>prefixes</strong> a key may reach. Below are the exact
+        endpoints to call — note that <strong>dashboard</strong> and <strong>analytics</strong> data live
+        under a <code>/overview</code> sub-path, so <code>GET /api/dashboard</code> on its own returns
+        404. Replace <code>{`{callId}`}</code> with a real id.
+      </p>
+      <div className="docs2__table-wrap">
+        <table className="docs2__table">
+          <thead><tr><th>Method</th><th>Endpoint</th><th>Returns</th></tr></thead>
+          <tbody>
+            <tr><td><code>GET</code></td><td><code>/api/agents</code></td><td>List of agents</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/calls</code></td><td>List of calls</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/calls/{`{callId}`}</code></td><td>One call (detail)</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/calls/{`{callId}`}/transcript</code></td><td>Call transcript</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/ratings</code></td><td>List of ratings</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/ratings/stats</code></td><td>Rating stats</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/dashboard/overview</code></td><td>Dashboard metrics</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/dashboard/call-volume</code></td><td>Call-volume chart data</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/dashboard/status-breakdown</code></td><td>Call status breakdown</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/dashboard/recent-calls</code></td><td>Most recent calls</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/analytics/overview</code></td><td>Analytics summary</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/numbers</code></td><td>Phone numbers</td></tr>
+            <tr><td><code>POST</code></td><td><code>/api/batches</code></td><td>Trigger a batch of calls</td></tr>
+            <tr><td><code>POST</code></td><td><code>/api/campaigns</code></td><td>Create a campaign</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <Note type="tip">
+        <code>/api/agents</code>, <code>/api/calls</code> and <code>/api/ratings</code> respond at the
+        base path, but <code>dashboard</code> and <code>analytics</code> need the <code>/overview</code>
+        sub-path. A <code>Cannot GET</code> response means the path is wrong, not the key.
+      </Note>
+
       <h2 id="rate-limits">Rate limits &amp; quotas</h2>
       <p>
         Every API key is rate-limited so one integration can&rsquo;t overload the platform. Limits are
