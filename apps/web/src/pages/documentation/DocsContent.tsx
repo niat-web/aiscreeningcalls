@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { Bot, IndianRupee, Rocket, Webhook } from "lucide-react";
+import {
+  Bot, IndianRupee, Rocket, Webhook,
+  KeyRound, Server, ShieldCheck, CheckCircle2, Phone, Laptop, ArrowRight
+} from "lucide-react";
 
 // ── Small presentational helpers (styled by the docs2 CSS) ──────────────────
 function Lead({ children }: { children: ReactNode }) {
@@ -34,6 +37,88 @@ function DocCard({ to, icon, title, children }: { to: string; icon: ReactNode; t
       <span className="docs2__card-title">{title}</span>
       <span className="docs2__card-desc">{children}</span>
     </Link>
+  );
+}
+
+// ── Animated explainer visuals (CSS-driven; respect prefers-reduced-motion) ──
+
+/**
+ * API key request/response animation: your app sends a request carrying the key
+ * as a Bearer token; Veytrix verifies it and streams data back. The two packets
+ * loop continuously so new users can "see" the round trip.
+ */
+function ApiKeyFlowVisual() {
+  return (
+    <div className="vfx" role="img" aria-label="Your app sends a request with the API key as a Bearer token; Veytrix verifies it and returns JSON data.">
+      <div className="vfx__node vfx__node--app">
+        <span className="vfx__node-icon"><Laptop size={20} /></span>
+        <span className="vfx__node-label">Your App</span>
+        <span className="vfx__node-sub">ATS · CRM · script</span>
+      </div>
+
+      <div className="vfx__track">
+        <span className="vfx__wire" />
+        <span className="vfx__packet vfx__packet--req">
+          <KeyRound size={13} /> Bearer key
+        </span>
+        <span className="vfx__packet vfx__packet--res">
+          <CheckCircle2 size={13} /> 200 · JSON
+        </span>
+      </div>
+
+      <div className="vfx__node vfx__node--api">
+        <span className="vfx__node-icon vfx__node-icon--pulse"><Server size={20} /></span>
+        <span className="vfx__node-label">Veytrix API</span>
+        <span className="vfx__node-sub">verifies key → responds</span>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Webhook push animation: the moment a call ends, Veytrix fires a signed event
+ * to your endpoint, which verifies the signature and acknowledges with 2xx.
+ */
+function WebhookFlowVisual() {
+  return (
+    <div className="vfx" role="img" aria-label="When a call ends, Veytrix sends a signed event to your endpoint, which verifies the signature and replies 200.">
+      <div className="vfx__node vfx__node--api">
+        <span className="vfx__node-icon vfx__node-icon--pulse"><Phone size={20} /></span>
+        <span className="vfx__node-label">Veytrix</span>
+        <span className="vfx__node-sub">call ends / rating ready</span>
+      </div>
+
+      <div className="vfx__track">
+        <span className="vfx__wire" />
+        <span className="vfx__packet vfx__packet--req vfx__packet--event">
+          <ShieldCheck size={13} /> POST · signed
+        </span>
+        <span className="vfx__packet vfx__packet--res vfx__packet--ack">
+          <CheckCircle2 size={13} /> 200 OK
+        </span>
+      </div>
+
+      <div className="vfx__node vfx__node--app">
+        <span className="vfx__node-icon vfx__node-icon--pulse-soft"><Server size={20} /></span>
+        <span className="vfx__node-label">Your endpoint</span>
+        <span className="vfx__node-sub">verify → handle → 2xx</span>
+      </div>
+    </div>
+  );
+}
+
+/** Small ordered step-strip used under the flow visuals. */
+function FlowSteps({ steps }: { steps: string[] }) {
+  return (
+    <div className="vfx-steps">
+      {steps.map((s, i) => (
+        <div key={i} className="vfx-step">
+          <span className="vfx-step__num">{i + 1}</span>
+          <span className="vfx-step__text">{s}</span>
+          {i < steps.length - 1 && <ArrowRight size={14} className="vfx-step__arrow" />}
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -1385,6 +1470,18 @@ export function DocsApiKeys() {
         API keys authenticate programmatic access to your Veytrix workspace. Use them when your ATS,
         CRM, admin panel, or automation service needs to call backend APIs securely.
       </Lead>
+
+      {/* Visual: how an API key works in real time (non-technical overview) */}
+      <h2>How it works</h2>
+      <ApiKeyFlowVisual />
+      <FlowSteps
+        steps={[
+          "Your app makes a request and attaches the API key as a Bearer token",
+          "Veytrix checks the key is valid and belongs to your workspace",
+          "If valid, Veytrix runs the action and returns JSON; if not, it returns 401"
+        ]}
+      />
+
       <p>API keys are managed under <strong>Settings → Developer → API keys</strong>.</p>
 
       {/* ── API keys ─────────────────────────────────────────────────────── */}
@@ -1432,6 +1529,17 @@ export function DocsWebhooks() {
         finishes or a rating is ready, Veytrix sends an HTTP <code>POST</code> with a JSON body to the
         endpoint you register.
       </p>
+
+      {/* Visual: how a webhook fires in real time (non-technical overview) */}
+      <h2>How it works</h2>
+      <WebhookFlowVisual />
+      <FlowSteps
+        steps={[
+          "An event happens in Veytrix (a call ends or a rating is ready)",
+          "Veytrix POSTs the event to your URL with a signature header",
+          "Your endpoint verifies the signature, then replies 2xx to acknowledge"
+        ]}
+      />
 
       <h3>Events</h3>
       <div className="docs2__table-wrap">
