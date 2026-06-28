@@ -604,9 +604,14 @@ batchRoutes.post(
       data: { status: "active", finalRetryDone: false }
     });
 
-    // Re-queue all calls that were skipped while this batch was paused.
+    // Re-queue calls that were skipped while paused (status "paused") AND any
+    // that are stuck in "queued" with no live dial job behind them — this latter
+    // case happens when a Redis/worker blip drops the Bull job while the DB row
+    // stays "queued", orphaning it (Resume would otherwise skip these forever).
+    // enqueueCallJobsBulk is idempotent on the deterministic jobId, so a row that
+    // somehow still has a live job is simply re-added safely.
     const skipped = await prisma.call.findMany({
-      where: { batchId, status: "paused" }
+      where: { batchId, status: { in: ["paused", "queued"] } }
     });
     const resumable = skipped.filter((c) => c.targetPhone && (c.agentId ?? batch.agentId));
     if (resumable.length > 0) {

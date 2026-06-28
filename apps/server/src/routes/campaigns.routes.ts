@@ -418,8 +418,11 @@ campaignRoutes.post(
       campaign.timezone
     );
 
+    // Re-queue paused calls AND any orphaned "queued" rows (queued in the DB but
+    // with no live Bull job — happens after a Redis/worker blip), so Resume
+    // self-heals stranded calls instead of skipping them. Idempotent on jobId.
     const skipped = await prisma.call.findMany({
-      where: { campaignId, status: "paused" }
+      where: { campaignId, status: { in: ["paused", "queued"] } }
     });
     const resumable = skipped.filter((c) => c.targetPhone && (c.agentId ?? campaign.agentId));
     if (resumable.length > 0) {
