@@ -1,5 +1,6 @@
-import { useMemo } from "react";
+import { useMemo, useState, useEffect, useRef, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
+import { Info } from "lucide-react";
 import { Toggle } from "@/components/ui/Toggle";
 import { Input } from "@/components/ui/Input";
 import { Combobox } from "@/components/ui/Combobox";
@@ -11,6 +12,59 @@ import type { AgentRecord } from "@/types";
 interface ToolsTabViewProps {
   agent: AgentRecord;
   onAgentChange: (changes: Partial<AgentRecord>) => void;
+}
+
+/**
+ * Small info icon that reveals help text on hover AND on click (click keeps it
+ * open until you click outside / press Escape — useful on touch). Keeps section
+ * headers clean instead of always showing long descriptions.
+ */
+function InfoTip({ label = "More info", children }: { label?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function onDoc(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <span
+      className="infotip"
+      ref={ref}
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+    >
+      <button
+        type="button"
+        className="infotip__btn"
+        aria-label={label}
+        aria-expanded={open}
+        onClick={(e) => {
+          e.preventDefault();
+          setOpen((v) => !v);
+        }}
+      >
+        <Info size={14} />
+      </button>
+      {open && (
+        <span className="infotip__pop" role="tooltip">
+          {children}
+        </span>
+      )}
+    </span>
+  );
 }
 
 export default function ToolsTabView({ agent, onAgentChange }: ToolsTabViewProps) {
@@ -33,7 +87,18 @@ export default function ToolsTabView({ agent, onAgentChange }: ToolsTabViewProps
 
   return (
     <div className="tab-stack">
-      <SectionCard title="Google Calendar">
+      <SectionCard
+        title={
+          <span className="section-title-with-info">
+            Google Calendar
+            <InfoTip label="How Google Calendar scheduling works">
+              When on, ~30 seconds after a call is rated the agent creates a Google Calendar event with
+              a Google Meet link on the host's calendar and invites the candidate — using the date and
+              time the candidate confirmed during the call.
+            </InfoTip>
+          </span>
+        }
+      >
         <div className="inline-control">
           <span>Auto-create a calendar event after the call is rated</span>
           <Toggle
@@ -42,11 +107,6 @@ export default function ToolsTabView({ agent, onAgentChange }: ToolsTabViewProps
             ariaLabel="Enable Google Calendar scheduling"
           />
         </div>
-        <p className="helper-text">
-          When on, ~30 seconds after a call is rated the agent creates a Google Calendar event with a
-          Google Meet link on the host's calendar and invites the candidate — using the date and time
-          the candidate confirmed during the call.
-        </p>
 
         {agent.calendarEnabled && (
           <>

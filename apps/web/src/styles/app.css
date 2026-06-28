@@ -13930,3 +13930,65 @@ body:has(.lp) {
   .vfx__packet--req { left: 30%; opacity: 1; }
   .vfx__packet--res { right: 30%; opacity: 1; top: calc(50% + 16px); }
 }
+
+/* ── Info-tip: icon button + hover/click popover ───────────────────────── */
+.section-title-with-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.infotip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.infotip__btn {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted, #94a3b8);
+  cursor: pointer;
+  transition: color 120ms ease, background 120ms ease;
+}
+.infotip__btn:hover,
+.infotip__btn[aria-expanded="true"] {
+  color: var(--blue, #3b82f6);
+  background: var(--blue-soft, #eff6ff);
+}
+.infotip__pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 50;
+  width: max-content;
+  max-width: 340px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #0f172a;
+  color: #e2e8f0;
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.5;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.25);
+  animation: infotipIn 120ms ease;
+}
+.infotip__pop::before {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  left: 8px;
+  border: 6px solid transparent;
+  border-bottom-color: #0f172a;
+}
+@keyframes infotipIn {
+  from { opacity: 0; transform: translateY(-3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (max-width: 480px) {
+  .infotip__pop { max-width: 240px; }
+}
