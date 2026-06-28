@@ -20,7 +20,12 @@ import {
   Building2,
   ChevronDown,
   Calendar,
+  CalendarClock,
   Clock,
+  Code2,
+  BookOpen,
+  MessageCircle,
+  Languages,
   Users,
   ShieldCheck
 } from "lucide-react";
@@ -425,6 +430,36 @@ const features = [
     icon: WorkflowIcon,
     title: "Campaigns and batches",
     desc: "Reusable campaigns with retry rules and call windows, or one-off CSV uploads. Pause, resume, and monitor in real time."
+  },
+  {
+    icon: Calendar,
+    title: "Auto-schedule interviews",
+    desc: "When a candidate confirms a time, the agent creates a Google Calendar event with a Meet link on your recruiter's calendar and invites the candidate — no manual booking."
+  },
+  {
+    icon: CalendarClock,
+    title: "Automatic call-backs",
+    desc: "If a candidate says “call me tomorrow at 12” or “after 20 minutes”, the agent understands it and dials them back automatically at that exact time."
+  },
+  {
+    icon: Languages,
+    title: "Multilingual, Indian-first",
+    desc: "Natural conversations in English, Hindi, Telugu, Tamil and more — powered by Sarvam STT and Cartesia TTS tuned for Indian accents."
+  },
+  {
+    icon: BookOpen,
+    title: "Knowledge-base answers",
+    desc: "Attach your docs and the agent answers candidate questions accurately from them — about the role, the company, fees, or next steps — instead of guessing."
+  },
+  {
+    icon: MessageCircle,
+    title: "WhatsApp follow-ups",
+    desc: "Send approved WhatsApp template messages for reminders and confirmations from the same CSV — reach candidates beyond the voice call."
+  },
+  {
+    icon: Code2,
+    title: "Developer API & webhooks",
+    desc: "Trigger calls and pull results from your ATS or CRM with a Bearer API key, and receive signed webhooks the moment a call ends or a rating is ready."
   }
 ];
 
