@@ -14122,3 +14122,6 @@ body:has(.lp) {
 .plat-limit-field > span { font-size: 12px; color: var(--text-muted, #64748b); }
 
 .apiu__lock-hint { color: var(--text-muted, #cbd5e1); font-size: 13px; cursor: default; }
+
+/* Developer panel: section header action button pushed to the right */
+.dev-section__head-action { margin-left: auto; flex: none; align-self: flex-start; }

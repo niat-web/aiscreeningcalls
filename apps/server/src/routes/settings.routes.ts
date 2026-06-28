@@ -904,8 +904,15 @@ settingsRoutes.get(
     }
 
     for (const doc of rangeDocs) {
-      const b = byBucket.get(bucketOf(doc.date));
-      if (!b) continue;
+      const key = bucketOf(doc.date);
+      // Add the bucket if it wasn't seeded (e.g. a partial month at the edge of
+      // the year window) so no usage is ever silently dropped from the chart or
+      // the totals below.
+      let b = byBucket.get(key);
+      if (!b) {
+        b = blank();
+        byBucket.set(key, b);
+      }
       b.total += doc.total;
       b.success += doc.success;
       b.failed += doc.failed;

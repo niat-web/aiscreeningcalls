@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
+import { Modal } from "@/components/ui/Modal";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import {
   WEBHOOK_EVENT_OPTIONS,
@@ -40,6 +41,7 @@ export function DeveloperPanel() {
   const toggleWebhook = useToggleWebhook();
   const deleteWebhook = useDeleteWebhook();
 
+  const [createKeyOpen, setCreateKeyOpen] = useState(false);
   const [newKeyName, setNewKeyName] = useState("");
   const [freshKey, setFreshKey] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -47,6 +49,7 @@ export function DeveloperPanel() {
   const [editingKeyId, setEditingKeyId] = useState<string | null>(null);
   const [editingKeyName, setEditingKeyName] = useState("");
 
+  const [hookModalOpen, setHookModalOpen] = useState(false);
   const [hookUrl, setHookUrl] = useState("");
   const [hookEvents, setHookEvents] = useState<string[]>([]);
   const [editingHookId, setEditingHookId] = useState<string | null>(null);
@@ -59,6 +62,7 @@ export function DeveloperPanel() {
     }
     createApiKey.mutate(newKeyName.trim(), {
       onSuccess: (data) => {
+        setCreateKeyOpen(false);
         setFreshKey(data.key);
         setNewKeyName("");
         setCopied(false);
@@ -117,10 +121,21 @@ export function DeveloperPanel() {
     setHookEvents([]);
   }
 
+  function openAddHook() {
+    resetHookForm();
+    setHookModalOpen(true);
+  }
+
+  function closeHookModal() {
+    resetHookForm();
+    setHookModalOpen(false);
+  }
+
   function startEditHook(hook: WebhookRecord) {
     setEditingHookId(hook.id);
     setHookUrl(hook.url);
     setHookEvents([...hook.events]);
+    setHookModalOpen(true);
   }
 
   function handleSaveWebhook() {
@@ -136,7 +151,7 @@ export function DeveloperPanel() {
       updateWebhook.mutate(
         { hookId: editingHookId, url: hookUrl.trim(), events: hookEvents },
         {
-          onSuccess: () => resetHookForm(),
+          onSuccess: () => closeHookModal(),
           onError: () => toast.error("Failed to update webhook.")
         }
       );
@@ -144,7 +159,7 @@ export function DeveloperPanel() {
       createWebhook.mutate(
         { url: hookUrl.trim(), events: hookEvents },
         {
-          onSuccess: () => resetHookForm(),
+          onSuccess: () => closeHookModal(),
           onError: () => toast.error("Failed to create webhook.")
         }
       );
@@ -165,34 +180,18 @@ export function DeveloperPanel() {
               Programmatic access to your workspace. A key is shown once at creation — store it securely.
             </p>
           </div>
-        </div>
-
-        <div className="dev-create-row">
-          <Input
-            placeholder="Key name (e.g. ATS integration)"
-            value={newKeyName}
-            onChange={(e) => setNewKeyName(e.target.value)}
-          />
-          <Button variant="primary" onClick={handleCreateKey} disabled={createApiKey.isPending}>
+          <Button
+            variant="primary"
+            className="dev-section__head-action"
+            onClick={() => {
+              setNewKeyName("");
+              setCreateKeyOpen(true);
+            }}
+          >
             <Plus size={14} />
-            <span>{createApiKey.isPending ? "Creating..." : "Create key"}</span>
+            <span>Create key</span>
           </Button>
         </div>
-
-        {freshKey ? (
-          <div className="dev-fresh-key">
-            <div className="dev-fresh-key__label">
-              New key — copy it now, it won't be shown again
-            </div>
-            <div className="dev-fresh-key__row">
-              <code>{freshKey}</code>
-              <button type="button" className="dev-fresh-key__copy" onClick={handleCopyKey}>
-                {copied ? <Check size={14} /> : <Copy size={14} />}
-                <span>{copied ? "Copied" : "Copy"}</span>
-              </button>
-            </div>
-          </div>
-        ) : null}
 
         {apiKeys.isLoading ? (
           <p className="dev-muted">Loading keys…</p>
@@ -289,43 +288,10 @@ export function DeveloperPanel() {
               Register endpoints to receive event notifications. Each request is signed with the webhook secret.
             </p>
           </div>
-        </div>
-
-        <div className="dev-webhook-create">
-          <Input
-            placeholder="https://your-app.com/webhooks/ai-callagent"
-            value={hookUrl}
-            onChange={(e) => setHookUrl(e.target.value)}
-          />
-          <div className="dev-event-picker">
-            {WEBHOOK_EVENT_OPTIONS.map((opt) => (
-              <button
-                type="button"
-                key={opt.value}
-                className="dev-event-chip"
-                data-on={hookEvents.includes(opt.value)}
-                onClick={() => toggleEvent(opt.value)}
-              >
-                {hookEvents.includes(opt.value) ? <Check size={12} /> : null}
-                <span>{opt.label}</span>
-              </button>
-            ))}
-          </div>
-          <div className="actions-inline actions-inline--end">
-            {editingHookId ? (
-              <Button onClick={resetHookForm}>Cancel</Button>
-            ) : null}
-            <Button variant="primary" onClick={handleSaveWebhook} disabled={savingHook}>
-              <Plus size={14} />
-              <span>
-                {savingHook
-                  ? "Saving..."
-                  : editingHookId
-                  ? "Update webhook"
-                  : "Add webhook"}
-              </span>
-            </Button>
-          </div>
+          <Button variant="primary" className="dev-section__head-action" onClick={openAddHook}>
+            <Plus size={14} />
+            <span>Add webhook</span>
+          </Button>
         </div>
 
         {webhooks.isLoading ? (
@@ -422,6 +388,106 @@ export function DeveloperPanel() {
         }}
         onCancel={() => setHookToDelete(null)}
       />
+
+      {/* ─── Create API key modal ──────────────────────────────────── */}
+      <Modal
+        open={createKeyOpen}
+        onClose={() => setCreateKeyOpen(false)}
+        title="Create API key"
+        subtitle="Give this key a name so you can recognize it later."
+        width={460}
+        footer={
+          <>
+            <Button onClick={() => setCreateKeyOpen(false)}>Cancel</Button>
+            <Button variant="primary" onClick={handleCreateKey} disabled={createApiKey.isPending}>
+              <Plus size={14} />
+              <span>{createApiKey.isPending ? "Creating…" : "Create key"}</span>
+            </Button>
+          </>
+        }
+      >
+        <label className="field">
+          <span>Key name</span>
+          <Input
+            autoFocus
+            placeholder="e.g. ATS integration"
+            value={newKeyName}
+            onChange={(e) => setNewKeyName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") handleCreateKey();
+            }}
+          />
+        </label>
+      </Modal>
+
+      {/* ─── Fresh-key reveal modal (shown once) ───────────────────── */}
+      <Modal
+        open={Boolean(freshKey)}
+        onClose={() => setFreshKey(null)}
+        title="API key created"
+        subtitle="Copy it now — for security it will never be shown again."
+        width={560}
+        footer={<Button variant="primary" onClick={() => setFreshKey(null)}>Done</Button>}
+      >
+        <div className="dev-fresh-key">
+          <div className="dev-fresh-key__label">Your new API key</div>
+          <div className="dev-fresh-key__row">
+            <code>{freshKey}</code>
+            <button type="button" className="dev-fresh-key__copy" onClick={handleCopyKey}>
+              {copied ? <Check size={14} /> : <Copy size={14} />}
+              <span>{copied ? "Copied" : "Copy"}</span>
+            </button>
+          </div>
+        </div>
+        <p className="dev-muted" style={{ marginTop: 10 }}>
+          Store it in a secret manager or environment variable. If you lose it, delete this key and
+          create a new one.
+        </p>
+      </Modal>
+
+      {/* ─── Add / edit webhook modal ──────────────────────────────── */}
+      <Modal
+        open={hookModalOpen}
+        onClose={closeHookModal}
+        title={editingHookId ? "Edit webhook" : "Add webhook"}
+        subtitle="We'll POST a signed JSON payload to this URL when the selected events happen."
+        width={520}
+        footer={
+          <>
+            <Button onClick={closeHookModal}>Cancel</Button>
+            <Button variant="primary" onClick={handleSaveWebhook} disabled={savingHook}>
+              <Plus size={14} />
+              <span>{savingHook ? "Saving…" : editingHookId ? "Update webhook" : "Add webhook"}</span>
+            </Button>
+          </>
+        }
+      >
+        <label className="field">
+          <span>Endpoint URL</span>
+          <Input
+            placeholder="https://your-app.com/webhooks/ai-callagent"
+            value={hookUrl}
+            onChange={(e) => setHookUrl(e.target.value)}
+          />
+        </label>
+        <div className="field">
+          <span>Events</span>
+          <div className="dev-event-picker">
+            {WEBHOOK_EVENT_OPTIONS.map((opt) => (
+              <button
+                type="button"
+                key={opt.value}
+                className="dev-event-chip"
+                data-on={hookEvents.includes(opt.value)}
+                onClick={() => toggleEvent(opt.value)}
+              >
+                {hookEvents.includes(opt.value) ? <Check size={12} /> : null}
+                <span>{opt.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

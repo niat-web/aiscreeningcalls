@@ -1544,6 +1544,55 @@ curl -X POST https://nxtwave-screening.fly.dev/api/batches \\
         you can spot unused or stale keys.
       </p>
 
+      <h2 id="rate-limits">Rate limits &amp; quotas</h2>
+      <p>
+        Every API key is rate-limited so one integration can&rsquo;t overload the platform. Limits are
+        counted per key over <strong>IST calendar windows</strong> — a daily cap and a monthly cap.
+      </p>
+      <div className="docs2__table-wrap">
+        <table className="docs2__table">
+          <thead><tr><th>Window</th><th>Default</th><th>Resets</th></tr></thead>
+          <tbody>
+            <tr><td>Daily</td><td>5,000 requests</td><td>Midnight IST</td></tr>
+            <tr><td>Monthly</td><td>1,00,000 requests</td><td>1st of the month, IST</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        When a key goes over either cap, requests get <strong><code>429 Too Many Requests</code></strong>
+        until the window resets. Every response also carries standard headers so your client can
+        self-throttle:
+      </p>
+      <Code>{`X-RateLimit-Limit:     5000        # the daily cap
+X-RateLimit-Remaining: 4987        # requests left today
+X-RateLimit-Reset:     1751221800  # epoch seconds until the daily reset
+Retry-After:           1820        # (on a 429) seconds to wait`}</Code>
+      <Note type="tip">
+        Build for <code>429</code>: on a 429, read <code>Retry-After</code> and pause that long before
+        retrying. Spread large jobs out instead of bursting thousands of calls at once.
+      </Note>
+      <p>
+        Limits are set by your <strong>platform administrator</strong> and apply to every workspace. A
+        specific key can be given a higher or lower override. Organization admins can&rsquo;t change
+        limits — they&rsquo;re governance controls — but can always <strong>view</strong> current usage
+        and remaining quota.
+      </p>
+
+      <h2 id="api-usage">Monitor usage</h2>
+      <p>
+        Open <strong>Settings → Developers → API Usage</strong> to see how your keys are being used over
+        a chosen period (today, last 24 hours, 7 / 30 days, or 12 months):
+      </p>
+      <ul>
+        <li><strong>Requests over time</strong> — a bar chart of successful, failed and rate-limited (429) requests.</li>
+        <li><strong>Per-key table</strong> — today&rsquo;s and this month&rsquo;s usage vs the limit, success rate, and 429 count for each key.</li>
+      </ul>
+      <p>
+        Outcomes are categorized by HTTP status: <strong>2xx = success</strong>, <strong>4xx/5xx =
+        failed</strong>, and <strong>429 = rate-limited</strong>. Use this to confirm an integration is
+        healthy and to spot keys that are nearing their cap.
+      </p>
+
       <Note type="warn">
         Treat keys like passwords. Never commit them to git or expose them in frontend code. If a key
         leaks, revoke it from <strong>Settings → Developer</strong> and create a new one. Revocation is
