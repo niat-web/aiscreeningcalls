@@ -55,13 +55,19 @@ async function authenticateApiKey(req: Request, res: Response, next: NextFunctio
 
   let key;
   try {
+    // Look up by hash only, then check revocation in code. We deliberately do
+    // NOT filter `revokedAt: null` in the query: a freshly-created key has NO
+    // revokedAt field in MongoDB (Prisma omits unset optional fields), and a
+    // `null` filter doesn't reliably match a missing field — which would reject
+    // every valid key.
     key = await prisma.apiKey.findFirst({
-      where: { keyHash, revokedAt: null },
+      where: { keyHash },
       select: {
         id: true,
         organizationId: true,
         name: true,
         lastUsedAt: true,
+        revokedAt: true,
         dailyLimit: true,
         monthlyLimit: true
       }
@@ -71,7 +77,7 @@ async function authenticateApiKey(req: Request, res: Response, next: NextFunctio
     return;
   }
 
-  if (!key) {
+  if (!key || key.revokedAt) {
     res.status(401).json({ message: "Invalid or revoked API key." });
     return;
   }
