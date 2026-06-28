@@ -516,6 +516,18 @@ const FAQS = [
   {
     q: "Can I run many calls at once?",
     a: "Yes. Upload a CSV and launch a campaign or batch — calls run in parallel through a worker queue, and concurrency scales with your plan."
+  },
+  {
+    q: "Can I integrate Veytrix with my ATS or CRM?",
+    a: "Yes. Use an API key to trigger calls and pull transcripts, summaries and ratings from your own systems, and register webhooks to be notified the instant a call ends or a rating is ready — so candidate outcomes flow straight into your ATS or CRM."
+  },
+  {
+    q: "Can it book interviews automatically?",
+    a: "Yes. When a candidate confirms a date and time during the call, the agent creates a Google Calendar event with a Google Meet link on your recruiter's calendar and invites the candidate — no manual scheduling."
+  },
+  {
+    q: "What if a candidate asks to be called back later?",
+    a: "The agent understands natural requests like “call me tomorrow at 12” or “after 20 minutes,” schedules it automatically, and dials the candidate back at that exact time."
   }
 ];
 
