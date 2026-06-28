@@ -90,7 +90,7 @@ export default function ToolsTabView({ agent, onAgentChange }: ToolsTabViewProps
             </label>
 
             <label className="field">
-              <span>Host email (calendar owner)</span>
+              <span>Host email (whose calendar the event lands on)</span>
               <Input
                 value={agent.calendarHostEmail}
                 placeholder="recruiter@nxtwave.in"
@@ -98,8 +98,12 @@ export default function ToolsTabView({ agent, onAgentChange }: ToolsTabViewProps
               />
             </label>
             <p className="helper-text">
-              The event is created on this person's calendar. It must be a user in your Google
-              Workspace domain (e.g. @nxtwave.in / @nxtwave.co.in). Candidates can be any email.
+              The interview event is created on <strong>this person's Google Calendar</strong>, and they
+              become the meeting organizer (the candidate is invited with a Meet link). It must be a real
+              user in your Google Workspace domain (e.g. @nxtwave.in / @nxtwave.co.in); candidates can be
+              any email. Set a <strong>different host email per agent</strong> to book onto different
+              recruiters' calendars — one connected service account covers them all. Leave blank and no
+              event is created.
             </p>
 
             <label className="field">

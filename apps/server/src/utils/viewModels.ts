@@ -129,6 +129,10 @@ interface CallEntity {
   targetName: string | null;
   targetPhone: string | null;
   targetEmail: string | null;
+  // Google Calendar auto-scheduling result (set by the calendar worker).
+  calendarStatus?: string | null;
+  calendarEventUrl?: string | null;
+  calendarError?: string | null;
   student: StudentEntity | null;
   campaign: CampaignEntity | null;
   agent: AgentEntity | null;
@@ -367,6 +371,12 @@ export function mapCall(call: CallEntity) {
     provider: call.telephonyProvider as "plivo",
     startedAt: formatRelativeTime(call.startedAt),
     summary: call.summaryText ?? "",
+    // Google Calendar auto-scheduling result (null when the agent never had the
+    // calendar tool enabled). Lets the UI show "event created + Meet link" or the
+    // skip/fail reason.
+    calendarStatus: call.calendarStatus ?? null,
+    calendarEventUrl: call.calendarEventUrl ?? null,
+    calendarError: call.calendarError ?? null,
     transcript: (call.turns ?? []).map((turn) => ({
       speaker: turn.speaker === "assistant" ? ("Bot" as const) : ("Candidate" as const),
       text: turn.text

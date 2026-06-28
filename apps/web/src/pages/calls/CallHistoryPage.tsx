@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Phone, Clock, Download, RefreshCw, Search, ChevronRight, Bot, User, FileText } from "lucide-react";
+import { Phone, Clock, Download, RefreshCw, Search, ChevronRight, Bot, User, FileText, CalendarCheck, CalendarX } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -365,6 +365,44 @@ export default function CallHistoryPage() {
                     <span className="ch-transcript__info-label">Recording</span>
                     <span className="ch-transcript__info-value">
                       <RecordingPlayer url={selectedCall.recordingUrl} callId={selectedCall.id} label={`${selectedCall.studentName || "Candidate"} · ${selectedCall.phone || ""}`} />
+                    </span>
+                  </div>
+                ) : null}
+
+                {/* Google Calendar auto-scheduling result (only when the agent
+                    had the calendar tool on, i.e. calendarStatus is set). */}
+                {selectedCall.calendarStatus ? (
+                  <div className="ch-transcript__info-row">
+                    <span className="ch-transcript__info-label">Calendar event</span>
+                    <span className="ch-transcript__info-value">
+                      {selectedCall.calendarStatus === "created" ? (
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "#15803d" }}>
+                          <CalendarCheck size={14} /> Created
+                          {selectedCall.calendarEventUrl ? (
+                            <a
+                              href={selectedCall.calendarEventUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              style={{ marginLeft: 6, color: "var(--blue)", fontWeight: 600 }}
+                            >
+                              Open event / Meet ↗
+                            </a>
+                          ) : null}
+                        </span>
+                      ) : (
+                        <span
+                          style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "#b45309" }}
+                          title={selectedCall.calendarError ?? undefined}
+                        >
+                          <CalendarX size={14} />
+                          {selectedCall.calendarStatus === "failed" ? "Failed" : "Skipped"}
+                          {selectedCall.calendarError ? (
+                            <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>
+                              {" "}— {selectedCall.calendarError}
+                            </span>
+                          ) : null}
+                        </span>
+                      )}
                     </span>
                   </div>
                 ) : null}

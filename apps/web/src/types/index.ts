@@ -145,6 +145,12 @@ export interface CallRecord {
   transcript: Array<{ speaker: "Bot" | "Candidate"; text: string }>;
   /** S3 URL of the call recording (MP3) if recording was enabled. */
   recordingUrl?: string | null;
+  /** Google Calendar auto-scheduling result: created | skipped | failed | null. */
+  calendarStatus?: string | null;
+  /** Meet / event link when an event was created. */
+  calendarEventUrl?: string | null;
+  /** Skip/fail reason when no event was created. */
+  calendarError?: string | null;
 }
 
 export interface CampaignRecord {

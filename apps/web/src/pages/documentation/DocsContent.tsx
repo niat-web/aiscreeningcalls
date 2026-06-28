@@ -1082,6 +1082,173 @@ Vikram S,+918765432109,2026-06-18,11:00 AM,React Developer`}</Code>
 }
 
 // ════════════════════════════════════════════════════════════════════════════
+// Integrations — Overview
+// ════════════════════════════════════════════════════════════════════════════
+export function DocsIntegrations() {
+  return (
+    <>
+      <Title eyebrow="Integrations">Integrations</Title>
+      <Lead>
+        Integrations connect Veytrix to external services so the platform can act beyond the phone
+        call — for example, automatically placing a confirmed interview on a recruiter&rsquo;s
+        calendar. Open <strong>Integrations</strong> from the sidebar to manage them.
+      </Lead>
+
+      <h2>What&rsquo;s available</h2>
+      <p>
+        Today <strong>Google Calendar</strong> is fully available. Other providers (Slack, CRM/ATS,
+        Zapier, WhatsApp, Zoom, Microsoft Teams) appear as previews on the Integrations page and are
+        on the roadmap.
+      </p>
+
+      <CardGrid>
+        <DocCard to="/documentation/integrations/google-calendar" icon={<Rocket size={18} />} title="Google Calendar">
+          Auto-create interview events with a Meet link after a call is rated. Setup &amp; how it works.
+        </DocCard>
+        <DocCard to="/documentation/integrations/coming-soon" icon={<Bot size={18} />} title="Slack, CRM &amp; more">
+          Preview of providers coming next and what each will do.
+        </DocCard>
+      </CardGrid>
+
+      <h2>Two pieces you&rsquo;ll hear about</h2>
+      <ul>
+        <li>
+          <strong>Service account (the credential)</strong> — a Google &ldquo;robot&rdquo; identity (a
+          JSON key) that has <em>permission</em> to write to calendars. It is NOT a person and has no
+          calendar of its own that you use.
+        </li>
+        <li>
+          <strong>Host email (per agent)</strong> — a real person or shared mailbox in your Workspace.
+          The event is created on <em>this</em> person&rsquo;s calendar, and they become the organizer.
+        </li>
+      </ul>
+
+      <Note type="tip">
+        Think of it as a <strong>key &amp; door</strong>: the service account is the master key, the
+        host email is the door (which calendar). One key opens every door in your domain — you just
+        pick the door per agent.
+      </Note>
+    </>
+  );
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Integrations — Google Calendar
+// ════════════════════════════════════════════════════════════════════════════
+export function DocsGoogleCalendar() {
+  return (
+    <>
+      <Title eyebrow="Integrations">Google Calendar</Title>
+      <Lead>
+        After a screening call is rated, if the candidate confirmed a clear date &amp; time, Veytrix
+        automatically creates an interview event (with a Google Meet link) on the host&rsquo;s
+        calendar and invites the candidate.
+      </Lead>
+
+      <h2>How it works</h2>
+      <ol className="docs2__steps">
+        <li><strong>You add a service account</strong> — create one in Google Cloud, download its JSON key, and paste it in Integrations → Add Account. Veytrix encrypts and stores it.</li>
+        <li><strong>Admin authorizes the key</strong> — your Workspace admin grants that service account&rsquo;s Client ID domain-wide delegation with scope <code>calendar.events</code>. This is what lets the key touch your users&rsquo; calendars — the JSON alone is not enough.</li>
+        <li><strong>You set a host email per agent</strong> — on an agent (Tools tab → Google Calendar) set the host email: the real Workspace user whose calendar the event lands on.</li>
+        <li><strong>Veytrix creates the event</strong> — when a rated call has a confirmed slot, Veytrix builds a token from the key that says &ldquo;act as the host email&rdquo;, and Google creates the event on that host&rsquo;s primary calendar with a Meet link.</li>
+      </ol>
+
+      <Note type="info">
+        The event lands on the <strong>host email&rsquo;s</strong> calendar — not the service
+        account&rsquo;s. The service account only provides permission; the host email decides which
+        calendar.
+      </Note>
+
+      <h2>One-time setup</h2>
+      <ol className="docs2__steps">
+        <li>In Google Cloud Console, create (or pick) a project and <strong>enable the Google Calendar API</strong>.</li>
+        <li>Create a <strong>Service Account</strong> → Keys → Add Key → <strong>JSON</strong>, and download the file.</li>
+        <li>Copy the service account&rsquo;s <strong>Client ID</strong> (a long number) from its details.</li>
+        <li>In <strong>Google Workspace Admin → Security → API controls → Domain-wide delegation</strong>, add that Client ID with scope <code>https://www.googleapis.com/auth/calendar.events</code>.</li>
+        <li>In <strong>Veytrix → Integrations → Add Account</strong>, paste the JSON, give it a label, and Save.</li>
+        <li>On each agent (<strong>Tools tab → Google Calendar</strong>), enable the tool and set the <strong>host email</strong> (a real user in your Workspace domain).</li>
+        <li>Use <strong>Test Connection</strong> on the credential to confirm it works before relying on it in a live call.</li>
+      </ol>
+
+      <h2>Example service account JSON</h2>
+      <Code>{`{
+  "type": "service_account",
+  "project_id": "your-project",
+  "private_key": "-----BEGIN PRIVATE KEY-----\\n...\\n-----END PRIVATE KEY-----\\n",
+  "client_email": "veytrix-calendar@your-project.iam.gserviceaccount.com",
+  "client_id": "1234567890..."
+}`}</Code>
+
+      <h2>Multiple calendars &amp; multiple accounts</h2>
+      <ul>
+        <li><strong>Different calendars, one account</strong> — to book different recruiters&rsquo; calendars you do NOT need extra Google accounts. One service account covers every calendar in your domain; just set a different <strong>host email per agent</strong> (e.g. recruiter1@, recruiter2@, or a shared interviews@ mailbox).</li>
+        <li><strong>When to add a second credential</strong> — only if you have a second, separate Workspace domain (e.g. <code>@nxtwave.in</code> and <code>@nxtwave.co.in</code>), because delegation is authorized per domain. Then pick the matching calendar account on the agent.</li>
+      </ul>
+
+      <h2>Where results show up</h2>
+      <p>
+        Open <strong>Call History → a call → the &ldquo;Calendar event&rdquo; row</strong>. It shows
+        <strong> Created</strong> (with a clickable Meet/event link) or the exact <strong>skip / fail
+        reason</strong>.
+      </p>
+
+      <h2>Common issues</h2>
+      <div className="docs2__table-wrap">
+        <table className="docs2__table">
+          <thead><tr><th>Symptom</th><th>Cause &amp; fix</th></tr></thead>
+          <tbody>
+            <tr><td>unauthorized_client</td><td>Domain-wide delegation not authorized — complete the Workspace Admin step.</td></tr>
+            <tr><td>invalid_grant / user not found</td><td>Host email isn&rsquo;t a real user in the delegated domain.</td></tr>
+            <tr><td>Event was skipped</td><td>Candidate didn&rsquo;t confirm a clear date/time, or no host email set on the agent.</td></tr>
+            <tr><td>Nothing created at all</td><td>Calendar tool not enabled on the agent, or no credential added.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <Note type="warn">
+        The downloaded JSON key is a secret. Veytrix stores it encrypted and never shows it again —
+        keep your own copy safe and never commit it to source control.
+      </Note>
+    </>
+  );
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Integrations — Coming soon
+// ════════════════════════════════════════════════════════════════════════════
+export function DocsIntegrationsComingSoon() {
+  return (
+    <>
+      <Title eyebrow="Integrations">Slack, CRM &amp; more</Title>
+      <Lead>
+        These providers appear in the Integrations page as previews and are not yet functional. They
+        show the roadmap so you know what&rsquo;s coming next.
+      </Lead>
+
+      <h2>On the roadmap</h2>
+      <div className="docs2__table-wrap">
+        <table className="docs2__table">
+          <thead><tr><th>Provider</th><th>What it will do</th></tr></thead>
+          <tbody>
+            <tr><td>Google Sheets</td><td>Auto-export call ratings &amp; outcomes to a shared spreadsheet.</td></tr>
+            <tr><td>Slack</td><td>Post call summaries and alerts to a Slack channel.</td></tr>
+            <tr><td>Salesforce / HubSpot (CRM/ATS)</td><td>Sync candidates and call outcomes with your CRM or ATS.</td></tr>
+            <tr><td>Zapier / Webhooks</td><td>Send call events to any tool via webhooks or Zapier.</td></tr>
+            <tr><td>WhatsApp</td><td>Send WhatsApp follow-ups after a call automatically.</td></tr>
+            <tr><td>Zoom / Microsoft Teams</td><td>Create meetings on Zoom or Teams instead of Google Meet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <Note type="tip">
+        Need one of these sooner? Tell your Veytrix admin which integration matters most so it can be
+        prioritized.
+      </Note>
+    </>
+  );
+}
+
+// ════════════════════════════════════════════════════════════════════════════
 // Call History
 // ════════════════════════════════════════════════════════════════════════════
 export function DocsCalls() {

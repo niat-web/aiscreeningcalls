@@ -46,6 +46,14 @@ export const DOCS_NAV: Array<{ section: string; items: Array<{ to: string; label
     ]
   },
   {
+    section: "Integrations",
+    items: [
+      { to: "/documentation/integrations", label: "Overview", end: true },
+      { to: "/documentation/integrations/google-calendar", label: "Google Calendar" },
+      { to: "/documentation/integrations/coming-soon", label: "Slack, CRM & more" }
+    ]
+  },
+  {
     section: "Results",
     items: [
       { to: "/documentation/calls", label: "Call History" },
@@ -84,6 +92,7 @@ const DOCS_SECTION_ICONS: Record<string, typeof BookOpen> = {
   "Get started": Sparkles,
   Build: Bot,
   "After Build": Flag,
+  Integrations: Plug,
   Results: Activity,
   Developer: Code2,
   Reference: IndianRupee

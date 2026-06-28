@@ -125,5 +125,25 @@ export const googleCalendarService = {
       "";
 
     return { eventId, htmlLink, meetLink };
+  },
+
+  /**
+   * Non-destructive connectivity check: build the delegated client for the host
+   * and do a READ-ONLY call to the host's primary calendar. This verifies the
+   * service-account key is valid, domain-wide delegation is authorized, and the
+   * host can be impersonated — WITHOUT creating any event. Throws a clear error
+   * (the Google API message) on any failure so the UI can show exactly what's
+   * misconfigured.
+   */
+  async testConnection(input: { serviceAccountJson: string; hostEmail: string }): Promise<{ calendarId: string }> {
+    const creds = parseServiceAccount(input.serviceAccountJson);
+    const host = input.hostEmail.trim();
+    if (!host) throw new Error("A host email is required to test the connection.");
+    const client = buildDelegatedClient(creds, host);
+    const res = await client.request<{ id?: string }>({
+      url: "https://www.googleapis.com/calendar/v3/calendars/primary",
+      method: "GET"
+    });
+    return { calendarId: res.data.id ?? "primary" };
   }
 };

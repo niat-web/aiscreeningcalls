@@ -15,6 +15,8 @@ export interface IntegrationCredential {
   projectId: string;
   /** True when a service-account JSON is stored (the raw key is never returned). */
   hasCredentials: boolean;
+  /** Number of agents currently using this credential. */
+  agentsUsing?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -78,6 +80,21 @@ export function useDeleteIntegration() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["integrations"] });
+    }
+  });
+}
+
+export interface TestIntegrationResult {
+  ok: boolean;
+  message: string;
+  calendarId?: string;
+}
+
+export function useTestIntegration() {
+  return useMutation({
+    mutationFn: async ({ id, hostEmail }: { id: string; hostEmail: string }) => {
+      const response = await api.post<TestIntegrationResult>(`/integrations/${id}/test`, { hostEmail });
+      return response.data;
     }
   });
 }

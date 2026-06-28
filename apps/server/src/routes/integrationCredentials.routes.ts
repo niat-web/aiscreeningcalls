@@ -1,8 +1,8 @@
 import { Router } from "express";
 import { prisma } from "../db/prisma.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
-import { encryptJson } from "../utils/crypto.js";
-import { parseServiceAccount } from "../services/google/GoogleCalendarService.js";
+import { encryptJson, decryptJson } from "../utils/crypto.js";
+import { parseServiceAccount, googleCalendarService } from "../services/google/GoogleCalendarService.js";
 
 // Per-org third-party integration credentials. Today the only provider is
 // "google_calendar": the encrypted blob holds a Google service-account JSON used
@@ -62,7 +62,18 @@ integrationCredentialRoutes.get(
       orderBy: [{ provider: "asc" }, { createdAt: "asc" }]
     });
 
-    res.json({ credentials: credentials.map(toViewModel) });
+    // Annotate each credential with how many agents currently use it, so the UI
+    // can show "Used by N agents" and warn before edit/delete.
+    const withUsage = await Promise.all(
+      credentials.map(async (c) => {
+        const agentsUsing = await prisma.agent.count({
+          where: { organizationId: orgId, calendarCredentialId: c.id }
+        });
+        return { ...toViewModel(c), agentsUsing };
+      })
+    );
+
+    res.json({ credentials: withUsage });
   })
 );
 
@@ -206,6 +217,47 @@ integrationCredentialRoutes.post(
     });
 
     res.json({ credential: toViewModel(updated) });
+  })
+);
+
+// ─── POST /api/integrations/:id/test ──────────────────────────────────────────
+// Non-destructive verification that a stored credential actually works: decrypts
+// the service-account key and does a read-only call to the given host's calendar
+// via domain-wide delegation. Returns { ok: true } or { ok: false, message }
+// with the exact Google error so admins can fix setup without running a real call.
+integrationCredentialRoutes.post(
+  "/:id/test",
+  asyncHandler(async (req, res) => {
+    const orgId = req.auth!.organizationId;
+    const credential = await prisma.integrationCredential.findUnique({
+      where: { id: String(req.params.id) }
+    });
+    if (!credential || credential.organizationId !== orgId) {
+      res.status(404).json({ message: "Credential not found." });
+      return;
+    }
+
+    const hostEmail = readStr((req.body as Record<string, unknown>)?.hostEmail).trim();
+    if (!hostEmail) {
+      res.status(400).json({ message: "Enter a host email (a user in your Workspace) to test against." });
+      return;
+    }
+
+    const blob = decryptJson<IntegrationCredentialBlob>(credential.credentialsEncrypted);
+    const serviceAccountJson = blob?.serviceAccountJson ?? "";
+    if (!serviceAccountJson) {
+      res.status(400).json({ ok: false, message: "Stored credential could not be decrypted." });
+      return;
+    }
+
+    try {
+      const result = await googleCalendarService.testConnection({ serviceAccountJson, hostEmail });
+      res.json({ ok: true, message: `Connection OK — reached ${hostEmail}'s calendar.`, calendarId: result.calendarId });
+    } catch (err) {
+      // Surface Google's exact message (delegation not authorized, host not found,
+      // key invalid, etc.) so the admin knows precisely what to fix.
+      res.json({ ok: false, message: (err as Error).message?.slice(0, 400) || "Connection test failed." });
+    }
   })
 );
 
