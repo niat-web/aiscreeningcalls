@@ -329,6 +329,20 @@ callQueue.process(CALL_WORKER_CONCURRENCY, async (job) => {
         ["completed", "silence-timeout", "canceled"].includes(callRow.status) ||
         dialInFlight)
     ) {
+      // A call that was already answered (answeredAt set) but is still sitting in
+      // a pre-dial status ("queued"/"paused"/"placing") would otherwise be
+      // skipped here on every tick AND re-enqueued by the reconciler forever —
+      // an infinite loop that never dials and never settles. Settle it to
+      // "completed" once so it leaves the queue for good. (Not touched when it's
+      // genuinely mid-dial — ringing/in-progress — or already terminal.)
+      const PRE_DIAL = ["queued", "paused", "placing"];
+      if (callRow.answeredAt && !dialInFlight && PRE_DIAL.includes(callRow.status)) {
+        await prisma.call
+          .update({ where: { id: callId }, data: { status: "completed" } })
+          .catch(() => undefined);
+        console.log(`[callWorker] Call ${callId} was answered but stuck in "${callRow.status}" — settled to "completed"`);
+        return { success: true, skipped: "settled_answered", status: "completed" };
+      }
       console.log(`[callWorker] Call ${callId} already handled (status=${callRow.status}) — skipping re-dial`);
       return { success: true, skipped: "already_handled", status: callRow.status };
     }

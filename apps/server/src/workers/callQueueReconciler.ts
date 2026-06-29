@@ -57,7 +57,9 @@ async function tick(): Promise<void> {
     for (const b of activeBatches) {
       if (requeued >= MAX_PER_TICK) break;
       const queued = await prisma.call.findMany({
-        where: { batchId: b.id, status: "queued" },
+        // answeredAt:null guards against re-enqueuing a call that was already
+        // answered but is stuck in "queued" — that would loop forever.
+        where: { batchId: b.id, status: "queued", answeredAt: null },
         select: { id: true, organizationId: true, agentId: true, studentId: true, targetPhone: true },
         take: MAX_PER_TICK
       });
@@ -92,7 +94,7 @@ async function tick(): Promise<void> {
     for (const c of activeCampaigns) {
       if (requeued >= MAX_PER_TICK) break;
       const queued = await prisma.call.findMany({
-        where: { campaignId: c.id, status: "queued" },
+        where: { campaignId: c.id, status: "queued", answeredAt: null },
         select: { id: true, organizationId: true, agentId: true, studentId: true, targetPhone: true },
         take: MAX_PER_TICK
       });
@@ -123,7 +125,7 @@ async function tick(): Promise<void> {
     // ── Standalone queued calls (auto-callbacks: no batch/campaign) ──────────
     if (requeued < MAX_PER_TICK) {
       const standalone = await prisma.call.findMany({
-        where: { status: "queued", batchId: null, campaignId: null, agentId: { not: null } },
+        where: { status: "queued", batchId: null, campaignId: null, agentId: { not: null }, answeredAt: null },
         select: { id: true, organizationId: true, agentId: true, targetPhone: true, telephonyProvider: true },
         take: MAX_PER_TICK - requeued
       });
