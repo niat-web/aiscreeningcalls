@@ -20,6 +20,14 @@ kill_timeout = 60
   # utterances are clearly finished — unlike full answers, they have no
   # mid-sentence pauses to protect. Full answers still use INCOMPLETE (700).
   TURN_SILENCE_COMPLETE_MS = "250"
+  # Sarvam VAD: consecutive SILENT frames before it fires END_SPEECH and emits
+  # the final transcript. At 8kHz each frame is 64ms, so 12 ≈ 0.77s, 10 ≈ 0.64s.
+  # Lowered 12 -> 10 to start each turn ~128ms sooner. This runs BEFORE the
+  # TURN_SILENCE_INCOMPLETE_MS (700ms) window — that window still re-holds the
+  # turn if the candidate resumes after a mid-sentence breath, so a short pause
+  # only "escapes" as a fragment if it exceeds ~0.64s + 0.7s ≈ 1.3s total. Revert
+  # to 12 (or raise) if the agent starts firing on half-sentences.
+  SARVAM_NEGATIVE_FRAMES_COUNT = "10"
 
 [http_service]
   internal_port = 8080
