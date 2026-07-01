@@ -44,11 +44,48 @@ export function clearCallContext(callId: string): void {
   cache.delete(callId);
 }
 
+// ── Full agent-config cache (dial-time → WS-connect) ────────────────────────
+// The media WebSocket handler needs the FULL agent record (welcome, voice,
+// prompt, STT/TTS settings…) the instant Plivo connects, so it can dispatch the
+// cached welcome without a DB round trip on the pickup→welcome critical path.
+// The call worker already loads this exact agent object to place the dial, so
+// we stash the same object here for free (no extra query). handleCallSession
+// reads it on connect and falls back to a DB read on any miss (server restart
+// between dial and pickup, cross-machine WS, TTL expiry) — so a miss is only
+// ever "as slow as today", never a failure.
+interface CachedAgent {
+  agent: unknown; // the Prisma Agent row, stored opaquely (MediaBridge casts it)
+  storedAt: number;
+}
+
+const agentConfigCache = new Map<string, CachedAgent>();
+
+export function setAgentConfigCache(callId: string, agent: unknown): void {
+  agentConfigCache.set(callId, { agent, storedAt: Date.now() });
+}
+
+export function getAgentConfigCache(callId: string): unknown | null {
+  const hit = agentConfigCache.get(callId);
+  if (!hit) return null;
+  if (Date.now() - hit.storedAt > CACHE_TTL_MS) {
+    agentConfigCache.delete(callId);
+    return null;
+  }
+  return hit.agent;
+}
+
+export function clearAgentConfigCache(callId: string): void {
+  agentConfigCache.delete(callId);
+}
+
 // Sweep stale entries every 5 minutes so a server that never sees the matching
-// webhook (e.g. Plivo timeout) doesn't grow this map forever.
+// webhook (e.g. Plivo timeout) doesn't grow these maps forever.
 setInterval(() => {
   const now = Date.now();
   for (const [callId, ctx] of cache.entries()) {
     if (now - ctx.storedAt > CACHE_TTL_MS) cache.delete(callId);
+  }
+  for (const [callId, entry] of agentConfigCache.entries()) {
+    if (now - entry.storedAt > CACHE_TTL_MS) agentConfigCache.delete(callId);
   }
 }, 5 * 60_000).unref();

@@ -122,27 +122,42 @@ webhookRoutes.get(
     let engine: string | null = ctx?.engine ?? null;
     let agentIdForAnnouncement: string | null = ctx?.agentId ?? null;
 
-    // Always load the call (org + agent) so signature verification can try the
-    // agent-specific token, the org default, AND the in-memory ctx token. The
-    // ctx is per-machine, so a cross-machine answer webhook would otherwise miss
-    // the dial token and fail; trying all candidates closes that gap.
-    const call = await prisma.call.findUnique({
-      where: { id: callId },
-      select: { organizationId: true, agentId: true }
-    });
-    if (!ctx && call?.agentId) {
-      const a = await prisma.agent.findUnique({
-        where: { id: call.agentId },
-        select: { conversationEngine: true, id: true }
-      });
-      engine = a?.conversationEngine ?? null;
-      agentIdForAnnouncement = a?.id ?? null;
+    // FAST PATH — when the dial-time context is cached AND its token verifies
+    // Plivo's signature, we're done: no DB queries at all. `engine` and the
+    // agent id also come from the cache, so we skip the Call + Agent lookups
+    // AND the credential resolution that `collectPlivoAuthTokens` would run.
+    // A verified signature is proof the token is correct, so trying the other
+    // candidates would be pointless work on the critical path.
+    let sigOk = false;
+    if (ctx?.authToken && verifyPlivoSignatureLenientMulti(req, [ctx.authToken]).ok) {
+      sigOk = true;
     }
 
-    const authTokens = await collectPlivoAuthTokens(call, ctx?.authToken);
-    const sig = verifyPlivoSignatureLenientMulti(req, authTokens);
-    if (!sig.ok) {
-      console.warn(`[webhook/plivo/answer/${callId}] Rejected — ${sig.reason}`);
+    // SLOW PATH (cache miss, cross-machine WS, or the cached token didn't
+    // verify) — fall back to the original DB-backed behaviour EXACTLY: load the
+    // call, fill engine/agent from the DB when the cache lacked them, and try
+    // every candidate token (agent-specific, org default, cached, env). This
+    // guarantees reliability is never worse than before this optimization.
+    if (!sigOk) {
+      const call = await prisma.call.findUnique({
+        where: { id: callId },
+        select: { organizationId: true, agentId: true }
+      });
+      if (!ctx && call?.agentId) {
+        const a = await prisma.agent.findUnique({
+          where: { id: call.agentId },
+          select: { conversationEngine: true, id: true }
+        });
+        engine = a?.conversationEngine ?? null;
+        agentIdForAnnouncement = a?.id ?? null;
+      }
+
+      const authTokens = await collectPlivoAuthTokens(call, ctx?.authToken);
+      sigOk = verifyPlivoSignatureLenientMulti(req, authTokens).ok;
+    }
+
+    if (!sigOk) {
+      console.warn(`[webhook/plivo/answer/${callId}] Rejected — signature verification failed`);
       res.status(401).type("application/xml").send(
         `<?xml version="1.0" encoding="UTF-8"?>\n<Response><Hangup/></Response>`
       );

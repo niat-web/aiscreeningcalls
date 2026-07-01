@@ -5,7 +5,7 @@ import { env } from "../config/env.js";
 import { resolveTelephonyCredential } from "../services/credentials/CredentialResolver.js";
 import { prewarmWelcomeAudio } from "../websocket/MediaBridgeServer.js";
 import { waitForCallCompletion } from "./callCompletion.js";
-import { setCallContext } from "../services/telephony/callContextCache.js";
+import { setCallContext, setAgentConfigCache } from "../services/telephony/callContextCache.js";
 import { checkQuota } from "../utils/quota.js";
 import { acquireOrgQuotaLock, tryAcquireOrgCallSlot, releaseOrgCallSlot } from "../utils/redisLock.js";
 
@@ -487,6 +487,14 @@ callQueue.process(CALL_WORKER_CONCURRENCY, async (job) => {
         // Filled in below after the recording decision runs.
         shouldRecord: false
       });
+    }
+
+    // Stash the FULL agent object (the same one we just loaded) so the media
+    // WebSocket handler can skip its own `prisma.call.findUnique({ include:
+    // agent })` on the pickup→welcome critical path. Falls back to that DB read
+    // on any cache miss, so this is a pure latency win with no behaviour change.
+    if (agent) {
+      setAgentConfigCache(callId, agent);
     }
 
     // Recording decision: BOTH platform master switch AND per-agent toggle

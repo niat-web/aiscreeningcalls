@@ -18,7 +18,7 @@ import {
   type ResolvedCredential
 } from "../services/credentials/CredentialResolver.js";
 import { verifyMediaToken } from "../utils/mediaToken.js";
-import { getCallContext } from "../services/telephony/callContextCache.js";
+import { getCallContext, getAgentConfigCache, clearAgentConfigCache } from "../services/telephony/callContextCache.js";
 import { CallRecorder } from "../services/recording/CallRecorder.js";
 import { hangupCall } from "../utils/callControl.js";
 import { buildCallVariables, hasTemplateVariables, interpolateVariables } from "../utils/interpolate.js";
@@ -371,18 +371,33 @@ export function createMediaBridgeServer(server: Server) {
 // Pipeline call session
 // ============================================================================
 async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
-  const call = await prisma.call.findUnique({
-    where: { id: callId },
-    include: { agent: true }
-  });
+  // Prefer the agent config stashed in memory at dial time — this avoids the
+  // full-agent DB join on the pickup→welcome critical path. On any miss (server
+  // restart between dial and pickup, cross-machine WS, TTL expiry) we fall back
+  // to loading the agent from the DB below, so behaviour is identical to before.
+  const cachedAgent = getAgentConfigCache(callId);
 
-  if (!call?.agent) {
+  // We still need the Call row (targetName/phone/email + metadataJson) for
+  // per-call {variable} personalization. When the agent came from cache we fetch
+  // the Call WITHOUT the expensive `include: { agent: true }` join; otherwise we
+  // include the agent so the DB remains the single source of truth on a miss.
+  const call = cachedAgent
+    ? await prisma.call.findUnique({ where: { id: callId } })
+    : await prisma.call.findUnique({ where: { id: callId }, include: { agent: true } });
+
+  // Resolve the agent: cache first, then the joined DB row on a miss.
+  const rawAgent =
+    cachedAgent ?? (call as unknown as { agent?: unknown } | null)?.agent ?? null;
+
+  if (!call || !rawAgent) {
     console.error(`[MediaBridge] Call ${callId} not found or has no agent. Closing.`);
     ws.close(1008, "Call not found");
     return;
   }
 
-  const agent: AgentConfig = call.agent as unknown as AgentConfig;
+  // Clone so the in-place welcome/prompt interpolation below never mutates the
+  // shared cached agent object (which a retry/fallback could reuse).
+  const agent: AgentConfig = { ...(rawAgent as AgentConfig) };
   sessionStore.create(callId, agent.id);
 
   // ─── Personalized-call variables ─────────────────────────────────────────
@@ -2097,6 +2112,9 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     }
 
     sessionStore.remove(callId);
+    // Free the dial-time agent-config cache entry now the call is over (the
+    // periodic sweeper is only a backstop for calls that never reach here).
+    clearAgentConfigCache(callId);
     await finalizeCallRecord(callId, reason, agent);
   }
 
