@@ -8,6 +8,9 @@ import { checkQuota } from "../utils/quota.js";
 import { callQueue } from "../queues/callQueue.js";
 import type { CallJobData } from "../workers/callWorker.js";
 import { getPlatformOrgId } from "../services/credentials/EnvCredentialSeeder.js";
+import { getPlatformConfig } from "../utils/platformConfig.js";
+import { clampInactivityDays } from "../utils/agentActivity.js";
+import { prewarmWelcomeAudio } from "../websocket/MediaBridgeServer.js";
 
 export const agentRoutes = Router();
 
@@ -309,9 +312,15 @@ agentRoutes.get(
       ];
     }
 
+    // Compute the inactivity badge against the platform-configured window.
+    const cfg = await getPlatformConfig();
+    const thresholdDays = clampInactivityDays(
+      (cfg as unknown as { agentInactivityDays?: number }).agentInactivityDays
+    );
+
     if (!paginated && !search) {
       const agents = await prisma.agent.findMany({ where, orderBy: { updatedAt: "desc" } });
-      res.json(agents.map(mapAgent));
+      res.json(agents.map((a) => mapAgent(a, thresholdDays)));
       return;
     }
 
@@ -326,7 +335,7 @@ agentRoutes.get(
     ]);
 
     res.json({
-      rows: agents.map(mapAgent),
+      rows: agents.map((a) => mapAgent(a, thresholdDays)),
       total,
       page,
       limit
@@ -366,6 +375,8 @@ agentRoutes.post(
         organizationId: req.auth!.organizationId,
         // Record the creator so the agents list can offer a "My agents" filter.
         createdById: req.auth!.userId,
+        // Creating an agent counts as activity — starts the inactivity clock.
+        lastActiveAt: new Date(),
         ...input
       }
     });
@@ -416,6 +427,10 @@ agentRoutes.patch(
       return;
     }
 
+    // A save/edit is activity — bump the inactivity clock. Applied in the
+    // first chunk below so it persists even when the update is split.
+    (updateData as Record<string, unknown>).lastActiveAt = new Date();
+
     // MongoDB Atlas rejects update pipelines over 50 stages. When the full
     // agent is sent from the UI, the update can exceed that limit, so split
     // it into chunks of 40 and apply sequentially. Each chunk is a separate
@@ -441,6 +456,39 @@ agentRoutes.patch(
     }
 
     res.json(mapAgent(agent));
+  })
+);
+
+// Reactivate an inactive agent: bump lastActiveAt so it's no longer flagged
+// inactive and re-enters the boot welcome prewarm, and warm its welcome audio
+// now so the next call plays instantly. Idempotent — safe to call on an
+// already-active agent.
+agentRoutes.post(
+  "/:agentId/activate",
+  requireRoles(["admin", "manager"]),
+  asyncHandler(async (req, res) => {
+    const agentId = String(req.params.agentId);
+    const existing = await prisma.agent.findUnique({ where: { id: agentId } });
+    if (!existing || existing.organizationId !== req.auth!.organizationId) {
+      res.status(404).json({ message: "Agent not found." });
+      return;
+    }
+
+    const agent = await prisma.agent.update({
+      where: { id: agentId },
+      data: { lastActiveAt: new Date() }
+    });
+
+    // Best-effort immediate welcome warm — don't block the response on it.
+    void prewarmWelcomeAudio(agentId).catch((err) => {
+      console.warn(`[agents/activate] prewarm failed for ${agentId}: ${(err as Error).message}`);
+    });
+
+    const cfg = await getPlatformConfig();
+    const thresholdDays = clampInactivityDays(
+      (cfg as unknown as { agentInactivityDays?: number }).agentInactivityDays
+    );
+    res.json(mapAgent(agent, thresholdDays));
   })
 );
 

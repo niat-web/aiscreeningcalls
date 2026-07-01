@@ -130,3 +130,39 @@ export async function recordOutcome(
     // Swallow — usage stats are best-effort; never affect the request.
   }
 }
+
+/**
+ * Record the outcome against a per-endpoint daily counter (ApiUsageEndpointDaily)
+ * so the API Usage page can show which endpoints a key is hitting. `route` is the
+ * matched pattern ("/api/agents/:agentId/test-call"), NOT the raw URL, so the doc
+ * set stays bounded. Best-effort / fire-and-forget; never affects the request.
+ */
+export async function recordEndpointOutcome(
+  apiKeyId: string,
+  organizationId: string,
+  method: string,
+  route: string,
+  statusCode: number
+): Promise<void> {
+  if (!route) return; // no matched route (404 before routing) — nothing meaningful to bucket
+  const today = istDateKey();
+  const bucket =
+    statusCode === 429 ? "rateLimited" : statusCode < 400 ? "success" : "failed";
+  try {
+    await prisma.apiUsageEndpointDaily.upsert({
+      where: { apiKeyId_date_method_route: { apiKeyId, date: today, method, route } },
+      create: {
+        apiKeyId,
+        organizationId,
+        date: today,
+        method,
+        route,
+        total: 1,
+        [bucket]: 1
+      },
+      update: { total: { increment: 1 }, [bucket]: { increment: 1 } }
+    });
+  } catch {
+    // Swallow — usage stats are best-effort; never affect the request.
+  }
+}

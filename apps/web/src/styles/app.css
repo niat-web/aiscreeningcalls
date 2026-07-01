@@ -5807,6 +5807,21 @@ button.settings-nav__item {
   align-items: center;
 }
 
+/* All Calls (super-admin) — Org · Agent · Candidate · Mobile · Email · Source · Status */
+.data-table--platform-calls {
+  min-width: 1040px;
+  padding: 0 18px;
+}
+.data-table--platform-calls .data-table__head,
+.data-table--platform-calls .data-table__row {
+  grid-template-columns: 1.3fr 1fr 1fr 1fr 1.4fr 1fr 0.9fr;
+  gap: 12px;
+  align-items: center;
+}
+.plat-cell-strong { font-weight: 600; color: var(--text-primary, #0f172a); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plat-cell-muted { color: var(--text-muted, #94a3b8); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.data-table--platform-calls .data-table__row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .data-table--platform .data-table__row--suspended {
   background: #fff7f7;
 }
@@ -7002,6 +7017,28 @@ button.settings-nav__item {
   cursor: pointer;
   opacity: 0;
   transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+
+/* Inactive-agent badge — always visible (unlike the hover-only delete),
+   amber pill, opens the reactivate popup on click. */
+.ab-list__item-inactive {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border: 1px solid var(--amber, #f59e0b);
+  border-radius: 999px;
+  background: var(--amber-soft, #fff7eb);
+  color: var(--amber, #f59e0b);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background 0.12s ease, filter 0.12s ease;
+}
+
+.ab-list__item-inactive:hover {
+  filter: brightness(0.96);
 }
 
 .ab-list__item:hover .ab-list__item-delete,
@@ -14092,6 +14129,24 @@ body:has(.lp) {
 .apiu__row--revoked { opacity: 0.55; }
 .apiu__key-name { display: flex; align-items: center; gap: 7px; font-weight: 600; color: var(--text-primary, #0f172a); }
 .apiu__key-prefix { font-size: 11px; color: var(--text-muted, #94a3b8); }
+/* Expandable per-key endpoint breakdown */
+.apiu__row--clickable { cursor: pointer; }
+.apiu__row--clickable:hover { background: var(--slate-soft, #f6f8fb); }
+.apiu__chev { display: inline-block; margin-right: 6px; color: var(--text-muted, #94a3b8); vertical-align: middle; transition: transform 0.12s ease; }
+.apiu__hint { margin: 10px 2px 0; font-size: 11.5px; color: var(--text-muted, #94a3b8); }
+.apiu__endpoints-row > td { padding: 0 !important; background: var(--slate-soft, #f6f8fb); }
+.apiu__endpoints { padding: 12px 16px 14px; }
+.apiu__endpoints-title { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted, #94a3b8); margin-bottom: 8px; }
+.apiu__endpoints-table { width: 100%; border-collapse: collapse; }
+.apiu__endpoints-table th { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--text-muted, #94a3b8); text-align: left; padding: 4px 8px; }
+.apiu__endpoints-table td { font-size: 12.5px; padding: 5px 8px; border-top: 1px solid var(--card-border, #e2e8f0); color: var(--text-primary, #0f172a); }
+.apiu__method { display: inline-block; min-width: 46px; padding: 1px 6px; margin-right: 8px; border-radius: 5px; font-size: 10px; font-weight: 700; text-align: center; background: var(--slate-soft, #eef2f7); color: var(--text-secondary, #475569); }
+.apiu__method--get { background: #edf3ff; color: #3168f4; }
+.apiu__method--post { background: #eafaf1; color: #16a34a; }
+.apiu__method--patch { background: #fff7eb; color: #f59e0b; }
+.apiu__method--delete { background: #fef3f2; color: #ef4444; }
+.apiu__route { font-size: 12px; color: var(--text-secondary, #475569); }
+.apiu__fail { color: #ef4444; }
 .apiu__pill { font-size: 9.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px; text-transform: uppercase; background: #fef2f2; color: #ef4444; }
 .apiu__quota { display: flex; flex-direction: column; gap: 5px; min-width: 118px; }
 .apiu__quota-text { font-size: 12.5px; font-weight: 600; color: var(--text-primary, #0f172a); }

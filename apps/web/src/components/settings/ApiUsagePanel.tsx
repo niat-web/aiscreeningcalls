@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { ChevronRight } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import {
@@ -136,6 +137,7 @@ export function ApiUsagePanel({ range }: { range: ApiUsageRange }) {
                     ))}
                   </tbody>
                 </table>
+                <p className="apiu__hint">Click a key to see the endpoints it called in this range.</p>
               </div>
             )}
           </Card>
@@ -146,39 +148,89 @@ export function ApiUsagePanel({ range }: { range: ApiUsageRange }) {
 }
 
 function KeyRow({ row }: { row: ApiUsageKeyRow }) {
+  const [open, setOpen] = useState(false);
   const successRate = row.total > 0 ? Math.round((row.success / row.total) * 1000) / 10 : null;
   const dayPct = Math.min(100, (row.usedToday / Math.max(1, row.dailyLimit)) * 100);
   const monthPct = Math.min(100, (row.usedMonth / Math.max(1, row.monthlyLimit)) * 100);
+  const endpoints = row.endpoints ?? [];
+  const canExpand = endpoints.length > 0;
 
   return (
-    <tr className={row.revoked ? "apiu__row--revoked" : ""}>
-      <td>
-        <div className="apiu__key-name">
-          {row.name}
-          {row.revoked && <span className="apiu__pill">revoked</span>}
-        </div>
-        <code className="apiu__key-prefix">{row.keyPrefix}…</code>
-      </td>
+    <>
+      <tr
+        className={`${row.revoked ? "apiu__row--revoked" : ""}${canExpand ? " apiu__row--clickable" : ""}`}
+        onClick={canExpand ? () => setOpen((v) => !v) : undefined}
+      >
+        <td>
+          <div className="apiu__key-name">
+            {canExpand && (
+              <ChevronRight
+                size={13}
+                className="apiu__chev"
+                style={{ transform: open ? "rotate(90deg)" : "none" }}
+              />
+            )}
+            {row.name}
+            {row.revoked && <span className="apiu__pill">revoked</span>}
+          </div>
+          <code className="apiu__key-prefix">{row.keyPrefix}…</code>
+        </td>
 
-      <td>
-        <div className="apiu__quota">
-          <span className="apiu__quota-text">{nf(row.usedToday)} <em>/ {nf(row.dailyLimit)}</em></span>
-          <div className="apiu__meter"><div className={`apiu__meter-fill${dayPct >= 100 ? " apiu__meter-fill--full" : ""}`} style={{ width: `${dayPct}%` }} /></div>
-          {!row.hasCustomDaily && <span className="apiu__tag">default</span>}
-        </div>
-      </td>
+        <td>
+          <div className="apiu__quota">
+            <span className="apiu__quota-text">{nf(row.usedToday)} <em>/ {nf(row.dailyLimit)}</em></span>
+            <div className="apiu__meter"><div className={`apiu__meter-fill${dayPct >= 100 ? " apiu__meter-fill--full" : ""}`} style={{ width: `${dayPct}%` }} /></div>
+            {!row.hasCustomDaily && <span className="apiu__tag">default</span>}
+          </div>
+        </td>
 
-      <td>
-        <div className="apiu__quota">
-          <span className="apiu__quota-text">{nf(row.usedMonth)} <em>/ {nf(row.monthlyLimit)}</em></span>
-          <div className="apiu__meter"><div className={`apiu__meter-fill${monthPct >= 100 ? " apiu__meter-fill--full" : ""}`} style={{ width: `${monthPct}%` }} /></div>
-          {!row.hasCustomMonthly && <span className="apiu__tag">default</span>}
-        </div>
-      </td>
+        <td>
+          <div className="apiu__quota">
+            <span className="apiu__quota-text">{nf(row.usedMonth)} <em>/ {nf(row.monthlyLimit)}</em></span>
+            <div className="apiu__meter"><div className={`apiu__meter-fill${monthPct >= 100 ? " apiu__meter-fill--full" : ""}`} style={{ width: `${monthPct}%` }} /></div>
+            {!row.hasCustomMonthly && <span className="apiu__tag">default</span>}
+          </div>
+        </td>
 
-      <td className="apiu__num">{nf(row.total)}</td>
-      <td className="apiu__num">{successRate == null ? "—" : `${successRate}%`}</td>
-      <td className={`apiu__num${row.rateLimited > 0 ? " apiu__429" : ""}`}>{nf(row.rateLimited)}</td>
-    </tr>
+        <td className="apiu__num">{nf(row.total)}</td>
+        <td className="apiu__num">{successRate == null ? "—" : `${successRate}%`}</td>
+        <td className={`apiu__num${row.rateLimited > 0 ? " apiu__429" : ""}`}>{nf(row.rateLimited)}</td>
+      </tr>
+
+      {open && canExpand && (
+        <tr className="apiu__endpoints-row">
+          <td colSpan={6}>
+            <div className="apiu__endpoints">
+              <div className="apiu__endpoints-title">Endpoints called in this range</div>
+              <table className="apiu__endpoints-table">
+                <thead>
+                  <tr>
+                    <th>Endpoint</th>
+                    <th className="apiu__num">Calls</th>
+                    <th className="apiu__num">Success</th>
+                    <th className="apiu__num">Failed</th>
+                    <th className="apiu__num">429</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {endpoints.map((e) => (
+                    <tr key={`${e.method} ${e.route}`}>
+                      <td>
+                        <span className={`apiu__method apiu__method--${e.method.toLowerCase()}`}>{e.method}</span>
+                        <code className="apiu__route">{e.route}</code>
+                      </td>
+                      <td className="apiu__num">{nf(e.total)}</td>
+                      <td className="apiu__num">{nf(e.success)}</td>
+                      <td className={`apiu__num${e.failed > 0 ? " apiu__fail" : ""}`}>{nf(e.failed)}</td>
+                      <td className={`apiu__num${e.rateLimited > 0 ? " apiu__429" : ""}`}>{nf(e.rateLimited)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </td>
+        </tr>
+      )}
+    </>
   );
 }

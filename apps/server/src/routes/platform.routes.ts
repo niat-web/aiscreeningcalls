@@ -4,6 +4,7 @@ import { z } from "zod";
 import { prisma } from "../db/prisma.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { getPlatformConfig, invalidatePlatformConfigCache } from "../utils/platformConfig.js";
+import { clampInactivityDays } from "../utils/agentActivity.js";
 import { seedTelephonyCredentialsForOrganization } from "../services/credentials/EnvCredentialSeeder.js";
 import { syncOrgOutboundNumber } from "../services/telephony/numberSync.js";
 import { googleSheetsService } from "../services/google/GoogleSheetsService.js";
@@ -108,6 +109,103 @@ platformRoutes.get(
     }));
     cacheSet("organizations", payload);
     res.json(payload);
+  })
+);
+
+// ─── All Calls — cross-org call list (super-admin) ───────────────────────────
+// Every call across EVERY organization, paginated, with the org name, agent
+// name, candidate details, the source (batch / campaign / test call), and the
+// status. Optional ?search= filters candidate name/phone/email; ?status=
+// filters by call status. Names are resolved in bulk (org/agent/campaign/batch
+// lookups) to avoid N+1 queries.
+platformRoutes.get(
+  "/calls",
+  asyncHandler(async (req, res) => {
+    const page = Math.max(1, parseInt(String(req.query.page ?? "1"), 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit ?? "25"), 10) || 25));
+    const skip = (page - 1) * limit;
+    const search = String(req.query.search ?? "").trim();
+    const status = String(req.query.status ?? "").trim();
+
+    const where: Record<string, unknown> = {};
+    if (status) where.status = status;
+    if (search) {
+      where.OR = [
+        { targetName: { contains: search, mode: "insensitive" } },
+        { targetPhone: { contains: search, mode: "insensitive" } },
+        { targetEmail: { contains: search, mode: "insensitive" } }
+      ];
+    }
+
+    const [calls, total] = await Promise.all([
+      prisma.call.findMany({
+        where,
+        orderBy: { startedAt: "desc" },
+        skip,
+        take: limit,
+        select: {
+          id: true,
+          organizationId: true,
+          agentId: true,
+          campaignId: true,
+          batchId: true,
+          targetName: true,
+          targetPhone: true,
+          targetEmail: true,
+          status: true,
+          startedAt: true
+        }
+      }),
+      prisma.call.count({ where })
+    ]);
+
+    // Resolve display names in bulk from the ids present on this page only.
+    const orgIds = [...new Set(calls.map((c) => c.organizationId))];
+    const agentIds = [...new Set(calls.map((c) => c.agentId).filter(Boolean) as string[])];
+    const campaignIds = [...new Set(calls.map((c) => c.campaignId).filter(Boolean) as string[])];
+    const batchIds = [...new Set(calls.map((c) => c.batchId).filter(Boolean) as string[])];
+
+    const [orgs, agents, campaigns, batches] = await Promise.all([
+      prisma.organization.findMany({ where: { id: { in: orgIds } }, select: { id: true, name: true } }),
+      prisma.agent.findMany({ where: { id: { in: agentIds } }, select: { id: true, name: true } }),
+      prisma.campaign.findMany({ where: { id: { in: campaignIds } }, select: { id: true, name: true } }),
+      prisma.batch.findMany({ where: { id: { in: batchIds } }, select: { id: true, name: true } })
+    ]);
+    const orgName = new Map(orgs.map((o) => [o.id, o.name]));
+    const agentName = new Map(agents.map((a) => [a.id, a.name]));
+    const campaignName = new Map(campaigns.map((c) => [c.id, c.name]));
+    const batchName = new Map(batches.map((b) => [b.id, b.name]));
+
+    const rows = calls.map((c) => {
+      // Source: a campaign or batch name when linked; otherwise it's a manual
+      // dial / test call.
+      let sourceType: "campaign" | "batch" | "test";
+      let sourceName: string;
+      if (c.campaignId) {
+        sourceType = "campaign";
+        sourceName = campaignName.get(c.campaignId) ?? "Campaign";
+      } else if (c.batchId) {
+        sourceType = "batch";
+        sourceName = batchName.get(c.batchId) ?? "Batch";
+      } else {
+        sourceType = "test";
+        sourceName = "Test call";
+      }
+      return {
+        id: c.id,
+        organizationName: orgName.get(c.organizationId) ?? "—",
+        agentName: c.agentId ? agentName.get(c.agentId) ?? "—" : "—",
+        candidateName: c.targetName ?? "—",
+        phone: c.targetPhone ?? "—",
+        email: c.targetEmail ?? "—",
+        sourceType,
+        sourceName,
+        status: c.status,
+        startedAt: c.startedAt.toISOString()
+      };
+    });
+
+    res.json({ rows, total, page, limit });
   })
 );
 
@@ -771,6 +869,7 @@ function shapeConfig(config: {
   recordingsEnabled: boolean;
   apiKeyDailyLimitDefault: number;
   apiKeyMonthlyLimitDefault: number;
+  agentInactivityDays?: number;
 }) {
   return {
     registrationEnabled: config.registrationEnabled,
@@ -781,7 +880,8 @@ function shapeConfig(config: {
     ratingsAutoRefreshIntervalMinutes: config.ratingsAutoRefreshIntervalMinutes,
     recordingsEnabled: config.recordingsEnabled,
     apiKeyDailyLimitDefault: config.apiKeyDailyLimitDefault,
-    apiKeyMonthlyLimitDefault: config.apiKeyMonthlyLimitDefault
+    apiKeyMonthlyLimitDefault: config.apiKeyMonthlyLimitDefault,
+    agentInactivityDays: clampInactivityDays(config.agentInactivityDays)
   };
 }
 
@@ -821,6 +921,11 @@ platformRoutes.patch(
         const raw = Number(body[key]);
         if (Number.isFinite(raw) && raw >= 1) data[key] = Math.round(raw);
       }
+    }
+
+    // Numeric: agent inactivity window — clamped to [1, 365] days.
+    if (body.agentInactivityDays !== undefined) {
+      data.agentInactivityDays = clampInactivityDays(body.agentInactivityDays);
     }
 
     if (Object.keys(data).length === 0) {

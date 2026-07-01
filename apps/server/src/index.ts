@@ -16,6 +16,8 @@ import { startCallQueueReconciler } from "./workers/callQueueReconciler.js";
 import { syncOrgOutboundNumber } from "./services/telephony/numberSync.js";
 import { decryptJson } from "./utils/crypto.js";
 import { mapPool } from "./utils/pool.js";
+import { getPlatformConfig } from "./utils/platformConfig.js";
+import { clampInactivityDays, isAgentInactive } from "./utils/agentActivity.js";
 import type { CredentialConfig } from "./routes/aiCredentials.routes.js";
 import { callQueue } from "./queues/callQueue.js";
 import { ratingQueue } from "./queues/ratingQueue.js";
@@ -217,12 +219,30 @@ async function pruneOldAuditEvents(): Promise<void> {
 
 async function prewarmAllAgentWelcomes(): Promise<void> {
   try {
-    const agents = await prisma.agent.findMany({
+    const candidates = await prisma.agent.findMany({
       where: { welcomeMessage: { not: "" }, ttsProvider: "cartesia" },
-      select: { id: true, name: true }
+      select: { id: true, name: true, lastActiveAt: true, updatedAt: true, createdAt: true }
     });
-    if (agents.length === 0) return;
-    console.log(`[warmup] Prewarming ${agents.length} agent welcome(s) at boot…`);
+    if (candidates.length === 0) return;
+
+    // Skip agents idle past the platform inactivity window — dormant agents
+    // shouldn't consume Cartesia renders or Fly cache slots at boot. They warm
+    // on demand the first time they're used again (the dial path prewarms while
+    // the phone rings) or when reactivated from Agent Setup.
+    const cfg = await getPlatformConfig();
+    const thresholdDays = clampInactivityDays(
+      (cfg as unknown as { agentInactivityDays?: number }).agentInactivityDays
+    );
+    const agents = candidates.filter((a) => !isAgentInactive(a, thresholdDays));
+    const skipped = candidates.length - agents.length;
+    if (agents.length === 0) {
+      console.log(`[warmup] All ${candidates.length} agents inactive (>${thresholdDays}d) — nothing to prewarm`);
+      return;
+    }
+    console.log(
+      `[warmup] Prewarming ${agents.length} active agent welcome(s) at boot` +
+      (skipped > 0 ? ` (skipped ${skipped} inactive >${thresholdDays}d)` : "") + "…"
+    );
     // Bounded concurrency: prewarm several agents at once to cut cold-start
     // time, but cap it (Cartesia's Startup plan allows only 5 concurrent TTS
     // requests — firing all welcomes at once would hit the rate limit).

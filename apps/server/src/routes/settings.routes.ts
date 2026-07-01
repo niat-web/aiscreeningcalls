@@ -874,7 +874,7 @@ settingsRoutes.get(
 
     // Pull keys + the usage docs we need (selected range, and the current month
     // for today/month remaining — which may sit outside the range).
-    const [keys, rangeDocs, monthDocs] = await Promise.all([
+    const [keys, rangeDocs, monthDocs, endpointDocs] = await Promise.all([
       prisma.apiKey.findMany({
         where: { organizationId: orgId },
         orderBy: { createdAt: "desc" }
@@ -884,8 +884,46 @@ settingsRoutes.get(
       }),
       prisma.apiUsageDaily.findMany({
         where: { organizationId: orgId, date: { gte: monthFrom, lte: monthTo } }
+      }),
+      // Per-endpoint breakdown over the selected range (which endpoints each key
+      // is hitting). Bounded doc set — same IST daily buckets as above.
+      prisma.apiUsageEndpointDaily.findMany({
+        where: { organizationId: orgId, date: { gte: from, lte: today } }
       })
     ]);
+
+    // Fold endpoint docs into per-key, per-(method+route) totals, then keep the
+    // top 5 endpoints per key by request count.
+    const TOP_ENDPOINTS_PER_KEY = 5;
+    const endpointsByKey = new Map<
+      string,
+      Map<string, { method: string; route: string; total: number; success: number; failed: number; rateLimited: number }>
+    >();
+    for (const d of endpointDocs) {
+      let perKey = endpointsByKey.get(d.apiKeyId);
+      if (!perKey) {
+        perKey = new Map();
+        endpointsByKey.set(d.apiKeyId, perKey);
+      }
+      const mapKey = `${d.method} ${d.route}`;
+      const row = perKey.get(mapKey) ?? {
+        method: d.method,
+        route: d.route,
+        total: 0,
+        success: 0,
+        failed: 0,
+        rateLimited: 0
+      };
+      row.total += d.total;
+      row.success += d.success;
+      row.failed += d.failed;
+      row.rateLimited += d.rateLimited;
+      perKey.set(mapKey, row);
+    }
+    const topEndpointsFor = (keyId: string) =>
+      Array.from(endpointsByKey.get(keyId)?.values() ?? [])
+        .sort((a, b) => b.total - a.total)
+        .slice(0, TOP_ENDPOINTS_PER_KEY);
 
     // ── Series (bar chart) ──────────────────────────────────────────────────
     const blank = () => ({ total: 0, success: 0, failed: 0, rateLimited: 0 });
@@ -963,7 +1001,9 @@ settingsRoutes.get(
         total: sumFor(rangeDocs, k.id, "total"),
         success: sumFor(rangeDocs, k.id, "success"),
         failed: sumFor(rangeDocs, k.id, "failed"),
-        rateLimited: sumFor(rangeDocs, k.id, "rateLimited")
+        rateLimited: sumFor(rangeDocs, k.id, "rateLimited"),
+        // Top endpoints this key hit in the selected range.
+        endpoints: topEndpointsFor(k.id)
       };
     });
 

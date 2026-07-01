@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
-import { useAgents, useDeleteAgent } from "@/hooks/useAgents";
+import { useAgents, useDeleteAgent, useActivateAgent } from "@/hooks/useAgents";
 import { useOrganization } from "@/hooks/useOrganization";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { toast } from "@/components/ui/Toast";
@@ -26,6 +26,8 @@ export function AgentListPanel() {
   const { data: org } = useOrganization();
   const { data: currentUser } = useCurrentUser();
   const deleteAgent = useDeleteAgent();
+  const activateAgent = useActivateAgent();
+  const [agentToActivate, setAgentToActivate] = useState<{ id: string; name: string; days: number } | null>(null);
   const [searchValue, setSearchValue] = useState("");
   // "all" = every agent in the workspace · "mine" = only those this user created.
   const [ownerFilter, setOwnerFilter] = useState<"all" | "mine">("all");
@@ -71,6 +73,21 @@ export function AgentListPanel() {
       return;
     }
     navigate("/agents/new");
+  }
+
+  function handleConfirmActivate() {
+    if (!agentToActivate) return;
+    const { id } = agentToActivate;
+    activateAgent.mutate(id, {
+      onSuccess: () => {
+        setAgentToActivate(null);
+        toast.success("Agent reactivated — welcome is warming up.");
+      },
+      onError: () => {
+        setAgentToActivate(null);
+        toast.error("Failed to reactivate agent.");
+      }
+    });
   }
 
   function handleConfirmDelete() {
@@ -255,6 +272,21 @@ export function AgentListPanel() {
                   ) : null}
                 </div>
               </div>
+              {agent.inactive ? (
+                <button
+                  type="button"
+                  className="ab-list__item-inactive"
+                  title="Inactive — click to reactivate"
+                  aria-label={`${agent.name} is inactive — reactivate`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setAgentToActivate({ id: agent.id, name: agent.name, days: agent.inactiveDays ?? 0 });
+                  }}
+                >
+                  Inactive
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="ab-list__item-delete"
@@ -272,6 +304,17 @@ export function AgentListPanel() {
           );
         })}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(agentToActivate)}
+        title={`${agentToActivate?.name} is inactive`}
+        description={`This agent hasn't been used in ${agentToActivate?.days ?? 30}+ days, so its welcome audio isn't kept warm on the server. Reactivate it to start dialing again and re-warm its welcome.`}
+        confirmLabel="Activate"
+        cancelLabel="Cancel"
+        isLoading={activateAgent.isPending}
+        onConfirm={handleConfirmActivate}
+        onCancel={() => setAgentToActivate(null)}
+      />
 
       <ConfirmDialog
         open={Boolean(agentToDelete)}

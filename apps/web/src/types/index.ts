@@ -35,6 +35,10 @@ export interface AgentRecord {
   createdById?: string | null;
   createdAt: string;
   updatedAt: string;
+  /** True when idle past the platform inactivity window (computed on the list route). */
+  inactive?: boolean;
+  /** Whole days since last activity when inactive. */
+  inactiveDays?: number;
   conversationEngine: ConversationEngine;
   geminiModel: string;
   geminiVoice: string;

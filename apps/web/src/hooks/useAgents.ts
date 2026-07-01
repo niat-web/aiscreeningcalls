@@ -104,6 +104,22 @@ export function useDeleteAgent() {
   });
 }
 
+// Reactivate an inactive agent — bumps its activity so it drops the "Inactive"
+// badge and re-enters the server's welcome prewarm.
+export function useActivateAgent() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (agentId: string) => {
+      const response = await api.post<AgentRecord>(`/agents/${agentId}/activate`);
+      return response.data;
+    },
+    onSuccess: (agent) => {
+      queryClient.invalidateQueries({ queryKey: ["agents"] });
+      queryClient.setQueryData(["agents", agent.id], agent);
+    }
+  });
+}
+
 export function useAgentTestCall(agentId?: string) {
   return useMutation({
     mutationFn: async (payload: {

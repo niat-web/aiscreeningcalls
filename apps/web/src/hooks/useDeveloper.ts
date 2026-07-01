@@ -177,6 +177,15 @@ export interface ApiUsageBucket {
   rateLimited: number;
 }
 
+export interface ApiUsageEndpointRow {
+  method: string;
+  route: string;
+  total: number;
+  success: number;
+  failed: number;
+  rateLimited: number;
+}
+
 export interface ApiUsageKeyRow {
   id: string;
   name: string;
@@ -195,6 +204,8 @@ export interface ApiUsageKeyRow {
   success: number;
   failed: number;
   rateLimited: number;
+  /** Top endpoints this key hit in the selected range (sorted by count). */
+  endpoints: ApiUsageEndpointRow[];
 }
 
 export interface ApiUsageResponse {

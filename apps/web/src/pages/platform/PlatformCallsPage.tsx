@@ -1,0 +1,165 @@
+import { useState } from "react";
+import { Link, Navigate } from "react-router-dom";
+import { ArrowLeft, ShieldCheck, Search } from "lucide-react";
+import { Card } from "@/components/ui/Card";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+import { Input } from "@/components/ui/Input";
+import { Select } from "@/components/ui/Select";
+import { Pagination } from "@/components/ui/Pagination";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { usePlatformCalls } from "@/hooks/usePlatform";
+
+// Call status → badge tone. Backend returns raw lowercase statuses.
+function statusTone(status: string): "success" | "danger" | "warning" | "info" | "neutral" {
+  switch (status) {
+    case "completed":
+      return "success";
+    case "failed":
+    case "busy":
+      return "danger";
+    case "queued":
+    case "ringing":
+    case "in-progress":
+      return "info";
+    case "no-answer":
+    case "timeout":
+    case "silence-timeout":
+      return "warning";
+    default:
+      return "neutral";
+  }
+}
+
+const SOURCE_TONE: Record<string, "info" | "success" | "neutral"> = {
+  campaign: "info",
+  batch: "success",
+  test: "neutral"
+};
+
+export default function PlatformCallsPage() {
+  const { data: currentUser, isLoading: userLoading } = useCurrentUser();
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
+
+  const { data, isLoading } = usePlatformCalls({ page, limit: pageSize, search, status });
+
+  // Guard: super-admins only.
+  if (!userLoading && currentUser && !currentUser.isPlatformAdmin) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  const rows = data?.rows ?? [];
+
+  function applySearch(e: React.FormEvent) {
+    e.preventDefault();
+    setPage(1);
+    setSearch(searchInput.trim());
+  }
+
+  return (
+    <div className="page-stack page-compact">
+      <Link to="/platform" className="back-link">
+        <ArrowLeft size={15} />
+        <span>Back to Platform</span>
+      </Link>
+      <div className="page-header-row page-header-row--toolbar-safe">
+        <PageHeader
+          title="All Calls"
+          subtitle="Every call across all organizations — batches, campaigns and test calls"
+        />
+        <span className="plat-superadmin-tag">
+          <ShieldCheck size={13} />
+          <span>Super-admin</span>
+        </span>
+      </div>
+
+      <Card className="form-card">
+        <div className="ch-filters">
+          <form onSubmit={applySearch} className="search-field" style={{ flex: 1 }}>
+            <Search size={15} className="search-field__icon" />
+            <Input
+              placeholder="Search candidate name, phone or email…"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+            />
+          </form>
+          <Select
+            value={status}
+            onChange={(e) => {
+              setPage(1);
+              setStatus(e.target.value);
+            }}
+            aria-label="Filter by status"
+          >
+            <option value="">All statuses</option>
+            <option value="completed">Completed</option>
+            <option value="failed">Failed</option>
+            <option value="no-answer">No answer</option>
+            <option value="busy">Busy</option>
+            <option value="timeout">Timeout</option>
+            <option value="in-progress">In progress</option>
+            <option value="queued">Queued</option>
+          </Select>
+        </div>
+      </Card>
+
+      {isLoading ? <Card className="form-card">Loading calls…</Card> : null}
+
+      {!isLoading && rows.length === 0 ? (
+        <EmptyState
+          title="No calls found"
+          description={search || status ? "No calls match the current filters." : "Calls will appear here as organizations run batches, campaigns and test calls."}
+        />
+      ) : null}
+
+      {!isLoading && rows.length > 0 ? (
+        <Card className="form-card plat-table-card">
+          <div className="data-table data-table--platform-calls">
+            <div className="data-table__head">
+              <span>Organization</span>
+              <span>Agent</span>
+              <span>Candidate</span>
+              <span>Mobile</span>
+              <span>Email</span>
+              <span>Source</span>
+              <span>Status</span>
+            </div>
+            {rows.map((c) => (
+              <div key={c.id} className="data-table__row">
+                <span className="plat-cell-strong">{c.organizationName}</span>
+                <span>{c.agentName}</span>
+                <span>{c.candidateName}</span>
+                <span>{c.phone}</span>
+                <span className="plat-cell-muted">{c.email}</span>
+                <span>
+                  <StatusBadge tone={SOURCE_TONE[c.sourceType] ?? "neutral"}>{c.sourceName}</StatusBadge>
+                </span>
+                <span>
+                  <StatusBadge tone={statusTone(c.status)}>{c.status}</StatusBadge>
+                </span>
+              </div>
+            ))}
+          </div>
+
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={data?.total}
+            visibleCount={rows.length}
+            pageSizeOptions={[25, 50, 100]}
+            onPageChange={setPage}
+            onPageSizeChange={(next) => {
+              setPageSize(next);
+              setPage(1);
+            }}
+          />
+        </Card>
+      ) : null}
+    </div>
+  );
+}

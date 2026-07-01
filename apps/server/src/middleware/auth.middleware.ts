@@ -4,7 +4,7 @@ import { verifyAuthToken } from "../utils/auth.js";
 import { normalizeRole, type UserRole } from "../utils/roles.js";
 import { prisma } from "../db/prisma.js";
 import { isBlacklisted } from "../utils/tokenBlacklist.js";
-import { consumeQuota, recordOutcome } from "../utils/apiUsage.js";
+import { consumeQuota, recordOutcome, recordEndpointOutcome } from "../utils/apiUsage.js";
 import { getPlatformConfig } from "../utils/platformConfig.js";
 import { env } from "../config/env.js";
 
@@ -110,6 +110,14 @@ async function authenticateApiKey(req: Request, res: Response, next: NextFunctio
   const orgId = key.organizationId;
   res.on("finish", () => {
     void recordOutcome(keyId, orgId, res.statusCode);
+    // Per-endpoint breakdown. `req.route.path` is the matched PATTERN (e.g.
+    // "/:agentId/test-call") and is only set after routing; combine it with the
+    // router's mount prefix (req.baseUrl, e.g. "/api/agents") to record a stable
+    // "/api/agents/:agentId/test-call". If no route matched (404), route is ""
+    // and recordEndpointOutcome no-ops.
+    const routePath = (req.route as { path?: string } | undefined)?.path ?? "";
+    const pattern = routePath ? `${req.baseUrl}${routePath}` : "";
+    void recordEndpointOutcome(keyId, orgId, req.method, pattern, res.statusCode);
   });
 
   // ── Rate limiting (DB-only, IST calendar windows) ───────────────────────

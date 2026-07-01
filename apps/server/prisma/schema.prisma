@@ -73,6 +73,12 @@ model PlatformConfig {
   // ApiUsageDaily counters in auth.middleware. Seeded to the env defaults.
   apiKeyDailyLimitDefault   Int @default(5000)
   apiKeyMonthlyLimitDefault Int @default(100000)
+  // ─── Agent inactivity (super-admin controlled) ──────────────────────────
+  // An agent with no activity (save/edit, test call, or batch/campaign dial)
+  // for this many days is shown "Inactive" in Agent Setup and skipped by the
+  // boot welcome prewarm, so dormant agents stop consuming Cartesia renders
+  // and Fly cache slots. Clamped server-side to 1–365. Default 30.
+  agentInactivityDays       Int @default(30)
   updatedAt              DateTime @updatedAt
 }
 
@@ -269,6 +275,13 @@ model Agent {
   // candidate then — no manual re-dial. Disabled by default → behaviour
   // unchanged for every existing agent.
   autoCallbackEnabled          Boolean      @default(false)
+  // Last time this agent did real work — a save/edit, a test call, or a
+  // batch/campaign dial. Agents idle past PlatformConfig.agentInactivityDays
+  // are shown "Inactive" in Agent Setup and SKIPPED by the boot welcome
+  // prewarm (they don't consume Cartesia renders or Fly cache slots until
+  // reactivated). Optional so agents predating the field read cleanly — they
+  // fall back to updatedAt for the inactivity calc.
+  lastActiveAt               DateTime?
   createdAt                  DateTime     @default(now())
   updatedAt                  DateTime     @updatedAt
   campaigns                  Campaign[]
@@ -615,6 +628,30 @@ model ApiUsageDaily {
 
   @@unique([apiKeyId, date])
   @@index([organizationId, date])
+}
+
+// Per-endpoint daily usage for an API key — powers the "which endpoints is this
+// key hitting" breakdown on the API Usage page. Keyed by the ROUTE PATTERN
+// ("POST /api/agents/:agentId/test-call"), never the raw URL, so it stays
+// bounded (~10-15 endpoints × keys × days) like ApiUsageDaily. Same atomic $inc,
+// same IST "YYYY-MM-DD" bucketing, best-effort (never affects the request).
+model ApiUsageEndpointDaily {
+  id             String   @id @default(uuid()) @map("_id")
+  organizationId String
+  apiKeyId       String
+  date           String   // IST "YYYY-MM-DD"
+  method         String   // GET / POST / PATCH / DELETE
+  route          String   // pattern, e.g. "/api/agents/:agentId/test-call"
+  total          Int      @default(0)
+  success        Int      @default(0) // 2xx
+  failed         Int      @default(0) // 4xx/5xx excluding 429
+  rateLimited    Int      @default(0) // 429
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([apiKeyId, date, method, route])
+  @@index([organizationId, date])
+  @@index([apiKeyId, date])
 }
 
 // Per-org third-party integration credential (Sidebar → Integrations). Today

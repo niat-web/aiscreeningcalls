@@ -210,6 +210,42 @@ export interface PlatformConfig {
   apiKeyDailyLimitDefault?: number;
   /** Default monthly API-key request cap for ALL orgs (a key can override it). */
   apiKeyMonthlyLimitDefault?: number;
+  /** Days of inactivity before an agent is flagged inactive & skipped by prewarm (1-365). */
+  agentInactivityDays?: number;
+}
+
+// ─── All Calls (cross-org call list, super-admin) ──────────────────────────
+export interface PlatformCallRow {
+  id: string;
+  organizationName: string;
+  agentName: string;
+  candidateName: string;
+  phone: string;
+  email: string;
+  sourceType: "campaign" | "batch" | "test";
+  sourceName: string;
+  status: string;
+  startedAt: string;
+}
+
+export interface PlatformCallsResponse {
+  rows: PlatformCallRow[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export function usePlatformCalls(params: { page: number; limit: number; search: string; status: string }) {
+  const { page, limit, search, status } = params;
+  return useQuery({
+    queryKey: ["platform", "calls", page, limit, search, status],
+    queryFn: async () => {
+      const res = await api.get<PlatformCallsResponse>("/platform/calls", {
+        params: { page, limit, ...(search ? { search } : {}), ...(status ? { status } : {}) }
+      });
+      return res.data;
+    }
+  });
 }
 
 // Public status — readable by anyone (register page, in-app gating, banner).

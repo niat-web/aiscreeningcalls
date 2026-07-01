@@ -459,6 +459,14 @@ callQueue.process(CALL_WORKER_CONCURRENCY, async (job) => {
     // When the agent has a linked credential, its phone number overrides the
     // job's `from` — unless the job explicitly supplied one (e.g. campaign).
     const agent = await prisma.agent.findUnique({ where: { id: agentId } });
+    // Any dial (test call, batch, or campaign) is agent activity — bump the
+    // inactivity clock so the agent stays out of the "Inactive" bucket and in
+    // the boot welcome prewarm. Fire-and-forget: must never delay the dial.
+    if (agent) {
+      prisma.agent
+        .update({ where: { id: agentId }, data: { lastActiveAt: new Date() } })
+        .catch((err) => console.warn(`[callWorker] lastActiveAt bump failed for ${agentId}: ${(err as Error).message}`));
+    }
     const telephonyCred = await resolveTelephonyCredential(
       data.organizationId,
       provider,

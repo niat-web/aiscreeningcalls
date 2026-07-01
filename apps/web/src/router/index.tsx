@@ -71,6 +71,7 @@ const PlatformPage = lazyWithReload(() => import("@/pages/platform/PlatformPage"
 const OrgDetailPage = lazyWithReload(() => import("@/pages/platform/OrgDetailPage"));
 const PlatformConfigPage = lazyWithReload(() => import("@/pages/platform/PlatformConfigPage"));
 const PlatformResponsesPage = lazyWithReload(() => import("@/pages/platform/PlatformResponsesPage"));
+const PlatformCallsPage = lazyWithReload(() => import("@/pages/platform/PlatformCallsPage"));
 const OrgStatsPage = lazyWithReload(() => import("@/pages/platform/OrgStatsPage"));
 const RevenuePricingsPage = lazyWithReload(() => import("@/pages/platform/RevenuePricingsPage"));
 const NumbersPage = lazyWithReload(() => import("@/pages/numbers/NumbersPage"));
@@ -170,6 +171,7 @@ export const router = createBrowserRouter([
       { path: "/revenue-pricings", element: <RevenuePricingsPage /> },
       { path: "/platform/config", element: <PlatformConfigPage /> },
       { path: "/platform/responses", element: <PlatformResponsesPage /> },
+      { path: "/platform/calls", element: <PlatformCallsPage /> },
       { path: "/platform/org-stats", element: <OrgStatsPage /> },
       { path: "/platform/organizations/:orgId", element: <Navigate to="overview" replace /> },
       { path: "/platform/organizations/:orgId/overview", element: <OrgDetailPage section="overview" /> },

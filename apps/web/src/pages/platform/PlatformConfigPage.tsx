@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
-import { ArrowLeft, ShieldCheck, UserPlus, Server, Code2, Wrench, Star, Mic, Gauge } from "lucide-react";
+import { ArrowLeft, ShieldCheck, UserPlus, Server, Code2, Wrench, Star, Mic, Gauge, Clock } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
@@ -68,6 +68,8 @@ const CONFIG_ITEMS: ConfigItem[] = [
 
 const INTERVAL_MIN = 1;
 const INTERVAL_MAX = 60;
+const INACTIVITY_MIN = 1;
+const INACTIVITY_MAX = 365;
 
 export default function PlatformConfigPage() {
   const { data: currentUser, isLoading: userLoading } = useCurrentUser();
@@ -93,6 +95,13 @@ export default function PlatformConfigPage() {
   useEffect(() => {
     if (config?.apiKeyMonthlyLimitDefault != null) setMonthlyLimitInput(String(config.apiKeyMonthlyLimitDefault));
   }, [config?.apiKeyMonthlyLimitDefault]);
+
+  // Agent inactivity window (days) — an agent idle this long is flagged
+  // Inactive in Agent Setup and skipped by the boot welcome prewarm.
+  const [inactivityInput, setInactivityInput] = useState<string>("");
+  useEffect(() => {
+    if (config?.agentInactivityDays != null) setInactivityInput(String(config.agentInactivityDays));
+  }, [config?.agentInactivityDays]);
 
   // Guard: super-admins only.
   if (!userLoading && currentUser && !currentUser.isPlatformAdmin) {
@@ -153,10 +162,32 @@ export default function PlatformConfigPage() {
     );
   }
 
+  function handleInactivitySave() {
+    const parsed = Number(inactivityInput);
+    if (!Number.isFinite(parsed) || !Number.isInteger(parsed) || parsed < INACTIVITY_MIN || parsed > INACTIVITY_MAX) {
+      toast.error(`Inactivity window must be a whole number between ${INACTIVITY_MIN} and ${INACTIVITY_MAX} days.`);
+      return;
+    }
+    if (parsed === config?.agentInactivityDays) {
+      toast(`Inactivity window is already ${parsed} days.`);
+      return;
+    }
+    updateConfig.mutate(
+      { agentInactivityDays: parsed },
+      {
+        onSuccess: () => toast.success(`Agent inactivity window set to ${parsed} days.`),
+        onError: () => toast.error("Failed to update inactivity window.")
+      }
+    );
+  }
+
   const ratingsEnabled = Boolean(config?.ratingsAutoRefreshEnabled);
   const intervalDirty =
     config?.ratingsAutoRefreshIntervalMinutes != null &&
     intervalInput !== String(config.ratingsAutoRefreshIntervalMinutes);
+  const inactivityDirty =
+    config?.agentInactivityDays != null &&
+    inactivityInput !== String(config.agentInactivityDays);
   const limitsDirty =
     config != null &&
     (dailyLimitInput !== String(config.apiKeyDailyLimitDefault ?? "") ||
@@ -274,6 +305,43 @@ export default function PlatformConfigPage() {
                 variant="primary"
                 onClick={handleLimitsSave}
                 disabled={!limitsDirty || updateConfig.isPending}
+              >
+                {updateConfig.isPending ? "Saving…" : "Save"}
+              </Button>
+            </div>
+          </Card>
+
+          {/* Agent inactivity window — agents idle past this many days are shown
+              "Inactive" in Agent Setup and skipped by the boot welcome prewarm,
+              so dormant agents stop consuming Cartesia renders and Fly cache. */}
+          <Card className="form-card plat-config-row">
+            <div className="plat-config-row__icon">
+              <Clock size={18} />
+            </div>
+            <div className="plat-config-row__text">
+              <h3>Agent inactivity window</h3>
+              <p>
+                An agent with no activity (save/edit, test call, or batch/campaign dial) for this
+                many days is flagged <strong>Inactive</strong> in Agent Setup and skipped by the boot
+                welcome prewarm — so dormant agents stop consuming TTS renders and server cache.
+                Using or reactivating an agent clears the flag. Range: {INACTIVITY_MIN}–{INACTIVITY_MAX} days.
+                Currently: <strong>{config.agentInactivityDays ?? 30} days</strong>.
+              </p>
+            </div>
+            <div className="plat-config-control">
+              <label className="plat-limit-field">
+                <span>Days</span>
+                <Input
+                  value={inactivityInput}
+                  onChange={(e) => setInactivityInput(e.target.value)}
+                  style={{ width: 90, textAlign: "right" }}
+                  aria-label="Agent inactivity window in days"
+                />
+              </label>
+              <Button
+                variant="primary"
+                onClick={handleInactivitySave}
+                disabled={!inactivityDirty || updateConfig.isPending}
               >
                 {updateConfig.isPending ? "Saving…" : "Save"}
               </Button>

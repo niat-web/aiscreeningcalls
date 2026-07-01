@@ -1,9 +1,16 @@
+import {
+  isAgentInactive,
+  daysSinceActive,
+  effectiveLastActiveAt
+} from "./agentActivity.js";
+
 interface AgentEntity {
   id: string;
   name: string;
   createdById: string | null;
   createdAt: Date;
   updatedAt: Date;
+  lastActiveAt?: Date | null;
   conversationEngine: string;
   geminiModel: string;
   geminiVoice: string;
@@ -266,11 +273,21 @@ export function summarizeTranscript(turns: Array<CallTurnEntity>) {
   return turns.map((turn: CallTurnEntity) => `${titleCase(turn.speaker)}: ${turn.text}`).join("\n");
 }
 
-export function mapAgent(agent: AgentEntity) {
+export function mapAgent(agent: AgentEntity, inactivityThresholdDays?: number) {
+  // Inactivity is computed only when the caller passes the platform threshold
+  // (the agents-list route). Every other caller omits it and the fields stay
+  // false/null — so behaviour is unchanged everywhere except the list.
+  const inactive =
+    inactivityThresholdDays !== undefined
+      ? isAgentInactive(agent, inactivityThresholdDays)
+      : false;
   return {
     id: agent.id,
     name: agent.name,
     createdById: agent.createdById ?? null,
+    inactive,
+    inactiveDays: inactive ? daysSinceActive(agent) : 0,
+    lastActiveAt: effectiveLastActiveAt(agent).toISOString(),
     // ISO string — frontend renders absolute date+time in the browser's locale.
     createdAt: agent.createdAt.toISOString(),
     updatedAt: formatUpdatedAt(agent.updatedAt),
