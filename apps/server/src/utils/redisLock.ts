@@ -68,9 +68,37 @@ const NOOP_RELEASE = async (): Promise<void> => {};
 // can't leak a permanently-inflated count and wedge an org's dialing forever.
 const ACTIVE_CALLS_TTL_SECONDS = 30 * 60; // > max call duration (10m cap) + slack
 
+// Release resilience: a slot reserved with INCR MUST be brought back down, or it
+// leaks and — with a low per-org limit — permanently wedges the org's dialing.
+// The old release skipped the decrement whenever the client wasn't "ready" at
+// that instant, so a single transient Redis reconnect between dial and settle
+// stranded the slot forever. Retry the decrement a few times so a brief blip
+// can't drop it.
+const RELEASE_MAX_ATTEMPTS = 5;
+const RELEASE_RETRY_DELAY_MS = 200;
+
 function activeCallsKey(orgId: string): string {
   return `org-active-calls:${orgId}`;
 }
+
+// Atomic reserve, evaluated server-side so the two machines can't interleave an
+// INCR / limit-check / EXPIRE. Crucially the TTL is refreshed ONLY when a slot
+// is actually granted — NOT on the rejection path. The old code ran EXPIRE on
+// every call (grants and rejections alike), so a leaked counter kept having its
+// 30-min TTL refreshed by the very calls it was blocking and never aged out.
+// Now a wedged org produces only rejections → no TTL refresh → the leak expires
+// and dialing self-heals.
+//   KEYS[1] = counter key   ARGV[1] = limit   ARGV[2] = ttl seconds
+//   returns 1 = granted, 0 = over the ceiling (roll back, caller re-queues)
+const ACQUIRE_SLOT_LUA = `
+local next = redis.call('incr', KEYS[1])
+if next > tonumber(ARGV[1]) then
+  redis.call('decr', KEYS[1])
+  return 0
+end
+redis.call('expire', KEYS[1], tonumber(ARGV[2]))
+return 1
+`;
 
 /**
  * Try to reserve one concurrency slot for an org. Atomically increments the
@@ -91,18 +119,15 @@ export async function tryAcquireOrgCallSlot(
   if (!Number.isFinite(limit) || limit < 1) limit = 1;
   const c = getClient();
   if (!isReady) return true; // fail open
-  const key = activeCallsKey(orgId);
   try {
-    const next = await c.incr(key);
-    // Refresh the safety TTL on every acquire so an active org never expires its
-    // counter mid-run; a quiet org's key simply ages out.
-    await c.expire(key, ACTIVE_CALLS_TTL_SECONDS);
-    if (next > limit) {
-      // Over the ceiling — give the slot back and tell the caller to wait.
-      await c.decr(key);
-      return false;
-    }
-    return true;
+    const granted = await c.eval(
+      ACQUIRE_SLOT_LUA,
+      1,
+      activeCallsKey(orgId),
+      limit,
+      ACTIVE_CALLS_TTL_SECONDS
+    );
+    return Number(granted) === 1;
   } catch {
     return true; // fail open on any Redis error
   }
@@ -113,21 +138,33 @@ export async function tryAcquireOrgCallSlot(
  * Idempotency is the caller's responsibility — release exactly once per
  * successful tryAcquireOrgCallSlot. Floors at 0 so a double-release can't drive
  * the counter negative and grant phantom extra slots.
+ *
+ * Resilient to a transient Redis reconnect: retries the decrement briefly rather
+ * than silently skipping it (which used to leak the slot on any blip). Only if
+ * Redis stays down for the whole retry window does it give up — and then the
+ * 30-min TTL is the last-resort reclaim (which now actually fires, because the
+ * acquire path no longer refreshes the TTL on rejections).
  */
 export async function releaseOrgCallSlot(orgId: string): Promise<void> {
   if (!orgId) return;
   const c = getClient();
-  if (!isReady) return;
   const key = activeCallsKey(orgId);
-  try {
-    const next = await c.decr(key);
-    if (next < 0) {
-      // Never let the counter go negative (a stray release / TTL expiry race).
-      await c.set(key, "0", "EX", ACTIVE_CALLS_TTL_SECONDS);
+  for (let attempt = 0; attempt < RELEASE_MAX_ATTEMPTS; attempt++) {
+    if (isReady) {
+      try {
+        const next = await c.decr(key);
+        if (next < 0) {
+          // Never let the counter go negative (a stray release / TTL expiry race).
+          await c.set(key, "0", "EX", ACTIVE_CALLS_TTL_SECONDS);
+        }
+        return;
+      } catch {
+        // fall through and retry — a blip mustn't strand the slot
+      }
     }
-  } catch {
-    /* fail open — TTL will eventually reclaim the slot */
+    await new Promise((r) => setTimeout(r, RELEASE_RETRY_DELAY_MS));
   }
+  /* Redis unreachable for the whole window — the 30-min TTL reclaims the slot. */
 }
 
 /**

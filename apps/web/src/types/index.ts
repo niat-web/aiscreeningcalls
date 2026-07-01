@@ -184,6 +184,9 @@ export interface BatchRecord {
   processedItems: number;
   successCount: number;
   failedCount: number;
+  // Whole-batch airtime, summed server-side across every call. Optional for
+  // back-compat with responses that don't include it (create/update).
+  totalDurationSeconds?: number;
   status: "Running" | "Paused" | "Completed" | "Draft";
   scheduledStartAt?: string | null;
   createdAt: string;

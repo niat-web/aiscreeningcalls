@@ -14125,3 +14125,175 @@ body:has(.lp) {
 
 /* Developer panel: section header action button pushed to the right */
 .dev-section__head-action { margin-left: auto; flex: none; align-self: flex-start; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   RESPONSIVE POLISH LAYER  (added feature — full small-device support)
+   ---------------------------------------------------------------------------
+   Additive ONLY. Every rule here is inside a media query and lives at the END
+   of the stylesheet, so it cascades AFTER the existing rules and overrides
+   them cleanly without editing a single line above. It changes no markup and
+   no component logic — purely how the SAME UI reflows on tablets, landscape
+   phones, and portrait phones (down to 320px). Existing breakpoints (the
+   sidebar drawer, auth split, settings stack, dashboard, landing, docs) are
+   left intact; this only fills the gaps they don't cover.
+
+   Data tables keep ALL their columns and scroll HORIZONTALLY inside their own
+   card (per requirement) — nothing is stacked or hidden.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── Tablets & below (≤1024px) ─────────────────────────────────────────────
+   The agent-builder 3-column workspace has no breakpoint of its own; collapse
+   it to a single stacked column so the list, the tab editor, and the actions
+   rail each get full width and simply stack vertically (all still visible). */
+@media (max-width: 1024px) {
+  .agent-workspace__body,
+  .agent-builder-layout {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  /* Analytics / call-history split (fixed 400px left panel) → stack. */
+  .ch-body {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .ch-list {
+    max-height: 46vh;
+  }
+}
+
+/* ── Phones & small tablets (≤768px) ───────────────────────────────────────
+   Give every grid-based data table a horizontal scroll port. `.table-card`
+   ships with `overflow: hidden`, which clips wide tables; switch it to
+   horizontal auto-scroll and let the table keep its natural width so columns
+   stay intact and the user swipes sideways within the card. */
+@media (max-width: 768px) {
+  .table-card {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .table-card > .data-table {
+    /* Hold the multi-column layout together so it scrolls instead of crushing.
+       Wide variants already declare their own min-width and are unaffected. */
+    min-width: 720px;
+  }
+  .data-table--campaigns,
+  .data-table--batches {
+    min-width: 860px;
+  }
+
+  /* Stat / metric / form grids reflow from 4-up to 2-up. */
+  .metrics-grid,
+  .ch-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .form-grid--2,
+  .form-grid--3 {
+    grid-template-columns: 1fr;
+  }
+
+  /* Filter toolbars (search + selects) stack full-width. */
+  .ch-filters {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  /* Docs card grids → single column (docs shell already stacks at this size). */
+  .docs-card-grid,
+  .docs-provider-grid,
+  .docs-env-grid,
+  .docs-role-grid,
+  .docs-detail-grid,
+  .docs-architecture,
+  .docs-bullet-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ── Large phones (≤480px) ──────────────────────────────────────────────────
+   Collapse remaining 2-up card grids to single column, cap modals/menus to the
+   viewport, and stack the dashboard's custom top bar. */
+@media (max-width: 480px) {
+  .metrics-grid,
+  .ch-stats {
+    grid-template-columns: 1fr;
+  }
+
+  /* Modals & dialogs never wider than the viewport (leave a 16px gutter).
+     The inline max-width from JSX still applies on larger screens. */
+  .ui-modal,
+  .create-org-dialog,
+  .batch-edit-dialog {
+    max-width: calc(100vw - 24px);
+  }
+
+  /* Floating menus that are right-anchored and wider than a phone. */
+  .notif-menu {
+    width: calc(100vw - 24px);
+    max-width: calc(100vw - 24px);
+    right: auto;
+    left: 12px;
+  }
+  .help-menu {
+    max-width: calc(100vw - 24px);
+  }
+
+  /* Dashboard custom top bar → stack so the funds button & account chip fit. */
+  .dashx-topbar {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .dashx-chart__bars {
+    height: 130px;
+  }
+
+  /* Landing: reset the hero's desktop negative margin and soften card height
+     so nothing sits in the gutter or overshoots a portrait viewport. */
+  .lp-hero__copy {
+    margin-left: 0;
+  }
+  .lp-hero-card {
+    min-height: 340px;
+  }
+  .lp-plan {
+    padding: 22px 20px;
+  }
+  .lp-role {
+    padding: 18px;
+  }
+}
+
+/* ── Small phones (≤380px) ──────────────────────────────────────────────────
+   Tighten the off-canvas sidebar drawer and headers so nothing hugs the edge
+   or overflows on the narrowest devices. */
+@media (max-width: 380px) {
+  .sidebar {
+    width: min(260px, 88vw);
+    padding: 12px 8px 10px;
+  }
+  .app-mobile-bar {
+    padding: 0 10px;
+  }
+  .agent-workspace__header {
+    padding: 16px 14px 12px;
+  }
+  .settings-content__header,
+  .settings-content__body {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .lp-hero h1 {
+    font-size: 32px;
+  }
+}
+
+/* ── Landscape phones (short viewport, wide) ────────────────────────────────
+   Trim vertical chrome so content fits when the phone is on its side. */
+@media (max-height: 500px) and (max-width: 900px) {
+  .app-mobile-bar {
+    height: 48px;
+  }
+  .sidebar {
+    padding-top: 8px;
+  }
+}

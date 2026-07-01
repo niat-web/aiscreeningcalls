@@ -2273,12 +2273,24 @@ async function finalizeCallRecord(callId: string, reason: string, agent: AgentCo
     // the welcome itself is an assistant turn, so a call where the candidate
     // never spoke (dropped during the welcome, hard-timeout with no answer,
     // silence with no reply) must NOT be recorded as a completed screening.
+    //
+    // EXCEPTION — announcement agents. They play the welcome once with STT/LLM
+    // OFF and never listen, so they can NEVER produce a candidate turn by design.
+    // For them, "the candidate picked up" IS the success condition (the message
+    // was delivered), so we gate on answeredAt (stamped on pickup) instead. Note
+    // Plivo's own "completed" status often arrives just AFTER the bridge closes
+    // the WS with reason=disconnected, and the webhook's duplicate-guard would
+    // discard it — so if we mislabel here as "no-answer", it stays wrong. This
+    // keeps answered announcement calls out of the no-answer bucket (and off the
+    // retry pass) while leaving conversational agents exactly as before.
+    const isAnnouncement = agent.conversationEngine === "announcement";
     const hasCandidateTurn = (call.turns ?? []).some((t) => t.speaker !== "assistant");
+    const engaged = isAnnouncement ? Boolean(call.answeredAt) : hasCandidateTurn;
     const statusMap: Record<string, string> = {
       completed: "completed",
-      timeout: hasCandidateTurn ? "completed" : "no-answer",
-      "silence-timeout": hasCandidateTurn ? "completed" : "no-answer",
-      disconnected: hasCandidateTurn ? "completed" : "no-answer",
+      timeout: engaged ? "completed" : "no-answer",
+      "silence-timeout": engaged ? "completed" : "no-answer",
+      disconnected: engaged ? "completed" : "no-answer",
       error: "failed"
     };
     const finalStatus = statusMap[reason] ?? "completed";

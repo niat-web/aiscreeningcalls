@@ -659,6 +659,8 @@ export interface BatchLiveCounts {
   processedItems: number;
   successCount: number;
   failedCount: number;
+  // Total airtime across all calls in the batch, summed server-side.
+  totalDurationSeconds: number;
 }
 
 // `liveCounts` (computed from the batch's Call records) overrides the stored
@@ -674,6 +676,9 @@ export function mapBatch(batch: BatchEntity, agentName?: string, liveCounts?: Ba
     processedItems: liveCounts ? liveCounts.processedItems : batch.processedItems,
     successCount: liveCounts ? liveCounts.successCount : batch.successCount,
     failedCount: liveCounts ? liveCounts.failedCount : batch.failedCount,
+    // Whole-batch airtime (0 when no live counts were computed, e.g. the
+    // create/update responses that don't run a groupBy).
+    totalDurationSeconds: liveCounts ? liveCounts.totalDurationSeconds : 0,
     status: titleCase(batch.status) as "Running" | "Paused" | "Completed" | "Draft",
     scheduledStartAt: batch.scheduledStartAt ? batch.scheduledStartAt.toISOString() : null,
     // ISO string — frontend formats it using the browser's locale + timezone

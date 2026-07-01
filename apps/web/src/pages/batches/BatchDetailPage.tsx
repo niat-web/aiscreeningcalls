@@ -186,13 +186,19 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
     [items]
   );
 
-  // Cumulative call duration across every item in this batch (sum of each
-  // item's "Nm Ms" string parsed back to seconds). Drives the Duration stat
-  // on the Overview tab so operators can see total airtime at a glance.
+  // Cumulative call airtime across the WHOLE batch. Prefer the server-computed
+  // total (summed over every call, regardless of batch size) — the client-side
+  // sum below only sees the /items list, which is capped at 500 rows ordered by
+  // startedAt, so a large batch's completed calls fall outside the window and
+  // the total reads 0s. Fall back to the client sum only when the server field
+  // is absent (older API / create/update responses).
   const totalDurationLabel = useMemo(() => {
+    if (typeof batch?.totalDurationSeconds === "number") {
+      return formatTotalDuration(batch.totalDurationSeconds);
+    }
     const totalSeconds = items.reduce((sum, i) => sum + parseDurationSeconds(i.duration), 0);
     return formatTotalDuration(totalSeconds);
-  }, [items]);
+  }, [batch?.totalDurationSeconds, items]);
 
   // Allow ?edit=1 from the list page to auto-open the edit dialog.
   useEffect(() => {

@@ -1,7 +1,23 @@
+import type { ReactElement } from "react";
 import { Navigate, createBrowserRouter } from "react-router-dom";
 import { lazyWithReload } from "@/lib/chunkReload";
 import { ProtectedRoutes } from "./protected-routes";
 import { RoleGuard } from "./role-guard";
+import { useAuthStore } from "@/stores/authStore";
+
+// Guard for pages that only make sense when signed OUT (the landing page).
+// A token in localStorage is shared across every tab of the same browser, so
+// if the user is already logged in on another tab and opens the root `/` link,
+// we skip the landing page and send them straight to the dashboard. We gate on
+// the token (not `isAuthenticated`, which only flips true after the /me fetch)
+// so the redirect is immediate with no home-page flash.
+function PublicOnlyRoute({ children }: { children: ReactElement }): ReactElement {
+  const token = useAuthStore((state) => state.token);
+  if (token) {
+    return <Navigate to="/dashboard" replace />;
+  }
+  return children;
+}
 import { DocsLayout } from "@/pages/documentation/DocsLayout";
 import {
   DocsAgents,
@@ -73,7 +89,11 @@ const NotFoundPage = lazyWithReload(() => import("@/pages/NotFoundPage"));
 export const router = createBrowserRouter([
   {
     path: "/",
-    element: <LandingPage />
+    element: (
+      <PublicOnlyRoute>
+        <LandingPage />
+      </PublicOnlyRoute>
+    )
   },
   {
     path: "/login",

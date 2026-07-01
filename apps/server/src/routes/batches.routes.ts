@@ -31,10 +31,17 @@ interface BatchCounts {
   processedItems: number;
   successCount: number;
   failedCount: number;
+  // Total airtime across ALL calls in the batch (sum of durationSeconds).
+  // Summed server-side so the Overview "Duration" stat reflects the whole
+  // batch — the frontend previously summed the /items list, which is capped
+  // at 500 rows ordered by startedAt, so a large batch's completed calls
+  // (bumped to a later startedAt at dial time) fell outside the window and
+  // the total read 0s.
+  totalDurationSeconds: number;
 }
 
 function emptyCounts(): BatchCounts {
-  return { processedItems: 0, successCount: 0, failedCount: 0 };
+  return { processedItems: 0, successCount: 0, failedCount: 0, totalDurationSeconds: 0 };
 }
 
 // Fold a (status, count) pair into batch progress counters.
@@ -54,13 +61,15 @@ async function computeAllBatchCounts(organizationId: string): Promise<Map<string
   const grouped = await prisma.call.groupBy({
     by: ["batchId", "status"],
     where: { organizationId, batchId: { not: null } },
-    _count: { _all: true }
+    _count: { _all: true },
+    _sum: { durationSeconds: true }
   });
   const map = new Map<string, BatchCounts>();
   for (const row of grouped) {
     if (!row.batchId) continue;
     const counts = map.get(row.batchId) ?? emptyCounts();
     applyStatus(counts, row.status, row._count._all);
+    counts.totalDurationSeconds += row._sum.durationSeconds ?? 0;
     map.set(row.batchId, counts);
   }
   return map;
@@ -70,11 +79,13 @@ async function computeOneBatchCounts(batchId: string): Promise<BatchCounts> {
   const grouped = await prisma.call.groupBy({
     by: ["status"],
     where: { batchId },
-    _count: { _all: true }
+    _count: { _all: true },
+    _sum: { durationSeconds: true }
   });
   const counts = emptyCounts();
   for (const row of grouped) {
     applyStatus(counts, row.status, row._count._all);
+    counts.totalDurationSeconds += row._sum.durationSeconds ?? 0;
   }
   return counts;
 }
@@ -762,11 +773,17 @@ batchRoutes.get(
       include: {
         student: true,
         campaign: true,
-        agent: true,
-        turns: { orderBy: { sequence: "asc" } }
+        agent: true
+        // `turns` intentionally NOT included: the Items tab renders only
+        // name/phone/email/status/duration/started/callId — never the
+        // transcript. Loading every call's turns bloated the payload (and
+        // risked OOM on a large batch) for data the UI doesn't show. mapCall
+        // degrades to an empty transcript when turns are absent.
       },
-      orderBy: { startedAt: "asc" },
-      take: 500
+      orderBy: { startedAt: "asc" }
+      // No take-cap: return EVERY item in the batch. A 1000-item batch used to
+      // show only the first 500. Dropping the turns include above keeps each
+      // row small, so returning all rows stays memory-safe even for big batches.
     });
 
     res.json(calls.map(mapCall));
