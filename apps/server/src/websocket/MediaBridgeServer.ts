@@ -73,6 +73,7 @@ interface PlivoMediaMessage {
   sequenceNumber?: string;
   streamSid?: string;
   streamId?: string; // Plivo uses streamId; Twilio-style payloads use streamSid
+  name?: string; // checkpoint name echoed back on Plivo's "played" event
   start?: {
     // Plivo sends streamId / callId (camelCase "Id"). Keep the Twilio-style
     // streamSid / callSid as optional fallbacks for other providers.
@@ -835,6 +836,26 @@ async function handleCallSession(
     log(`[MediaBridge] clearAudio → Plivo (flush playout buffer, streamId=${streamSid || "none"})`);
   }
 
+  // ─── Real playback-end confirmation (Plivo checkPoint) ────────────────────
+  // We forward audio to Plivo faster than realtime, so "when did the candidate
+  // actually finish HEARING it" can only be known from Plivo's side. After
+  // queueing the welcome we send a checkPoint; Plivo answers with a "played"
+  // event the moment everything queued before it has genuinely played out.
+  // That event ends the welcome guard at the REAL playback end instead of the
+  // byte-math estimate — so a candidate who answers the instant the welcome
+  // finishes is heard, not dropped as welcome echo. The estimate remains the
+  // fallback timeout, so behaviour is never worse than before if the event
+  // doesn't arrive.
+  let welcomePlayedResolve: (() => void) | null = null;
+
+  function sendPlivoCheckpoint(name: string): void {
+    if (isClosed || ws.readyState !== WebSocket.OPEN) return;
+    const payload: Record<string, unknown> = { event: "checkPoint", name };
+    if (streamSid) payload.streamId = streamSid;
+    ws.send(JSON.stringify(payload));
+    convo(`[TTS] checkPoint "${name}" → Plivo (asks for real playback-end confirmation)`);
+  }
+
   async function streamSentenceToPlivo(
     text: string,
     abortSignal: AbortSignal,
@@ -1146,9 +1167,28 @@ async function handleCallSession(
       const playbackMs = Math.ceil(cached.length / 8) + PLAYBACK_TAIL_MS;
       convo(`[TTS] Welcome dispatched in ${dispatchMs}ms; expected playback ${playbackMs}ms`);
 
+      // Ask Plivo to confirm the REAL playback end. Whichever fires first wins:
+      // Plivo's "played" confirmation (real end at the candidate's ear) or the
+      // byte-math estimate (fallback — identical to the old behaviour). Ending
+      // the guard at the real end means a candidate who answers the instant
+      // the welcome finishes is captured instead of dropped as echo.
+      sendPlivoCheckpoint("welcome-end");
       await new Promise<void>((resolve) => {
-        const t = setTimeout(resolve, playbackMs);
-        ttsAbort.signal.addEventListener("abort", () => { clearTimeout(t); resolve(); }, { once: true });
+        const t = setTimeout(() => {
+          welcomePlayedResolve = null;
+          resolve();
+        }, playbackMs);
+        welcomePlayedResolve = () => {
+          clearTimeout(t);
+          welcomePlayedResolve = null;
+          convo(`[TTS] Welcome playback CONFIRMED by Plivo checkpoint — opening mic at real playback end`);
+          resolve();
+        };
+        ttsAbort.signal.addEventListener("abort", () => {
+          clearTimeout(t);
+          welcomePlayedResolve = null;
+          resolve();
+        }, { once: true });
       });
 
       result = { status: "completed" as const, bytesSent: cached.length, firstChunkAt: response.firstAudioSentAt };
@@ -2446,6 +2486,25 @@ async function handleCallSession(
         case "stop":
           log(`[MediaBridge] Plivo STOP event for call ${callId} — Plivo says the call ended`);
           void endCall("completed");
+          break;
+
+        case "played":
+          // Plivo's answer to our checkPoint: everything queued before the
+          // checkpoint has ACTUALLY finished playing at the candidate's ear.
+          // Ends the welcome guard at the real playback end (see
+          // sendPlivoCheckpoint). Require a matching name when Plivo echoes one.
+          log(`[MediaBridge] Plivo played event (checkpoint="${msg.name ?? "-"}")`);
+          if (welcomePlayedResolve && (!msg.name || msg.name === "welcome-end")) {
+            welcomePlayedResolve();
+          }
+          break;
+
+        case "playedStream":
+          // Plivo buffer-drain notification — informational only. Deliberately
+          // NOT used to end the welcome guard: its exact semantics per queued
+          // playAudio message are undocumented, and acting on it could open the
+          // mic mid-welcome. The checkPoint→"played" pair above is the explicit,
+          // documented confirmation.
           break;
 
         default:
