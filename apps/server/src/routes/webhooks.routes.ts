@@ -210,7 +210,14 @@ webhookRoutes.get(
       `<?xml version="1.0" encoding="UTF-8"?>\n` +
         `<Response>\n` +
         playXml +
-        `  <Stream streamTimeout="86400" keepCallAlive="true" bidirectional="true" contentType="audio/x-mulaw;rate=8000">\n` +
+        // noiseCancellation strips background noise (traffic, TV, other voices)
+        // from the candidate's audio BEFORE it reaches us/Sarvam — same
+        // attributes the inbound route already uses. Level 85 is Plivo's
+        // recommended balance; raise toward 100 for very loud environments,
+        // lower toward 70 if voices sound artifacted.
+        `  <Stream streamTimeout="86400" keepCallAlive="true" bidirectional="true" ` +
+        `noiseCancellation="true" noiseCancellationLevel="85" ` +
+        `contentType="audio/x-mulaw;rate=8000">\n` +
         `    ${mediaStreamUrl}\n` +
         `  </Stream>\n` +
         `</Response>`
