@@ -164,28 +164,52 @@ webhookRoutes.get(
       return;
     }
 
-    // NOTE: Announcement `<Play>` fast-path is currently disabled — Plivo's
-    // `<Play>` element rejected our generated PCM-16 WAV with HangupSource
-    // "Answer XML" / Duration=3 (full investigation needed). We fall straight
-    // through to `<Stream>` (the same proven path used by conversational
-    // engines). With the Mumbai region move, `<Stream>` bootstrap is fast
-    // enough that the `<Play>` shortcut isn't critical.
-    void engine;
-    void agentIdForAnnouncement;
-    void getWelcomeWavForAgent;
-
     // Issue a short-lived media token bound to this callId. The WebSocket
     // upgrade handler in MediaBridgeServer rejects any connection that
     // doesn't present a matching token. Without this, anyone who guesses
     // a callId could stream audio into our bridge.
     const mediaToken = signMediaToken(callId);
     const wsUrl = env.SERVER_URL.replace(/^http/, "ws");
-    const mediaStreamUrl = `${wsUrl}/ws/media/${callId}?t=${mediaToken}`;
+
+    // ── Announcement <Play> fast-path (opt-in via WELCOME_PLAY_FASTPATH_AGENT_IDS)
+    // Plivo executes answer XML sequentially: <Play> streams the pre-rendered
+    // welcome WAV IMMEDIATELY (no media-WebSocket bootstrap to wait for, ~1s
+    // sooner to first audio), then <Stream> connects with wp=1 so the bridge
+    // does welcome bookkeeping (history/DB turn/hangup) instead of replaying
+    // audio. Scoped to announcement engines: they never listen, so playing
+    // before the WebSocket exists can't miss any candidate speech. Any miss
+    // (flag off, templated welcome, prewarm not done, WAV unavailable) falls
+    // back to the proven <Stream>-only path — identical to today.
+    let playXml = "";
+    let welcomePlayedExternally = false;
+    if (engine === "announcement" && agentIdForAnnouncement && isPlayFastpathAgent(agentIdForAnnouncement)) {
+      const wav = await getWelcomeWavForAgent(agentIdForAnnouncement);
+      if (wav) {
+        const wavUrl = `${env.SERVER_URL}/api/webhooks/audio/welcome/${callId}.wav?t=${mediaToken}`;
+        playXml = `  <Play>${wavUrl}</Play>\n`;
+        welcomePlayedExternally = true;
+        console.log(
+          `[webhook/plivo/answer/${callId}] <Play> fast-path — welcome via answer XML (${wav.length}B WAV)`
+        );
+      } else {
+        console.log(
+          `[webhook/plivo/answer/${callId}] <Play> fast-path skipped — no cached WAV ` +
+          `(templated welcome or prewarm pending) — falling back to <Stream>`
+        );
+      }
+    }
+
+    // `&` must be XML-escaped inside the element text; Plivo unescapes it
+    // before connecting, so the bridge receives a normal `...?t=…&wp=1` URL.
+    const mediaStreamUrl =
+      `${wsUrl}/ws/media/${callId}?t=${mediaToken}` +
+      (welcomePlayedExternally ? `&amp;wp=1` : "");
 
     res.setHeader("Content-Type", "application/xml");
     res.send(
       `<?xml version="1.0" encoding="UTF-8"?>\n` +
         `<Response>\n` +
+        playXml +
         `  <Stream streamTimeout="86400" keepCallAlive="true" bidirectional="true" contentType="audio/x-mulaw;rate=8000">\n` +
         `    ${mediaStreamUrl}\n` +
         `  </Stream>\n` +
@@ -193,6 +217,15 @@ webhookRoutes.get(
     );
   })
 );
+
+// True when the agent is opted into the welcome <Play> fast-path.
+function isPlayFastpathAgent(agentId: string): boolean {
+  const ids = env.WELCOME_PLAY_FASTPATH_AGENT_IDS
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return ids.includes("*") || ids.includes(agentId);
+}
 
 // Plivo fetches this WAV when playing an announcement-engine welcome. Token
 // is the same media-token signed for this callId, so the URL is unguessable
@@ -229,9 +262,41 @@ webhookRoutes.get(
       res.status(404).end();
       return;
     }
+
+    // HTTP Range support — Plivo's <Play> fetches audio with `Range:` requests;
+    // ignoring the header and answering 200-full corrupts its duration reading
+    // (the original Duration=3 / "Answer XML" hangup). Honour single byte
+    // ranges with 206 + Content-Range; anything else gets the full file.
+    const total = wav.length;
     res.setHeader("Content-Type", "audio/wav");
+    res.setHeader("Accept-Ranges", "bytes");
     res.setHeader("Cache-Control", "no-store");
-    res.setHeader("Content-Length", String(wav.length));
+
+    const rangeHeader = req.headers.range;
+    const m = typeof rangeHeader === "string" ? /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim()) : null;
+    if (m && (m[1] || m[2])) {
+      let start: number;
+      let end: number;
+      if (m[1]) {
+        start = parseInt(m[1], 10);
+        end = m[2] ? Math.min(parseInt(m[2], 10), total - 1) : total - 1;
+      } else {
+        // Suffix range: "bytes=-N" = last N bytes.
+        start = Math.max(total - parseInt(m[2], 10), 0);
+        end = total - 1;
+      }
+      if (Number.isNaN(start) || Number.isNaN(end) || start > end || start >= total) {
+        res.status(416).setHeader("Content-Range", `bytes */${total}`).end();
+        return;
+      }
+      res.status(206);
+      res.setHeader("Content-Range", `bytes ${start}-${end}/${total}`);
+      res.setHeader("Content-Length", String(end - start + 1));
+      res.end(wav.subarray(start, end + 1));
+      return;
+    }
+
+    res.setHeader("Content-Length", String(total));
     res.end(wav);
   })
 );

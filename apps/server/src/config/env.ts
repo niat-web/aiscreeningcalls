@@ -76,6 +76,22 @@ const envSchema = z.object({
   // INCOMPLETE for snappier answers; raise if the agent still cuts people off.
   TURN_SILENCE_COMPLETE_MS: z.coerce.number().int().default(400),
   TURN_SILENCE_INCOMPLETE_MS: z.coerce.number().int().default(1100),
+  // ─── Welcome <Play> fast-path (opt-in per agent) ──────────────────────────
+  // Comma-separated agent IDs (or "*") whose ANNOUNCEMENT welcome is played by
+  // Plivo's <Play> element straight from the answer XML — no waiting for the
+  // media-WebSocket bootstrap, so the candidate hears the message ~1s sooner.
+  // Only applies to conversationEngine="announcement" agents with a cached,
+  // non-templated welcome; every other case falls back to the proven <Stream>
+  // path automatically. Empty (default) = off for everyone.
+  WELCOME_PLAY_FASTPATH_AGENT_IDS: z.string().default(""),
+  // ─── Eager-LLM speculation (opt-in per agent) ─────────────────────────────
+  // Comma-separated agent IDs (or "*" for every agent) whose replies are
+  // pre-generated DURING the end-of-turn silence window instead of after it,
+  // so Gemini's first-token latency overlaps the wait (~0.7-1s faster
+  // perceived response per turn). Audio is still gated on the exact same
+  // silence window, and the speculation is discarded whenever the candidate
+  // keeps talking — nothing can ever play early. Empty (default) = off.
+  EAGER_LLM_AGENT_IDS: z.string().default(""),
   // ─── Strict barge-in (Sarvam) ────────────────────────────────────────────
   // Sarvam emits no interim words, so a barge-in fires on its VAD speech-start.
   // A speech-start WITHIN this window after the agent's first audio is treated

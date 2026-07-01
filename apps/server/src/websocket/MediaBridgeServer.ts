@@ -359,8 +359,13 @@ export function createMediaBridgeServer(server: Server) {
       return;
     }
 
+    // wp=1 — the welcome was already played by Plivo's <Play> element straight
+    // from the answer XML (fast-path); the session must do welcome bookkeeping
+    // only and never re-send the audio.
+    const welcomePlayedExternally = queryParams.get("wp") === "1";
+
     wss.handleUpgrade(request, socket, head, (ws) => {
-      void handleCallSession(ws, callId);
+      void handleCallSession(ws, callId, welcomePlayedExternally);
     });
   });
 
@@ -370,7 +375,11 @@ export function createMediaBridgeServer(server: Server) {
 // ============================================================================
 // Pipeline call session
 // ============================================================================
-async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
+async function handleCallSession(
+  ws: WebSocket,
+  callId: string,
+  welcomePlayedExternally = false
+): Promise<void> {
   // Prefer the agent config stashed in memory at dial time — this avoids the
   // full-agent DB join on the pickup→welcome critical path. On any miss (server
   // restart between dial and pickup, cross-machine WS, TTL expiry) we fall back
@@ -524,6 +533,28 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
   let sequenceNumber = 0;
   let phase: Phase = "connecting";
   let pendingUtterance = "";
+
+  // ─── Eager-LLM speculation state ──────────────────────────────────────────
+  // Holds the one in-flight background LLM call started while the end-of-turn
+  // silence window is still counting. Sentences are buffered here and only
+  // released once the turn actually fires AND the fired utterance matches
+  // what the speculation answered — a reply to a half-sentence can never
+  // reach the candidate. See startSpeculation().
+  type EagerSpeculation = {
+    utterance: string;
+    historyLen: number;
+    abort: AbortController;
+    sentences: string[];
+    consumer: ((sentence: string) => void) | null;
+    settled: Promise<string>;
+    failed: boolean;
+    startedAt: number;
+  };
+  let speculation: EagerSpeculation | null = null;
+  const eagerLlmEnabled = (() => {
+    const ids = env.EAGER_LLM_AGENT_IDS.split(",").map((s) => s.trim()).filter(Boolean);
+    return ids.includes("*") || ids.includes(agent.id);
+  })();
   let utteranceTimer: ReturnType<typeof setTimeout> | null = null;
   let silenceTimer: ReturnType<typeof setTimeout> | null = null;
   let callTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1190,6 +1221,57 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     resetSilenceTimer();
   }
 
+  // The welcome was already played by Plivo's <Play> element straight from the
+  // answer XML (WELCOME_PLAY_FASTPATH_AGENT_IDS). Plivo executes answer XML
+  // sequentially, so by the time this WebSocket connects the welcome has
+  // finished playing — run the exact post-playback bookkeeping that
+  // streamWelcomeMessage() runs (history, DB turn, echo memory, timers,
+  // announcement hangup), but send no audio.
+  function markWelcomePlayedExternally(): void {
+    if (welcomeSent) return;
+    welcomeSent = true;
+
+    const text = agent.welcomeMessage.trim();
+    log(`[MediaBridge] Welcome delivered via <Play> fast-path — bookkeeping only (no audio re-sent)`);
+    convo(
+      `\n┌─[AGENT WELCOME]──────────────────────────────────────────\n` +
+      `│ "${text}"\n` +
+      `│ delivered via <Play> answer-XML fast-path\n` +
+      `└──────────────────────────────────────────────────────────`
+    );
+
+    welcomeStreaming = false;
+    lastSpeechEndedAt = Date.now();
+    phase = "listening";
+    if (text) {
+      // Echo filtering must still know the welcome words, or the welcome
+      // echoing down the line could be transcribed as candidate speech.
+      rememberAgentSpeech(text);
+
+      sequenceNumber++;
+      const seq = sequenceNumber;
+      prisma.callTurn.create({
+        data: { callId, speaker: "assistant", sequence: seq, text }
+      }).catch((err) => console.error("[MediaBridge] DB write error:", (err as Error).message));
+      sessionStore.append(callId, `Agent: ${text}`);
+      conversationHistory.push({ role: "assistant", content: text });
+      welcomeFinishedAt = Date.now();
+      // If the welcome ends on a question, the candidate's first reply is an
+      // answer-to-a-question → give it the patient end-of-turn window.
+      candidateAnsweringQuestion = /\?\s*$/.test(text);
+    }
+
+    if (isAnnouncement) {
+      log(`[MediaBridge] Announcement delivered via <Play> — ending call`);
+      setTimeout(() => { void endCall("completed"); }, 1000);
+    } else {
+      log(`[MediaBridge] Welcome (via <Play>) done — listening, check-in armed at ${POST_WELCOME_CHECKIN_MS}ms`);
+      armCheckInTimer();
+    }
+
+    resetSilenceTimer();
+  }
+
   async function processUserUtterance(transcript: string, continuation = false): Promise<void> {
     if (!transcript.trim() || isClosed || isTerminating) return;
 
@@ -1253,6 +1335,11 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     activeResponse = response;
 
     let llmStallTimer: ReturnType<typeof setTimeout> | null = null;
+
+    // Eager-LLM: claim any reply speculated during the silence window. Must be
+    // taken BEFORE the history push below (the speculation snapshotted the
+    // pre-push history). Non-matching speculations are aborted inside.
+    const spec = takeMatchingSpeculation(transcript, continuation);
 
     try {
       sequenceNumber++;
@@ -1395,6 +1482,41 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
       }
 
       let fullReply = "";
+      if (spec) {
+        // Eager-LLM HIT: the reply was (pre-)generated during the silence
+        // window. Replay buffered sentences through the normal sentence
+        // pipeline and attach it for any still-streaming remainder — TTS
+        // dispatch, history writes, barge-in aborts and end-call handling all
+        // run through the exact same code path as a live call.
+        log(
+          `[MediaBridge] Eager LLM HIT — reply pre-generated during silence window ` +
+          `(${spec.sentences.length} sentence(s) buffered, +${Date.now() - spec.startedAt}ms head start)`
+        );
+        for (const s of spec.sentences.splice(0)) onSentenceCallback(s);
+        spec.consumer = onSentenceCallback;
+        const onSpecOuterAbort = () => spec.abort.abort();
+        response.llmAbort.signal.addEventListener("abort", onSpecOuterAbort);
+        // Watchdog: a stalled speculative stream must not hang the turn — give
+        // it the same per-provider deadline, then abort and go live below.
+        const specStallTimer = setTimeout(() => {
+          if (!sawFirstToken && !response.aborted && !isClosed) {
+            log(`[MediaBridge] Eager LLM stalled >${STALL_DEADLINE_MS}ms after turn-fire — aborting speculation, falling back to live LLM`);
+            spec.abort.abort();
+          }
+        }, STALL_DEADLINE_MS);
+        try {
+          fullReply = await spec.settled;
+        } finally {
+          clearTimeout(specStallTimer);
+          response.llmAbort.signal.removeEventListener("abort", onSpecOuterAbort);
+        }
+        if (!sawFirstToken) {
+          // Speculation yielded nothing usable — behave exactly as if it never
+          // existed and let the normal live path below handle the turn.
+          fullReply = "";
+          log(`[MediaBridge] Eager LLM produced no sentences — using live LLM call`);
+        }
+      }
       for (let attempt = 1; attempt <= MAX_LLM_ATTEMPTS; attempt++) {
         if (response.aborted || isClosed || sawFirstToken) break;
         const innerAbort = new AbortController();
@@ -1538,8 +1660,116 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     activeResponse.ttsAbort.abort();
     log(`[MediaBridge] Old LLM aborted`);
     log(`[MediaBridge] Old TTS aborted`);
+    clearSpeculation();
     clearPlivoAudio();
     phase = "interrupted";
+  }
+
+  // ─── Eager-LLM speculation ────────────────────────────────────────────────
+  // While the end-of-turn silence window is still counting, generate the reply
+  // in the background so the LLM's first-token latency overlaps the wait
+  // instead of stacking after it. NOTHING is ever played early: sentences are
+  // buffered in memory and only released by processUserUtterance once
+  // fireTurnIfReady confirms the candidate is done AND the fired utterance
+  // exactly matches the text this speculation answered. Any new candidate
+  // speech restarts the speculation with the fuller text; a mismatch at
+  // turn-fire aborts it and falls back to the normal live LLM call.
+  function startSpeculation(): void {
+    if (!eagerLlmEnabled || isClosed || isTerminating) return;
+    if (phase !== "listening" || activeResponse) return;
+    const utterance = pendingUtterance.trim();
+    if (!utterance || !creds.llm.apiKey) return;
+    if (speculation) {
+      if (speculation.utterance === utterance) return;
+      speculation.abort.abort();
+      speculation = null;
+    }
+    const abort = new AbortController();
+    const spec: EagerSpeculation = {
+      utterance,
+      historyLen: conversationHistory.length,
+      abort,
+      sentences: [],
+      consumer: null,
+      settled: Promise.resolve(""),
+      failed: false,
+      startedAt: Date.now()
+    };
+    spec.settled = (async () => {
+      try {
+        // Same one-time KB fold processUserUtterance would do — the promise
+        // resolved at session start, so this await is effectively instant.
+        if (!knowledgeApplied) {
+          knowledgeApplied = true;
+          const kbBlock = await knowledgeReady;
+          if (kbBlock) {
+            agent.systemPrompt = agent.systemPrompt + kbBlock;
+            log(`[MediaBridge] Knowledge base applied (+${kbBlock.length} chars to prompt)`);
+          }
+        }
+        const HISTORY_WINDOW = 30;
+        const history: ConversationMessage[] = [
+          ...conversationHistory,
+          { role: "user", content: utterance }
+        ];
+        const windowed =
+          history.length > HISTORY_WINDOW ? history.slice(-HISTORY_WINDOW) : history;
+        return await geminiLlmService.streamNextTurn(
+          agent.systemPrompt,
+          windowed,
+          agent.llmModel,
+          agent.llmTemperature,
+          Math.max(120, agent.llmMaxTokens),
+          (sentence) => {
+            if (abort.signal.aborted) return;
+            if (spec.consumer) spec.consumer(sentence);
+            else spec.sentences.push(sentence);
+          },
+          creds.llm.apiKey,
+          abort.signal,
+          agent.language
+        );
+      } catch {
+        spec.failed = true;
+        return "";
+      }
+    })();
+    speculation = spec;
+    convo(
+      `[LLM] Eager speculation started during silence window: ` +
+      `"${utterance.slice(0, 60)}${utterance.length > 60 ? "…" : ""}"`
+    );
+  }
+
+  // Claim the speculation at turn-fire. Always detaches it; aborts it unless
+  // it answered EXACTLY the utterance being processed against the SAME
+  // history (continuation turns rewrite history, so they never reuse one).
+  function takeMatchingSpeculation(utterance: string, continuation: boolean): EagerSpeculation | null {
+    const spec = speculation;
+    speculation = null;
+    if (!spec) return null;
+    const usable =
+      !continuation &&
+      !spec.failed &&
+      spec.utterance === utterance.trim() &&
+      spec.historyLen === conversationHistory.length;
+    if (!usable) {
+      spec.abort.abort();
+      convo(
+        `[LLM] Eager speculation discarded (` +
+        (continuation ? "continuation turn" : spec.failed ? "speculation failed" : "utterance/history changed") +
+        `) — falling back to live LLM call`
+      );
+      return null;
+    }
+    return spec;
+  }
+
+  function clearSpeculation(): void {
+    if (speculation) {
+      speculation.abort.abort();
+      speculation = null;
+    }
   }
 
   function candidateCouldHearAgent(): boolean {
@@ -1805,6 +2035,9 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
     // endpointer says it ended.
     candidateSpeaking = !speechFinal;
     armTurnTimer(getEndOfTurnGraceMs(pendingUtterance, speechFinal, candidateAnsweringQuestion));
+    // Eager-LLM: think about the reply DURING the silence window we just
+    // armed. Buffered silently; released only if this utterance fires as-is.
+    startSpeculation();
   }
 
   // Deepgram VAD: the candidate has been silent for utterance_end_ms. This is
@@ -2111,6 +2344,7 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
       ws.close(1000, "Call ended");
     }
 
+    clearSpeculation();
     sessionStore.remove(callId);
     // Free the dial-time agent-config cache entry now the call is over (the
     // periodic sweeper is only a backstop for calls that never reach here).
@@ -2170,7 +2404,10 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
             ?? "";
           sessionStore.setStreamSid(callId, streamSid);
           log(`[MediaBridge] Plivo ${msg.event} — streamSid=${streamSid}`);
-          if (!welcomeSent) void streamWelcomeMessage();
+          if (!welcomeSent) {
+            if (welcomePlayedExternally) markWelcomePlayedExternally();
+            else void streamWelcomeMessage();
+          }
           // NOTE: do NOT arm the silence timer here. The candidate is still
           // listening to the welcome — that's not silence. The timer arms
           // when the welcome finishes (see streamWelcomeMessage → resetSilenceTimer).
@@ -2185,7 +2422,8 @@ async function handleCallSession(ws: WebSocket, callId: string): Promise<void> {
             streamSid = msg.streamId ?? msg.streamSid ?? streamSid;
             sessionStore.setStreamSid(callId, streamSid);
             log(`[MediaBridge] First media — streamSid=${streamSid} — triggering welcome`);
-            void streamWelcomeMessage();
+            if (welcomePlayedExternally) markWelcomePlayedExternally();
+            else void streamWelcomeMessage();
             // Silence timer intentionally NOT armed here either — see "start"
             // above. Polite candidates who listen to a 7s welcome would
             // otherwise lose 7s of their hangup-on-silence budget.
