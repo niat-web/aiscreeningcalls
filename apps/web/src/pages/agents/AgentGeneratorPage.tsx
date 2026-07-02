@@ -164,6 +164,11 @@ export default function AgentGeneratorPage() {
   ];
   const totalSteps = WIZARD_STEPS.length;
   const showWizard = !ready || editMode;
+  // Steps whose inputs are optional get a small "Skip" next to Next: the agent
+  // title (1) is auto-suggested when blank, the persona (2) already has a
+  // default, and company/role (4) are optional. Step 3 (the description) is
+  // required, and step 5 ends with Submit — leaving its fields blank IS the skip.
+  const OPTIONAL_STEPS = new Set([1, 2, 4]);
 
   function handleNext() {
     // The description is the only required input — checked when leaving step 3.
@@ -370,7 +375,7 @@ export default function AgentGeneratorPage() {
               </>
             ) : null}
 
-            {/* Step nav: Back (left) · Next / Submit (right) */}
+            {/* Step nav: Back (left) · Skip? · Next / Submit (right) */}
             <div style={wizardNav}>
               <div>
                 {step > 1 ? (
@@ -379,11 +384,16 @@ export default function AgentGeneratorPage() {
                   </Button>
                 ) : null}
               </div>
-              <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+              <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
                 {generating ? (
                   <span style={{ fontSize: 13, color: "var(--text-muted)" }}>
                     Thinking through the call flow, questions, and rubric&hellip;
                   </span>
+                ) : null}
+                {OPTIONAL_STEPS.has(step) && step < totalSteps && !generating ? (
+                  <button type="button" style={skipBtn} onClick={handleNext}>
+                    Skip
+                  </button>
                 ) : null}
                 {step < totalSteps ? (
                   <Button variant="primary" onClick={handleNext} disabled={generating}>
@@ -553,13 +563,24 @@ const headerRow: CSSProperties = {
 // ── Wizard styles ───────────────────────────────────────────────────────────
 const wizardWrap: CSSProperties = {
   maxWidth: 680,
+  width: "100%",
   margin: "0 auto",
   display: "flex",
   flexDirection: "column",
-  gap: 18
+  gap: 18,
+  // Center the step card in the page: fill the viewport height left below the
+  // header row and vertically center the card inside it.
+  minHeight: "calc(100vh - 210px)",
+  justifyContent: "center"
 };
 const wizardCard: CSSProperties = {
-  padding: "26px 30px 22px"
+  padding: "26px 30px 22px",
+  // Every step renders in the SAME card size: fixed min-height with the nav
+  // row pinned to the bottom (wizardNav marginTop: auto), so moving between
+  // steps never resizes or shifts the layout.
+  display: "flex",
+  flexDirection: "column",
+  minHeight: 460
 };
 const wizardStepCount: CSSProperties = {
   fontSize: 12,
@@ -586,10 +607,22 @@ const wizardNav: CSSProperties = {
   alignItems: "center",
   justifyContent: "space-between",
   gap: 10,
-  marginTop: 24,
+  // Pinned to the card's bottom so all steps share one uniform layout.
+  marginTop: "auto",
   paddingTop: 16,
   borderTop: "1px solid var(--card-border, #eef0f3)",
   flexWrap: "wrap"
+};
+const skipBtn: CSSProperties = {
+  border: "none",
+  background: "transparent",
+  color: "var(--text-muted)",
+  fontSize: 13,
+  fontWeight: 600,
+  cursor: "pointer",
+  padding: "6px 4px",
+  textDecoration: "underline",
+  textUnderlineOffset: 3
 };
 const inlineLinkBtn: CSSProperties = {
   border: "none",
