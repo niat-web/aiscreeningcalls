@@ -19,7 +19,12 @@ import type { JobOptions } from "bull";
  * there is no risk of double-dialing. Paused/draft parents are left untouched.
  */
 
-const POLL_MS = 60_000;
+// 15s (was 60s): a call that loses the concurrency/pacing race is deliberately
+// left "queued" with no live Bull job (the in-worker defer can't safely re-add
+// its own still-active jobId). This poll is the ONLY thing that re-dials those,
+// so keep it snappy — an orphan heals within ~15s instead of stalling up to a
+// minute. Still idempotent on the deterministic jobId, so no double-dial risk.
+const POLL_MS = 15_000;
 // Cap re-enqueues per tick so one poll can't fan out an unbounded burst.
 const MAX_PER_TICK = 300;
 

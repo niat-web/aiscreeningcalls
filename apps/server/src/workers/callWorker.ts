@@ -465,8 +465,15 @@ callQueue.process(CALL_WORKER_CONCURRENCY, async (job) => {
           `[callWorker] Org ${data.organizationId} still at concurrency limit (${orgConcurrencyLimit}) ` +
           `after ${ORG_CONCURRENCY_MAX_WAIT_MS}ms — deferring call ${callId}`
         );
+        // Leave the DB row "queued" and let THIS job finish. We must NOT re-add
+        // via enqueueCallJob here: this job still holds the deterministic jobId
+        // ("call:<id>"), so getJob() returns ourselves, remove() fails on the
+        // locked active job, and add() is silently rejected as a duplicate — the
+        // net effect is a call stranded in "queued" with NO live dial job behind
+        // it (the "stuck Queued forever" bug). The orphaned-queue reconciler
+        // (runs every 15s over active batches/campaigns) re-enqueues it cleanly
+        // once this job has completed and released its jobId.
         await prisma.call.update({ where: { id: callId }, data: { status: "queued" } }).catch(() => {});
-        await enqueueCallJob(data, { delay: ORG_CONCURRENCY_REQUEUE_DELAY_MS }).catch(() => {});
         return { success: true, skipped: "org_concurrency_limit" };
       }
     }
@@ -534,8 +541,11 @@ callQueue.process(CALL_WORKER_CONCURRENCY, async (job) => {
               `[callWorker] Announcement pacing: org ${data.organizationId} gap=${gapSeconds}s — ` +
               `re-queuing call ${callId} (waited past cap)`
             );
+            // Same rule as the concurrency defer above: do NOT enqueueCallJob from
+            // inside this still-active job (self-jobId collision → silent no-op →
+            // stranded "queued"). Release our slot/lock, leave the row "queued",
+            // and let the 15s orphaned-queue reconciler re-dial it cleanly.
             await prisma.call.update({ where: { id: callId }, data: { status: "queued" } }).catch(() => {});
-            await enqueueCallJob(data, { delay: Math.min(gate.waitMs, ORG_CONCURRENCY_REQUEUE_DELAY_MS * 5) }).catch(() => {});
             await releaseCallSlotOnce();
             await releaseQuotaLockOnce();
             return { success: true, skipped: "announcement_pacing" };
