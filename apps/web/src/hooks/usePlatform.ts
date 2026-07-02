@@ -121,10 +121,23 @@ export function useUpdateOrganization() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({ orgId, payload }: { orgId: string; payload: OrgUpdatePayload }) => {
-      const res = await api.patch(`/platform/organizations/${orgId}`, payload);
+      const res = await api.patch<PlatformOrg>(`/platform/organizations/${orgId}`, payload);
       return res.data;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["platform", "organizations"] })
+    // Merge the fresh server row straight into the cached list so the drawer
+    // shows the saved values INSTANTLY — even if a peer server machine's own
+    // 60s cache would still return the pre-edit snapshot on the next refetch.
+    // Then invalidate (org list + detail + stats) so everything reconciles.
+    onSuccess: (updated) => {
+      if (updated?.id) {
+        qc.setQueryData<PlatformOrg[]>(["platform", "organizations"], (prev) =>
+          prev ? prev.map((o) => (o.id === updated.id ? { ...o, ...updated } : o)) : prev
+        );
+        qc.invalidateQueries({ queryKey: ["platform", "organization", updated.id] });
+      }
+      qc.invalidateQueries({ queryKey: ["platform", "organizations"] });
+      qc.invalidateQueries({ queryKey: ["platform", "org-stats"] });
+    }
   });
 }
 

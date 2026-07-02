@@ -409,7 +409,10 @@ export default function PlatformPage() {
           updateOrg.mutate(
             { orgId: editing.id, payload },
             {
-              onSuccess: () => setEditing(null),
+              onSuccess: () => {
+                setEditing(null);
+                toast.success("Organization updated.");
+              },
               onError: () => toast.error("Failed to update organization.")
             }
           );

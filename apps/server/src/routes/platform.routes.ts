@@ -39,6 +39,18 @@ function cacheSet(key: string, payload: unknown): void {
   platformCache.set(key, { at: Date.now(), payload });
 }
 
+// Drop cached list snapshots after any write (org create/update/delete, wallet,
+// admin changes). Without this a saved edit keeps returning the pre-edit cached
+// list for up to the 60s TTL, so the UI shows the OLD values right after Save
+// (e.g. a deselected pacing agent reappears). Clears every list-view cache key
+// because a single org change affects the org list, org-stats, and any derived
+// snapshot. Note: each machine has its OWN in-memory cache, so a peer machine
+// can still serve a stale copy for up to the TTL — the frontend also updates its
+// React Query cache from the PATCH response so the editing user sees it instantly.
+function invalidatePlatformCache(): void {
+  platformCache.clear();
+}
+
 // ─── List every organization with usage stats ────────────────────────────────
 platformRoutes.get(
   "/organizations",
@@ -678,6 +690,11 @@ platformRoutes.patch(
       return row;
     });
 
+    // Drop the cached org list so the next fetch reflects this edit immediately
+    // (otherwise the drawer re-reads a 60s-stale snapshot and the change looks
+    // reverted). See invalidatePlatformCache.
+    invalidatePlatformCache();
+
     res.json({
       id: updated.id,
       name: updated.name,
@@ -932,6 +949,7 @@ platformRoutes.delete(
       await tx.organization.delete({ where: { id: orgId } });
     });
 
+    invalidatePlatformCache();
     res.status(204).send();
   })
 );
@@ -1154,6 +1172,7 @@ platformRoutes.post(
       );
     }
 
+    invalidatePlatformCache();
     res.status(201).json({ id: org.id, name: org.name, slug: org.slug, plan: org.plan });
   })
 );
