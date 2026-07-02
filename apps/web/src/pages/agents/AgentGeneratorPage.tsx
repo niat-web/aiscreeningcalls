@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router-dom";
-import { Sparkles, ArrowLeft, RefreshCw, Save, Wand2, X, Lightbulb, ChevronRight } from "lucide-react";
+import { Sparkles, ArrowLeft, RefreshCw, Save, Wand2, Lightbulb, ChevronRight } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -178,15 +178,6 @@ export default function AgentGeneratorPage() {
     setStep((s) => Math.max(1, s - 1));
   }
 
-  function handleCancel() {
-    if (editMode) {
-      // Editing an existing result — just return to it, nothing lost.
-      setEditMode(false);
-      return;
-    }
-    navigate("/agents");
-  }
-
   function openEdit() {
     setEditMode(true);
     setStep(1);
@@ -266,31 +257,6 @@ export default function AgentGeneratorPage() {
       {/* ── GUIDED WIZARD: one question per step ─────────────────────────── */}
       {showWizard ? (
         <div style={wizardWrap}>
-          {/* Step progress: 1 ─ 2 ─ 3 ─ 4 ─ 5 with labels */}
-          <div style={progressRow}>
-            {WIZARD_STEPS.map((label, i) => {
-              const n = i + 1;
-              const state = n < step ? "done" : n === step ? "current" : "todo";
-              return (
-                <div key={label} style={progressItem}>
-                  <span
-                    style={{
-                      ...progressDot,
-                      ...(state === "done" ? progressDotDone : {}),
-                      ...(state === "current" ? progressDotCurrent : {})
-                    }}
-                  >
-                    {n}
-                  </span>
-                  <span style={{ ...progressLabel, ...(state === "current" ? { color: "var(--text-primary)", fontWeight: 700 } : {}) }}>
-                    {label}
-                  </span>
-                  {n < totalSteps ? <span style={progressLine} /> : null}
-                </div>
-              );
-            })}
-          </div>
-
           <Card style={wizardCard}>
             <div style={wizardStepCount}>Step {step} of {totalSteps}</div>
 
@@ -404,22 +370,20 @@ export default function AgentGeneratorPage() {
               </>
             ) : null}
 
-            {/* Step nav: Cancel · Back · Next / Submit */}
+            {/* Step nav: Back (left) · Next / Submit (right) */}
             <div style={wizardNav}>
-              <Button onClick={handleCancel} disabled={generating}>
-                <X size={14} />
-                <span>Cancel</span>
-              </Button>
+              <div>
+                {step > 1 ? (
+                  <Button onClick={handleBack} disabled={generating}>
+                    <span>Back</span>
+                  </Button>
+                ) : null}
+              </div>
               <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
                 {generating ? (
                   <span style={{ fontSize: 13, color: "var(--text-muted)" }}>
                     Thinking through the call flow, questions, and rubric&hellip;
                   </span>
-                ) : null}
-                {step > 1 ? (
-                  <Button onClick={handleBack} disabled={generating}>
-                    <span>Back</span>
-                  </Button>
                 ) : null}
                 {step < totalSteps ? (
                   <Button variant="primary" onClick={handleNext} disabled={generating}>
@@ -593,55 +557,6 @@ const wizardWrap: CSSProperties = {
   display: "flex",
   flexDirection: "column",
   gap: 18
-};
-const progressRow: CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  gap: 0,
-  flexWrap: "wrap"
-};
-const progressItem: CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  gap: 8
-};
-const progressDot: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  width: 26,
-  height: 26,
-  borderRadius: "50%",
-  border: "2px solid var(--card-border, #e5e7eb)",
-  background: "var(--card-bg, #fff)",
-  color: "var(--text-muted)",
-  fontSize: 12,
-  fontWeight: 700,
-  flex: "none"
-};
-const progressDotDone: CSSProperties = {
-  background: "var(--blue-soft, rgba(59,130,246,0.14))",
-  borderColor: "var(--blue)",
-  color: "var(--blue)"
-};
-const progressDotCurrent: CSSProperties = {
-  background: "var(--blue)",
-  borderColor: "var(--blue)",
-  color: "#fff"
-};
-const progressLabel: CSSProperties = {
-  fontSize: 12,
-  color: "var(--text-muted)",
-  whiteSpace: "nowrap"
-};
-const progressLine: CSSProperties = {
-  display: "inline-block",
-  width: 26,
-  height: 2,
-  margin: "0 10px",
-  background: "var(--card-border, #e5e7eb)",
-  borderRadius: 2
 };
 const wizardCard: CSSProperties = {
   padding: "26px 30px 22px"
