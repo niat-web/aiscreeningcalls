@@ -1569,6 +1569,7 @@ curl -X POST https://nxtwave-screening.fly.dev/api/batches \\
             <tr><td><code>GET</code></td><td><code>/api/numbers</code></td><td>Phone numbers</td><td>10–25 ms</td></tr>
             <tr><td><code>POST</code></td><td><code>/api/batches</code></td><td>Trigger a batch of calls</td><td>60–200 ms</td></tr>
             <tr><td><code>POST</code></td><td><code>/api/campaigns</code></td><td>Create a campaign</td><td>60–200 ms</td></tr>
+            <tr><td><code>POST</code></td><td><code>/api/alert</code></td><td>Instant multi-number dial (1 call)</td><td>40–120 ms</td></tr>
           </tbody>
         </table>
       </div>
@@ -1584,6 +1585,43 @@ curl -X POST https://nxtwave-screening.fly.dev/api/batches \\
         (ratings, calls) grow with the number of rows returned, so use <code>limit</code> and
         pagination to keep responses fast.
       </Note>
+
+      <h2 id="instant-alert">Instant alert dial &mdash; <code>POST /api/alert</code></h2>
+      <p>
+        The fastest way to dial one or many numbers from an automation (e.g. a camera/IoT alert
+        that must ring a set of people the instant an event fires). It does in <strong>one
+        request</strong> what a batch does in two (create then start): it creates a call per number
+        and queues every dial immediately, so all numbers ring near-simultaneously. There is no
+        batch record and no draft/start lifecycle to manage.
+      </p>
+      <div className="docs2__table-wrap">
+        <table className="docs2__table">
+          <thead><tr><th>Field</th><th>Required</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>agentId</code></td><td>Yes</td><td>The agent that speaks on the call.</td></tr>
+            <tr><td><code>phones</code></td><td>Yes</td><td>Array of <code>{`{ "name": "...", "phone": "+91..." }`}</code> objects, or a plain array of E.164 strings. Invalid/placeholder numbers are skipped, not rejected.</td></tr>
+            <tr><td><code>fromNumber</code></td><td>No</td><td>Caller ID override. Omitted &rarr; resolved from the agent&rsquo;s telephony credential / org default.</td></tr>
+            <tr><td><code>variables</code></td><td>No</td><td>Key/value map applied to every call (fills <code>{`{name}`}</code>, <code>{`{role}`}</code>, &hellip; in the welcome/prompt).</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Example:</p>
+      <Code>{`curl -X POST https://nxtwave-screening.fly.dev/api/alert \\
+  -H "Authorization: Bearer acai_YOUR_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "agentId": "YOUR_AGENT_ID",
+    "fromNumber": "+91XXXXXXXXXX",
+    "phones": [
+      { "name": "Guard 1", "phone": "+919876543210" },
+      { "name": "Guard 2", "phone": "+919876500000" }
+    ]
+  }'`}</Code>
+      <p>
+        Response: <code>{`{ "message": "...", "calls": [{ "callId", "phone" }], "dialed": N, "skipped": M }`}</code>.
+        The endpoint returns as soon as the dials are queued (typically 40&ndash;120&nbsp;ms); the
+        phones then ring over the telephony network a few seconds later.
+      </p>
 
       <h2 id="rate-limits">Rate limits &amp; quotas</h2>
       <p>
