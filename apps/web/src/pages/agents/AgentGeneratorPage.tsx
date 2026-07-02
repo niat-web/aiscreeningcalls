@@ -319,7 +319,7 @@ export default function AgentGeneratorPage() {
           <ArrowLeft size={15} />
           <span>Back to agents</span>
         </button>
-        <Button onClick={() => setExamplesOpen(true)} disabled={generating}>
+        <Button onClick={() => setExamplesOpen(true)} disabled={generating} style={examplesBtn}>
           <Lightbulb size={15} />
           <span>Examples</span>
         </Button>
@@ -483,27 +483,27 @@ export default function AgentGeneratorPage() {
       {ready && !editMode ? (
         <>
           {/* Everything the user answered, at the top, editable via Edit. */}
-          <Card style={{ ...cardStyle, marginBottom: 14 }}>
+          <Card style={{ ...cardStyle, marginBottom: 14, borderTop: "3px solid var(--blue)" }}>
             <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
-              <div style={panelTitle}>
-                <Sparkles size={14} /> Your inputs
+              <div style={{ ...panelTitle, color: "var(--blue)", fontSize: 14 }}>
+                <Sparkles size={15} /> Your inputs
               </div>
-              <Button onClick={openEdit} disabled={saving || generating}>
+              <Button onClick={openEdit} disabled={saving || generating} style={editBtn}>
                 <span>Edit</span>
               </Button>
             </div>
             <div style={summaryGrid}>
-              <div style={summaryItem}><span style={optLabel}>Agent title</span><span style={summaryValue}>{agentName.trim() || "Auto-suggested"}</span></div>
-              <div style={summaryItem}><span style={optLabel}>Spoken name</span><span style={summaryValue}>{personaName}</span></div>
-              <div style={summaryItem}><span style={optLabel}>Calling from</span><span style={summaryValue}>{callingFromCompany.trim() || "—"}</span></div>
-              <div style={summaryItem}><span style={optLabel}>Role / position</span><span style={summaryValue}>{roleTitle.trim() || "—"}</span></div>
-              <div style={summaryItem}><span style={optLabel}>Client company</span><span style={summaryValue}>{clientCompany.trim() || "—"}</span></div>
-              <div style={summaryItem}><span style={optLabel}>Questions</span><span style={summaryValue}>{questionCount.trim() || "—"}</span></div>
-              <div style={summaryItem}><span style={optLabel}>Focus areas</span><span style={summaryValue}>{focusAreas.trim() || "—"}</span></div>
+              <div style={summaryItem}><span style={summaryLabel}>Agent title</span><span style={summaryValue}>{agentName.trim() || "Auto-suggested"}</span></div>
+              <div style={summaryItem}><span style={summaryLabel}>Spoken name</span><span style={summaryValue}>{personaName}</span></div>
+              <div style={summaryItem}><span style={summaryLabel}>Calling from</span><span style={summaryValue}>{callingFromCompany.trim() || "—"}</span></div>
+              <div style={summaryItem}><span style={summaryLabel}>Role / position</span><span style={summaryValue}>{roleTitle.trim() || "—"}</span></div>
+              <div style={summaryItem}><span style={summaryLabel}>Client company</span><span style={summaryValue}>{clientCompany.trim() || "—"}</span></div>
+              <div style={summaryItem}><span style={summaryLabel}>Questions</span><span style={summaryValue}>{questionCount.trim() || "—"}</span></div>
+              <div style={summaryItem}><span style={summaryLabel}>Focus areas</span><span style={summaryValue}>{focusAreas.trim() || "—"}</span></div>
             </div>
-            <div style={{ ...summaryItem, marginTop: 10 }}>
-              <span style={optLabel}>Screening call description</span>
-              <span style={{ ...summaryValue, fontWeight: 500, color: "var(--text-secondary)" }}>{useCase}</span>
+            <div style={{ ...summaryItem, marginTop: 12 }}>
+              <span style={summaryLabel}>Screening call description</span>
+              <div style={descriptionBox}>{useCase}</div>
             </div>
           </Card>
           <div style={{ ...stepHeader, marginTop: 8 }}>
@@ -513,8 +513,8 @@ export default function AgentGeneratorPage() {
           <div className="an-grid2" style={{ marginTop: 10 }}>
             {/* LEFT: agent welcome + prompt */}
             <Card style={cardStyle}>
-              <div style={panelTitle}>
-                <Sparkles size={14} /> Conversation
+              <div style={{ ...panelTitle, color: "var(--blue)", fontSize: 14 }}>
+                <Sparkles size={15} /> Conversation
               </div>
 
               <label style={fieldLabel}>Welcome message</label>
@@ -536,8 +536,8 @@ export default function AgentGeneratorPage() {
 
             {/* RIGHT: rating template */}
             <Card style={cardStyle}>
-              <div style={panelTitle}>
-                <Save size={14} /> Rating template
+              <div style={{ ...panelTitle, color: "#7c3aed", fontSize: 14 }}>
+                <Save size={15} /> Rating template
               </div>
 
               <label style={fieldLabel}>Template name</label>
@@ -700,6 +700,35 @@ const inlineLinkBtn: CSSProperties = {
   cursor: "pointer",
   padding: 0,
   textDecoration: "underline"
+};
+// Examples button (header): blue text + icon so it reads as a helpful action.
+const examplesBtn: CSSProperties = {
+  color: "var(--blue)",
+  borderColor: "var(--blue-soft, rgba(59,130,246,0.35))",
+  fontWeight: 600
+};
+// Edit button on the inputs summary: blue outline to match the card accent.
+const editBtn: CSSProperties = {
+  color: "var(--blue)",
+  borderColor: "var(--blue-soft, rgba(59,130,246,0.35))",
+  fontWeight: 600
+};
+const summaryLabel: CSSProperties = {
+  fontSize: 11,
+  fontWeight: 700,
+  textTransform: "uppercase",
+  letterSpacing: 0.4,
+  color: "var(--text-muted)"
+};
+const descriptionBox: CSSProperties = {
+  marginTop: 4,
+  padding: "10px 12px",
+  borderRadius: 10,
+  background: "var(--surface-muted, #f8fafc)",
+  border: "1px solid var(--card-border, #eef0f3)",
+  fontSize: 13.5,
+  lineHeight: 1.6,
+  color: "var(--text-secondary)"
 };
 const summaryGrid: CSSProperties = {
   display: "grid",
