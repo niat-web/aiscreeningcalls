@@ -106,6 +106,11 @@ export default function AgentGeneratorPage() {
   const [ready, setReady] = useState(false);
   const [saving, setSaving] = useState(false);
   const [examplesOpen, setExamplesOpen] = useState(false);
+  // ── Guided wizard: questions are asked ONE step at a time. `step` is the
+  // current wizard position; `editMode` re-opens the wizard over an existing
+  // result (via the summary bar's Edit button) without losing anything.
+  const [step, setStep] = useState(1);
+  const [editMode, setEditMode] = useState(false);
 
   // Editable generated fields.
   const [agentName, setAgentName] = useState("");
@@ -143,14 +148,57 @@ export default function AgentGeneratorPage() {
       setRtPrompt(bp.ratingTemplate?.prompt || "");
       setRtColumns((bp.ratingTemplate?.columnHeaders || []).join("\n"));
       setReady(true);
+      setEditMode(false);
     } catch (e) {
       toast.error(errMsg(e, "Generation failed. Please try again."));
     }
   }
 
-  function cancel() {
-    // Keep the use case so the user can tweak it; just drop the results.
-    setReady(false);
+  // ── Wizard steps: each asks ONE thing, with Cancel / Back / Next under it.
+  const WIZARD_STEPS = [
+    "Agent title",
+    "Spoken name",
+    "Describe the call",
+    "Company & role",
+    "Final details"
+  ];
+  const totalSteps = WIZARD_STEPS.length;
+  const showWizard = !ready || editMode;
+
+  function handleNext() {
+    // The description is the only required input — checked when leaving step 3.
+    if (step === 3 && useCase.trim().length < 3) {
+      toast.error("Describe your screening call first — it drives everything the AI generates.");
+      return;
+    }
+    setStep((s) => Math.min(totalSteps, s + 1));
+  }
+
+  function handleBack() {
+    setStep((s) => Math.max(1, s - 1));
+  }
+
+  function handleCancel() {
+    if (editMode) {
+      // Editing an existing result — just return to it, nothing lost.
+      setEditMode(false);
+      return;
+    }
+    navigate("/agents");
+  }
+
+  function openEdit() {
+    setEditMode(true);
+    setStep(1);
+  }
+
+  async function handleSubmit() {
+    if (useCase.trim().length < 3) {
+      toast.error("Describe your screening call first.");
+      setStep(3);
+      return;
+    }
+    await runGenerate();
   }
 
   async function save() {
@@ -193,9 +241,11 @@ export default function AgentGeneratorPage() {
   function applyExample(text: string) {
     setUseCase(text);
     setExamplesOpen(false);
-    // Drop any previously generated result — the new use case supersedes it.
-    setReady(false);
-    toast("Example applied — tweak it, then Generate.");
+    // Jump the wizard to the description step with the example dropped in. If a
+    // result already exists, re-open the wizard in edit mode over it.
+    if (ready) setEditMode(true);
+    setStep(3);
+    toast("Example applied — tweak it, then continue.");
   }
 
   return (
@@ -213,146 +263,210 @@ export default function AgentGeneratorPage() {
       </div>
 
 
-      {/* ── Step 1: name + describe ─────────────────────────────────────── */}
-      <div className="an-grid2">
-        {/* LEFT: agent title (input) + spoken/persona name (dropdown) */}
-        <Card style={cardStyle}>
-          <div style={stepHeader}>
-            <span style={stepBadge}>1</span> Name your agent
+      {/* ── GUIDED WIZARD: one question per step ─────────────────────────── */}
+      {showWizard ? (
+        <div style={wizardWrap}>
+          {/* Step progress: 1 ─ 2 ─ 3 ─ 4 ─ 5 with labels */}
+          <div style={progressRow}>
+            {WIZARD_STEPS.map((label, i) => {
+              const n = i + 1;
+              const state = n < step ? "done" : n === step ? "current" : "todo";
+              return (
+                <div key={label} style={progressItem}>
+                  <span
+                    style={{
+                      ...progressDot,
+                      ...(state === "done" ? progressDotDone : {}),
+                      ...(state === "current" ? progressDotCurrent : {})
+                    }}
+                  >
+                    {n}
+                  </span>
+                  <span style={{ ...progressLabel, ...(state === "current" ? { color: "var(--text-primary)", fontWeight: 700 } : {}) }}>
+                    {label}
+                  </span>
+                  {n < totalSteps ? <span style={progressLine} /> : null}
+                </div>
+              );
+            })}
           </div>
 
-          <label style={fieldLabel}>Agent title</label>
-          <Input
-            value={agentName}
-            onChange={(e) => setAgentName(e.target.value)}
-            placeholder="e.g. Java Screening — Effigent"
-            disabled={generating}
-          />
-          <small style={helperText}>
-            Internal label shown in your agents list — candidates never hear this.
-          </small>
+          <Card style={wizardCard}>
+            <div style={wizardStepCount}>Step {step} of {totalSteps}</div>
 
-          <label style={{ ...fieldLabel, marginTop: 18 }}>Agent&rsquo;s spoken name (voice persona)</label>
-          <Select
-            value={personaName}
-            onChange={(e) => setPersonaName(e.target.value)}
-            disabled={generating}
-          >
-            {PERSONA_NAMES.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </Select>
-          <small style={helperText}>
-            The name the agent says on the call — the welcome opens with &ldquo;Hi, I&rsquo;m {personaName}&hellip;&rdquo;.
-          </small>
-        </Card>
-
-        {/* RIGHT: use-case + Generate */}
-        <Card style={{ ...cardStyle, display: "flex", flexDirection: "column" }}>
-          <div style={stepHeader}>
-            <span style={stepBadge}>2</span> Describe the screening call
-          </div>
-          <Textarea
-            value={useCase}
-            onChange={(e) => setUseCase(e.target.value)}
-            placeholder={EXAMPLE}
-            rows={5}
-            style={{ width: "100%", resize: "vertical", flex: 1 }}
-            disabled={generating}
-          />
-          <small style={helperText}>
-            Mention the role, company, how many questions, and what to evaluate — the more specific, the better the result.
-          </small>
-
-          {/* Optional structured details — all optional, sharpen the result */}
-          <div style={optionalHeader}>Optional details (leave blank if not needed)</div>
-          <div style={optionalGrid}>
-            <label style={optField}>
-              <span style={optLabel}>Calling from (company)</span>
-              <Input
-                value={callingFromCompany}
-                onChange={(e) => setCallingFromCompany(e.target.value)}
-                placeholder="NxtWave"
-                disabled={generating}
-              />
-            </label>
-            <label style={optField}>
-              <span style={optLabel}>Role / position</span>
-              <Input
-                value={roleTitle}
-                onChange={(e) => setRoleTitle(e.target.value)}
-                placeholder="e.g. Full Stack Developer"
-                disabled={generating}
-              />
-            </label>
-            <label style={optField}>
-              <span style={optLabel}>Client / hiring company</span>
-              <Input
-                value={clientCompany}
-                onChange={(e) => setClientCompany(e.target.value)}
-                placeholder="e.g. MoEngage"
-                disabled={generating}
-              />
-            </label>
-            <label style={optField}>
-              <span style={optLabel}>Number of questions</span>
-              <Input
-                value={questionCount}
-                onChange={(e) => setQuestionCount(e.target.value)}
-                placeholder="e.g. 5"
-                disabled={generating}
-              />
-            </label>
-          </div>
-          <label style={{ ...optField, marginTop: 10 }}>
-            <span style={optLabel}>Focus areas / skills to evaluate</span>
-            <Input
-              value={focusAreas}
-              onChange={(e) => setFocusAreas(e.target.value)}
-              placeholder="e.g. ReactJS, NodeJS, MongoDB, communication"
-              disabled={generating}
-            />
-          </label>
-          <small style={helperText}>
-            &ldquo;Calling from&rdquo; is spoken in the opener — &ldquo;Hi, I&rsquo;m {personaName}, calling from {callingFromCompany || "…"}&hellip;&rdquo;.
-          </small>
-
-          <div
-            style={{
-              display: "flex",
-              gap: 10,
-              marginTop: 14,
-              alignItems: "center",
-              justifyContent: "flex-end",
-              flexWrap: "wrap"
-            }}
-          >
-            {generating ? (
-              <span style={{ fontSize: 13, color: "var(--text-muted)", marginRight: "auto" }}>
-                Thinking through the call flow, questions, and rubric&hellip;
-              </span>
+            {step === 1 ? (
+              <>
+                <h2 style={wizardQuestion}>What should this agent be called?</h2>
+                <p style={wizardHint}>Internal label shown in your agents list — candidates never hear this. Leave blank and the AI will suggest one.</p>
+                <Input
+                  autoFocus
+                  value={agentName}
+                  onChange={(e) => setAgentName(e.target.value)}
+                  placeholder="e.g. Java Screening — Effigent"
+                  disabled={generating}
+                />
+              </>
             ) : null}
-            {ready ? (
-              <Button onClick={cancel} disabled={generating || saving}>
+
+            {step === 2 ? (
+              <>
+                <h2 style={wizardQuestion}>What name should the agent speak with?</h2>
+                <p style={wizardHint}>The voice persona — the welcome opens with &ldquo;Hi, I&rsquo;m {personaName}&hellip;&rdquo;.</p>
+                <Select value={personaName} onChange={(e) => setPersonaName(e.target.value)} disabled={generating}>
+                  {PERSONA_NAMES.map((name) => (
+                    <option key={name} value={name}>{name}</option>
+                  ))}
+                </Select>
+              </>
+            ) : null}
+
+            {step === 3 ? (
+              <>
+                <h2 style={wizardQuestion}>Describe the screening call</h2>
+                <p style={wizardHint}>
+                  Mention the role, company, how many questions, and what to evaluate — the more specific, the better the result.{" "}
+                  <button type="button" style={inlineLinkBtn} onClick={() => setExamplesOpen(true)}>
+                    Browse examples
+                  </button>
+                </p>
+                <Textarea
+                  autoFocus
+                  value={useCase}
+                  onChange={(e) => setUseCase(e.target.value)}
+                  placeholder={EXAMPLE}
+                  rows={6}
+                  style={{ width: "100%", resize: "vertical" }}
+                  disabled={generating}
+                />
+              </>
+            ) : null}
+
+            {step === 4 ? (
+              <>
+                <h2 style={wizardQuestion}>Who is calling, and for which role?</h2>
+                <p style={wizardHint}>Both optional. &ldquo;Calling from&rdquo; is spoken in the opener — &ldquo;Hi, I&rsquo;m {personaName}, calling from {callingFromCompany || "…"}&hellip;&rdquo;.</p>
+                <label style={optField}>
+                  <span style={optLabel}>Calling from (company)</span>
+                  <Input
+                    autoFocus
+                    value={callingFromCompany}
+                    onChange={(e) => setCallingFromCompany(e.target.value)}
+                    placeholder="NxtWave"
+                    disabled={generating}
+                  />
+                </label>
+                <label style={{ ...optField, marginTop: 12 }}>
+                  <span style={optLabel}>Role / position</span>
+                  <Input
+                    value={roleTitle}
+                    onChange={(e) => setRoleTitle(e.target.value)}
+                    placeholder="e.g. Full Stack Developer"
+                    disabled={generating}
+                  />
+                </label>
+              </>
+            ) : null}
+
+            {step === 5 ? (
+              <>
+                <h2 style={wizardQuestion}>Any final details?</h2>
+                <p style={wizardHint}>All optional — they sharpen the generated questions and rating rubric.</p>
+                <div style={optionalGrid}>
+                  <label style={optField}>
+                    <span style={optLabel}>Client / hiring company</span>
+                    <Input
+                      autoFocus
+                      value={clientCompany}
+                      onChange={(e) => setClientCompany(e.target.value)}
+                      placeholder="e.g. MoEngage"
+                      disabled={generating}
+                    />
+                  </label>
+                  <label style={optField}>
+                    <span style={optLabel}>Number of questions</span>
+                    <Input
+                      value={questionCount}
+                      onChange={(e) => setQuestionCount(e.target.value)}
+                      placeholder="e.g. 5"
+                      disabled={generating}
+                    />
+                  </label>
+                </div>
+                <label style={{ ...optField, marginTop: 12 }}>
+                  <span style={optLabel}>Focus areas / skills to evaluate</span>
+                  <Input
+                    value={focusAreas}
+                    onChange={(e) => setFocusAreas(e.target.value)}
+                    placeholder="e.g. ReactJS, NodeJS, MongoDB, communication"
+                    disabled={generating}
+                  />
+                </label>
+              </>
+            ) : null}
+
+            {/* Step nav: Cancel · Back · Next / Submit */}
+            <div style={wizardNav}>
+              <Button onClick={handleCancel} disabled={generating}>
                 <X size={14} />
                 <span>Cancel</span>
               </Button>
-            ) : null}
-            <Button variant="primary" onClick={runGenerate} disabled={generating}>
-              <Wand2 size={15} />
-              <span>{generating ? "Generating…" : ready ? "Regenerate" : "Generate"}</span>
-            </Button>
-          </div>
-        </Card>
-      </div>
+              <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                {generating ? (
+                  <span style={{ fontSize: 13, color: "var(--text-muted)" }}>
+                    Thinking through the call flow, questions, and rubric&hellip;
+                  </span>
+                ) : null}
+                {step > 1 ? (
+                  <Button onClick={handleBack} disabled={generating}>
+                    <span>Back</span>
+                  </Button>
+                ) : null}
+                {step < totalSteps ? (
+                  <Button variant="primary" onClick={handleNext} disabled={generating}>
+                    <span>Next</span>
+                    <ChevronRight size={15} />
+                  </Button>
+                ) : (
+                  <Button variant="primary" onClick={handleSubmit} disabled={generating}>
+                    <Wand2 size={15} />
+                    <span>{generating ? "Generating…" : "Submit"}</span>
+                  </Button>
+                )}
+              </div>
+            </div>
+          </Card>
+        </div>
+      ) : null}
 
-      {/* ── Step 3: review the generated agent + rating template ─────────── */}
-      {ready ? (
+      {/* ── RESULT: inputs summary (with Edit) + agent LEFT · template RIGHT ── */}
+      {ready && !editMode ? (
         <>
-          <div style={{ ...stepHeader, marginTop: 22 }}>
-            <span style={stepBadge}>3</span> Review &amp; edit, then save
+          {/* Everything the user answered, at the top, editable via Edit. */}
+          <Card style={{ ...cardStyle, marginBottom: 14 }}>
+            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
+              <div style={panelTitle}>
+                <Sparkles size={14} /> Your inputs
+              </div>
+              <Button onClick={openEdit} disabled={saving || generating}>
+                <span>Edit</span>
+              </Button>
+            </div>
+            <div style={summaryGrid}>
+              <div style={summaryItem}><span style={optLabel}>Agent title</span><span style={summaryValue}>{agentName.trim() || "Auto-suggested"}</span></div>
+              <div style={summaryItem}><span style={optLabel}>Spoken name</span><span style={summaryValue}>{personaName}</span></div>
+              <div style={summaryItem}><span style={optLabel}>Calling from</span><span style={summaryValue}>{callingFromCompany.trim() || "—"}</span></div>
+              <div style={summaryItem}><span style={optLabel}>Role / position</span><span style={summaryValue}>{roleTitle.trim() || "—"}</span></div>
+              <div style={summaryItem}><span style={optLabel}>Client company</span><span style={summaryValue}>{clientCompany.trim() || "—"}</span></div>
+              <div style={summaryItem}><span style={optLabel}>Questions</span><span style={summaryValue}>{questionCount.trim() || "—"}</span></div>
+              <div style={summaryItem}><span style={optLabel}>Focus areas</span><span style={summaryValue}>{focusAreas.trim() || "—"}</span></div>
+            </div>
+            <div style={{ ...summaryItem, marginTop: 10 }}>
+              <span style={optLabel}>Screening call description</span>
+              <span style={{ ...summaryValue, fontWeight: 500, color: "var(--text-secondary)" }}>{useCase}</span>
+            </div>
+          </Card>
+          <div style={{ ...stepHeader, marginTop: 8 }}>
+            Review &amp; edit, then save
           </div>
 
           <div className="an-grid2" style={{ marginTop: 10 }}>
@@ -470,6 +584,125 @@ const headerRow: CSSProperties = {
   justifyContent: "space-between",
   gap: 12,
   marginBottom: 16
+};
+
+// ── Wizard styles ───────────────────────────────────────────────────────────
+const wizardWrap: CSSProperties = {
+  maxWidth: 680,
+  margin: "0 auto",
+  display: "flex",
+  flexDirection: "column",
+  gap: 18
+};
+const progressRow: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  gap: 0,
+  flexWrap: "wrap"
+};
+const progressItem: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  gap: 8
+};
+const progressDot: CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  width: 26,
+  height: 26,
+  borderRadius: "50%",
+  border: "2px solid var(--card-border, #e5e7eb)",
+  background: "var(--card-bg, #fff)",
+  color: "var(--text-muted)",
+  fontSize: 12,
+  fontWeight: 700,
+  flex: "none"
+};
+const progressDotDone: CSSProperties = {
+  background: "var(--blue-soft, rgba(59,130,246,0.14))",
+  borderColor: "var(--blue)",
+  color: "var(--blue)"
+};
+const progressDotCurrent: CSSProperties = {
+  background: "var(--blue)",
+  borderColor: "var(--blue)",
+  color: "#fff"
+};
+const progressLabel: CSSProperties = {
+  fontSize: 12,
+  color: "var(--text-muted)",
+  whiteSpace: "nowrap"
+};
+const progressLine: CSSProperties = {
+  display: "inline-block",
+  width: 26,
+  height: 2,
+  margin: "0 10px",
+  background: "var(--card-border, #e5e7eb)",
+  borderRadius: 2
+};
+const wizardCard: CSSProperties = {
+  padding: "26px 30px 22px"
+};
+const wizardStepCount: CSSProperties = {
+  fontSize: 12,
+  fontWeight: 700,
+  textTransform: "uppercase",
+  letterSpacing: 0.5,
+  color: "var(--blue)",
+  marginBottom: 8
+};
+const wizardQuestion: CSSProperties = {
+  margin: "0 0 6px",
+  fontSize: 19,
+  fontWeight: 700,
+  color: "var(--text-primary)"
+};
+const wizardHint: CSSProperties = {
+  margin: "0 0 16px",
+  fontSize: 13,
+  lineHeight: 1.55,
+  color: "var(--text-muted)"
+};
+const wizardNav: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: 10,
+  marginTop: 24,
+  paddingTop: 16,
+  borderTop: "1px solid var(--card-border, #eef0f3)",
+  flexWrap: "wrap"
+};
+const inlineLinkBtn: CSSProperties = {
+  border: "none",
+  background: "transparent",
+  color: "var(--blue)",
+  fontSize: 13,
+  fontWeight: 600,
+  cursor: "pointer",
+  padding: 0,
+  textDecoration: "underline"
+};
+const summaryGrid: CSSProperties = {
+  display: "grid",
+  gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
+  gap: 12,
+  marginTop: 8
+};
+const summaryItem: CSSProperties = {
+  display: "flex",
+  flexDirection: "column",
+  gap: 3
+};
+const summaryValue: CSSProperties = {
+  fontSize: 13.5,
+  fontWeight: 600,
+  color: "var(--text-primary)",
+  lineHeight: 1.5,
+  overflowWrap: "anywhere"
 };
 const optionalHeader: CSSProperties = {
   marginTop: 16,
