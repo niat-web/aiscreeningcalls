@@ -459,6 +459,7 @@ function EditOrgModal({ org, isSaving, onCancel, onSave }: EditOrgModalProps) {
   const [maxSeats, setMaxSeats] = useState(5);
   const [monthlyMinuteLimit, setMonthlyMinuteLimit] = useState(500);
   const [maxConcurrentCalls, setMaxConcurrentCalls] = useState(1);
+  const [announcementCallGapSeconds, setAnnouncementCallGapSeconds] = useState(0);
   const [monthlyBudget, setMonthlyBudget] = useState(50000);
   const [amountPaid, setAmountPaid] = useState(false);
 
@@ -474,6 +475,7 @@ function EditOrgModal({ org, isSaving, onCancel, onSave }: EditOrgModalProps) {
       setMaxSeats(org.limits.maxSeats);
       setMonthlyMinuteLimit(org.limits.monthlyMinuteLimit);
       setMaxConcurrentCalls(org.limits.maxConcurrentCalls);
+      setAnnouncementCallGapSeconds(org.limits.announcementCallGapSeconds ?? 0);
       setMonthlyBudget(
         org.plan === "custom" ? org.limits.monthlyMinuteLimit * CUSTOM_RATE : 50000
       );
@@ -509,7 +511,7 @@ function EditOrgModal({ org, isSaving, onCancel, onSave }: EditOrgModalProps) {
     // the normal save so every super-admin and device sees the same state.
     onSave(
       plan === "custom"
-        ? { name: name.trim(), status, plan, monthlyBudget, revenuePaid: amountPaid }
+        ? { name: name.trim(), status, plan, monthlyBudget, revenuePaid: amountPaid, announcementCallGapSeconds }
         : {
             name: name.trim(),
             status,
@@ -518,6 +520,7 @@ function EditOrgModal({ org, isSaving, onCancel, onSave }: EditOrgModalProps) {
             maxSeats,
             monthlyMinuteLimit,
             maxConcurrentCalls,
+            announcementCallGapSeconds,
             revenuePaid: amountPaid
           }
     );
@@ -724,6 +727,23 @@ function EditOrgModal({ org, isSaving, onCancel, onSave }: EditOrgModalProps) {
                   </label>
                 </div>
               )}
+
+              {/* Announcement-only dial pacing — applies to one-way announcement
+                  blasts only; two-way conversation calls are never affected. */}
+              <label className="field">
+                <span>Announcement call gap (seconds)</span>
+                <Input
+                  type="number"
+                  min={0}
+                  max={300}
+                  value={announcementCallGapSeconds}
+                  onChange={(e) => setAnnouncementCallGapSeconds(Math.min(300, Math.max(0, parseInt(e.target.value) || 0)))}
+                />
+                <span className="field-hint" style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                  Minimum seconds between announcement dials for this org (e.g. 5 = one call every 5s).
+                  0 = no pacing. Two-way conversation calls are unaffected.
+                </span>
+              </label>
 
               <label
                 style={{

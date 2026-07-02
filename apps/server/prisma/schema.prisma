@@ -18,6 +18,12 @@ model Organization {
   maxSeats           Int       @default(5)
   monthlyMinuteLimit Int       @default(500)
   maxConcurrentCalls Int       @default(1)
+  // Super-admin pacing for ANNOUNCEMENT (one-way) bulk blasts ONLY. Minimum
+  // seconds between two announcement dials for this org — e.g. 5 = at most one
+  // announcement call every 5s. 0 (default) = no announcement-specific pacing
+  // (behaves exactly as today). Two-way conversation calls are NEVER affected
+  // by this — they continue to use maxConcurrentCalls alone.
+  announcementCallGapSeconds Int @default(0)
   // Super-admin revenue annotation: true once this org has settled its bill.
   // Optional so documents that predate the field still read cleanly.
   revenuePaid        Boolean?  @default(false)

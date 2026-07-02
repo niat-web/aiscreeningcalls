@@ -199,3 +199,38 @@ export async function acquireOrgQuotaLock(
     }
   };
 }
+
+// ─── Per-org ANNOUNCEMENT dial pacing (rate gate) ──────────────────────────
+// Enforces "at most one announcement dial every `gapSeconds`" for an org,
+// shared across both machines via a single Redis key. Used ONLY for
+// announcement (one-way) calls — two-way conversation dials never call this.
+//
+// Implementation: a SET NX with a `gapSeconds` TTL acts as a cooldown. If the
+// key is absent, we claim it (TTL = gap) and allow the dial. If it's present,
+// another dial happened within the window → we report how many ms remain so
+// the caller can wait exactly that long and retry, producing a steady one-per-
+// gap cadence without bursts. Fails OPEN (allow immediately) when Redis is down
+// or gapSeconds<=0, so pacing never blocks dialing on an outage.
+//
+//   returns { allowed: true } when the dial may proceed now, or
+//           { allowed: false, waitMs } when it must wait before retrying.
+export async function tryAcquireAnnouncementDialSlot(
+  orgId: string,
+  gapSeconds: number
+): Promise<{ allowed: boolean; waitMs: number }> {
+  if (!orgId || gapSeconds <= 0) return { allowed: true, waitMs: 0 };
+  const c = getClient();
+  if (!isReady) return { allowed: true, waitMs: 0 }; // fail open
+  const key = `org-announce-pace:${orgId}`;
+  try {
+    // Claim the cooldown window atomically. PX in ms; NX = only if absent.
+    const ok = await c.set(key, String(Date.now()), "PX", gapSeconds * 1000, "NX");
+    if (ok === "OK") return { allowed: true, waitMs: 0 };
+    // Someone holds the window — find how long until it frees.
+    const pttl = await c.pttl(key);
+    const waitMs = pttl > 0 ? pttl : gapSeconds * 1000;
+    return { allowed: false, waitMs };
+  } catch {
+    return { allowed: true, waitMs: 0 }; // fail open
+  }
+}

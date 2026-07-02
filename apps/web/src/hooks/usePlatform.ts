@@ -16,6 +16,8 @@ export interface PlatformOrg {
     maxSeats: number;
     monthlyMinuteLimit: number;
     maxConcurrentCalls: number;
+    /** Min seconds between announcement (one-way) dials. 0 = no pacing. Two-way unaffected. */
+    announcementCallGapSeconds?: number;
   };
   usage: {
     seats: number;
@@ -81,6 +83,9 @@ export interface OrgUpdatePayload {
   maxSeats?: number;
   monthlyMinuteLimit?: number;
   maxConcurrentCalls?: number;
+  // Announcement-only dial pacing (min seconds between one-way dials). Two-way
+  // conversation calls are never affected by this.
+  announcementCallGapSeconds?: number;
   // For the "custom" plan — quotas are derived server-side from this budget.
   monthlyBudget?: number;
   // Super-admin revenue flag — whether the org has settled its bill.
@@ -332,6 +337,8 @@ export interface OrgDetail {
     maxSeats: number;
     monthlyMinuteLimit: number;
     maxConcurrentCalls: number;
+    /** Min seconds between announcement (one-way) dials. 0 = no pacing. Two-way unaffected. */
+    announcementCallGapSeconds?: number;
   };
   usage: {
     seats: number;

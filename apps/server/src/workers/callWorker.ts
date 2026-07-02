@@ -7,7 +7,7 @@ import { prewarmWelcomeAudio } from "../websocket/MediaBridgeServer.js";
 import { waitForCallCompletion } from "./callCompletion.js";
 import { setCallContext, setAgentConfigCache } from "../services/telephony/callContextCache.js";
 import { checkQuota } from "../utils/quota.js";
-import { acquireOrgQuotaLock, tryAcquireOrgCallSlot, releaseOrgCallSlot } from "../utils/redisLock.js";
+import { acquireOrgQuotaLock, tryAcquireOrgCallSlot, releaseOrgCallSlot, tryAcquireAnnouncementDialSlot } from "../utils/redisLock.js";
 
 export interface CallJobData {
   callId: string;
@@ -466,6 +466,44 @@ callQueue.process(CALL_WORKER_CONCURRENCY, async (job) => {
       prisma.agent
         .update({ where: { id: agentId }, data: { lastActiveAt: new Date() } })
         .catch((err) => console.warn(`[callWorker] lastActiveAt bump failed for ${agentId}: ${(err as Error).message}`));
+    }
+
+    // ── ANNOUNCEMENT-ONLY dial pacing (super-admin per-org gap) ──────────────
+    // For announcement (one-way) agents, honour the org's
+    // announcementCallGapSeconds so bulk blasts go out at "one call every N
+    // seconds" instead of all at once. TWO-WAY conversation agents skip this
+    // entirely — their pacing stays exactly as before (maxConcurrentCalls). The
+    // gate is a shared Redis cooldown; when the window is held we wait exactly
+    // the remaining time, then re-check, producing a steady one-per-gap cadence
+    // across both machines. Bounded by ORG_CONCURRENCY_MAX_WAIT_MS so a call is
+    // never held indefinitely; if the wait is exhausted the call is re-queued.
+    if (agent?.conversationEngine === "announcement") {
+      const orgPace = await prisma.organization.findUnique({
+        where: { id: data.organizationId },
+        select: { announcementCallGapSeconds: true }
+      });
+      const gapSeconds = Math.max(0, orgPace?.announcementCallGapSeconds ?? 0);
+      if (gapSeconds > 0) {
+        const paceDeadline = Date.now() + ORG_CONCURRENCY_MAX_WAIT_MS;
+        for (;;) {
+          const gate = await tryAcquireAnnouncementDialSlot(data.organizationId, gapSeconds);
+          if (gate.allowed) break;
+          if (Date.now() + gate.waitMs > paceDeadline) {
+            // Would exceed our max hold — re-queue this announcement call for a
+            // later drain instead of holding the worker slot any longer.
+            console.log(
+              `[callWorker] Announcement pacing: org ${data.organizationId} gap=${gapSeconds}s — ` +
+              `re-queuing call ${callId} (waited past cap)`
+            );
+            await prisma.call.update({ where: { id: callId }, data: { status: "queued" } }).catch(() => {});
+            await enqueueCallJob(data, { delay: Math.min(gate.waitMs, ORG_CONCURRENCY_REQUEUE_DELAY_MS * 5) }).catch(() => {});
+            await releaseCallSlotOnce();
+            await releaseQuotaLockOnce();
+            return { success: true, skipped: "announcement_pacing" };
+          }
+          await new Promise((r) => setTimeout(r, gate.waitMs + 25));
+        }
+      }
     }
     const telephonyCred = await resolveTelephonyCredential(
       data.organizationId,

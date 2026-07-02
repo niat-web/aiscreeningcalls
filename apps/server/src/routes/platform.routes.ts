@@ -99,7 +99,8 @@ platformRoutes.get(
         maxAgents: org.maxAgents,
         maxSeats: org.maxSeats,
         monthlyMinuteLimit: org.monthlyMinuteLimit,
-        maxConcurrentCalls: org.maxConcurrentCalls
+        maxConcurrentCalls: org.maxConcurrentCalls,
+        announcementCallGapSeconds: org.announcementCallGapSeconds ?? 0
       },
       usage: {
         seats: org._count.users,
@@ -553,6 +554,13 @@ platformRoutes.patch(
       }
     }
 
+    // Announcement-only dial pacing (independent of the plan-derived limits
+    // above). 0 = no pacing. Clamped to a sane 0–300s band.
+    if (body.announcementCallGapSeconds !== undefined) {
+      const raw = Math.floor(Number(body.announcementCallGapSeconds));
+      data.announcementCallGapSeconds = Number.isFinite(raw) ? Math.min(300, Math.max(0, raw)) : 0;
+    }
+
     if (Object.keys(data).length === 0 && !addWalletCredits) {
       res.status(400).json({ message: "No valid fields to update." });
       return;
@@ -603,7 +611,8 @@ platformRoutes.patch(
         maxAgents: updated.maxAgents,
         maxSeats: updated.maxSeats,
         monthlyMinuteLimit: updated.monthlyMinuteLimit,
-        maxConcurrentCalls: updated.maxConcurrentCalls
+        maxConcurrentCalls: updated.maxConcurrentCalls,
+        announcementCallGapSeconds: updated.announcementCallGapSeconds ?? 0
       }
     });
   })
@@ -676,7 +685,8 @@ platformRoutes.get(
         maxAgents: org.maxAgents,
         maxSeats: org.maxSeats,
         monthlyMinuteLimit: org.monthlyMinuteLimit,
-        maxConcurrentCalls: org.maxConcurrentCalls
+        maxConcurrentCalls: org.maxConcurrentCalls,
+        announcementCallGapSeconds: org.announcementCallGapSeconds ?? 0
       },
       usage: {
         seats: users.length,
