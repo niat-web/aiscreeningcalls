@@ -7234,30 +7234,48 @@ button.settings-nav__item {
   background: #fee2e2;
 }
 
-/* ── Inactive-agent overlay: blur + freeze the setup columns ────────────── */
+/* ── Inactive-agent overlay ───────────────────────────────────────────────
+   The agents sidebar (column 1) stays fully interactive and untouched. The
+   center setup column and the right actions rail (.ab-rail) are blurred and
+   frozen, and the overlay card floats CENTERED over the combined width and
+   height of those two columns. The overlay is absolutely positioned (NOT a
+   grid item — placing it in the grid displaced the real columns and mangled
+   the layout). Offsets mirror the body grid: 16px padding + 300px list +
+   16px gap. */
+.agent-workspace__body--inactive {
+  position: relative;
+}
+
 .agent-workspace__body--inactive .agent-workspace__center,
-.agent-workspace__body--inactive .agent-actions-rail {
-  filter: blur(4px);
+.agent-workspace__body--inactive .ab-rail {
+  filter: blur(5px);
+  opacity: 0.55;
   pointer-events: none;
   user-select: none;
 }
 
 .agent-inactive-overlay {
-  grid-column: 2 / -1;
-  grid-row: 1;
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  bottom: 16px;
+  left: calc(16px + 300px + 16px);
   z-index: 20;
   display: grid;
   place-items: center;
-  min-height: 0;
+  /* Soft veil over the blurred sections so the card reads clearly. */
+  background: rgba(248, 250, 252, 0.45);
+  border-radius: 14px;
 }
 
 .agent-inactive-overlay__card {
-  max-width: 420px;
-  padding: 28px 32px;
+  max-width: 440px;
+  margin: 0 16px;
+  padding: 32px 36px;
   border-radius: 16px;
   background: var(--surface, #fff);
   border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 20px 56px rgba(15, 23, 42, 0.18);
   text-align: center;
   display: grid;
   gap: 10px;
@@ -7266,16 +7284,38 @@ button.settings-nav__item {
 
 .agent-inactive-overlay__title {
   margin: 0;
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 700;
   color: var(--text-primary);
 }
 
 .agent-inactive-overlay__text {
-  margin: 0 0 6px;
-  font-size: 13px;
-  line-height: 1.55;
+  margin: 0 0 8px;
+  font-size: 13.5px;
+  line-height: 1.6;
   color: var(--text-muted);
+}
+
+/* Narrower breakpoint: the list column shrinks to 260px (rail wraps below
+   the center column — the overlay still covers everything right of the
+   list). */
+@media (max-width: 1280px) {
+  .agent-inactive-overlay {
+    left: calc(16px + 260px + 16px);
+  }
+}
+
+/* Stacked mobile layout: columns collapse, so center the card over the
+   whole body instead of offsetting past a list column that isn't there. */
+@media (max-width: 768px) {
+  .agent-inactive-overlay {
+    position: fixed;
+    inset: 0;
+    left: 0;
+    border-radius: 0;
+    z-index: 60;
+    background: rgba(248, 250, 252, 0.7);
+  }
 }
 
 .ab-list__item-name {
