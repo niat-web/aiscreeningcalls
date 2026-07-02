@@ -1302,8 +1302,30 @@ async function handleCallSession(
     }
 
     if (isAnnouncement) {
-      log(`[MediaBridge] Announcement delivered via <Play> — ending call`);
-      setTimeout(() => { void endCall("completed"); }, 1000);
+      // With <Play>, Plivo (not us) plays the ~48s welcome — it is still
+      // playing when this WebSocket connects. Ending the call now would cut it
+      // off after ~1s (the original bug). Wait for the audio to actually finish
+      // before hanging up: derive the real playback duration from the cached
+      // mulaw (8 bytes = 1ms at 8kHz), then end. A small tail is added so the
+      // last words aren't clipped. Falls back to a safe fixed wait if the cache
+      // entry can't be measured for any reason.
+      let waitMs = 60_000; // safe fallback — long enough for any announcement
+      const cacheVoiceId = agent.ttsVoiceId ?? "";
+      if (cacheVoiceId) {
+        const cacheKey = welcomeCacheKey(
+          text,
+          agent.ttsProvider,
+          agent.ttsModel,
+          cacheVoiceId,
+          agent.ttsSpeedRate ?? 1
+        );
+        const cachedMulaw = welcomeAudioCache.get(cacheKey);
+        if (cachedMulaw && cachedMulaw.length > 4_000) {
+          waitMs = Math.ceil(cachedMulaw.length / 8) + PLAYBACK_TAIL_MS + 500;
+        }
+      }
+      log(`[MediaBridge] Announcement via <Play> — waiting ${waitMs}ms for Plivo to finish playing, then ending call`);
+      setTimeout(() => { void endCall("completed"); }, waitMs);
     } else {
       log(`[MediaBridge] Welcome (via <Play>) done — listening, check-in armed at ${POST_WELCOME_CHECKIN_MS}ms`);
       armCheckInTimer();
