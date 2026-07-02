@@ -146,7 +146,7 @@ export async function generateAgentBlueprint(
     maxRetries: 1
   });
 
-  // The agent's spoken name (chosen in the AI Agent Builder, e.g. Isha/Arun).
+  // The agent's spoken name (chosen in the AI Agent Builder, e.g. Isha/Priya).
   // When provided, the welcome MUST open with this exact name and the agent
   // must refer to itself by it everywhere — never invent a different one.
   const persona = (options?.personaName ?? "").trim();

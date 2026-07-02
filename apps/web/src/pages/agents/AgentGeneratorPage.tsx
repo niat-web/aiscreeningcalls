@@ -25,50 +25,117 @@ const USE_CASE_EXAMPLES: UseCaseExample[] = [
     title: "Technical screening (MERN)",
     category: "Technical screening",
     text:
-      "A technical screening call for Full Stack (MERN) developers — ReactJS, NodeJS, Express, and MongoDB. " +
-      "Ask 5 questions covering core concepts and one practical scenario, then rate each answer plus overall communication."
+      "A technical screening call for Full Stack (MERN) developer candidates. Ask 5 questions covering ReactJS, " +
+      "NodeJS, Express, and MongoDB — 4 on core concepts and 1 practical scenario. Rate each answer for correctness " +
+      "and depth, plus overall communication."
   },
   {
     title: "Technical screening (Java + Spring Boot)",
     category: "Technical screening",
     text:
-      "A short technical screening call for Java + Spring Boot backend developers at Effigent Software Solutions. " +
-      "Ask 8 questions on Java fundamentals, OOP, Spring Boot, and REST APIs, and rate technical depth and clarity."
+      "A technical screening call for Java backend developer candidates. Ask 6 questions on Java fundamentals, OOP, " +
+      "Spring Boot, and REST APIs. Rate technical depth, clarity of explanation, and confidence for each answer."
+  },
+  {
+    title: "Technical screening (Python + Data)",
+    category: "Technical screening",
+    text:
+      "A technical screening call for Python / Data Analyst candidates. Ask 6 questions covering Python basics, " +
+      "SQL joins and aggregations, and data handling with pandas, ending with one real-world data-cleaning scenario. " +
+      "Rate correctness, problem-solving approach, and communication."
+  },
+  {
+    title: "Technical screening (DevOps / Cloud)",
+    category: "Technical screening",
+    text:
+      "A technical screening call for DevOps engineer candidates. Ask 6 questions on Linux, Docker, CI/CD pipelines, " +
+      "and cloud fundamentals, ending with one incident-handling scenario. Rate hands-on experience versus " +
+      "theoretical knowledge for each answer."
   },
   {
     title: "Communication-only screening",
     category: "Communication screening",
     text:
-      "A communication screening call for the Implementation Engineer role at MoEngage. " +
-      "Ask 5 situational and communication questions to assess spoken English, fluency, and clarity of thought — no coding."
+      "A communication screening call for candidates shortlisted for a client-facing role. Ask 5 situational and " +
+      "conversational questions to assess spoken English, fluency, listening, and clarity of thought — no technical " +
+      "or coding questions. Rate fluency, grammar, and confidence separately."
+  },
+  {
+    title: "HR screening (salary, notice, relocation)",
+    category: "HR screening",
+    text:
+      "An HR screening call before the technical round. Confirm the candidate's current and expected salary, notice " +
+      "period, current location, willingness to relocate or work from office, and reason for looking for a change. " +
+      "Capture each answer clearly for the recruiter to review."
+  },
+  {
+    title: "Post-interview drilldown (collect questions asked)",
+    category: "Interview intelligence",
+    text:
+      "A follow-up call with a candidate who recently completed an interview with a company. Ask them to recall the " +
+      "questions asked in each round — technical, coding, and HR — how difficult each round felt, how they answered, " +
+      "and the result if they know it. Capture the questions as exactly as possible so future candidates can be " +
+      "prepared for the same company."
+  },
+  {
+    title: "Mock interview practice",
+    category: "Interview prep",
+    text:
+      "A mock interview practice call for candidates preparing for placements. Ask 5 standard interview questions — " +
+      "a self introduction, strengths and weaknesses, a walkthrough of one project, and one situational question. " +
+      "Rate confidence, fluency, and structure of each answer, and end with one improvement tip."
   },
   {
     title: "Drive / availability confirmation",
     category: "Logistics",
     text:
-      "A short call to confirm whether the candidate can attend the offline drive on 24th July. " +
-      "Capture their availability (yes/no), preferred date and time if not, and any blockers."
+      "A short call to confirm whether the candidate can attend the upcoming offline drive. Tell them the venue and " +
+      "date will be shared over email, capture their availability as yes or no, their preferred date and time if " +
+      "they cannot attend, and any blockers."
   },
   {
     title: "Interview scheduling / callback",
     category: "Scheduling",
     text:
-      "A scheduling call to book a technical interview. Ask the candidate for a preferred day and time, " +
-      "confirm their email, and capture the agreed slot so we can send a calendar invite."
+      "A scheduling call to book the candidate's technical interview. Ask for their preferred day and time slot, " +
+      "confirm their email address, and capture the agreed slot so the team can send a calendar invite."
   },
   {
     title: "Internship interest check",
     category: "Lead qualification",
     text:
-      "A quick interest-check call for a 6-month software internship. Confirm the candidate is still interested, " +
-      "ask about their current status and notice period, and capture how soon they can start."
+      "A quick interest-check call for a software internship opportunity. Confirm the candidate is still interested, " +
+      "ask about their current status (studying or working), their availability, and how soon they can start."
   },
   {
     title: "Offer / joining confirmation",
     category: "Follow-up",
     text:
-      "A follow-up call to confirm the candidate has received the offer letter, whether they intend to accept, " +
-      "and their expected joining date. Capture any concerns blocking them from accepting."
+      "A follow-up call to confirm the candidate received the offer letter, whether they intend to accept it, and " +
+      "their expected joining date. Capture any concerns or blockers stopping them from accepting."
+  },
+  {
+    title: "Document / onboarding reminder",
+    category: "Follow-up",
+    text:
+      "A reminder call for a selected candidate to submit their pending onboarding documents before the deadline. " +
+      "Confirm they know where to upload them, ask if anything is blocking them, and capture when they expect to " +
+      "complete the submission."
+  },
+  {
+    title: "Event / webinar RSVP",
+    category: "Logistics",
+    text:
+      "An invitation call for an upcoming online session. Briefly mention what the session covers, ask whether they " +
+      "will attend (yes, no, or maybe), and capture a preferred timing if the scheduled slot doesn't work for them."
+  },
+  {
+    title: "Course feedback / NPS survey",
+    category: "Feedback",
+    text:
+      "A short feedback call for students who completed a course. Ask them to rate the course out of 10, what they " +
+      "liked most, what could be improved, and whether they would recommend it to a friend. Keep the call under 3 " +
+      "minutes and capture each rating separately."
   }
 ];
 
@@ -85,7 +152,7 @@ const EXAMPLE =
   "e.g. A short technical screening call for Java + Spring Boot developers for Effigent Software Solutions — ask 10 questions and rate their answers.";
 
 // The names the agent can introduce itself as on the call. Default = Isha.
-const PERSONA_NAMES = ["Isha", "Arun"];
+const PERSONA_NAMES = ["Isha", "Priya"];
 
 export default function AgentGeneratorPage() {
   const navigate = useNavigate();
