@@ -439,7 +439,21 @@ callQueue.process(CALL_WORKER_CONCURRENCY, async (job) => {
         ? Math.max(1, announcementConc)
         : Math.max(1, orgRow?.maxConcurrentCalls ?? 1);
 
-    let slotGranted = await tryAcquireOrgCallSlot(data.organizationId, orgConcurrencyLimit);
+    // Two-way calls use the shared per-org concurrency counter as a hard ceiling.
+    // Announcement (one-way) calls DELIBERATELY skip it. Reasons:
+    //   1) It never actually capped announcements — the slot is released at dial
+    //      time (fast-return below), so it never bounded how many play at once.
+    //   2) It was actively HARMFUL: holding a slot across the acquire→dial window
+    //      leaks it whenever a worker is killed or Redis blips (rolling deploy,
+    //      OOM, network hiccup). Leaked slots inflate the shared counter until it
+    //      sticks at the ceiling, after which EVERY dial is rejected and the whole
+    //      blast silently halts (calls stuck "queued", batch still Active) until
+    //      the 30-min TTL expires. That was the "dialing just stopped" stall.
+    // Announcement outflow is fully paced by the gap gate below (≈ one dial per
+    // gapSeconds → ≈ callDuration ÷ gap running at once), which can't wedge.
+    let slotGranted = isAnnouncementCall
+      ? true
+      : await tryAcquireOrgCallSlot(data.organizationId, orgConcurrencyLimit);
     if (!slotGranted) {
       // Release the quota lock before waiting so a queued call for THIS org isn't
       // blocked on the lock while we wait for one of its in-flight calls to end.
@@ -483,6 +497,9 @@ callQueue.process(CALL_WORKER_CONCURRENCY, async (job) => {
     releaseCallSlotOnce = async () => {
       if (callSlotReleased) return;
       callSlotReleased = true;
+      // Announcement calls never took a slot (see above), so releasing would
+      // wrongly decrement the shared counter — make it a no-op for them.
+      if (isAnnouncementCall) return;
       await releaseOrgCallSlot(data.organizationId);
     };
 
