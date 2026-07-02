@@ -629,7 +629,13 @@ batchRoutes.post(
     if (resumable.length > 0) {
       await prisma.call.updateMany({
         where: { id: { in: resumable.map((c) => c.id) } },
-        data: { status: "queued", durationSeconds: null }
+        // answeredAt/endedAt are attempt-scoped: they belong to the PREVIOUS
+        // attempt (e.g. a call answered mid-play, then paused/re-queued). They
+        // MUST be cleared on re-queue — the wave dispatcher and the queue
+        // reconciler both skip "queued" rows with answeredAt set (guard against
+        // re-dialing answered calls), so a stale answeredAt makes a re-queued
+        // call permanently undialable and freezes the whole batch.
+        data: { status: "queued", durationSeconds: null, answeredAt: null, endedAt: null }
       });
       // Wave-managed announcement batches resume in waves too: mark everything
       // queued (done above), release only the next wave, and let the webhook /
@@ -732,8 +738,18 @@ batchRoutes.post(
       // later). Also clear any prior error message.
       await prisma.call.updateMany({
         where: { id: { in: eligible.map((c) => c.id) } },
-        data: { status: "queued", subStatus: null, startedAt: new Date(), endedAt: null, durationSeconds: null, errorMessage: null }
+        // answeredAt cleared for the same reason as resume: it's attempt-scoped
+        // and a stale value makes the re-queued call invisible to the wave
+        // dispatcher / reconciler (both skip answered "queued" rows).
+        data: { status: "queued", subStatus: null, startedAt: new Date(), endedAt: null, durationSeconds: null, errorMessage: null, answeredAt: null }
       });
+      // Wave-managed announcement batches retry in waves too — dispatch the
+      // first wave and let the webhook/reconciler chain drain the rest.
+      const retryWave = await dispatchAnnouncementWaveIfReady(batchId);
+      if (retryWave.handled) {
+        res.json({ message: `Retrying ${eligible.length} call(s) (wave dialing).`, requeued: eligible.length });
+        return;
+      }
       await enqueueCallJobsBulk(
         eligible.map((call) => ({
           data: {

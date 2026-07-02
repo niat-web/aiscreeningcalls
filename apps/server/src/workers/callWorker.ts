@@ -154,9 +154,12 @@ export async function triggerFinalRetryIfBatchDone(batchId: string): Promise<voi
         startedAt: new Date(),
         endedAt: null,
         // Clear the prior attempt's duration so a re-queued call shows "--"
-        // (not a stale "0m 7s") while it waits to be re-dialed.
+        // (not a stale "0m 7s") while it waits to be re-dialed. answeredAt is
+        // attempt-scoped too — a stale value hides the re-queued call from the
+        // wave dispatcher / reconciler (both skip answered "queued" rows).
         durationSeconds: null,
-        errorMessage: null
+        errorMessage: null,
+        answeredAt: null
       }
     });
     requeued++;
@@ -258,9 +261,12 @@ export async function triggerFinalRetryIfCampaignDone(campaignId: string): Promi
         startedAt: new Date(),
         endedAt: null,
         // Clear the prior attempt's duration so a re-queued call shows "--"
-        // (not a stale "0m 7s") while it waits to be re-dialed.
+        // (not a stale "0m 7s") while it waits to be re-dialed. answeredAt is
+        // attempt-scoped too — a stale value hides the re-queued call from the
+        // wave dispatcher / reconciler (both skip answered "queued" rows).
         durationSeconds: null,
-        errorMessage: null
+        errorMessage: null,
+        answeredAt: null
       }
     });
     await enqueueCallJob(

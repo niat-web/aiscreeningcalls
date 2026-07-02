@@ -80,9 +80,18 @@ async function tick(): Promise<void> {
         continue; // don't fall through to blast-enqueue on a transient error
       }
       const queued = await prisma.call.findMany({
-        // answeredAt:null guards against re-enqueuing a call that was already
-        // answered but is stuck in "queued" — that would loop forever.
-        where: { batchId: b.id, status: "queued", answeredAt: null },
+        // Guard against re-enqueuing a call that was already answered but is
+        // stuck in "queued" — that would loop forever. CRITICAL Prisma-Mongo
+        // quirk: `answeredAt: null` matches ONLY explicit BSON nulls, NOT
+        // documents where the field was never written (fresh CSV uploads!).
+        // Filtering on plain null silently excluded every fresh orphan, which
+        // is why this reconciler never rescued stuck "Queued" calls. "Not
+        // answered" must match unset OR null.
+        where: {
+          batchId: b.id,
+          status: "queued",
+          OR: [{ answeredAt: null }, { answeredAt: { isSet: false } }]
+        },
         select: { id: true, organizationId: true, agentId: true, studentId: true, targetPhone: true },
         take: MAX_PER_TICK
       });
@@ -117,7 +126,12 @@ async function tick(): Promise<void> {
     for (const c of activeCampaigns) {
       if (requeued >= MAX_PER_TICK) break;
       const queued = await prisma.call.findMany({
-        where: { campaignId: c.id, status: "queued", answeredAt: null },
+        // Same unset-vs-null Prisma-Mongo quirk as the batch loop above.
+        where: {
+          campaignId: c.id,
+          status: "queued",
+          OR: [{ answeredAt: null }, { answeredAt: { isSet: false } }]
+        },
         select: { id: true, organizationId: true, agentId: true, studentId: true, targetPhone: true },
         take: MAX_PER_TICK
       });
@@ -148,7 +162,14 @@ async function tick(): Promise<void> {
     // ── Standalone queued calls (auto-callbacks: no batch/campaign) ──────────
     if (requeued < MAX_PER_TICK) {
       const standalone = await prisma.call.findMany({
-        where: { status: "queued", batchId: null, campaignId: null, agentId: { not: null }, answeredAt: null },
+        // Same unset-vs-null Prisma-Mongo quirk as the batch loop above.
+        where: {
+          status: "queued",
+          batchId: null,
+          campaignId: null,
+          agentId: { not: null },
+          OR: [{ answeredAt: null }, { answeredAt: { isSet: false } }]
+        },
         select: { id: true, organizationId: true, agentId: true, targetPhone: true, telephonyProvider: true },
         take: MAX_PER_TICK - requeued
       });

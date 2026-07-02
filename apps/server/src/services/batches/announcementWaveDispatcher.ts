@@ -95,8 +95,13 @@ export async function dispatchAnnouncementWaveIfReady(batchId: string): Promise<
   if (dialedInFlight > 0) return { handled: true, dispatched: 0 };
 
   // ── Candidates: oldest queued calls, deterministic order ──────────────────
+  // Deliberately NO answeredAt filter (unlike the reconciler): status "queued"
+  // is the operator's explicit intent, and answeredAt often carries over from a
+  // PREVIOUS attempt (answered mid-play → paused → re-queued). Filtering on it
+  // made those calls permanently undialable and froze whole batches. Re-dialing
+  // an announcement is harmless — it's a broadcast, not a conversation.
   const queued = await prisma.call.findMany({
-    where: { batchId, status: "queued", answeredAt: null },
+    where: { batchId, status: "queued" },
     select: { id: true, organizationId: true, agentId: true, studentId: true, targetPhone: true },
     orderBy: { createdAt: "asc" },
     take: Math.max(waveSize * 3, 50) // enough to intersect with live jobs + fill a wave
