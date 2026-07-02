@@ -21,6 +21,7 @@ const API_KEY_ALLOWED_PREFIXES = [
   "/api/campaigns",
   "/api/batches",
   "/api/calls",
+  "/api/alert",
   "/api/ratings",
   "/api/dashboard",
   "/api/analytics",

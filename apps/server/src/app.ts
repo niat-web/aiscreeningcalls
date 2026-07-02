@@ -13,6 +13,7 @@ import { agentRoutes } from "./routes/agents.routes.js";
 import { campaignRoutes } from "./routes/campaigns.routes.js";
 import { batchRoutes } from "./routes/batches.routes.js";
 import { callRoutes } from "./routes/calls.routes.js";
+import { alertRoutes } from "./routes/alert.routes.js";
 import { numberRoutes } from "./routes/numbers.routes.js";
 import { settingsRoutes } from "./routes/settings.routes.js";
 import { voiceRoutes } from "./routes/voices.routes.js";
@@ -196,6 +197,9 @@ export function createApp() {
   app.use("/api/campaigns", authMiddleware, maintenanceGuard, auditMiddleware, campaignRoutes);
   app.use("/api/batches", authMiddleware, maintenanceGuard, auditMiddleware, batchRoutes);
   app.use("/api/calls", authMiddleware, maintenanceGuard, auditMiddleware, callRoutes);
+  // Instant multi-number alert dial (single round trip) — for real-time alert
+  // integrations. API-key reachable (see API_KEY_ALLOWED_PREFIXES).
+  app.use("/api/alert", authMiddleware, maintenanceGuard, auditMiddleware, alertRoutes);
   app.use("/api/whatsapp", authMiddleware, maintenanceGuard, auditMiddleware, whatsappRoutes);
   app.use("/api/recordings", authMiddleware, maintenanceGuard, auditMiddleware, recordingsRoutes);
   // auditMiddleware added to match the other audited org-facing mounts.
