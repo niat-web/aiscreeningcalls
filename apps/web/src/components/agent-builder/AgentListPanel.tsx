@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Search, Plus, Bot, ChevronDown, Copy, FilePlus, Trash2 } from "lucide-react";
+import { Search, Plus, Bot, ChevronDown, Copy, FilePlus, Trash2, MoreVertical, PauseCircle, PlayCircle } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
-import { useAgents, useDeleteAgent, useActivateAgent } from "@/hooks/useAgents";
+import { Pagination } from "@/components/ui/Pagination";
+import { useAgents, useDeleteAgent, useActivateAgent, useDeactivateAgent } from "@/hooks/useAgents";
 import { useOrganization } from "@/hooks/useOrganization";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { toast } from "@/components/ui/Toast";
@@ -27,6 +28,7 @@ export function AgentListPanel() {
   const { data: currentUser } = useCurrentUser();
   const deleteAgent = useDeleteAgent();
   const activateAgent = useActivateAgent();
+  const deactivateAgent = useDeactivateAgent();
   const [agentToActivate, setAgentToActivate] = useState<{ id: string; name: string; days: number } | null>(null);
   const [searchValue, setSearchValue] = useState("");
   // "all" = every agent in the workspace · "mine" = only those this user created.
@@ -34,7 +36,10 @@ export function AgentListPanel() {
   const [newMenuOpen, setNewMenuOpen] = useState(false);
   const [cloneOpen, setCloneOpen] = useState(false);
   const [agentToDelete, setAgentToDelete] = useState<{ id: string; name: string } | null>(null);
+  // Which agent row's ⋮ menu is open (null = none). Closes on outside click.
+  const [rowMenuFor, setRowMenuFor] = useState<string | null>(null);
   const newMenuRef = useRef<HTMLDivElement | null>(null);
+  const rowMenuRef = useRef<HTMLDivElement | null>(null);
 
   // Apply the owner filter first, then the search box.
   const ownedAgents =
@@ -48,6 +53,18 @@ export function AgentListPanel() {
     agent.name.toLowerCase().includes(searchValue.trim().toLowerCase())
   );
 
+  // Client-side pagination: 20 agents per page (same Pagination strip as the
+  // other list pages). Filters/search reset back to page 1.
+  const [listPage, setListPage] = useState(1);
+  const [listPageSize, setListPageSize] = useState(20);
+  const totalPages = Math.max(1, Math.ceil(filteredAgents.length / listPageSize));
+  const safePage = Math.min(listPage, totalPages);
+  const pagedAgents = filteredAgents.slice((safePage - 1) * listPageSize, safePage * listPageSize);
+
+  useEffect(() => {
+    setListPage(1);
+  }, [searchValue, ownerFilter]);
+
   // Close the New dropdown when clicking outside.
   useEffect(() => {
     if (!newMenuOpen) return;
@@ -59,6 +76,28 @@ export function AgentListPanel() {
     document.addEventListener("mousedown", onClick);
     return () => document.removeEventListener("mousedown", onClick);
   }, [newMenuOpen]);
+
+  // Close a row's ⋮ menu when clicking outside it.
+  useEffect(() => {
+    if (!rowMenuFor) return;
+    function onClick(e: MouseEvent) {
+      if (rowMenuRef.current && !rowMenuRef.current.contains(e.target as Node)) {
+        setRowMenuFor(null);
+      }
+    }
+    document.addEventListener("mousedown", onClick);
+    return () => document.removeEventListener("mousedown", onClick);
+  }, [rowMenuFor]);
+
+  function handleMarkInactive(agent: { id: string; name: string }) {
+    setRowMenuFor(null);
+    deactivateAgent.mutate(agent.id, {
+      onSuccess: () => {
+        toast.success(`${agent.name} marked inactive — its welcome is no longer kept warm.`);
+      },
+      onError: () => toast.error("Failed to mark agent inactive.")
+    });
+  }
 
   // Verify the agent quota BEFORE navigating. Hitting the limit shows a
   // notification and stays put — instead of dumping the user on a blank
@@ -245,7 +284,7 @@ export function AgentListPanel() {
               : "No match found."}
           </div>
         ) : null}
-        {filteredAgents.map((agent) => {
+        {pagedAgents.map((agent) => {
           const active = location.pathname.includes(agent.id) || (location.pathname === "/agents" && agent.id === agents[0]?.id);
           const createdLabel = agent.createdAt
             ? new Date(agent.createdAt).toLocaleDateString("en-IN", {
@@ -258,7 +297,7 @@ export function AgentListPanel() {
             <Link
               key={agent.id}
               to={`/agents/${agent.id}/agent`}
-              className={`ab-list__item ${active ? "ab-list__item--active" : ""}`}
+              className={`ab-list__item ${active ? "ab-list__item--active" : ""}${agent.inactive ? " ab-list__item--inactive" : ""}`}
             >
               <div className="ab-list__item-icon">
                 <Bot size={16} />
@@ -287,28 +326,102 @@ export function AgentListPanel() {
                   Inactive
                 </button>
               ) : null}
-              <button
-                type="button"
-                className="ab-list__item-delete"
-                title="Delete agent"
-                aria-label={`Delete ${agent.name}`}
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setAgentToDelete({ id: agent.id, name: agent.name });
-                }}
+              <div
+                className="ab-list__item-menu-wrap"
+                ref={rowMenuFor === agent.id ? rowMenuRef : undefined}
               >
-                <Trash2 size={14} />
-              </button>
+                <button
+                  type="button"
+                  className="ab-list__item-menu-btn"
+                  title="Agent actions"
+                  aria-label={`Actions for ${agent.name}`}
+                  aria-haspopup="menu"
+                  aria-expanded={rowMenuFor === agent.id}
+                  data-open={rowMenuFor === agent.id}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setRowMenuFor((prev) => (prev === agent.id ? null : agent.id));
+                  }}
+                >
+                  <MoreVertical size={14} />
+                </button>
+                {rowMenuFor === agent.id ? (
+                  <div className="ab-list__item-menu" role="menu">
+                    {agent.inactive ? (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="ab-list__item-menu-option"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setRowMenuFor(null);
+                          setAgentToActivate({ id: agent.id, name: agent.name, days: agent.inactiveDays ?? 0 });
+                        }}
+                      >
+                        <PlayCircle size={14} /> Activate
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="ab-list__item-menu-option"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          handleMarkInactive({ id: agent.id, name: agent.name });
+                        }}
+                      >
+                        <PauseCircle size={14} /> Mark inactive
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ab-list__item-menu-option ab-list__item-menu-option--danger"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setRowMenuFor(null);
+                        setAgentToDelete({ id: agent.id, name: agent.name });
+                      }}
+                    >
+                      <Trash2 size={14} /> Delete
+                    </button>
+                  </div>
+                ) : null}
+              </div>
             </Link>
           );
         })}
       </div>
 
+      {filteredAgents.length > listPageSize || safePage > 1 ? (
+        <div className="ab-list__pagination">
+          <Pagination
+            page={safePage}
+            pageSize={listPageSize}
+            total={filteredAgents.length}
+            visibleCount={pagedAgents.length}
+            pageSizeOptions={[20, 50, 100]}
+            onPageChange={setListPage}
+            onPageSizeChange={(next) => {
+              setListPageSize(next);
+              setListPage(1);
+            }}
+          />
+        </div>
+      ) : null}
+
       <ConfirmDialog
         open={Boolean(agentToActivate)}
-        title={`${agentToActivate?.name} is inactive`}
-        description={`This agent hasn't been used in ${agentToActivate?.days ?? 30}+ days, so its welcome audio isn't kept warm on the server. Reactivate it to start dialing again and re-warm its welcome.`}
+        title={`Activate ${agentToActivate?.name}?`}
+        description={
+          (agentToActivate?.days ?? 0) > 365
+            ? "This agent was marked inactive, so its welcome audio isn't kept warm on the server. Are you sure you want to activate it? Its welcome will be re-warmed and it will dial normally again."
+            : `This agent hasn't been used in ${agentToActivate?.days ?? 30}+ days, so its welcome audio isn't kept warm on the server. Are you sure you want to activate it? Its welcome will be re-warmed and it will dial normally again.`
+        }
         confirmLabel="Activate"
         cancelLabel="Cancel"
         isLoading={activateAgent.isPending}

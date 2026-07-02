@@ -7136,6 +7136,148 @@ button.settings-nav__item {
   color: #dc2626;
 }
 
+/* ── Agent list pagination: pinned under the scrolling list. The shared
+   Pagination strip is built for wide tables; in this 300px panel its rows
+   simply wrap — keep it flush with the panel edges. ─────────────────────── */
+.ab-list__pagination {
+  flex-shrink: 0;
+}
+
+/* ── Inactive agent rows: dimmed + slightly desaturated so active vs
+   inactive agents read at a glance. Text/icon fade but the row stays fully
+   clickable; hovering (or the ⋮ menu / Inactive badge) restores clarity so
+   interacting with a dormant agent never feels broken. ────────────────── */
+.ab-list__item--inactive .ab-list__item-icon,
+.ab-list__item--inactive .ab-list__item-info {
+  opacity: 0.45;
+  filter: grayscale(0.6) blur(0.3px);
+  transition: opacity 0.15s ease, filter 0.15s ease;
+}
+
+.ab-list__item--inactive:hover .ab-list__item-icon,
+.ab-list__item--inactive:hover .ab-list__item-info,
+.ab-list__item--inactive.ab-list__item--active .ab-list__item-icon,
+.ab-list__item--inactive.ab-list__item--active .ab-list__item-info {
+  opacity: 0.8;
+  filter: none;
+}
+
+/* ── Per-agent ⋮ actions menu (hover-revealed) ──────────────────────────── */
+.ab-list__item-menu-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.ab-list__item-menu-btn {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+
+.ab-list__item:hover .ab-list__item-menu-btn,
+.ab-list__item:focus-within .ab-list__item-menu-btn,
+.ab-list__item-menu-btn[data-open="true"] {
+  opacity: 1;
+}
+
+.ab-list__item-menu-btn:hover,
+.ab-list__item-menu-btn[data-open="true"] {
+  background: var(--surface-muted, #f1f5f9);
+  color: var(--text-primary);
+}
+
+.ab-list__item-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  min-width: 160px;
+  background: var(--surface, #fff);
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+  padding: 4px;
+  z-index: 40;
+}
+
+.ab-list__item-menu-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 13px;
+  color: var(--text-primary);
+  cursor: pointer;
+  text-align: left;
+}
+
+.ab-list__item-menu-option:hover {
+  background: var(--surface-muted, #f1f5f9);
+}
+
+.ab-list__item-menu-option--danger {
+  color: #dc2626;
+}
+
+.ab-list__item-menu-option--danger:hover {
+  background: #fee2e2;
+}
+
+/* ── Inactive-agent overlay: blur + freeze the setup columns ────────────── */
+.agent-workspace__body--inactive .agent-workspace__center,
+.agent-workspace__body--inactive .agent-actions-rail {
+  filter: blur(4px);
+  pointer-events: none;
+  user-select: none;
+}
+
+.agent-inactive-overlay {
+  grid-column: 2 / -1;
+  grid-row: 1;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+}
+
+.agent-inactive-overlay__card {
+  max-width: 420px;
+  padding: 28px 32px;
+  border-radius: 16px;
+  background: var(--surface, #fff);
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.14);
+  text-align: center;
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+}
+
+.agent-inactive-overlay__title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.agent-inactive-overlay__text {
+  margin: 0 0 6px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
 .ab-list__item-name {
   font-size: 14px;
   font-weight: 600;

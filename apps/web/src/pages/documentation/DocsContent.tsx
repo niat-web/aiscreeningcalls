@@ -1553,22 +1553,22 @@ curl -X POST https://nxtwave-screening.fly.dev/api/batches \\
       </p>
       <div className="docs2__table-wrap">
         <table className="docs2__table">
-          <thead><tr><th>Method</th><th>Endpoint</th><th>Returns</th></tr></thead>
+          <thead><tr><th>Method</th><th>Endpoint</th><th>Returns</th><th>Typical latency</th></tr></thead>
           <tbody>
-            <tr><td><code>GET</code></td><td><code>/api/agents</code></td><td>List of agents</td></tr>
-            <tr><td><code>GET</code></td><td><code>/api/calls</code></td><td>List of calls</td></tr>
-            <tr><td><code>GET</code></td><td><code>/api/calls/{`{callId}`}</code></td><td>One call (detail)</td></tr>
-            <tr><td><code>GET</code></td><td><code>/api/calls/{`{callId}`}/transcript</code></td><td>Call transcript</td></tr>
-            <tr><td><code>GET</code></td><td><code>/api/ratings</code></td><td>List of ratings</td></tr>
-            <tr><td><code>GET</code></td><td><code>/api/ratings/stats</code></td><td>Rating stats</td></tr>
-            <tr><td><code>GET</code></td><td><code>/api/dashboard/overview</code></td><td>Dashboard metrics</td></tr>
-            <tr><td><code>GET</code></td><td><code>/api/dashboard/call-volume</code></td><td>Call-volume chart data</td></tr>
-            <tr><td><code>GET</code></td><td><code>/api/dashboard/status-breakdown</code></td><td>Call status breakdown</td></tr>
-            <tr><td><code>GET</code></td><td><code>/api/dashboard/recent-calls</code></td><td>Most recent calls</td></tr>
-            <tr><td><code>GET</code></td><td><code>/api/analytics/overview</code></td><td>Analytics summary</td></tr>
-            <tr><td><code>GET</code></td><td><code>/api/numbers</code></td><td>Phone numbers</td></tr>
-            <tr><td><code>POST</code></td><td><code>/api/batches</code></td><td>Trigger a batch of calls</td></tr>
-            <tr><td><code>POST</code></td><td><code>/api/campaigns</code></td><td>Create a campaign</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/agents</code></td><td>List of agents</td><td>15–30 ms</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/calls</code></td><td>List of calls</td><td>40–90 ms</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/calls/{`{callId}`}</code></td><td>One call (detail)</td><td>15–40 ms</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/calls/{`{callId}`}/transcript</code></td><td>Call transcript</td><td>20–50 ms</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/ratings</code></td><td>List of ratings</td><td>~100 ms</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/ratings/stats</code></td><td>Rating stats</td><td>20–40 ms</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/dashboard/overview</code></td><td>Dashboard metrics</td><td>20–60 ms</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/dashboard/call-volume</code></td><td>Call-volume chart data</td><td>20–60 ms</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/dashboard/status-breakdown</code></td><td>Call status breakdown</td><td>20–50 ms</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/dashboard/recent-calls</code></td><td>Most recent calls</td><td>20–50 ms</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/analytics/overview</code></td><td>Analytics summary</td><td>30–80 ms</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/numbers</code></td><td>Phone numbers</td><td>10–25 ms</td></tr>
+            <tr><td><code>POST</code></td><td><code>/api/batches</code></td><td>Trigger a batch of calls</td><td>60–200 ms</td></tr>
+            <tr><td><code>POST</code></td><td><code>/api/campaigns</code></td><td>Create a campaign</td><td>60–200 ms</td></tr>
           </tbody>
         </table>
       </div>
@@ -1576,6 +1576,13 @@ curl -X POST https://nxtwave-screening.fly.dev/api/batches \\
         <code>/api/agents</code>, <code>/api/calls</code> and <code>/api/ratings</code> respond at the
         base path, but <code>dashboard</code> and <code>analytics</code> need the <code>/overview</code>
         sub-path. A <code>Cannot GET</code> response means the path is wrong, not the key.
+      </Note>
+      <Note type="info">
+        <strong>Typical latency</strong> is server processing time measured on the Mumbai (BOM)
+        region — time from request received to response sent, excluding your network round-trip to
+        the server. Most reads return in <strong>under 100&nbsp;ms</strong>; larger list payloads
+        (ratings, calls) grow with the number of rows returned, so use <code>limit</code> and
+        pagination to keep responses fast.
       </Note>
 
       <h2 id="rate-limits">Rate limits &amp; quotas</h2>

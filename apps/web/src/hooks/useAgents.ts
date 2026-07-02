@@ -120,6 +120,22 @@ export function useActivateAgent() {
   });
 }
 
+// Manually mark an agent inactive — it's skipped by the server's boot welcome
+// prewarm (no Cartesia renders / cache slots) until reactivated.
+export function useDeactivateAgent() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (agentId: string) => {
+      const response = await api.post<AgentRecord>(`/agents/${agentId}/deactivate`);
+      return response.data;
+    },
+    onSuccess: (agent) => {
+      queryClient.invalidateQueries({ queryKey: ["agents"] });
+      queryClient.setQueryData(["agents", agent.id], agent);
+    }
+  });
+}
+
 export function useAgentTestCall(agentId?: string) {
   return useMutation({
     mutationFn: async (payload: {

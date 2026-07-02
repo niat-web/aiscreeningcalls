@@ -5,11 +5,12 @@ import { AgentChatPanel } from "@/components/agent-builder/AgentChatPanel";
 import { AgentListPanel } from "@/components/agent-builder/AgentListPanel";
 import { AgentSummaryCard } from "@/components/agent-builder/AgentSummaryCard";
 import { AgentBuilderTabs } from "@/components/agent-builder/AgentBuilderTabs";
+import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { useAgent, useAgentTestCall, useCreateAgent, useDeleteAgent, useUpdateAgent } from "@/hooks/useAgents";
+import { useAgent, useAgentTestCall, useActivateAgent, useCreateAgent, useDeleteAgent, useUpdateAgent } from "@/hooks/useAgents";
 import { useAgentEditorStore } from "@/stores/agentEditorStore";
 import type { AgentRecord } from "@/types";
 import AgentTabView from "./agent-tabs/AgentTabView";
@@ -121,10 +122,12 @@ export default function AgentBuilderPage({ tab }: AgentBuilderPageProps) {
   const createAgent = useCreateAgent();
   const updateAgent = useUpdateAgent(agentId ?? "");
   const deleteAgent = useDeleteAgent();
+  const activateAgent = useActivateAgent();
   const requestTestCall = useAgentTestCall(agentId);
   const creationStartedRef = useRef(false);
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [isActivateOpen, setIsActivateOpen] = useState(false);
   const [aiEditOpen, setAiEditOpen] = useState(false);
   const { drafts, hydrateDraft, replaceDraft, updateDraft, clearDraft } = useAgentEditorStore();
 
@@ -368,9 +371,30 @@ export default function AgentBuilderPage({ tab }: AgentBuilderPageProps) {
     tools: <ToolsTabView agent={agent} onAgentChange={handleAgentChange} />
   }[tab];
 
+  // Inactive state comes from the SERVER copy (fetchedAgent), not the local
+  // draft — activity flags are server-derived and must not be maskable by
+  // unsaved edits. While inactive, the whole setup area (center + right rail)
+  // is blurred and non-interactive behind an overlay with an Activate action.
+  const isInactive = Boolean(fetchedAgent?.inactive);
+  const inactiveDays = fetchedAgent?.inactiveDays ?? 0;
+
+  function handleConfirmActivate() {
+    if (!agentId) return;
+    activateAgent.mutate(agentId, {
+      onSuccess: () => {
+        setIsActivateOpen(false);
+        toast.success("Agent activated — welcome audio is warming up.");
+      },
+      onError: (error) => {
+        setIsActivateOpen(false);
+        toast.error(getErrorMessage(error, "Unable to activate this agent."));
+      }
+    });
+  }
+
   return (
     <div className="agent-workspace">
-      <div className="agent-workspace__body">
+      <div className={`agent-workspace__body${isInactive ? " agent-workspace__body--inactive" : ""}`}>
         <AgentListPanel />
         <div className="agent-workspace__center">
           <AgentSummaryCard
@@ -384,7 +408,7 @@ export default function AgentBuilderPage({ tab }: AgentBuilderPageProps) {
             {tabContent}
           </div>
         </div>
-        {isChatOpen && agent ? (
+        {isChatOpen && agent && !isInactive ? (
           <AgentChatPanel agent={agent} onClose={() => setIsChatOpen(false)} />
         ) : (
           <AgentActionsRail
@@ -403,7 +427,32 @@ export default function AgentBuilderPage({ tab }: AgentBuilderPageProps) {
             onToggleChat={() => setIsChatOpen(!isChatOpen)}
           />
         )}
+        {isInactive ? (
+          <div className="agent-inactive-overlay" role="alert">
+            <div className="agent-inactive-overlay__card">
+              <h3 className="agent-inactive-overlay__title">This agent is inactive</h3>
+              <p className="agent-inactive-overlay__text">
+                {inactiveDays > 365
+                  ? "It was marked inactive, so its welcome audio isn't kept warm on the server and it's skipped by the boot prewarm."
+                  : `No activity for ${Math.max(inactiveDays, 30)}+ days, so its welcome audio isn't kept warm on the server and it's skipped by the boot prewarm.`}
+              </p>
+              <Button variant="primary" onClick={() => setIsActivateOpen(true)}>
+                Activate agent
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </div>
+      <ConfirmDialog
+        open={isActivateOpen}
+        title={`Activate ${agent?.name || "this agent"}?`}
+        description="Are you sure you want to activate this agent? Its welcome audio will be re-warmed on the server and it will show and dial normally again."
+        confirmLabel="Activate"
+        cancelLabel="Cancel"
+        isLoading={activateAgent.isPending}
+        onConfirm={handleConfirmActivate}
+        onCancel={() => setIsActivateOpen(false)}
+      />
       <ConfirmDialog
         open={isDeleteOpen}
         tone="danger"

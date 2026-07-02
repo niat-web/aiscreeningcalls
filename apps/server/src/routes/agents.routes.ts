@@ -399,7 +399,13 @@ agentRoutes.get(
       return;
     }
 
-    res.json(mapAgent(agent));
+    // Pass the inactivity threshold so the detail page can render the
+    // inactive-agent overlay (previously only the list computed the badge).
+    const cfg = await getPlatformConfig();
+    const thresholdDays = clampInactivityDays(
+      (cfg as unknown as { agentInactivityDays?: number }).agentInactivityDays
+    );
+    res.json(mapAgent(agent, thresholdDays));
   })
 );
 
@@ -482,6 +488,35 @@ agentRoutes.post(
     // Best-effort immediate welcome warm — don't block the response on it.
     void prewarmWelcomeAudio(agentId).catch((err) => {
       console.warn(`[agents/activate] prewarm failed for ${agentId}: ${(err as Error).message}`);
+    });
+
+    const cfg = await getPlatformConfig();
+    const thresholdDays = clampInactivityDays(
+      (cfg as unknown as { agentInactivityDays?: number }).agentInactivityDays
+    );
+    res.json(mapAgent(agent, thresholdDays));
+  })
+);
+
+// Manually mark an agent inactive: park lastActiveAt at the epoch so it is
+// flagged inactive under ANY threshold (1–365 days). Inactive agents are
+// skipped by the boot welcome prewarm, so they stop consuming Cartesia renders
+// and cache slots. Reversible any time via /activate (or implicitly by editing
+// the agent or dialing with it — real work bumps lastActiveAt).
+agentRoutes.post(
+  "/:agentId/deactivate",
+  requireRoles(["admin", "manager"]),
+  asyncHandler(async (req, res) => {
+    const agentId = String(req.params.agentId);
+    const existing = await prisma.agent.findUnique({ where: { id: agentId } });
+    if (!existing || existing.organizationId !== req.auth!.organizationId) {
+      res.status(404).json({ message: "Agent not found." });
+      return;
+    }
+
+    const agent = await prisma.agent.update({
+      where: { id: agentId },
+      data: { lastActiveAt: new Date(0) }
     });
 
     const cfg = await getPlatformConfig();
