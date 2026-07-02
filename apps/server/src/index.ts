@@ -240,17 +240,20 @@ async function prewarmAllAgentWelcomes(): Promise<void> {
       return;
     }
     console.log(
-      `[warmup] Prewarming ${agents.length} active agent welcome(s) at boot` +
-      (skipped > 0 ? ` (skipped ${skipped} inactive >${thresholdDays}d)` : "") + "…"
+      `[warmup] Restoring ${agents.length} active agent welcome(s) from Redis at boot` +
+      (skipped > 0 ? ` (skipped ${skipped} inactive >${thresholdDays}d)` : "") +
+      " — no Cartesia renders at startup…"
     );
-    // Bounded concurrency: prewarm several agents at once to cut cold-start
-    // time, but cap it (Cartesia's Startup plan allows only 5 concurrent TTS
-    // requests — firing all welcomes at once would hit the rate limit).
-    await mapPool(agents, 3, async (a) => {
+    // renderIfMissing:false — boot NEVER spends Cartesia credits. Welcomes that
+    // were rendered before load back from the persistent Redis store for free;
+    // an agent never rendered yet simply renders ONCE on its first real dial
+    // (the dial-time prewarm runs while the phone rings) and is then persisted.
+    // This is what makes deploys/restarts cost ₹0 in TTS even at 100s of agents.
+    await mapPool(agents, 6, async (a) => {
       try {
-        await prewarmWelcomeAudio(a.id);
+        await prewarmWelcomeAudio(a.id, { renderIfMissing: false });
       } catch (err) {
-        console.warn(`[warmup] Welcome prewarm failed for "${a.name}": ${(err as Error).message}`);
+        console.warn(`[warmup] Welcome restore failed for "${a.name}": ${(err as Error).message}`);
       }
     });
   } catch (err) {

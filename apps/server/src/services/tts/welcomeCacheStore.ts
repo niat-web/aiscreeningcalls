@@ -1,0 +1,91 @@
+import crypto from "node:crypto";
+import Redis from "ioredis";
+import { env } from "../../config/env.js";
+
+/**
+ * Persistent (Redis-backed) store for rendered welcome audio.
+ *
+ * WHY: the in-memory welcome cache dies with the process, so every deploy or
+ * machine restart re-rendered EVERY active agent's welcome through Cartesia —
+ * at 500 agents that's 500 paid renders per restart, per machine. Persisting
+ * the rendered mulaw bytes in Redis means an agent's welcome is rendered by
+ * Cartesia exactly ONCE (on its first real use), and every later boot simply
+ * loads the bytes back — zero Cartesia credits on restarts.
+ *
+ * Invalidation is free: the cache key is derived from provider+model+voice+
+ * speed+text, so editing an agent's welcome text or voice produces a NEW key;
+ * the next call renders (once) under the new key and the stale entry simply
+ * ages out via TTL.
+ *
+ * Discipline mirrors utils/redisLock.ts: lazy connect, fail OPEN — if Redis is
+ * down, callers just fall back to rendering (current behaviour), never block.
+ */
+
+const KEY_PREFIX = "welcome-audio:";
+// Sliding 60-day TTL, refreshed on every read: an agent used at least every
+// two months never re-renders; a retired welcome's bytes clean themselves up.
+const TTL_SECONDS = 60 * 24 * 60 * 60;
+// Guard: never store absurdly large blobs (welcomes are ~40-450KB mulaw).
+const MAX_STORE_BYTES = 2 * 1024 * 1024;
+
+let client: Redis | null = null;
+let isReady = false;
+let errorLoggedAt = 0;
+
+function getClient(): Redis {
+  if (client) return client;
+  const isTls = env.REDIS_URL.startsWith("rediss://");
+  client = new Redis(env.REDIS_URL, {
+    tls: isTls ? {} : undefined,
+    maxRetriesPerRequest: 0,
+    enableReadyCheck: true,
+    lazyConnect: true,
+    retryStrategy: (times) => Math.min(1000 * times, 5_000)
+  });
+  client.on("ready", () => { isReady = true; });
+  client.on("end", () => { isReady = false; });
+  client.on("error", (err) => {
+    isReady = false;
+    const now = Date.now();
+    if (now - errorLoggedAt > 30_000) {
+      errorLoggedAt = now;
+      console.warn(`[welcomeStore] Redis unreachable (${err.message || "no message"}) — welcome persistence degraded to render-on-boot.`);
+    }
+  });
+  client.connect().catch(() => { /* retryStrategy keeps trying */ });
+  return client;
+}
+
+// The in-memory cacheKey embeds the full welcome text — hash it so Redis keys
+// stay short and never leak prompt text into key listings.
+function storeKey(cacheKey: string): string {
+  return KEY_PREFIX + crypto.createHash("sha1").update(cacheKey).digest("hex");
+}
+
+/** Load previously-rendered welcome audio. null = not stored / Redis down. */
+export async function loadWelcomeFromStore(cacheKey: string): Promise<Buffer | null> {
+  const c = getClient();
+  if (!isReady) return null;
+  try {
+    const key = storeKey(cacheKey);
+    const buf = await c.getBuffer(key);
+    if (!buf || buf.length < 4_000) return null;
+    // Sliding TTL: an entry that keeps being used never expires.
+    c.expire(key, TTL_SECONDS).catch(() => undefined);
+    return buf;
+  } catch {
+    return null;
+  }
+}
+
+/** Persist rendered welcome audio (fire-and-forget safe; never throws). */
+export async function saveWelcomeToStore(cacheKey: string, audio: Buffer): Promise<void> {
+  if (!audio || audio.length < 4_000 || audio.length > MAX_STORE_BYTES) return;
+  const c = getClient();
+  if (!isReady) return;
+  try {
+    await c.set(storeKey(cacheKey), audio, "EX", TTL_SECONDS);
+  } catch {
+    /* fail open — worst case we re-render on next boot */
+  }
+}

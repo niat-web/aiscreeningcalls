@@ -6,6 +6,7 @@ import { SarvamSttService } from "../services/stt/SarvamSttService.js";
 import { GeminiService } from "../services/llm/GeminiService.js";
 import { CartesiaTtsService, CartesiaTtsSession, cartesiaLanguageCode } from "../services/tts/CartesiaTtsService.js";
 import { SarvamTtsService } from "../services/tts/SarvamTtsService.js";
+import { loadWelcomeFromStore, saveWelcomeToStore } from "../services/tts/welcomeCacheStore.js";
 import { buildKnowledgeBaseBlock } from "../services/knowledgeBase/knowledgeBasePrompt.js";
 import { AnalyticsService } from "../services/analytics/AnalyticsService.js";
 import { prisma } from "../db/prisma.js";
@@ -159,9 +160,32 @@ async function resolveCredentialsForAgent(agent: AgentConfig): Promise<ResolvedC
   return { llm, llmProvider, stt, tts };
 }
 
-// Synthesize the welcome audio while the candidate's phone is ringing so the
-// media-WS open path is a cache hit (saves ~3-4s of Cartesia TLS+synthesis).
-export async function prewarmWelcomeAudio(agentId: string): Promise<void> {
+// Put audio into the in-memory welcome cache with LRU eviction. One shared
+// helper so the prewarm, live-render, and Redis-restore paths behave the same.
+function setWelcomeMemoryCache(cacheKey: string, audio: Buffer): void {
+  if (welcomeAudioCache.size >= WELCOME_CACHE_MAX_ENTRIES) {
+    const oldest = welcomeAudioCache.keys().next().value;
+    if (oldest) welcomeAudioCache.delete(oldest);
+  }
+  welcomeAudioCache.set(cacheKey, audio);
+}
+
+// Warm the welcome audio for an agent so the media-WS open path is a cache hit
+// (saves ~3-4s of Cartesia TLS+synthesis on pickup).
+//
+// Lookup order: memory → Redis (persisted from a previous render — FREE, no
+// Cartesia) → Cartesia render (paid, happens ONCE per unique welcome; the
+// result is persisted to Redis so later boots/machines load it for free).
+//
+// opts.renderIfMissing=false is the BOOT mode: load whatever Redis has, but
+// never spend Cartesia credits at startup. An agent whose welcome was never
+// rendered simply renders on its first real dial (this same function runs
+// while the phone rings, with renderIfMissing=true).
+export async function prewarmWelcomeAudio(
+  agentId: string,
+  opts?: { renderIfMissing?: boolean }
+): Promise<void> {
+  const renderIfMissing = opts?.renderIfMissing ?? true;
   const t0 = Date.now();
   try {
     const agentRow = await prisma.agent.findUnique({ where: { id: agentId } });
@@ -192,6 +216,25 @@ export async function prewarmWelcomeAudio(agentId: string): Promise<void> {
       return;
     }
 
+    // Persistent-cache hit: restored from Redis, zero Cartesia credits. This is
+    // what makes deploys/restarts free — the render from a previous boot (or
+    // the other machine) is reused instead of re-synthesized.
+    const stored = await loadWelcomeFromStore(cacheKey);
+    if (stored) {
+      setWelcomeMemoryCache(cacheKey, stored);
+      console.log(
+        `[prewarm] Welcome restored from Redis (${stored.length}B) for "${agent.name}" in ${Date.now() - t0}ms — ` +
+        `no Cartesia spend (${welcomeAudioCache.size}/${WELCOME_CACHE_MAX_ENTRIES} entries)`
+      );
+      return;
+    }
+
+    if (!renderIfMissing) {
+      // Boot mode: never spend credits at startup. First real dial renders it.
+      console.log(`[prewarm] "${agent.name}" welcome not in Redis — will render once on its first call`);
+      return;
+    }
+
     console.log(`[prewarm] Rendering welcome for "${agent.name}" while phone is ringing…`);
     const audio = await cartesiaTtsService.synthesize(text, {
       apiKey: creds.tts.apiKey,
@@ -206,11 +249,10 @@ export async function prewarmWelcomeAudio(agentId: string): Promise<void> {
       return;
     }
 
-    if (welcomeAudioCache.size >= WELCOME_CACHE_MAX_ENTRIES) {
-      const oldest = welcomeAudioCache.keys().next().value;
-      if (oldest) welcomeAudioCache.delete(oldest);
-    }
-    welcomeAudioCache.set(cacheKey, audio);
+    setWelcomeMemoryCache(cacheKey, audio);
+    // Persist so this render is the LAST one this welcome ever needs — every
+    // future boot (and the other machine) loads it from Redis for free.
+    void saveWelcomeToStore(cacheKey, audio);
     console.log(
       `[prewarm] Welcome cached (${audio.length}B) for "${agent.name}" in ${Date.now() - t0}ms — ` +
       `next call will play instantly (${welcomeAudioCache.size}/${WELCOME_CACHE_MAX_ENTRIES} entries)`
@@ -1209,7 +1251,9 @@ async function handleCallSession(
         result = { status: "completed" as const, bytesSent: 0, firstChunkAt: 0 };
       }
 
-      // Persist for next call so subsequent welcomes dispatch instantly.
+      // Persist for next call so subsequent welcomes dispatch instantly —
+      // memory for this process, Redis so the render survives deploys/restarts
+      // and is shared with the other machine (no Cartesia re-spend, ever).
       if (
         result.status === "completed" &&
         !ttsAbort.signal.aborted &&
@@ -1218,11 +1262,8 @@ async function handleCallSession(
       ) {
         const fullAudio = Buffer.concat(collected);
         if (fullAudio.length > 4_000) {
-          if (welcomeAudioCache.size >= WELCOME_CACHE_MAX_ENTRIES) {
-            const oldest = welcomeAudioCache.keys().next().value;
-            if (oldest) welcomeAudioCache.delete(oldest);
-          }
-          welcomeAudioCache.set(cacheKey, fullAudio);
+          setWelcomeMemoryCache(cacheKey, fullAudio);
+          void saveWelcomeToStore(cacheKey, fullAudio);
           log(`[MediaBridge] Welcome cached (${fullAudio.length}B) — next call will be instant`);
           convo(`[AGENT WELCOME] CACHED for next call (${fullAudio.length}B, ${welcomeAudioCache.size}/${WELCOME_CACHE_MAX_ENTRIES} entries)`);
         }
