@@ -462,6 +462,7 @@ function EditOrgModal({ org, isSaving, onCancel, onSave }: EditOrgModalProps) {
   const [monthlyMinuteLimit, setMonthlyMinuteLimit] = useState(500);
   const [maxConcurrentCalls, setMaxConcurrentCalls] = useState(1);
   const [announcementCallGapSeconds, setAnnouncementCallGapSeconds] = useState(0);
+  const [announcementMaxConcurrentCalls, setAnnouncementMaxConcurrentCalls] = useState(0);
   const [announcementPacedAgentIds, setAnnouncementPacedAgentIds] = useState<string[]>([]);
   const [monthlyBudget, setMonthlyBudget] = useState(50000);
   const [amountPaid, setAmountPaid] = useState(false);
@@ -482,6 +483,7 @@ function EditOrgModal({ org, isSaving, onCancel, onSave }: EditOrgModalProps) {
       setMonthlyMinuteLimit(org.limits.monthlyMinuteLimit);
       setMaxConcurrentCalls(org.limits.maxConcurrentCalls);
       setAnnouncementCallGapSeconds(org.limits.announcementCallGapSeconds ?? 0);
+      setAnnouncementMaxConcurrentCalls(org.limits.announcementMaxConcurrentCalls ?? 0);
       setAnnouncementPacedAgentIds(org.limits.announcementPacedAgentIds ?? []);
       setMonthlyBudget(
         org.plan === "custom" ? org.limits.monthlyMinuteLimit * CUSTOM_RATE : 50000
@@ -518,7 +520,7 @@ function EditOrgModal({ org, isSaving, onCancel, onSave }: EditOrgModalProps) {
     // the normal save so every super-admin and device sees the same state.
     onSave(
       plan === "custom"
-        ? { name: name.trim(), status, plan, monthlyBudget, revenuePaid: amountPaid, announcementCallGapSeconds, announcementPacedAgentIds }
+        ? { name: name.trim(), status, plan, monthlyBudget, revenuePaid: amountPaid, announcementCallGapSeconds, announcementMaxConcurrentCalls, announcementPacedAgentIds }
         : {
             name: name.trim(),
             status,
@@ -528,6 +530,7 @@ function EditOrgModal({ org, isSaving, onCancel, onSave }: EditOrgModalProps) {
             monthlyMinuteLimit,
             maxConcurrentCalls,
             announcementCallGapSeconds,
+            announcementMaxConcurrentCalls,
             announcementPacedAgentIds,
             revenuePaid: amountPaid
           }
@@ -696,80 +699,101 @@ function EditOrgModal({ org, isSaving, onCancel, onSave }: EditOrgModalProps) {
                   </div>
                 </>
               ) : (
-                <div className="form-grid form-grid--2">
-                  <label className="field">
-                    <span>Max agents</span>
-                    <Input
-                      type="number"
-                      min={0}
-                      value={maxAgents}
-                      onChange={(e) => setMaxAgents(Math.max(0, parseInt(e.target.value) || 0))}
+                <>
+                  {/* ── Section 1: General limits + two-way calling ────────── */}
+                  <div className="org-drawer__section-label">General &amp; two-way calls</div>
+                  <div className="form-grid form-grid--2">
+                    <label className="field">
+                      <span>Max agents</span>
+                      <Input
+                        type="number"
+                        min={0}
+                        value={maxAgents}
+                        onChange={(e) => setMaxAgents(Math.max(0, parseInt(e.target.value) || 0))}
+                      />
+                    </label>
+                    <label className="field">
+                      <span>Max team seats</span>
+                      <Input
+                        type="number"
+                        min={1}
+                        value={maxSeats}
+                        onChange={(e) => setMaxSeats(Math.max(1, parseInt(e.target.value) || 1))}
+                      />
+                    </label>
+                    <label className="field">
+                      <span>Monthly minute limit</span>
+                      <Input
+                        type="number"
+                        min={0}
+                        value={monthlyMinuteLimit}
+                        onChange={(e) => setMonthlyMinuteLimit(Math.max(0, parseInt(e.target.value) || 0))}
+                      />
+                    </label>
+                    <label className="field">
+                      <span>Max concurrent calls (two-way)</span>
+                      <Input
+                        type="number"
+                        min={1}
+                        value={maxConcurrentCalls}
+                        onChange={(e) => setMaxConcurrentCalls(Math.max(1, parseInt(e.target.value) || 1))}
+                      />
+                    </label>
+                  </div>
+                  <span className="field-hint" style={{ fontSize: 12, color: "var(--text-muted)", display: "block", marginTop: -4 }}>
+                    Max concurrent calls governs <strong>two-way conversation</strong> calls.
+                  </span>
+
+                  {/* ── Section 2: Announcement (one-way) calls ────────────── */}
+                  <div className="org-drawer__section-label" style={{ marginTop: 18 }}>
+                    Announcement (one-way) calls
+                  </div>
+                  <div className="form-grid form-grid--2">
+                    <label className="field">
+                      <span>Max concurrent announcement calls</span>
+                      <Input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={announcementMaxConcurrentCalls}
+                        onChange={(e) => setAnnouncementMaxConcurrentCalls(Math.min(100, Math.max(0, parseInt(e.target.value) || 0)))}
+                      />
+                    </label>
+                    <label className="field">
+                      <span>Announcement call gap (seconds)</span>
+                      <Input
+                        type="number"
+                        min={0}
+                        max={300}
+                        value={announcementCallGapSeconds}
+                        onChange={(e) => setAnnouncementCallGapSeconds(Math.min(300, Math.max(0, parseInt(e.target.value) || 0)))}
+                      />
+                    </label>
+                  </div>
+                  <span className="field-hint" style={{ fontSize: 12, color: "var(--text-muted)", display: "block", marginTop: -4 }}>
+                    Concurrency = how many announcement calls run at once (0 = use the two-way limit).
+                    Gap = seconds between new announcement dials (e.g. 10 = one call every 10s = 6/min).
+                    Two-way conversation calls are never affected.
+                  </span>
+
+                  {/* Which announcement agents the pacing applies to. */}
+                  <label className="field" style={{ marginTop: 12 }}>
+                    <span>Apply pacing to agents</span>
+                    <MultiSelect
+                      values={announcementPacedAgentIds}
+                      onChange={setAnnouncementPacedAgentIds}
+                      options={announcementAgents.map((a) => ({ value: a.id, label: a.name }))}
+                      placeholder="All announcement agents"
+                      searchable
+                      emptyText="No announcement agents in this org"
                     />
+                    <span className="field-hint" style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                      Leave empty to pace <strong>all</strong> announcement agents. Pick specific agents to
+                      pace only those — the rest dial with no gap.
+                    </span>
                   </label>
-                  <label className="field">
-                    <span>Max team seats</span>
-                    <Input
-                      type="number"
-                      min={1}
-                      value={maxSeats}
-                      onChange={(e) => setMaxSeats(Math.max(1, parseInt(e.target.value) || 1))}
-                    />
-                  </label>
-                  <label className="field">
-                    <span>Monthly minute limit</span>
-                    <Input
-                      type="number"
-                      min={0}
-                      value={monthlyMinuteLimit}
-                      onChange={(e) => setMonthlyMinuteLimit(Math.max(0, parseInt(e.target.value) || 0))}
-                    />
-                  </label>
-                  <label className="field">
-                    <span>Max concurrent calls</span>
-                    <Input
-                      type="number"
-                      min={1}
-                      value={maxConcurrentCalls}
-                      onChange={(e) => setMaxConcurrentCalls(Math.max(1, parseInt(e.target.value) || 1))}
-                    />
-                  </label>
-                </div>
+                </>
               )}
-
-              {/* Announcement-only dial pacing — applies to one-way announcement
-                  blasts only; two-way conversation calls are never affected. */}
-              <label className="field">
-                <span>Announcement call gap (seconds)</span>
-                <Input
-                  type="number"
-                  min={0}
-                  max={300}
-                  value={announcementCallGapSeconds}
-                  onChange={(e) => setAnnouncementCallGapSeconds(Math.min(300, Math.max(0, parseInt(e.target.value) || 0)))}
-                />
-                <span className="field-hint" style={{ fontSize: 12, color: "var(--text-muted)" }}>
-                  Minimum seconds between announcement dials for this org (e.g. 5 = one call every 5s).
-                  0 = no pacing. Two-way conversation calls are unaffected.
-                </span>
-              </label>
-
-              {/* Which announcement agents the gap applies to. Empty = all
-                  announcement agents; pick specific = only those are paced. */}
-              <label className="field">
-                <span>Apply pacing to agents</span>
-                <MultiSelect
-                  values={announcementPacedAgentIds}
-                  onChange={setAnnouncementPacedAgentIds}
-                  options={announcementAgents.map((a) => ({ value: a.id, label: a.name }))}
-                  placeholder="All announcement agents"
-                  searchable
-                  emptyText="No announcement agents in this org"
-                />
-                <span className="field-hint" style={{ fontSize: 12, color: "var(--text-muted)" }}>
-                  Leave empty to pace <strong>all</strong> announcement agents. Pick specific agents to
-                  pace only those — the rest dial with no gap.
-                </span>
-              </label>
 
               <label
                 style={{

@@ -5316,6 +5316,17 @@ button.settings-nav__item {
   top: 16px;
   right: 16px;
 }
+/* Section divider label inside the drawer (General vs Announcement). */
+.org-drawer__section-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--card-border);
+}
 /* Header (title + subtitle) left-aligned in the drawer, unlike the centered modal. */
 .org-drawer .batch-edit-dialog__title,
 .org-drawer .batch-edit-dialog__sub {

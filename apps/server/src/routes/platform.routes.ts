@@ -101,6 +101,7 @@ platformRoutes.get(
         monthlyMinuteLimit: org.monthlyMinuteLimit,
         maxConcurrentCalls: org.maxConcurrentCalls,
         announcementCallGapSeconds: org.announcementCallGapSeconds ?? 0,
+        announcementMaxConcurrentCalls: org.announcementMaxConcurrentCalls ?? 0,
         announcementPacedAgentIds: org.announcementPacedAgentIds ?? []
       },
       usage: {
@@ -578,6 +579,13 @@ platformRoutes.patch(
       data.announcementCallGapSeconds = Number.isFinite(raw) ? Math.min(300, Math.max(0, raw)) : 0;
     }
 
+    // Announcement concurrency ceiling (0 = fall back to maxConcurrentCalls).
+    // Clamped 0–100.
+    if (body.announcementMaxConcurrentCalls !== undefined) {
+      const raw = Math.floor(Number(body.announcementMaxConcurrentCalls));
+      data.announcementMaxConcurrentCalls = Number.isFinite(raw) ? Math.min(100, Math.max(0, raw)) : 0;
+    }
+
     // Which announcement agents the gap applies to. [] = all announcement
     // agents; specific ids = only those. Validate the ids actually belong to
     // this org so a stale/foreign id can't be stored.
@@ -647,6 +655,7 @@ platformRoutes.patch(
         monthlyMinuteLimit: updated.monthlyMinuteLimit,
         maxConcurrentCalls: updated.maxConcurrentCalls,
         announcementCallGapSeconds: updated.announcementCallGapSeconds ?? 0,
+        announcementMaxConcurrentCalls: updated.announcementMaxConcurrentCalls ?? 0,
         announcementPacedAgentIds: updated.announcementPacedAgentIds ?? []
       }
     });
@@ -722,6 +731,7 @@ platformRoutes.get(
         monthlyMinuteLimit: org.monthlyMinuteLimit,
         maxConcurrentCalls: org.maxConcurrentCalls,
         announcementCallGapSeconds: org.announcementCallGapSeconds ?? 0,
+        announcementMaxConcurrentCalls: org.announcementMaxConcurrentCalls ?? 0,
         announcementPacedAgentIds: org.announcementPacedAgentIds ?? []
       },
       usage: {

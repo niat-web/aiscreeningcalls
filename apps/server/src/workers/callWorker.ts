@@ -399,11 +399,26 @@ callQueue.process(CALL_WORKER_CONCURRENCY, async (job) => {
     // lock is released first so waiting here never blocks other dials for this
     // org. Fails open (slot granted immediately) when Redis is down, exactly
     // like the quota lock.
-    const orgRow = await prisma.organization.findUnique({
-      where: { id: data.organizationId },
-      select: { maxConcurrentCalls: true }
-    });
-    const orgConcurrencyLimit = Math.max(1, orgRow?.maxConcurrentCalls ?? 1);
+    const [orgRow, engineRow] = await Promise.all([
+      prisma.organization.findUnique({
+        where: { id: data.organizationId },
+        select: { maxConcurrentCalls: true, announcementMaxConcurrentCalls: true }
+      }),
+      // Tiny lookup for the engine so announcement calls can use their own
+      // concurrency ceiling. (The full agent is loaded later; this is just the
+      // one field we need before the slot is acquired.)
+      prisma.agent.findUnique({ where: { id: agentId }, select: { conversationEngine: true } })
+    ]);
+    // Announcement (one-way) calls can use their OWN concurrency ceiling so a
+    // bulk blast runs more in parallel than the two-way limit. Falls back to
+    // maxConcurrentCalls when the announcement ceiling is 0/unset. Two-way calls
+    // always use maxConcurrentCalls.
+    const isAnnouncementCall = engineRow?.conversationEngine === "announcement";
+    const announcementConc = orgRow?.announcementMaxConcurrentCalls ?? 0;
+    const orgConcurrencyLimit =
+      isAnnouncementCall && announcementConc > 0
+        ? Math.max(1, announcementConc)
+        : Math.max(1, orgRow?.maxConcurrentCalls ?? 1);
 
     let slotGranted = await tryAcquireOrgCallSlot(data.organizationId, orgConcurrencyLimit);
     if (!slotGranted) {
@@ -607,12 +622,34 @@ callQueue.process(CALL_WORKER_CONCURRENCY, async (job) => {
 
     console.log(`[callWorker] Call ${callId} dialed. Provider call ID: ${result.providerCallId}`);
 
-    // True sequential batches: hold this job open until the call reaches a
-    // terminal state (completed / no-answer / busy / failed) so the next
-    // candidate isn't dialed while this one is still on the line. The
-    // webhook handler emits the event; a periodic DB poll inside
-    // waitForCallCompletion catches missed webhooks; a 10-minute hard cap
-    // prevents a stuck call from freezing the queue.
+    // ── ANNOUNCEMENT (one-way) PARALLEL FAST-RETURN ─────────────────────────
+    // Announcement calls just play a message and hang up — nothing happens
+    // after the dial that the worker needs to wait for. Blocking on
+    // waitForCallCompletion (up to ~58s) here is what serialized the batch and
+    // capped it at ~1 call/min. Instead, RETURN as soon as the dial is placed:
+    // Bull immediately picks up the next job, which is spaced by the
+    // announcement pacing gate at the top of this worker (e.g. 10s). The result
+    // is exactly the desired behavior — a NEW call starts every N seconds while
+    // previous announcement calls keep playing in the background (parallel), up
+    // to the org's maxConcurrentCalls ceiling. The concurrency slot is released
+    // here at dial time; the call's own MediaBridge session ends it later. This
+    // path is ONLY for announcement engine — two-way conversation calls fall
+    // through to the sequential wait below, UNCHANGED.
+    if (agent?.conversationEngine === "announcement") {
+      await releaseCallSlotOnce();
+      // Best-effort final-retry check runs off the settled status, not here —
+      // the periodic reconciler + status webhook still drive batch completion.
+      if (callRow?.batchId) {
+        triggerFinalRetryIfBatchDone(callRow.batchId).catch((e) =>
+          console.warn(`[callWorker] final-retry check failed for batch ${callRow.batchId}: ${(e as Error).message}`)
+        );
+      }
+      return { success: true, callId, providerCallId: result.providerCallId, finalStatus: "dialed" };
+    }
+
+    // True sequential batches (TWO-WAY conversation calls): hold this job open
+    // until the call reaches a terminal state so the next candidate isn't dialed
+    // while this one is still on the line. Unchanged from before.
     const finalStatus = await waitForCallCompletion(callId, {
       timeoutMs: 10 * 60_000,
       pollMs: 15_000

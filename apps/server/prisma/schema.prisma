@@ -24,6 +24,12 @@ model Organization {
   // (behaves exactly as today). Two-way conversation calls are NEVER affected
   // by this — they continue to use maxConcurrentCalls alone.
   announcementCallGapSeconds Int @default(0)
+  // Max simultaneous ANNOUNCEMENT (one-way) calls — independent of
+  // maxConcurrentCalls (which governs two-way conversation calls). Lets a bulk
+  // announcement blast run more calls in parallel than the two-way ceiling.
+  // 0 (default) = fall back to maxConcurrentCalls (no separate announcement
+  // ceiling). Two-way calls always use maxConcurrentCalls alone.
+  announcementMaxConcurrentCalls Int @default(0)
   // Which announcement agents the gap above applies to. EMPTY = the gap applies
   // to ALL announcement agents in this org (original behavior). NON-EMPTY = the
   // gap applies ONLY to the listed agent ids; other announcement agents dial

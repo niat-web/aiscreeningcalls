@@ -18,6 +18,8 @@ export interface PlatformOrg {
     maxConcurrentCalls: number;
     /** Min seconds between announcement (one-way) dials. 0 = no pacing. Two-way unaffected. */
     announcementCallGapSeconds?: number;
+    /** Max simultaneous announcement calls. 0 = fall back to maxConcurrentCalls. */
+    announcementMaxConcurrentCalls?: number;
     /** Announcement agent ids the gap applies to. Empty = all announcement agents. */
     announcementPacedAgentIds?: string[];
   };
@@ -88,6 +90,7 @@ export interface OrgUpdatePayload {
   // Announcement-only dial pacing (min seconds between one-way dials). Two-way
   // conversation calls are never affected by this.
   announcementCallGapSeconds?: number;
+  announcementMaxConcurrentCalls?: number;
   // Which announcement agents the gap applies to. [] = all announcement agents.
   announcementPacedAgentIds?: string[];
   // For the "custom" plan — quotas are derived server-side from this budget.
@@ -362,6 +365,8 @@ export interface OrgDetail {
     maxConcurrentCalls: number;
     /** Min seconds between announcement (one-way) dials. 0 = no pacing. Two-way unaffected. */
     announcementCallGapSeconds?: number;
+    /** Max simultaneous announcement calls. 0 = fall back to maxConcurrentCalls. */
+    announcementMaxConcurrentCalls?: number;
     /** Announcement agent ids the gap applies to. Empty = all announcement agents. */
     announcementPacedAgentIds?: string[];
   };
