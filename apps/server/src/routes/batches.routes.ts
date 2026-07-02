@@ -10,6 +10,7 @@ import { callQueue, callJobId, enqueueCallJobsBulk } from "../queues/callQueue.j
 import { stopCallsForParent } from "../utils/callControl.js";
 import { checkQuota } from "../utils/quota.js";
 import { startBatchCore } from "../services/batches/batchStarter.js";
+import { dispatchAnnouncementWaveIfReady } from "../services/batches/announcementWaveDispatcher.js";
 import type { CallJobData } from "../workers/callWorker.js";
 
 export const batchRoutes = Router();
@@ -630,6 +631,14 @@ batchRoutes.post(
         where: { id: { in: resumable.map((c) => c.id) } },
         data: { status: "queued", durationSeconds: null }
       });
+      // Wave-managed announcement batches resume in waves too: mark everything
+      // queued (done above), release only the next wave, and let the webhook /
+      // reconciler chain drive the rest. Legacy batches fall through.
+      const wave = await dispatchAnnouncementWaveIfReady(batchId);
+      if (wave.handled) {
+        res.json({ message: `Batch resumed. ${resumable.length} call(s) re-queued (wave dialing).` });
+        return;
+      }
       await enqueueCallJobsBulk(
         resumable.map((call) => ({
           data: {

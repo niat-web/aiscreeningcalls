@@ -1,6 +1,7 @@
 import { prisma } from "../../db/prisma.js";
 import { enqueueCallJobsBulk } from "../../queues/callQueue.js";
 import { checkQuota } from "../../utils/quota.js";
+import { dispatchAnnouncementWaveIfReady } from "./announcementWaveDispatcher.js";
 import type { CallJobData } from "../../workers/callWorker.js";
 
 /**
@@ -55,6 +56,14 @@ export async function startBatchCore(batchId: string): Promise<StartBatchResult>
       where: { id: { in: launchable.map((c) => c.id) } },
       data: { status: "queued", startedAt: new Date() }
     });
+    // Announcement batches with a wave size dial in strict waves: only the
+    // first wave is enqueued now; each subsequent wave is released by the
+    // terminal-status webhook / reconciler once the previous wave fully
+    // settles. Everything else takes the legacy enqueue-all path below.
+    const wave = await dispatchAnnouncementWaveIfReady(batchId);
+    if (wave.handled) {
+      return { ok: true, queued: launchable.length };
+    }
     await enqueueCallJobsBulk(
       launchable.map((call) => ({
         data: {

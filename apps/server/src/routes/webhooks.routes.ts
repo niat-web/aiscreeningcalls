@@ -5,6 +5,7 @@ import { env } from "../config/env.js";
 import { resolveS3Service } from "../services/storage/S3StorageService.js";
 import { notifyCallCompleted } from "../workers/callCompletion.js";
 import { triggerFinalRetryIfBatchDone, triggerFinalRetryIfCampaignDone } from "../workers/callWorker.js";
+import { dispatchAnnouncementWaveIfReady } from "../services/batches/announcementWaveDispatcher.js";
 import { verifyPlivoSignatureLenient, verifyPlivoSignatureLenientMulti } from "../utils/plivoSignature.js";
 import { resolveTelephonyCredential } from "../services/credentials/CredentialResolver.js";
 import { signMediaToken, verifyMediaToken } from "../utils/mediaToken.js";
@@ -458,6 +459,13 @@ webhookRoutes.post(
           // The finalize functions guard on paused-batch + still-in-flight, so
           // this only completes a batch when every call is truly terminal.
           if (call.batchId) {
+            // Wave-managed announcement batches: this settling call may have
+            // been the LAST of its wave — release the next wave immediately
+            // (real-time, no polling lag). No-ops for non-wave batches and
+            // while any wave call is still on the line.
+            await dispatchAnnouncementWaveIfReady(call.batchId).catch((err) =>
+              console.error(`[webhook/plivo/status] wave dispatch failed for ${call.batchId}: ${(err as Error).message}`)
+            );
             await triggerFinalRetryIfBatchDone(call.batchId).catch((err) =>
               console.error(`[webhook/plivo/status] batch finalize failed for ${call.batchId}: ${(err as Error).message}`)
             );

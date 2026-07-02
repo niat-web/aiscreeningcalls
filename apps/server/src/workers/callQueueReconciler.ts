@@ -1,5 +1,6 @@
 import { prisma } from "../db/prisma.js";
 import { callQueue, enqueueCallJobsBulk } from "../queues/callQueue.js";
+import { dispatchAnnouncementWaveIfReady } from "../services/batches/announcementWaveDispatcher.js";
 import type { CallJobData } from "./callWorker.js";
 import type { JobOptions } from "bull";
 
@@ -61,6 +62,23 @@ async function tick(): Promise<void> {
     });
     for (const b of activeBatches) {
       if (requeued >= MAX_PER_TICK) break;
+      // Wave-managed announcement batches: the dispatcher IS the refill
+      // mechanism — it releases the next wave only when the previous one has
+      // fully settled, and re-feeds any wave member whose job was dropped
+      // (pacing-cap re-queue, Redis blip). Blast-enqueueing all queued calls
+      // here would destroy the wave pacing, so hand off and skip.
+      try {
+        const wave = await dispatchAnnouncementWaveIfReady(b.id);
+        if (wave.handled) {
+          if (wave.dispatched > 0) {
+            console.log(`[queueReconciler] Wave top-up: dispatched ${wave.dispatched} call(s) for batch ${b.id}`);
+          }
+          continue;
+        }
+      } catch (err) {
+        console.warn(`[queueReconciler] Wave check failed for batch ${b.id}: ${(err as Error).message}`);
+        continue; // don't fall through to blast-enqueue on a transient error
+      }
       const queued = await prisma.call.findMany({
         // answeredAt:null guards against re-enqueuing a call that was already
         // answered but is stuck in "queued" — that would loop forever.

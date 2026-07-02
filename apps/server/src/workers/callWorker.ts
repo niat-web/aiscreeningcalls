@@ -1,4 +1,5 @@
 import { callQueue, enqueueCallJob } from "../queues/callQueue.js";
+import { dispatchAnnouncementWaveIfReady } from "../services/batches/announcementWaveDispatcher.js";
 import { prisma } from "../db/prisma.js";
 import { createTelephonyProviderFromCredential } from "../services/telephony/TelephonyFactory.js";
 import { env } from "../config/env.js";
@@ -137,11 +138,14 @@ export async function triggerFinalRetryIfBatchDone(batchId: string): Promise<voi
   });
   if (!batchRow) return;
 
-  // 5. Re-enqueue each one. attempts=1 → no Bull-level retries on the retry
-  //    pass; subStatus marks them so we don't loop.
+  // 5. Mark every retryable call "queued" first, THEN hand off. Wave-managed
+  //    announcement batches release the retries in waves (the dispatcher +
+  //    terminal-webhook chain drains them just like the first pass); everything
+  //    else keeps the legacy enqueue-each behaviour. attempts=1 → no Bull-level
+  //    retries on the retry pass; subStatus marks them so we don't loop.
+  const retryable = toRetry.filter((c) => c.targetPhone && c.agentId);
   let requeued = 0;
-  for (const c of toRetry) {
-    if (!c.targetPhone || !c.agentId) continue;
+  for (const c of retryable) {
     await prisma.call.update({
       where: { id: c.id },
       data: {
@@ -155,27 +159,34 @@ export async function triggerFinalRetryIfBatchDone(batchId: string): Promise<voi
         errorMessage: null
       }
     });
-    await enqueueCallJob(
-      {
-        callId: c.id,
-        organizationId: c.organizationId,
-        studentId: c.studentId ?? undefined,
-        agentId: c.agentId,
-        to: c.targetPhone,
-        from: batchRow.fromNumber,
-        provider: batchRow.telephonyProvider
-      } satisfies CallJobData,
-      {
-        attempts: 1,
-        removeOnComplete: 100,
-        removeOnFail: 200
-      }
-    );
     requeued++;
   }
 
+  const wave = await dispatchAnnouncementWaveIfReady(batchId).catch(() => ({ handled: false, dispatched: 0 }));
+  if (!wave.handled) {
+    for (const c of retryable) {
+      await enqueueCallJob(
+        {
+          callId: c.id,
+          organizationId: c.organizationId,
+          studentId: c.studentId ?? undefined,
+          agentId: c.agentId as string,
+          to: c.targetPhone as string,
+          from: batchRow.fromNumber,
+          provider: batchRow.telephonyProvider
+        } satisfies CallJobData,
+        {
+          attempts: 1,
+          removeOnComplete: 100,
+          removeOnFail: 200
+        }
+      );
+    }
+  }
+
   console.log(
-    `[callWorker] Final retry pass for batch ${batchId}: re-enqueued ${requeued} call(s)`
+    `[callWorker] Final retry pass for batch ${batchId}: re-queued ${requeued} call(s)` +
+    (wave.handled ? ` (wave dialing, first wave ${wave.dispatched})` : "")
   );
 }
 

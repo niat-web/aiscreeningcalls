@@ -771,9 +771,9 @@ function EditOrgModal({ org, isSaving, onCancel, onSave }: EditOrgModalProps) {
                     </label>
                   </div>
                   <span className="field-hint" style={{ fontSize: 12, color: "var(--text-muted)", display: "block", marginTop: -4 }}>
-                    Concurrency = how many announcement calls run at once (0 = use the two-way limit).
-                    Gap = seconds between new announcement dials (e.g. 10 = one call every 10s = 6/min).
-                    Two-way conversation calls are never affected.
+                    Wave size = how many announcement calls are dialed per wave; the next wave starts
+                    only after EVERY call in the current wave finishes (0 = continuous dialing, no waves).
+                    Gap = seconds between dials inside a wave. Two-way conversation calls are never affected.
                   </span>
 
                   {/* Which announcement agents the pacing applies to. */}
