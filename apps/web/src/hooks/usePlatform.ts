@@ -247,14 +247,46 @@ export interface PlatformCallsResponse {
   limit: number;
 }
 
-export function usePlatformCalls(params: { page: number; limit: number; search: string; status: string }) {
-  const { page, limit, search, status } = params;
+export function usePlatformCalls(params: {
+  page: number;
+  limit: number;
+  search: string;
+  status: string;
+  orgIds?: string[];
+  agentIds?: string[];
+}) {
+  const { page, limit, search, status, orgIds = [], agentIds = [] } = params;
+  const orgIdsKey = orgIds.join(",");
+  const agentIdsKey = agentIds.join(",");
   return useQuery({
-    queryKey: ["platform", "calls", page, limit, search, status],
+    queryKey: ["platform", "calls", page, limit, search, status, orgIdsKey, agentIdsKey],
     queryFn: async () => {
       const res = await api.get<PlatformCallsResponse>("/platform/calls", {
-        params: { page, limit, ...(search ? { search } : {}), ...(status ? { status } : {}) }
+        params: {
+          page,
+          limit,
+          ...(search ? { search } : {}),
+          ...(status ? { status } : {}),
+          ...(orgIdsKey ? { orgIds: orgIdsKey } : {}),
+          ...(agentIdsKey ? { agentIds: agentIdsKey } : {})
+        }
       });
+      return res.data;
+    }
+  });
+}
+
+// All agents across all orgs (lite) — powers the All Calls agent filter.
+export interface PlatformAgentOption {
+  id: string;
+  name: string;
+  organizationName: string;
+}
+export function usePlatformAgentOptions() {
+  return useQuery({
+    queryKey: ["platform", "agent-options"],
+    queryFn: async () => {
+      const res = await api.get<PlatformAgentOption[]>("/platform/agents");
       return res.data;
     }
   });

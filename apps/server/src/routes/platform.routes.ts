@@ -129,9 +129,21 @@ platformRoutes.get(
     const skip = (page - 1) * limit;
     const search = String(req.query.search ?? "").trim();
     const status = String(req.query.status ?? "").trim();
+    // Multi-select filters — comma-separated id lists from the org / agent
+    // dropdowns. Empty / absent = no filter (all).
+    const filterOrgIds = String(req.query.orgIds ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const filterAgentIds = String(req.query.agentIds ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
 
     const where: Record<string, unknown> = {};
     if (status) where.status = status;
+    if (filterOrgIds.length > 0) where.organizationId = { in: filterOrgIds };
+    if (filterAgentIds.length > 0) where.agentId = { in: filterAgentIds };
     if (search) {
       where.OR = [
         { targetName: { contains: search, mode: "insensitive" } },
@@ -209,6 +221,30 @@ platformRoutes.get(
     });
 
     res.json({ rows, total, page, limit });
+  })
+);
+
+// ─── All agents (lite) — powers the All Calls agent filter dropdown ──────────
+// Every agent across every organization: just id, name and the org name (shown
+// as the option hint so same-named agents in different orgs are tellable apart).
+platformRoutes.get(
+  "/agents",
+  asyncHandler(async (_req, res) => {
+    const [agents, orgs] = await Promise.all([
+      prisma.agent.findMany({
+        select: { id: true, name: true, organizationId: true },
+        orderBy: { name: "asc" }
+      }),
+      prisma.organization.findMany({ select: { id: true, name: true } })
+    ]);
+    const orgName = new Map(orgs.map((o) => [o.id, o.name]));
+    res.json(
+      agents.map((a) => ({
+        id: a.id,
+        name: a.name,
+        organizationName: orgName.get(a.organizationId) ?? "—"
+      }))
+    );
   })
 );
 

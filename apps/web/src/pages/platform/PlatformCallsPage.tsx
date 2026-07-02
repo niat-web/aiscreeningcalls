@@ -7,9 +7,10 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
+import { MultiSelect } from "@/components/ui/MultiSelect";
 import { Pagination } from "@/components/ui/Pagination";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
-import { usePlatformCalls } from "@/hooks/usePlatform";
+import { usePlatformCalls, usePlatformAgentOptions, usePlatformOrganizations } from "@/hooks/usePlatform";
 
 // Call status → badge tone. Backend returns raw lowercase statuses.
 function statusTone(status: string): "success" | "danger" | "warning" | "info" | "neutral" {
@@ -45,8 +46,13 @@ export default function PlatformCallsPage() {
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
+  const [agentIds, setAgentIds] = useState<string[]>([]);
+  const [orgIds, setOrgIds] = useState<string[]>([]);
 
-  const { data, isLoading } = usePlatformCalls({ page, limit: pageSize, search, status });
+  const { data, isLoading } = usePlatformCalls({ page, limit: pageSize, search, status, orgIds, agentIds });
+  // Options for the two filter dropdowns (searchable multi-selects).
+  const { data: agentOptions = [] } = usePlatformAgentOptions();
+  const { data: orgOptions = [] } = usePlatformOrganizations();
 
   // Guard: super-admins only.
   if (!userLoading && currentUser && !currentUser.isPlatformAdmin) {
@@ -79,7 +85,7 @@ export default function PlatformCallsPage() {
       </div>
 
       <Card className="form-card">
-        <div className="ch-filters">
+        <div className="ch-filters ch-filters--platform-calls">
           <form onSubmit={applySearch} className="search-field" style={{ flex: 1 }}>
             <Search size={15} className="search-field__icon" />
             <Input
@@ -88,6 +94,18 @@ export default function PlatformCallsPage() {
               onChange={(e) => setSearchInput(e.target.value)}
             />
           </form>
+          <MultiSelect
+            className="plat-calls-filter"
+            values={agentIds}
+            options={agentOptions.map((a) => ({ value: a.id, label: a.name, hint: a.organizationName }))}
+            onChange={(next) => {
+              setPage(1);
+              setAgentIds(next);
+            }}
+            placeholder="All agents"
+            ariaLabel="Filter by agents"
+            emptyText="No agents"
+          />
           <Select
             value={status}
             onChange={(e) => {
@@ -105,6 +123,18 @@ export default function PlatformCallsPage() {
             <option value="in-progress">In progress</option>
             <option value="queued">Queued</option>
           </Select>
+          <MultiSelect
+            className="plat-calls-filter"
+            values={orgIds}
+            options={orgOptions.map((o) => ({ value: o.id, label: o.name }))}
+            onChange={(next) => {
+              setPage(1);
+              setOrgIds(next);
+            }}
+            placeholder="All organizations"
+            ariaLabel="Filter by organizations"
+            emptyText="No organizations"
+          />
         </div>
       </Card>
 
@@ -113,7 +143,7 @@ export default function PlatformCallsPage() {
       {!isLoading && rows.length === 0 ? (
         <EmptyState
           title="No calls found"
-          description={search || status ? "No calls match the current filters." : "Calls will appear here as organizations run batches, campaigns and test calls."}
+          description={search || status || agentIds.length > 0 || orgIds.length > 0 ? "No calls match the current filters." : "Calls will appear here as organizations run batches, campaigns and test calls."}
         />
       ) : null}
 

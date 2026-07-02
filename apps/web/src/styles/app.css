@@ -8028,6 +8028,20 @@ button.settings-nav__item {
   flex-shrink: 0;
 }
 
+/* All Calls (super-admin) filter row: search + agents multi-select + status +
+   organizations multi-select — four controls instead of three. */
+.ch-filters--platform-calls {
+  grid-template-columns: 1fr 200px 150px 200px;
+}
+.ch-filters--platform-calls .plat-calls-filter .combobox__trigger {
+  width: 100%;
+}
+@media (max-width: 900px) {
+  .ch-filters--platform-calls {
+    grid-template-columns: 1fr;
+  }
+}
+
 .ch-search {
   position: relative;
 }
