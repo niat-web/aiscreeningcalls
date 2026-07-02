@@ -24,6 +24,11 @@ model Organization {
   // (behaves exactly as today). Two-way conversation calls are NEVER affected
   // by this — they continue to use maxConcurrentCalls alone.
   announcementCallGapSeconds Int @default(0)
+  // Which announcement agents the gap above applies to. EMPTY = the gap applies
+  // to ALL announcement agents in this org (original behavior). NON-EMPTY = the
+  // gap applies ONLY to the listed agent ids; other announcement agents dial
+  // with no pacing. Two-way agents are never affected regardless.
+  announcementPacedAgentIds String[]
   // Super-admin revenue annotation: true once this org has settled its bill.
   // Optional so documents that predate the field still read cleanly.
   revenuePaid        Boolean?  @default(false)

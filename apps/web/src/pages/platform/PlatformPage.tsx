@@ -21,10 +21,12 @@ import {
   usePlatformUsers,
   useRevokePlatformAdmin,
   useUpdateOrganization,
+  useOrgAnnouncementAgents,
   type OrgUpdatePayload,
   type PlatformAdmin,
   type PlatformOrg
 } from "@/hooks/usePlatform";
+import { MultiSelect } from "@/components/ui/MultiSelect";
 import { toast } from "@/components/ui/Toast";
 
 const PLAN_LABELS: Record<string, string> = {
@@ -460,8 +462,12 @@ function EditOrgModal({ org, isSaving, onCancel, onSave }: EditOrgModalProps) {
   const [monthlyMinuteLimit, setMonthlyMinuteLimit] = useState(500);
   const [maxConcurrentCalls, setMaxConcurrentCalls] = useState(1);
   const [announcementCallGapSeconds, setAnnouncementCallGapSeconds] = useState(0);
+  const [announcementPacedAgentIds, setAnnouncementPacedAgentIds] = useState<string[]>([]);
   const [monthlyBudget, setMonthlyBudget] = useState(50000);
   const [amountPaid, setAmountPaid] = useState(false);
+  // Announcement agents for this org — powers the "apply pacing to which agents"
+  // multi-select. Fetched only while the drawer is open.
+  const { data: announcementAgents = [] } = useOrgAnnouncementAgents(org?.id ?? null);
 
   // Re-seed every field each time a different org is opened, and reset
   // back to the first ("Organization details") tab.
@@ -476,6 +482,7 @@ function EditOrgModal({ org, isSaving, onCancel, onSave }: EditOrgModalProps) {
       setMonthlyMinuteLimit(org.limits.monthlyMinuteLimit);
       setMaxConcurrentCalls(org.limits.maxConcurrentCalls);
       setAnnouncementCallGapSeconds(org.limits.announcementCallGapSeconds ?? 0);
+      setAnnouncementPacedAgentIds(org.limits.announcementPacedAgentIds ?? []);
       setMonthlyBudget(
         org.plan === "custom" ? org.limits.monthlyMinuteLimit * CUSTOM_RATE : 50000
       );
@@ -511,7 +518,7 @@ function EditOrgModal({ org, isSaving, onCancel, onSave }: EditOrgModalProps) {
     // the normal save so every super-admin and device sees the same state.
     onSave(
       plan === "custom"
-        ? { name: name.trim(), status, plan, monthlyBudget, revenuePaid: amountPaid, announcementCallGapSeconds }
+        ? { name: name.trim(), status, plan, monthlyBudget, revenuePaid: amountPaid, announcementCallGapSeconds, announcementPacedAgentIds }
         : {
             name: name.trim(),
             status,
@@ -521,6 +528,7 @@ function EditOrgModal({ org, isSaving, onCancel, onSave }: EditOrgModalProps) {
             monthlyMinuteLimit,
             maxConcurrentCalls,
             announcementCallGapSeconds,
+            announcementPacedAgentIds,
             revenuePaid: amountPaid
           }
     );
@@ -533,9 +541,9 @@ function EditOrgModal({ org, isSaving, onCancel, onSave }: EditOrgModalProps) {
   });
 
   return createPortal(
-    <div className="confirm-dialog__backdrop" onClick={() => !isSaving && onCancel()}>
+    <div className="org-drawer__backdrop" onClick={() => !isSaving && onCancel()}>
       <div
-        className="confirm-dialog batch-edit-dialog"
+        className="org-drawer"
         role="dialog"
         aria-modal="true"
         aria-labelledby="org-edit-title"
@@ -543,7 +551,7 @@ function EditOrgModal({ org, isSaving, onCancel, onSave }: EditOrgModalProps) {
       >
         <button
           type="button"
-          className="confirm-dialog__close"
+          className="confirm-dialog__close org-drawer__close"
           aria-label="Close"
           onClick={onCancel}
           disabled={isSaving}
@@ -745,6 +753,24 @@ function EditOrgModal({ org, isSaving, onCancel, onSave }: EditOrgModalProps) {
                 </span>
               </label>
 
+              {/* Which announcement agents the gap applies to. Empty = all
+                  announcement agents; pick specific = only those are paced. */}
+              <label className="field">
+                <span>Apply pacing to agents</span>
+                <MultiSelect
+                  values={announcementPacedAgentIds}
+                  onChange={setAnnouncementPacedAgentIds}
+                  options={announcementAgents.map((a) => ({ value: a.id, label: a.name }))}
+                  placeholder="All announcement agents"
+                  searchable
+                  emptyText="No announcement agents in this org"
+                />
+                <span className="field-hint" style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                  Leave empty to pace <strong>all</strong> announcement agents. Pick specific agents to
+                  pace only those — the rest dial with no gap.
+                </span>
+              </label>
+
               <label
                 style={{
                   display: "flex",
@@ -767,7 +793,7 @@ function EditOrgModal({ org, isSaving, onCancel, onSave }: EditOrgModalProps) {
           )}
         </div>
 
-        <div className="confirm-dialog__actions">
+        <div className="confirm-dialog__actions org-drawer__actions">
           <Button onClick={onCancel} disabled={isSaving}>
             Cancel
           </Button>

@@ -18,6 +18,8 @@ export interface PlatformOrg {
     maxConcurrentCalls: number;
     /** Min seconds between announcement (one-way) dials. 0 = no pacing. Two-way unaffected. */
     announcementCallGapSeconds?: number;
+    /** Announcement agent ids the gap applies to. Empty = all announcement agents. */
+    announcementPacedAgentIds?: string[];
   };
   usage: {
     seats: number;
@@ -86,6 +88,8 @@ export interface OrgUpdatePayload {
   // Announcement-only dial pacing (min seconds between one-way dials). Two-way
   // conversation calls are never affected by this.
   announcementCallGapSeconds?: number;
+  // Which announcement agents the gap applies to. [] = all announcement agents.
+  announcementPacedAgentIds?: string[];
   // For the "custom" plan — quotas are derived server-side from this budget.
   monthlyBudget?: number;
   // Super-admin revenue flag — whether the org has settled its bill.
@@ -253,6 +257,25 @@ export function usePlatformCalls(params: { page: number; limit: number; search: 
   });
 }
 
+// Announcement agents for an org — drives the pacing multi-select in the org
+// Edit drawer. Only fetched while the drawer is open for that org.
+export interface AnnouncementAgentOption {
+  id: string;
+  name: string;
+}
+export function useOrgAnnouncementAgents(orgId: string | null) {
+  return useQuery({
+    queryKey: ["platform", "org-announcement-agents", orgId],
+    enabled: Boolean(orgId),
+    queryFn: async () => {
+      const res = await api.get<AnnouncementAgentOption[]>(
+        `/platform/organizations/${orgId}/announcement-agents`
+      );
+      return res.data;
+    }
+  });
+}
+
 // Public status — readable by anyone (register page, in-app gating, banner).
 export function usePlatformStatus() {
   return useQuery({
@@ -339,6 +362,8 @@ export interface OrgDetail {
     maxConcurrentCalls: number;
     /** Min seconds between announcement (one-way) dials. 0 = no pacing. Two-way unaffected. */
     announcementCallGapSeconds?: number;
+    /** Announcement agent ids the gap applies to. Empty = all announcement agents. */
+    announcementPacedAgentIds?: string[];
   };
   usage: {
     seats: number;

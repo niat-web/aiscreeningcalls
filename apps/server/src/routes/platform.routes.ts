@@ -100,7 +100,8 @@ platformRoutes.get(
         maxSeats: org.maxSeats,
         monthlyMinuteLimit: org.monthlyMinuteLimit,
         maxConcurrentCalls: org.maxConcurrentCalls,
-        announcementCallGapSeconds: org.announcementCallGapSeconds ?? 0
+        announcementCallGapSeconds: org.announcementCallGapSeconds ?? 0,
+        announcementPacedAgentIds: org.announcementPacedAgentIds ?? []
       },
       usage: {
         seats: org._count.users,
@@ -498,6 +499,22 @@ function deriveCustomQuota(monthlyBudget: number) {
   };
 }
 
+// ─── Announcement agents for an org (drives the pacing multi-select) ─────────
+// Returns just the announcement-engine agents so the super-admin can choose
+// which ones the announcement gap applies to.
+platformRoutes.get(
+  "/organizations/:orgId/announcement-agents",
+  asyncHandler(async (req, res) => {
+    const orgId = String(req.params.orgId);
+    const agents = await prisma.agent.findMany({
+      where: { organizationId: orgId, conversationEngine: "announcement" },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" }
+    });
+    res.json(agents.map((a) => ({ id: a.id, name: a.name })));
+  })
+);
+
 // ─── Update an organization's plan / status / quotas ─────────────────────────
 platformRoutes.patch(
   "/organizations/:orgId",
@@ -561,6 +578,23 @@ platformRoutes.patch(
       data.announcementCallGapSeconds = Number.isFinite(raw) ? Math.min(300, Math.max(0, raw)) : 0;
     }
 
+    // Which announcement agents the gap applies to. [] = all announcement
+    // agents; specific ids = only those. Validate the ids actually belong to
+    // this org so a stale/foreign id can't be stored.
+    if (Array.isArray(body.announcementPacedAgentIds)) {
+      const requested = (body.announcementPacedAgentIds as unknown[])
+        .filter((v): v is string => typeof v === "string" && v.length > 0);
+      if (requested.length === 0) {
+        data.announcementPacedAgentIds = [];
+      } else {
+        const owned = await prisma.agent.findMany({
+          where: { id: { in: requested }, organizationId: orgId },
+          select: { id: true }
+        });
+        data.announcementPacedAgentIds = owned.map((a) => a.id);
+      }
+    }
+
     if (Object.keys(data).length === 0 && !addWalletCredits) {
       res.status(400).json({ message: "No valid fields to update." });
       return;
@@ -612,7 +646,8 @@ platformRoutes.patch(
         maxSeats: updated.maxSeats,
         monthlyMinuteLimit: updated.monthlyMinuteLimit,
         maxConcurrentCalls: updated.maxConcurrentCalls,
-        announcementCallGapSeconds: updated.announcementCallGapSeconds ?? 0
+        announcementCallGapSeconds: updated.announcementCallGapSeconds ?? 0,
+        announcementPacedAgentIds: updated.announcementPacedAgentIds ?? []
       }
     });
   })
@@ -686,7 +721,8 @@ platformRoutes.get(
         maxSeats: org.maxSeats,
         monthlyMinuteLimit: org.monthlyMinuteLimit,
         maxConcurrentCalls: org.maxConcurrentCalls,
-        announcementCallGapSeconds: org.announcementCallGapSeconds ?? 0
+        announcementCallGapSeconds: org.announcementCallGapSeconds ?? 0,
+        announcementPacedAgentIds: org.announcementPacedAgentIds ?? []
       },
       usage: {
         seats: users.length,

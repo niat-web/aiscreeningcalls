@@ -480,10 +480,15 @@ callQueue.process(CALL_WORKER_CONCURRENCY, async (job) => {
     if (agent?.conversationEngine === "announcement") {
       const orgPace = await prisma.organization.findUnique({
         where: { id: data.organizationId },
-        select: { announcementCallGapSeconds: true }
+        select: { announcementCallGapSeconds: true, announcementPacedAgentIds: true }
       });
       const gapSeconds = Math.max(0, orgPace?.announcementCallGapSeconds ?? 0);
-      if (gapSeconds > 0) {
+      // Scope: empty list = pace ALL announcement agents; non-empty = pace ONLY
+      // the listed agents (others dial with no gap). Two-way is already excluded
+      // by the engine check above.
+      const pacedIds = orgPace?.announcementPacedAgentIds ?? [];
+      const agentIsPaced = pacedIds.length === 0 || pacedIds.includes(agentId);
+      if (gapSeconds > 0 && agentIsPaced) {
         const paceDeadline = Date.now() + ORG_CONCURRENCY_MAX_WAIT_MS;
         for (;;) {
           const gate = await tryAcquireAnnouncementDialSlot(data.organizationId, gapSeconds);
