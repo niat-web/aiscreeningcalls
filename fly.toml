@@ -28,6 +28,23 @@ kill_timeout = 60
   # only "escapes" as a fragment if it exceeds ~0.64s + 0.7s ≈ 1.3s total. Revert
   # to 12 (or raise) if the agent starts firing on half-sentences.
   SARVAM_NEGATIVE_FRAMES_COUNT = "10"
+  # How many call jobs each machine's Bull worker processes at once. The old
+  # default of 1 serialized ALL dialing (one call dialed at a time per machine),
+  # which throttled announcement bulk blasts and made the per-org concurrency
+  # settings unable to take effect. Raised to 8 so multiple dials proceed in
+  # parallel; the REAL ceilings are still the per-org Edit Organization values
+  # (maxConcurrentCalls for two-way, announcementMaxConcurrentCalls for one-way),
+  # enforced by the shared Redis slot counter — this is just enough raw worker
+  # capacity for those org limits to actually apply. 1GB RAM has ample headroom
+  # (observed ~29% at load). Two machines → up to 16 concurrent dials total.
+  CALL_WORKER_CONCURRENCY = "8"
+  # Echo-protection window for Sarvam VAD barge-in. The agent's own audio echoes
+  # back through the phone/speakerphone ~750ms later; at 600ms that echo slipped
+  # past the window and false-triggered a barge-in, so the agent cut ITSELF off
+  # mid-reply ("not listening after welcome"). Raised to 900 to cover the
+  # observed 746-760ms echo return. Real echo bursts fire in the first ~100ms,
+  # so 900 costs almost nothing in genuine barge-in responsiveness.
+  SARVAM_BARGE_PROTECT_MS = "900"
 
 [http_service]
   internal_port = 8080

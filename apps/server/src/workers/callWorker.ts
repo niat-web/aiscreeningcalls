@@ -62,10 +62,23 @@ const TERMINAL_REAL = ["completed", "silence-timeout", "no-answer", "busy", "can
 // unreachable candidate one more shot" behavior. The retry pass itself uses
 // subStatus="final-retry" so we never loop — second-pass calls don't trigger
 // a third pass even if they also fail.
-async function triggerFinalRetryIfBatchDone(batchId: string): Promise<void> {
-  // 1. Are any calls in this batch still in flight? If so, do nothing.
+export async function triggerFinalRetryIfBatchDone(batchId: string): Promise<void> {
+  // 0. If the batch itself is paused, never finalize — the operator paused it
+  //    on purpose and Resume must stay available. (Announcement calls that were
+  //    skipped while paused carry status="paused"; finalizing here would strand
+  //    them and hide the Resume button.)
+  const batchStatus = await prisma.batch.findUnique({
+    where: { id: batchId },
+    select: { status: true }
+  });
+  if (batchStatus?.status === "paused") return;
+
+  // 1. Are any calls in this batch still in flight OR paused (not yet dialed)?
+  //    "in-progress" is included so an answered announcement/two-way call that
+  //    is still live doesn't let the batch finalize early; "paused" is included
+  //    so a partially-paused batch never flips to completed with undialed items.
   const inFlight = await prisma.call.count({
-    where: { batchId, status: { in: ["pending", "queued", "ringing"] } }
+    where: { batchId, status: { in: ["pending", "queued", "ringing", "in-progress", "paused"] } }
   });
   if (inFlight > 0) return;
 
@@ -172,9 +185,15 @@ async function triggerFinalRetryIfBatchDone(batchId: string): Promise<void> {
 // shot. This mirrors the batch logic: once no calls are in flight, re-dial the
 // failed/no-answer/busy/timeout calls once (subStatus="final-retry"), then mark
 // the campaign "completed".
-async function triggerFinalRetryIfCampaignDone(campaignId: string): Promise<void> {
+export async function triggerFinalRetryIfCampaignDone(campaignId: string): Promise<void> {
+  const campaignStatus = await prisma.campaign.findUnique({
+    where: { id: campaignId },
+    select: { status: true }
+  });
+  if (campaignStatus?.status === "paused") return;
+
   const inFlight = await prisma.call.count({
-    where: { campaignId, status: { in: ["pending", "queued", "ringing"] } }
+    where: { campaignId, status: { in: ["pending", "queued", "ringing", "in-progress", "paused"] } }
   });
   if (inFlight > 0) return;
 

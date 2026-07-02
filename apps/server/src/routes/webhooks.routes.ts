@@ -4,6 +4,7 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { env } from "../config/env.js";
 import { resolveS3Service } from "../services/storage/S3StorageService.js";
 import { notifyCallCompleted } from "../workers/callCompletion.js";
+import { triggerFinalRetryIfBatchDone, triggerFinalRetryIfCampaignDone } from "../workers/callWorker.js";
 import { verifyPlivoSignatureLenient, verifyPlivoSignatureLenientMulti } from "../utils/plivoSignature.js";
 import { resolveTelephonyCredential } from "../services/credentials/CredentialResolver.js";
 import { signMediaToken, verifyMediaToken } from "../utils/mediaToken.js";
@@ -447,6 +448,25 @@ webhookRoutes.post(
               `[webhook/plivo/status] parent-completion check failed for call ${call.id}: ${(err as Error).message}`
             )
           );
+
+          // Drive batch/campaign FINALIZATION from the terminal webhook. This is
+          // essential for ANNOUNCEMENT batches: those calls fast-return from the
+          // worker (they don't block on waitForCallCompletion), so the worker's
+          // own final-retry trigger fires while the call is still "ringing" and
+          // always no-ops. Without this, announcement batches stay "active"
+          // forever and no-answer/busy candidates never get the retry pass.
+          // The finalize functions guard on paused-batch + still-in-flight, so
+          // this only completes a batch when every call is truly terminal.
+          if (call.batchId) {
+            await triggerFinalRetryIfBatchDone(call.batchId).catch((err) =>
+              console.error(`[webhook/plivo/status] batch finalize failed for ${call.batchId}: ${(err as Error).message}`)
+            );
+          }
+          if (call.campaignId) {
+            await triggerFinalRetryIfCampaignDone(call.campaignId).catch((err) =>
+              console.error(`[webhook/plivo/status] campaign finalize failed for ${call.campaignId}: ${(err as Error).message}`)
+            );
+          }
 
           // Low-balance / quota notifications: after a call finalizes, see if
           // the org just crossed an 80/95/100% usage threshold. Cheap (only on
