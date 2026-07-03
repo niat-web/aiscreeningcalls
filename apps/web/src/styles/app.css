@@ -4875,17 +4875,36 @@ button.settings-nav__item {
 
 /* ─── Developer panel: API keys + webhooks ───────────────────────────── */
 
+.dev-card { padding: 22px 24px; }
+
 .dev-section__head {
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin-bottom: 16px;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 16px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--card-border);
+}
+
+.dev-section__badge {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 11px;
+  background: var(--blue-soft);
   color: var(--blue);
+}
+
+.dev-section__heading {
+  flex: 1;
+  min-width: 0;
 }
 
 .dev-section__title {
   margin: 0;
-  font-size: 15px;
+  font-size: 15.5px;
   font-weight: 700;
   color: var(--text-primary);
 }
@@ -4895,7 +4914,10 @@ button.settings-nav__item {
   font-size: 12.5px;
   color: var(--text-muted);
   max-width: 540px;
+  line-height: 1.5;
 }
+
+.dev-section__head-action { flex-shrink: 0; }
 
 .dev-create-row {
   display: flex;
@@ -4991,7 +5013,7 @@ button.settings-nav__item {
 }
 
 .dev-list {
-  margin-top: 14px;
+  margin-top: 16px;
   display: flex;
   flex-direction: column;
   border: 1px solid var(--card-border);
@@ -5003,11 +5025,25 @@ button.settings-nav__item {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 12px 14px;
+  padding: 14px 16px;
   border-top: 1px solid var(--card-border);
+  transition: background 120ms ease;
 }
 
+.dev-list__row:hover { background: var(--slate-soft); }
+
 .dev-list__row:first-child { border-top: none; }
+
+.dev-list__avatar {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  background: var(--slate-soft);
+  color: var(--text-secondary);
+}
 
 .dev-list__main {
   flex: 1;
@@ -5102,9 +5138,15 @@ button.settings-nav__item {
   color: var(--text-muted);
 }
 
+/* Empty state inside a Developer card sits below the bordered header. */
+.dev-card > .empty-state { margin-top: 16px; }
+
 @media (max-width: 640px) {
   .dev-create-row { flex-direction: column; }
   .dev-list__row { flex-wrap: wrap; }
+  .dev-section__head { flex-wrap: wrap; }
+  .dev-section__heading { flex-basis: calc(100% - 54px); }
+  .dev-section__head-action { flex-basis: 100%; justify-content: center; }
 }
 
 /* ─── Audit log ──────────────────────────────────────────────────────── */

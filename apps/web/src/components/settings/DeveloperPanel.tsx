@@ -171,10 +171,10 @@ export function DeveloperPanel() {
   return (
     <div className="tab-stack">
       {/* ─── API keys ──────────────────────────────────────────────── */}
-      <Card className="form-card">
+      <Card className="form-card dev-card">
         <div className="dev-section__head">
-          <KeyRound size={16} />
-          <div>
+          <span className="dev-section__badge"><KeyRound size={17} /></span>
+          <div className="dev-section__heading">
             <h3 className="dev-section__title">API keys</h3>
             <p className="dev-section__sub">
               Programmatic access to your workspace. A key is shown once at creation — store it securely.
@@ -201,6 +201,7 @@ export function DeveloperPanel() {
               <div key={key.id} className="dev-list__row">
                 {editingKeyId === key.id ? (
                   <>
+                    <span className="dev-list__avatar"><KeyRound size={15} /></span>
                     <div className="dev-list__main">
                       <Input
                         value={editingKeyName}
@@ -236,6 +237,7 @@ export function DeveloperPanel() {
                   </>
                 ) : (
                   <>
+                    <span className="dev-list__avatar"><KeyRound size={15} /></span>
                     <div className="dev-list__main">
                       <strong>{key.name}</strong>
                       <code className="dev-list__prefix">{key.keyPrefix}…</code>
@@ -279,10 +281,10 @@ export function DeveloperPanel() {
       </Card>
 
       {/* ─── Webhooks ──────────────────────────────────────────────── */}
-      <Card className="form-card">
+      <Card className="form-card dev-card">
         <div className="dev-section__head">
-          <Webhook size={16} />
-          <div>
+          <span className="dev-section__badge"><Webhook size={17} /></span>
+          <div className="dev-section__heading">
             <h3 className="dev-section__title">Webhooks</h3>
             <p className="dev-section__sub">
               Register endpoints to receive event notifications. Each request is signed with the webhook secret.
@@ -305,6 +307,7 @@ export function DeveloperPanel() {
                   editingHookId === hook.id ? " dev-list__row--editing" : ""
                 }`}
               >
+                <span className="dev-list__avatar"><Webhook size={15} /></span>
                 <div className="dev-list__main">
                   <strong className="dev-webhook-url">{hook.url}</strong>
                   <div className="dev-webhook-events">
