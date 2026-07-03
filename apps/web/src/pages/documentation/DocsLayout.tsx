@@ -5,6 +5,7 @@ import {
   BookOpen,
   Bot,
   Code2,
+  FileText,
   Flag,
   IndianRupee,
   Menu,
@@ -79,7 +80,8 @@ const DOCS_TOP_NAV = [
   { to: "/documentation", label: "Documentation", icon: BookOpen, end: true },
   { to: "/documentation/api-keys", label: "API Reference", icon: Terminal },
   { to: "/documentation/getting-started", label: "Quickstart", icon: Sparkles },
-  { to: "/documentation/knowledge-base", label: "Knowledge Base", icon: Plug }
+  { to: "/documentation/knowledge-base", label: "Knowledge Base", icon: Plug },
+  { to: "/documentation/agent-prompts", label: "Agent Prompts", icon: FileText }
 ];
 
 const DOCS_UTILITY_LINKS = [
