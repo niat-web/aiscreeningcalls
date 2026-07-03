@@ -3020,6 +3020,30 @@ button.settings-nav__item {
   gap: 6px;
 }
 
+/* Password field with a show/hide toggle inside it. */
+.auth-card__password { position: relative; }
+.auth-card__password .app-input { padding-right: 44px; }
+.auth-card__password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  border-radius: 7px;
+  transition: color 130ms ease, background 130ms ease;
+}
+.auth-card__password-toggle:hover {
+  color: var(--text-primary);
+  background: var(--slate-soft);
+}
+
 .auth-card__field > span {
   font-size: 12px;
   font-weight: 600;
@@ -4916,6 +4940,9 @@ button.settings-nav__item {
 }
 
 .dev2__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   appearance: none;
   border: none;
   background: transparent;
@@ -4928,6 +4955,8 @@ button.settings-nav__item {
   border-bottom: 2px solid transparent;
   transition: color 130ms ease, border-color 130ms ease;
 }
+
+.dev2__tab svg { flex-shrink: 0; }
 
 .dev2__tab:hover { color: var(--text-primary); }
 
@@ -6160,6 +6189,141 @@ button.settings-nav__item {
 }
 
 /* ── Platform organizations table ──────────────────────────────── */
+/* ─── Platform · API Tracking page ───────────────────────────────────────── */
+.apitrack-stats { margin-bottom: 18px; }
+
+.apitrack-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.apitrack-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--card-border);
+}
+
+.apitrack-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 10px 16px;
+  margin-bottom: -1px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: color 130ms ease, border-color 130ms ease;
+}
+.apitrack-tab:hover { color: var(--text-primary); }
+.apitrack-tab--active { color: var(--blue); border-bottom-color: var(--blue); }
+
+.apitrack-tab__count {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--slate-soft);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+}
+.apitrack-tab--active .apitrack-tab__count {
+  background: rgba(59, 130, 246, 0.16);
+  color: var(--blue);
+}
+
+.apitrack-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+  min-width: 260px;
+}
+.apitrack-search .app-input { min-width: 240px; }
+
+.apitrack-table-wrap { overflow-x: auto; padding: 4px 4px 6px; }
+.apitrack-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  min-width: 860px;
+}
+.apitrack-table th {
+  text-align: left;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--card-border);
+  white-space: nowrap;
+}
+.apitrack-table td {
+  padding: 13px 14px;
+  border-bottom: 1px solid var(--card-border);
+  vertical-align: middle;
+  color: var(--text-primary);
+}
+.apitrack-table tbody tr:last-child td { border-bottom: none; }
+.apitrack-table tbody tr:hover { background: var(--slate-soft); }
+.apitrack-table td strong { font-weight: 600; }
+
+.apitrack-org { display: inline-flex; align-items: center; gap: 8px; }
+.apitrack-org__ico {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+.apitrack-org__name { font-weight: 600; color: var(--text-primary); }
+
+.apitrack-prefix,
+.apitrack-url {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.apitrack-url {
+  display: inline-block;
+  max-width: 300px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.apitrack-muted { color: var(--text-muted); white-space: nowrap; }
+
+.apitrack-events { display: flex; flex-wrap: wrap; gap: 4px; }
+.apitrack-event {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--slate-soft);
+  color: var(--text-secondary);
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+.apitrack-col-actions { text-align: right; white-space: nowrap; }
+.apitrack-actions { display: inline-flex; gap: 6px; justify-content: flex-end; }
+
 .plat-table-card {
   padding: 4px 0 6px;
   overflow-x: auto;

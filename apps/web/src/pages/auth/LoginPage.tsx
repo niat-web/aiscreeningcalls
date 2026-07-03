@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
-import { PhoneCall, AudioLines, Sparkles, Volume2, CalendarCheck, Star, Globe2, Gauge } from "lucide-react";
+import { PhoneCall, AudioLines, Sparkles, Volume2, CalendarCheck, Star, Globe2, Gauge, Eye, EyeOff } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { api } from "@/lib/api";
@@ -86,6 +86,7 @@ export default function LoginPage() {
   const setSession = useAuthStore((state) => state.setSession);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
   const googleBtnRef = useRef<HTMLDivElement>(null);
@@ -347,13 +348,24 @@ export default function LoginPage() {
 
         <label className="auth-card__field">
           <span>Password</span>
-          <Input
-            type="password"
-            placeholder="Enter your password"
-            value={password}
-            autoComplete="current-password"
-            onChange={(event) => setPassword(event.target.value)}
-          />
+          <div className="auth-card__password">
+            <Input
+              type={showPassword ? "text" : "password"}
+              placeholder="Enter your password"
+              value={password}
+              autoComplete="current-password"
+              onChange={(event) => setPassword(event.target.value)}
+            />
+            <button
+              type="button"
+              className="auth-card__password-toggle"
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              title={showPassword ? "Hide password" : "Show password"}
+              onClick={() => setShowPassword((v) => !v)}
+            >
+              {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+            </button>
+          </div>
         </label>
 
         {error ? <p className="auth-card__error">{error}</p> : null}

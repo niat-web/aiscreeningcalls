@@ -693,3 +693,93 @@ export function useDeleteOrgRatingTemplate(orgId: string) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["platform", "org-templates", orgId] })
   });
 }
+
+// ─── API Tracking (super-admin) — keys & webhooks across every org ───────────
+
+export interface PlatformApiKeyRow {
+  id: string;
+  organizationId: string;
+  organizationName: string;
+  name: string;
+  keyPrefix: string;
+  active: boolean;
+  lastUsedAt: string | null;
+  createdAt: string;
+  orgTotalKeys: number;
+  orgActiveKeys: number;
+}
+
+export interface PlatformWebhookRow {
+  id: string;
+  organizationId: string;
+  organizationName: string;
+  url: string;
+  events: string[];
+  isActive: boolean;
+  createdAt: string;
+  orgTotalHooks: number;
+  orgActiveHooks: number;
+}
+
+export interface PlatformApiKeysResponse {
+  keys: PlatformApiKeyRow[];
+  summary: { totalKeys: number; activeKeys: number; organizations: number };
+}
+
+export interface PlatformWebhooksResponse {
+  webhooks: PlatformWebhookRow[];
+  summary: { totalWebhooks: number; activeWebhooks: number; organizations: number };
+}
+
+export function usePlatformApiKeys() {
+  return useQuery({
+    queryKey: ["platform", "api-keys"],
+    refetchInterval: 30_000,
+    queryFn: async () => {
+      const res = await api.get<PlatformApiKeysResponse>("/platform/api-keys");
+      return res.data;
+    }
+  });
+}
+
+export function usePlatformWebhooks() {
+  return useQuery({
+    queryKey: ["platform", "webhooks"],
+    refetchInterval: 30_000,
+    queryFn: async () => {
+      const res = await api.get<PlatformWebhooksResponse>("/platform/webhooks");
+      return res.data;
+    }
+  });
+}
+
+export function usePlatformDeleteApiKey() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (keyId: string) => {
+      await api.delete(`/platform/api-keys/${keyId}`);
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["platform", "api-keys"] })
+  });
+}
+
+export function usePlatformToggleWebhook() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ hookId, isActive }: { hookId: string; isActive: boolean }) => {
+      const res = await api.patch(`/platform/webhooks/${hookId}`, { isActive });
+      return res.data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["platform", "webhooks"] })
+  });
+}
+
+export function usePlatformDeleteWebhook() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (hookId: string) => {
+      await api.delete(`/platform/webhooks/${hookId}`);
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["platform", "webhooks"] })
+  });
+}

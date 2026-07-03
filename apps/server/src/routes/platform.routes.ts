@@ -1119,6 +1119,168 @@ function shapeConfig(config: {
   };
 }
 
+// ─── API Tracking — every API key across EVERY organization (super-admin) ────
+// Aggregates all API keys platform-wide with their owning org's name, plus a
+// per-org rollup (how many keys total / active each org has). Powers the
+// super-admin "API Tracking → API keys" tab. The raw key is NEVER returned
+// (only its prefix is stored), matching the org-scoped endpoint.
+platformRoutes.get(
+  "/api-keys",
+  asyncHandler(async (_req, res) => {
+    const [keys, orgs] = await Promise.all([
+      prisma.apiKey.findMany({
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          organizationId: true,
+          name: true,
+          keyPrefix: true,
+          lastUsedAt: true,
+          revokedAt: true,
+          dailyLimit: true,
+          monthlyLimit: true,
+          createdAt: true
+        }
+      }),
+      prisma.organization.findMany({ select: { id: true, name: true } })
+    ]);
+
+    const orgName = new Map(orgs.map((o) => [o.id, o.name]));
+
+    // Per-org rollup: total keys + active (non-revoked) keys.
+    const rollup = new Map<string, { total: number; active: number }>();
+    for (const k of keys) {
+      const r = rollup.get(k.organizationId) ?? { total: 0, active: 0 };
+      r.total += 1;
+      if (!k.revokedAt) r.active += 1;
+      rollup.set(k.organizationId, r);
+    }
+
+    res.json({
+      keys: keys.map((k) => ({
+        id: k.id,
+        organizationId: k.organizationId,
+        organizationName: orgName.get(k.organizationId) ?? "—",
+        name: k.name,
+        keyPrefix: k.keyPrefix,
+        active: !k.revokedAt,
+        lastUsedAt: k.lastUsedAt ? k.lastUsedAt.toISOString() : null,
+        createdAt: k.createdAt.toISOString(),
+        orgTotalKeys: rollup.get(k.organizationId)?.total ?? 0,
+        orgActiveKeys: rollup.get(k.organizationId)?.active ?? 0
+      })),
+      summary: {
+        totalKeys: keys.length,
+        activeKeys: keys.filter((k) => !k.revokedAt).length,
+        organizations: rollup.size
+      }
+    });
+  })
+);
+
+// ─── API Tracking — every webhook across EVERY organization (super-admin) ────
+platformRoutes.get(
+  "/webhooks",
+  asyncHandler(async (_req, res) => {
+    const [hooks, orgs] = await Promise.all([
+      prisma.webhookSubscription.findMany({
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          organizationId: true,
+          url: true,
+          events: true,
+          isActive: true,
+          createdAt: true
+        }
+      }),
+      prisma.organization.findMany({ select: { id: true, name: true } })
+    ]);
+
+    const orgName = new Map(orgs.map((o) => [o.id, o.name]));
+
+    const rollup = new Map<string, { total: number; active: number }>();
+    for (const h of hooks) {
+      const r = rollup.get(h.organizationId) ?? { total: 0, active: 0 };
+      r.total += 1;
+      if (h.isActive) r.active += 1;
+      rollup.set(h.organizationId, r);
+    }
+
+    res.json({
+      webhooks: hooks.map((h) => ({
+        id: h.id,
+        organizationId: h.organizationId,
+        organizationName: orgName.get(h.organizationId) ?? "—",
+        url: h.url,
+        events: h.events,
+        isActive: h.isActive,
+        createdAt: h.createdAt.toISOString(),
+        orgTotalHooks: rollup.get(h.organizationId)?.total ?? 0,
+        orgActiveHooks: rollup.get(h.organizationId)?.active ?? 0
+      })),
+      summary: {
+        totalWebhooks: hooks.length,
+        activeWebhooks: hooks.filter((h) => h.isActive).length,
+        organizations: rollup.size
+      }
+    });
+  })
+);
+
+// Super-admin delete of ANY org's API key (revocation is immediate).
+platformRoutes.delete(
+  "/api-keys/:keyId",
+  asyncHandler(async (req, res) => {
+    const keyId = String(req.params.keyId);
+    const key = await prisma.apiKey.findUnique({ where: { id: keyId } });
+    if (!key) {
+      res.status(404).json({ message: "API key not found." });
+      return;
+    }
+    await prisma.apiKey.delete({ where: { id: keyId } });
+    res.status(204).end();
+  })
+);
+
+// Super-admin toggle a webhook active/paused for ANY org.
+platformRoutes.patch(
+  "/webhooks/:hookId",
+  asyncHandler(async (req, res) => {
+    const hookId = String(req.params.hookId);
+    const hook = await prisma.webhookSubscription.findUnique({ where: { id: hookId } });
+    if (!hook) {
+      res.status(404).json({ message: "Webhook not found." });
+      return;
+    }
+    const body = (req.body ?? {}) as { isActive?: unknown };
+    if (typeof body.isActive !== "boolean") {
+      res.status(400).json({ message: "isActive (boolean) is required." });
+      return;
+    }
+    const updated = await prisma.webhookSubscription.update({
+      where: { id: hookId },
+      data: { isActive: body.isActive }
+    });
+    res.json({ id: updated.id, isActive: updated.isActive });
+  })
+);
+
+// Super-admin delete of ANY org's webhook.
+platformRoutes.delete(
+  "/webhooks/:hookId",
+  asyncHandler(async (req, res) => {
+    const hookId = String(req.params.hookId);
+    const hook = await prisma.webhookSubscription.findUnique({ where: { id: hookId } });
+    if (!hook) {
+      res.status(404).json({ message: "Webhook not found." });
+      return;
+    }
+    await prisma.webhookSubscription.delete({ where: { id: hookId } });
+    res.status(204).end();
+  })
+);
+
 platformRoutes.get(
   "/config",
   asyncHandler(async (_req, res) => {

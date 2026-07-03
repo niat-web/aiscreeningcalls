@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { NavLink, Navigate, useNavigate } from "react-router-dom";
-import { BarChart3, Building2, ChevronRight, Inbox, PauseCircle, PhoneCall, PlayCircle, Pencil, Plus, ShieldCheck, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { BarChart3, Building2, ChevronRight, Inbox, KeyRound, PauseCircle, PhoneCall, PlayCircle, Pencil, Plus, ShieldCheck, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { BrandLoader } from "@/components/ui/BrandLoader";
@@ -183,6 +183,13 @@ export default function PlatformPage() {
           >
             <PhoneCall size={16} />
             <span>All Calls</span>
+          </NavLink>
+          <NavLink
+            to="/platform/api-tracking"
+            className={({ isActive }) => `settings-nav__item ${isActive ? "settings-nav__item--active" : ""}`}
+          >
+            <KeyRound size={16} />
+            <span>API Tracking</span>
           </NavLink>
           <NavLink
             to="/platform/config"

@@ -182,7 +182,8 @@ export function DeveloperPanel() {
           className={`dev2__tab${activeTab === "keys" ? " dev2__tab--active" : ""}`}
           onClick={() => setActiveTab("keys")}
         >
-          API keys
+          <KeyRound size={15} />
+          <span>API keys</span>
         </button>
         <button
           type="button"
@@ -191,7 +192,8 @@ export function DeveloperPanel() {
           className={`dev2__tab${activeTab === "webhooks" ? " dev2__tab--active" : ""}`}
           onClick={() => setActiveTab("webhooks")}
         >
-          Webhooks
+          <Webhook size={15} />
+          <span>Webhooks</span>
         </button>
       </div>
 
