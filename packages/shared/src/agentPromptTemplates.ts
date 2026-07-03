@@ -246,3 +246,116 @@ ENDING: Thank them warmly by name for the feedback, say it helps us improve, and
 export function getAgentPromptTemplate(id: string): AgentPromptTemplate | undefined {
   return AGENT_PROMPT_TEMPLATES.find((t) => t.id === id);
 }
+
+// ─── Welcome message formats, one per common call type ───────────────────────
+//
+// The welcome message is the FIRST thing the agent speaks when the call
+// connects — before the prompt logic takes over. A good opener follows a proven
+// shape: greeting → agent name → who you're calling from → the reason for the
+// call (call type / role) → a permission check ("is this a good time?"). The
+// "..." marks natural spoken pauses; {name}/{role}/{company} are variables the
+// batch CSV fills per call.
+//
+// Shared with the Documentation "Agent Prompts" page (its own section) and the
+// AI Agent Builder, so the welcome the builder generates matches these shapes.
+
+export interface AgentWelcomeTemplate {
+  /** Stable id used as the card key + deep-link hash. */
+  id: string;
+  /** Card title. */
+  title: string;
+  /** Short one-line description shown on the card. */
+  description: string;
+  /** Category tag (grouping / colour). */
+  category: string;
+  /** The full welcome message (spoken opener). */
+  welcome: string;
+}
+
+export const AGENT_WELCOME_TEMPLATES: AgentWelcomeTemplate[] = [
+  {
+    id: "welcome-technical-screening",
+    title: "Technical screening",
+    description: "Warm opener that names the role and client, then asks permission to begin.",
+    category: "Screening",
+    welcome:
+      "Hey, I am Isha... calling from NextWave... this is a short technical screening call for the [ROLE] role at [CLIENT COMPANY].... Is this a good time to talk now?"
+  },
+  {
+    id: "welcome-communication-screening",
+    title: "Communication screening",
+    description: "Friendly opener for a spoken-English / communication assessment call.",
+    category: "Screening",
+    welcome:
+      "Hi {name}, I am Priya... calling from [COMPANY]... this is a quick communication screening call, it will only take a few minutes.... Is now a good time to talk?"
+  },
+  {
+    id: "welcome-hr-screening",
+    title: "HR screening",
+    description: "Short pre-interview HR check opener (CTC, notice period, location).",
+    category: "Screening",
+    welcome:
+      "Hello {name}, I am Isha... calling from [COMPANY] HR team... I just need two minutes for a quick pre-interview check.... Is this a good time?"
+  },
+  {
+    id: "welcome-interview-scheduling",
+    title: "Interview scheduling",
+    description: "Opener for booking or confirming an interview slot.",
+    category: "Logistics",
+    welcome:
+      "Hi {name}, I am Priya... calling from [COMPANY]... I'm calling to schedule your interview for the [ROLE] position.... Do you have a moment to pick a slot?"
+  },
+  {
+    id: "welcome-availability-confirmation",
+    title: "Drive / availability confirmation",
+    description: "Opener to confirm attendance for an offline drive or event.",
+    category: "Logistics",
+    welcome:
+      "Hello {name}, I am Isha... calling from [COMPANY]... I'm calling about the upcoming drive on [DATE].... Is this a good time to confirm your attendance?"
+  },
+  {
+    id: "welcome-lead-qualification",
+    title: "Interest / lead qualification",
+    description: "Opener that confirms interest before qualifying the lead.",
+    category: "Qualification",
+    welcome:
+      "Hi {name}, I am Priya... calling from [COMPANY]... I'm reaching out about the [OPPORTUNITY] you showed interest in.... Is now a good time to talk for a minute?"
+  },
+  {
+    id: "welcome-offer-followup",
+    title: "Offer / joining confirmation",
+    description: "Opener to follow up on a sent offer letter and joining plans.",
+    category: "Follow-up",
+    welcome:
+      "Hello {name}, I am Isha... calling from [COMPANY]... I'm following up on the offer letter we sent you for the [ROLE] role.... Is this a good time to talk?"
+  },
+  {
+    id: "welcome-feedback-nps",
+    title: "Feedback / NPS survey",
+    description: "Light opener for a short satisfaction / feedback survey.",
+    category: "Feedback",
+    welcome:
+      "Hi {name}, I am Priya... calling from [COMPANY]... I'd love to get your quick feedback on your recent experience, it will take under two minutes.... Is now okay?"
+  },
+  {
+    id: "welcome-announcement-alert",
+    title: "Announcement / alert",
+    description: "One-way announcement opener that states the message immediately (no permission needed).",
+    category: "Announcement",
+    welcome:
+      "Hey team. Someone has crossed the restricted area near the entrance gate. Security team please check immediately."
+  },
+  {
+    id: "welcome-appointment-reminder",
+    title: "Appointment reminder",
+    description: "Announcement-style reminder that states the appointment details clearly.",
+    category: "Announcement",
+    welcome:
+      "Hello {name}, this is a reminder from [COMPANY] about your appointment on [DATE] at [TIME]. Please be available on time. Thank you."
+  }
+];
+
+/** Look up one welcome template by id. */
+export function getAgentWelcomeTemplate(id: string): AgentWelcomeTemplate | undefined {
+  return AGENT_WELCOME_TEMPLATES.find((t) => t.id === id);
+}
