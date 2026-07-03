@@ -8,6 +8,7 @@ import {
   Settings2,
   Phone,
   PhoneOff,
+  PhoneIncoming,
   Mic,
   FileText,
   Star,
@@ -27,7 +28,21 @@ import {
   MessageCircle,
   Languages,
   Users,
-  ShieldCheck
+  ShieldCheck,
+  Webhook,
+  KeyRound,
+  Megaphone,
+  MessagesSquare,
+  Zap,
+  BarChart3,
+  Mic2,
+  Database,
+  Layers,
+  Briefcase,
+  Headphones,
+  ClipboardList,
+  Bell,
+  Server
 } from "lucide-react";
 import { useAuthStore } from "@/stores/authStore";
 import { useSubmitLead } from "@/hooks/usePlatform";
@@ -475,6 +490,116 @@ const roles = [
   { role: "Manager", desc: "Configure agents, run campaigns and batches, manage numbers, review calls." },
   { role: "Recruiter", desc: "Launch campaigns and batches, review transcripts, export results. No infrastructure access." },
   { role: "Viewer", desc: "Read-only access to dashboards, call history, ratings, and documentation." }
+];
+
+// ─── Use cases — the product now reaches far beyond hiring ─────────────────
+const useCases = [
+  {
+    icon: Briefcase,
+    title: "Candidate screening",
+    desc: "Run structured voice interviews at volume, score every candidate on the skills you define, and hand your team a ranked shortlist."
+  },
+  {
+    icon: Headphones,
+    title: "Customer support & CX",
+    desc: "Answer questions from your knowledge base, resolve routine queries, and route or call back when a human is needed."
+  },
+  {
+    icon: ClipboardList,
+    title: "Surveys & feedback",
+    desc: "Collect NPS, CSAT, and open feedback over a natural phone conversation — transcribed, summarized, and scored automatically."
+  },
+  {
+    icon: Bell,
+    title: "Reminders & confirmations",
+    desc: "Confirm appointments, interviews, and deliveries with a friendly call — plus WhatsApp follow-ups from the same list."
+  },
+  {
+    icon: Zap,
+    title: "Real-time alerts",
+    desc: "Fire an instant multi-number call the moment an event happens — a security trigger, an outage, an SLA breach — via one API request."
+  },
+  {
+    icon: MessageCircle,
+    title: "Lead qualification",
+    desc: "Call inbound leads in seconds, qualify interest and budget, book the meeting, and sync the outcome to your CRM."
+  }
+];
+
+// ─── Two agent modes ───────────────────────────────────────────────────────
+const agentTypes = [
+  {
+    icon: MessagesSquare,
+    tag: "Two-way",
+    title: "Real conversation agent",
+    desc: "A full duplex voice agent — it listens, thinks, and speaks in real time. Handles interruptions, answers questions from your knowledge base, and follows your prompt to run a genuine back-and-forth conversation.",
+    points: ["Live STT → LLM → TTS pipeline", "Barge-in & natural turn-taking", "Knowledge-base answers", "Transcripts, summaries & ratings"]
+  },
+  {
+    icon: Megaphone,
+    tag: "One-way",
+    title: "Announcement agent",
+    desc: "Plays a single spoken message the instant the call connects, then hangs up. Perfect for alerts, reminders, and broadcasts — no LLM cost, cached audio, and near-zero latency at any scale.",
+    points: ["Instant cached playback", "No per-call AI cost", "Dial hundreds in parallel", "Ideal for alerts & reminders"]
+  }
+];
+
+// ─── Developer & integrations capabilities ────────────────────────────────
+const devFeatures = [
+  {
+    icon: KeyRound,
+    title: "REST API & keys",
+    desc: "Trigger calls, upload campaigns, and pull transcripts, summaries and ratings with a Bearer API key — scoped, rate-limited, and usage-tracked."
+  },
+  {
+    icon: Webhook,
+    title: "Signed webhooks",
+    desc: "Receive HMAC-SHA256 signed events the moment a call ends or a rating is ready, so outcomes flow straight into your ATS or CRM."
+  },
+  {
+    icon: Calendar,
+    title: "Google Calendar",
+    desc: "When a candidate confirms a time, the agent books a Calendar event with a Google Meet link on your recruiter's calendar and invites them."
+  },
+  {
+    icon: Zap,
+    title: "Instant-alert endpoint",
+    desc: "One POST to /api/alert dials every number in your list at once — built for real-time, event-driven calling with sub-second dispatch."
+  }
+];
+
+// ─── Additional platform capabilities ─────────────────────────────────────
+const moreCapabilities = [
+  {
+    icon: PhoneIncoming,
+    title: "Inbound calls",
+    desc: "Assign a number to an agent and it answers incoming calls too — not just outbound. Same voice, same knowledge base, same ratings."
+  },
+  {
+    icon: BarChart3,
+    title: "Analytics & dashboards",
+    desc: "Per-agent stats, screening funnel, cost tracking, engagement buckets, and rating distribution — live in the dashboard."
+  },
+  {
+    icon: Mic2,
+    title: "Call recordings",
+    desc: "Capture full call audio to your own S3 bucket, then play, download, or share it from the Recordings page."
+  },
+  {
+    icon: Database,
+    title: "Structured extraction",
+    desc: "Pull custom fields — notice period, budget, city, interest level — straight out of every transcript, ready to filter and export."
+  },
+  {
+    icon: Layers,
+    title: "Multi-org console",
+    desc: "A super-admin platform view across every organization: usage, agents, calls, and revenue — with per-org limits and plans."
+  },
+  {
+    icon: ShieldCheck,
+    title: "RBAC & audit log",
+    desc: "Four enforced roles and a full audit trail of every action — access changes take effect in seconds, no re-login required."
+  }
 ];
 
 // ─── Price comparison ─────────────────────────────────────────────────────
@@ -979,6 +1104,7 @@ export default function LandingPage() {
     const targets = Array.from(
       root.querySelectorAll<HTMLElement>(
         ".lp-section__head, .lp-feature, .lp-step, .lp-plan, .lp-role, " +
+          ".lp-usecase, .lp-agenttype, .lp-dev__feature, .lp-dev__code, " +
           ".lp-support__channel, .lp-calc, .lp-cta-band__inner, " +
           ".lp-hero h1, .lp-hero__copy > p, .lp-hero__ctas, .lp-hero__meta, .lp-hero-card"
       )
@@ -1040,7 +1166,9 @@ export default function LandingPage() {
         <BrandMark />
         <nav className="lp-nav__links">
           <a href="#features">Features</a>
+          <a href="#use-cases">Use cases</a>
           <a href="#how-it-works">How it works</a>
+          <a href="#developers">Developers</a>
           {/* Hidden per request (kept for re-enable): */}
           {/* <a href="#pricing">Pricing</a> */}
           {/* <a href="#book-demo-inline">Book demo</a> */}
@@ -1135,8 +1263,29 @@ export default function LandingPage() {
         </div>
       </section>
 
+      {/* Use cases — product breadth beyond hiring */}
+      <section id="use-cases" className="lp-section lp-section--alt">
+        <div className="lp-section__head">
+          <span className="lp-section__label">Use cases</span>
+          <h2>One platform, every phone conversation you run.</h2>
+          <p>The same voice engine powers hiring, support, surveys, reminders, alerts, and sales — outbound and inbound.</p>
+        </div>
+        <div className="lp-usecases">
+          {useCases.map((u) => {
+            const Icon = u.icon;
+            return (
+              <article key={u.title} className="lp-usecase">
+                <span className="lp-usecase__icon"><Icon size={18} strokeWidth={1.75} /></span>
+                <h3>{u.title}</h3>
+                <p>{u.desc}</p>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
       {/* How it works */}
-      <section id="how-it-works" className="lp-section lp-section--alt">
+      <section id="how-it-works" className="lp-section">
         <div className="lp-section__head">
           <span className="lp-section__label">Workflow</span>
           <h2>From a list of candidates to a ranked shortlist in four moves.</h2>
@@ -1169,6 +1318,111 @@ export default function LandingPage() {
             Start your first campaign
             <ArrowRight size={14} />
           </button>
+        </div>
+      </section>
+
+      {/* Agent types — two-way vs announcement */}
+      <section id="agent-types" className="lp-section lp-section--alt">
+        <div className="lp-section__head">
+          <span className="lp-section__label">Agent types</span>
+          <h2>Two ways to talk to your list.</h2>
+          <p>Pick a full two-way conversation, or a one-way announcement that plays and hangs up — per agent, no code.</p>
+        </div>
+        <div className="lp-agenttypes">
+          {agentTypes.map((t) => {
+            const Icon = t.icon;
+            return (
+              <article key={t.title} className="lp-agenttype">
+                <div className="lp-agenttype__head">
+                  <span className="lp-agenttype__icon"><Icon size={20} strokeWidth={1.75} /></span>
+                  <span className="lp-agenttype__tag">{t.tag}</span>
+                </div>
+                <h3>{t.title}</h3>
+                <p>{t.desc}</p>
+                <ul className="lp-agenttype__points">
+                  {t.points.map((p) => (
+                    <li key={p}><Check size={14} /><span>{p}</span></li>
+                  ))}
+                </ul>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Developer & integrations */}
+      <section id="developers" className="lp-section">
+        <div className="lp-section__head">
+          <span className="lp-section__label">Developers & integrations</span>
+          <h2>Wire Veytrix into the tools you already run.</h2>
+          <p>A clean REST API, signed webhooks, calendar booking, and an instant-alert endpoint — so calls and outcomes flow straight through your stack.</p>
+        </div>
+        <div className="lp-dev">
+          <div className="lp-dev__features">
+            {devFeatures.map((d) => {
+              const Icon = d.icon;
+              return (
+                <article key={d.title} className="lp-dev__feature">
+                  <span className="lp-dev__icon"><Icon size={18} strokeWidth={1.75} /></span>
+                  <div>
+                    <h3>{d.title}</h3>
+                    <p>{d.desc}</p>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+
+          {/* Code sample — a single API call that dials a whole list */}
+          <div className="lp-dev__code" aria-hidden="true">
+            <div className="lp-dev__code-head">
+              <span className="lp-dev__code-dots"><span /><span /><span /></span>
+              <span className="lp-dev__code-title"><Server size={12} /> POST /api/alert</span>
+            </div>
+            <pre className="lp-dev__code-body"><code>{`curl https://api.veytrix.ai/api/alert \\
+  -H "Authorization: Bearer acai_••••" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "agentId": "ag_9f2c…",
+    "phones": [
+      "+9198XXXXXX01",
+      "+9198XXXXXX02",
+      "+9198XXXXXX03"
+    ]
+  }'
+
+# → all numbers ring in parallel, in one request`}</code></pre>
+          </div>
+        </div>
+        <div className="lp-section__cta">
+          <Link to="/documentation/api-keys" className="lp-btn lp-btn--ghost">
+            Read the API docs
+            <ArrowRight size={14} />
+          </Link>
+        </div>
+      </section>
+
+      {/* More capabilities band */}
+      <section id="capabilities" className="lp-section lp-section--alt">
+        <div className="lp-section__head">
+          <span className="lp-section__label">More capabilities</span>
+          <h2>Everything else the platform does.</h2>
+          <p>Inbound calls, analytics, recordings, data extraction, a multi-org console, and enforced access control — all included.</p>
+        </div>
+        <div className="lp-features">
+          {moreCapabilities.map((f, i) => {
+            const Icon = f.icon;
+            return (
+              <article key={f.title} className="lp-feature">
+                <div className="lp-feature__head">
+                  <span className="lp-feature__icon"><Icon size={18} strokeWidth={1.75} /></span>
+                  <span className="lp-feature__num">{String(i + 1).padStart(2, "0")}</span>
+                </div>
+                <h3>{f.title}</h3>
+                <p>{f.desc}</p>
+              </article>
+            );
+          })}
         </div>
       </section>
 
@@ -1502,7 +1756,7 @@ export default function LandingPage() {
       </section>
 
       {/* Roles */}
-      <section className="lp-section lp-section--alt">
+      <section className="lp-section">
         <div className="lp-section__head">
           <span className="lp-section__label">Access</span>
           <h2>Four built-in roles, enforced in the API.</h2>
@@ -1582,8 +1836,10 @@ export default function LandingPage() {
             <h4>Product</h4>
             <ul>
               <li><a href="#features">Features</a></li>
+              <li><a href="#use-cases">Use cases</a></li>
+              <li><a href="#agent-types">Agent types</a></li>
+              <li><a href="#developers">Developers</a></li>
               <li><a href="#how-it-works">How it works</a></li>
-              <li><a href="#pricing">Pricing</a></li>
             </ul>
           </div>
 

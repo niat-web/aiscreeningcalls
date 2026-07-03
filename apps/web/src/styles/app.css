@@ -11016,6 +11016,261 @@ body:has(.lp) {
   line-height: 1.55;
 }
 
+/* ─── Use cases ──────────────────────────────────────────────────────────
+   A 3-column card grid (like features) showing the breadth of the product
+   beyond hiring. Each card is a bordered tile that lifts on hover. */
+
+.lp-usecases {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+
+.lp-usecase {
+  display: flex;
+  flex-direction: column;
+  padding: 26px 24px 28px;
+  background: var(--lp-bg);
+  border: 1px solid var(--lp-line);
+  border-radius: 14px;
+  transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.lp-usecase:hover {
+  transform: translateY(-3px);
+  border-color: var(--lp-accent);
+  box-shadow: 0 12px 30px -18px rgba(99, 102, 241, 0.5);
+}
+
+.lp-usecase__icon {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--lp-accent-soft);
+  color: var(--lp-accent-deep);
+  margin-bottom: 16px;
+}
+
+.lp-usecase h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  color: var(--lp-ink);
+}
+
+.lp-usecase p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--lp-muted);
+  line-height: 1.6;
+}
+
+/* ─── Agent types (two-way vs announcement) ──────────────────────────────
+   Two wide cards side by side, each with an icon, a mode tag, copy, and a
+   checklist of what the mode gives you. */
+
+.lp-agenttypes {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 20px;
+}
+
+.lp-agenttype {
+  display: flex;
+  flex-direction: column;
+  padding: 30px 30px 32px;
+  background: var(--lp-bg);
+  border: 1px solid var(--lp-line);
+  border-radius: 16px;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.lp-agenttype:hover {
+  border-color: var(--lp-accent);
+  box-shadow: 0 16px 40px -24px rgba(99, 102, 241, 0.45);
+}
+
+.lp-agenttype__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.lp-agenttype__icon {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  background: var(--lp-accent-soft);
+  color: var(--lp-accent-deep);
+}
+
+.lp-agenttype__tag {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--lp-accent-deep);
+  background: var(--lp-accent-soft);
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.lp-agenttype h3 {
+  margin: 0 0 10px;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--lp-ink);
+}
+
+.lp-agenttype p {
+  margin: 0 0 18px;
+  font-size: 14.5px;
+  color: var(--lp-muted);
+  line-height: 1.6;
+}
+
+.lp-agenttype__points {
+  list-style: none;
+  margin: auto 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px 16px;
+}
+
+.lp-agenttype__points li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--lp-ink);
+}
+
+.lp-agenttype__points svg {
+  color: var(--lp-accent-deep);
+  flex-shrink: 0;
+}
+
+/* ─── Developers & integrations ──────────────────────────────────────────
+   Two-column: a 2×2 feature grid on the left, a terminal-style code sample
+   on the right. Collapses to one column on narrow screens. */
+
+.lp-dev {
+  display: grid;
+  grid-template-columns: 1.05fr 0.95fr;
+  gap: 28px;
+  align-items: stretch;
+}
+
+.lp-dev__features {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+}
+
+.lp-dev__feature {
+  display: flex;
+  gap: 14px;
+  padding: 22px 20px;
+  background: var(--lp-bg);
+  border: 1px solid var(--lp-line);
+  border-radius: 13px;
+  transition: border-color 180ms ease, background 180ms ease;
+}
+
+.lp-dev__feature:hover {
+  border-color: var(--lp-accent);
+  background: var(--lp-alt);
+}
+
+.lp-dev__icon {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--lp-accent-soft);
+  color: var(--lp-accent-deep);
+}
+
+.lp-dev__feature h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--lp-ink);
+}
+
+.lp-dev__feature p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--lp-muted);
+  line-height: 1.55;
+}
+
+.lp-dev__code {
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid #1e293b;
+  background: #0f172a;
+  box-shadow: 0 20px 50px -28px rgba(15, 23, 42, 0.7);
+}
+
+.lp-dev__code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background: #111c30;
+  border-bottom: 1px solid #1e293b;
+}
+
+.lp-dev__code-dots {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.lp-dev__code-dots span {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #334155;
+}
+
+.lp-dev__code-dots span:nth-child(1) { background: #ef5f56; }
+.lp-dev__code-dots span:nth-child(2) { background: #f5bd4f; }
+.lp-dev__code-dots span:nth-child(3) { background: #61c454; }
+
+.lp-dev__code-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #94a3b8;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.lp-dev__code-body {
+  margin: 0;
+  padding: 20px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #cbd5e1;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  overflow-x: auto;
+  white-space: pre;
+}
+
 /* ─── FAQ section ────────────────────────────────────────────────────── */
 
 .lp-faq {
@@ -11264,6 +11519,9 @@ body:has(.lp) {
   .lp-calc__inputs { grid-template-columns: 1fr; }
   .lp-calc__totals { grid-template-columns: 1fr; }
   .lp-roles { grid-template-columns: repeat(2, 1fr); }
+  .lp-usecases { grid-template-columns: repeat(2, 1fr); }
+  .lp-agenttypes { grid-template-columns: 1fr; }
+  .lp-dev { grid-template-columns: 1fr; }
   .lp-section__head--split { flex-direction: column; align-items: flex-start; gap: 18px; }
   .lp-hero-video { height: 320px; margin-right: 0; }
   .lp-hero__copy { margin-left: 0; }
@@ -11279,6 +11537,9 @@ body:has(.lp) {
   .lp-steps { grid-template-columns: 1fr; row-gap: 28px; }
   .lp-stack-chips { grid-template-columns: 1fr; }
   .lp-roles { grid-template-columns: 1fr; }
+  .lp-usecases { grid-template-columns: 1fr; }
+  .lp-dev__features { grid-template-columns: 1fr; }
+  .lp-agenttype__points { grid-template-columns: 1fr; }
   .lp-calc { padding: 20px; }
   .lp-calc__row { grid-template-columns: 1fr 1fr; }
   .lp-calc__row > :nth-child(3),
@@ -11915,6 +12176,10 @@ body:has(.lp) {
 .lp--reveal-ready .lp-step,
 .lp--reveal-ready .lp-plan,
 .lp--reveal-ready .lp-role,
+.lp--reveal-ready .lp-usecase,
+.lp--reveal-ready .lp-agenttype,
+.lp--reveal-ready .lp-dev__feature,
+.lp--reveal-ready .lp-dev__code,
 .lp--reveal-ready .lp-support__channel,
 .lp--reveal-ready .lp-calc,
 .lp--reveal-ready .lp-cta-band__inner,
@@ -11930,6 +12195,8 @@ body:has(.lp) {
 .lp--reveal-ready .lp-step.is-visible,
 .lp--reveal-ready .lp-plan.is-visible,
 .lp--reveal-ready .lp-role.is-visible,
+.lp--reveal-ready .lp-agenttype.is-visible,
+.lp--reveal-ready .lp-dev__code.is-visible,
 .lp--reveal-ready .lp-support__channel.is-visible,
 .lp--reveal-ready .lp-calc.is-visible,
 .lp--reveal-ready .lp-cta-band__inner.is-visible,
@@ -11940,7 +12207,9 @@ body:has(.lp) {
   animation: lpRevealUp 0.8s cubic-bezier(0.16, 0.84, 0.44, 1) both;
 }
 
-.lp--reveal-ready .lp-feature.is-visible {
+.lp--reveal-ready .lp-feature.is-visible,
+.lp--reveal-ready .lp-usecase.is-visible,
+.lp--reveal-ready .lp-dev__feature.is-visible {
   animation: lpRevealFade 0.7s cubic-bezier(0.16, 0.84, 0.44, 1) both;
 }
 
@@ -11954,22 +12223,31 @@ body:has(.lp) {
 .lp--reveal-ready .lp-step:nth-child(2).is-visible,
 .lp--reveal-ready .lp-plan:nth-child(2).is-visible,
 .lp--reveal-ready .lp-role:nth-child(2).is-visible,
+.lp--reveal-ready .lp-usecase:nth-child(2).is-visible,
+.lp--reveal-ready .lp-agenttype:nth-child(2).is-visible,
+.lp--reveal-ready .lp-dev__feature:nth-child(2).is-visible,
 .lp--reveal-ready .lp-support__channel:nth-child(2).is-visible { animation-delay: 0.08s; }
 
 .lp--reveal-ready .lp-feature:nth-child(3).is-visible,
 .lp--reveal-ready .lp-step:nth-child(3).is-visible,
 .lp--reveal-ready .lp-plan:nth-child(3).is-visible,
 .lp--reveal-ready .lp-role:nth-child(3).is-visible,
+.lp--reveal-ready .lp-usecase:nth-child(3).is-visible,
+.lp--reveal-ready .lp-dev__feature:nth-child(3).is-visible,
 .lp--reveal-ready .lp-support__channel:nth-child(3).is-visible { animation-delay: 0.16s; }
 
 .lp--reveal-ready .lp-feature:nth-child(4).is-visible,
 .lp--reveal-ready .lp-step:nth-child(4).is-visible,
 .lp--reveal-ready .lp-plan:nth-child(4).is-visible,
-.lp--reveal-ready .lp-role:nth-child(4).is-visible { animation-delay: 0.24s; }
+.lp--reveal-ready .lp-role:nth-child(4).is-visible,
+.lp--reveal-ready .lp-usecase:nth-child(4).is-visible,
+.lp--reveal-ready .lp-dev__feature:nth-child(4).is-visible { animation-delay: 0.24s; }
 
-.lp--reveal-ready .lp-feature:nth-child(5).is-visible { animation-delay: 0.32s; }
+.lp--reveal-ready .lp-feature:nth-child(5).is-visible,
+.lp--reveal-ready .lp-usecase:nth-child(5).is-visible { animation-delay: 0.32s; }
 
-.lp--reveal-ready .lp-feature:nth-child(6).is-visible { animation-delay: 0.40s; }
+.lp--reveal-ready .lp-feature:nth-child(6).is-visible,
+.lp--reveal-ready .lp-usecase:nth-child(6).is-visible { animation-delay: 0.40s; }
 
 /* Hero entrance cadence */
 .lp--reveal-ready .lp-hero h1.is-visible { animation-delay: 0.04s; }
