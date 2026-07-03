@@ -280,6 +280,7 @@ platformRoutes.get(
       orderBy: { startedAt: "desc" },
       take: CALLS_EXPORT_CAP,
       select: {
+        id: true,
         organizationId: true,
         agentId: true,
         campaignId: true,
@@ -309,7 +310,25 @@ platformRoutes.get(
     const campaignName = new Map(campaigns.map((c) => [c.id, c.name]));
     const batchName = new Map(batches.map((b) => [b.id, b.name]));
 
-    const header = "Organization,Agent,Candidate,Mobile,Email,Source Type,Source Name,Status,Duration (s),Started At";
+    // Public candidate-report base URL. Prefer the browser's own origin (sent as
+    // the Origin/Referer header) so exported links point at the same host the
+    // super-admin is on (e.g. https://veytrix.dpdns.org). Fall back to the API
+    // host if neither header is present.
+    const originHeader = req.get("origin") || "";
+    let appOrigin = originHeader.replace(/\/+$/, "");
+    if (!appOrigin) {
+      const ref = req.get("referer") || "";
+      try {
+        if (ref) appOrigin = new URL(ref).origin;
+      } catch {
+        /* ignore malformed referer */
+      }
+    }
+    if (!appOrigin) {
+      appOrigin = `${req.protocol}://${req.get("host") ?? ""}`.replace(/\/+$/, "");
+    }
+
+    const header = "Organization,Agent,Candidate,Mobile,Email,Source Type,Source Name,Status,Duration (s),Started At,Report";
     const lines = calls.map((c) => {
       let sourceType = "test";
       let sourceName = "Test call";
@@ -330,7 +349,8 @@ platformRoutes.get(
         csvCell(sourceName),
         csvCell(c.status),
         csvCell(c.durationSeconds ?? ""),
-        csvCell(c.startedAt.toISOString())
+        csvCell(c.startedAt.toISOString()),
+        csvCell(`${appOrigin}/report/${c.id}`)
       ].join(",");
     });
 
