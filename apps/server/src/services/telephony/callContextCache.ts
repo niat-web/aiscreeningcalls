@@ -78,6 +78,34 @@ export function clearAgentConfigCache(callId: string): void {
   agentConfigCache.delete(callId);
 }
 
+// ── Call-fields cache (dial-time → WS-connect) ──────────────────────────────
+// The 4 Call-row fields the bridge needs for {variable} interpolation. Stashed
+// at dial time (the worker already loaded them) so pickup skips the
+// `prisma.call.findUnique` on the welcome critical path entirely. Same-machine
+// twin of dialContextStore's Redis copy; falls back to Redis → DB on a miss.
+export interface CallFieldsCacheEntry {
+  targetName: string | null;
+  targetPhone: string | null;
+  targetEmail: string | null;
+  metadataJson: unknown;
+}
+
+const callFieldsCache = new Map<string, { fields: CallFieldsCacheEntry; storedAt: number }>();
+
+export function setCallFieldsCache(callId: string, fields: CallFieldsCacheEntry): void {
+  callFieldsCache.set(callId, { fields, storedAt: Date.now() });
+}
+
+export function getCallFieldsCache(callId: string): CallFieldsCacheEntry | null {
+  const hit = callFieldsCache.get(callId);
+  if (!hit) return null;
+  if (Date.now() - hit.storedAt > CACHE_TTL_MS) {
+    callFieldsCache.delete(callId);
+    return null;
+  }
+  return hit.fields;
+}
+
 // Sweep stale entries every 5 minutes so a server that never sees the matching
 // webhook (e.g. Plivo timeout) doesn't grow these maps forever.
 setInterval(() => {
@@ -87,5 +115,8 @@ setInterval(() => {
   }
   for (const [callId, entry] of agentConfigCache.entries()) {
     if (now - entry.storedAt > CACHE_TTL_MS) agentConfigCache.delete(callId);
+  }
+  for (const [callId, entry] of callFieldsCache.entries()) {
+    if (now - entry.storedAt > CACHE_TTL_MS) callFieldsCache.delete(callId);
   }
 }, 5 * 60_000).unref();

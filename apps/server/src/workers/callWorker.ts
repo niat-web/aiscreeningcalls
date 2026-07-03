@@ -6,7 +6,8 @@ import { env } from "../config/env.js";
 import { resolveTelephonyCredential } from "../services/credentials/CredentialResolver.js";
 import { prewarmWelcomeAudio } from "../websocket/MediaBridgeServer.js";
 import { waitForCallCompletion } from "./callCompletion.js";
-import { setCallContext, setAgentConfigCache } from "../services/telephony/callContextCache.js";
+import { setCallContext, setAgentConfigCache, setCallFieldsCache } from "../services/telephony/callContextCache.js";
+import { saveDialContext } from "../services/telephony/dialContextStore.js";
 import { checkQuota } from "../utils/quota.js";
 import { acquireOrgQuotaLock, tryAcquireOrgCallSlot, releaseOrgCallSlot, tryAcquireAnnouncementDialSlot } from "../utils/redisLock.js";
 
@@ -318,7 +319,13 @@ callQueue.process(CALL_WORKER_CONCURRENCY, async (job) => {
     // re-enqueues these calls.
     const callRow = await prisma.call.findUnique({
       where: { id: callId },
-      select: { batchId: true, campaignId: true, status: true, answeredAt: true, providerCallId: true }
+      // target*/metadataJson ride along in this SAME query (no extra round
+      // trip) so the dial-context caches can hand them to the media bridge —
+      // letting pickup skip its own Call fetch on the welcome critical path.
+      select: {
+        batchId: true, campaignId: true, status: true, answeredAt: true, providerCallId: true,
+        targetName: true, targetPhone: true, targetEmail: true, metadataJson: true
+      }
     });
     if (callRow?.batchId) {
       const batch = await prisma.batch.findUnique({
@@ -650,13 +657,29 @@ callQueue.process(CALL_WORKER_CONCURRENCY, async (job) => {
     // Re-set the cache with the final shouldRecord flag. MediaBridge reads
     // this when the WS opens to decide whether to spin up the audio recorder.
     if (agent && telephonyCred.authToken) {
-      setCallContext(callId, {
+      const finalCtx = {
         authToken: telephonyCred.authToken,
         engine: agent.conversationEngine,
         agentId: agent.id,
         organizationId: data.organizationId,
         shouldRecord
-      });
+      };
+      setCallContext(callId, finalCtx);
+
+      // Call-row fields for {variable} interpolation — already loaded above in
+      // the pause-check query, so caching them is free.
+      const callFields = {
+        targetName: callRow?.targetName ?? null,
+        targetPhone: callRow?.targetPhone ?? data.to ?? null,
+        targetEmail: callRow?.targetEmail ?? null,
+        metadataJson: callRow?.metadataJson ?? null
+      };
+      setCallFieldsCache(callId, callFields);
+
+      // Cross-machine twin: whichever Fly machine receives Plivo's webhook/WS
+      // restores this from Redis in ~1ms instead of falling back to Atlas.
+      // Fire-and-forget, fail-open — never delays the dial.
+      saveDialContext(callId, { ctx: finalCtx, agent, callFields });
     }
 
     const result = await telephonyProvider.makeOutboundCall({

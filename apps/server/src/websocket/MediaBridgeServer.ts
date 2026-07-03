@@ -19,7 +19,8 @@ import {
   type ResolvedCredential
 } from "../services/credentials/CredentialResolver.js";
 import { verifyMediaToken } from "../utils/mediaToken.js";
-import { getCallContext, getAgentConfigCache, clearAgentConfigCache } from "../services/telephony/callContextCache.js";
+import { getCallContext, getAgentConfigCache, clearAgentConfigCache, getCallFieldsCache } from "../services/telephony/callContextCache.js";
+import { loadDialContext } from "../services/telephony/dialContextStore.js";
 import { CallRecorder } from "../services/recording/CallRecorder.js";
 import { hangupCall } from "../utils/callControl.js";
 import { buildCallVariables, hasTemplateVariables, interpolateVariables } from "../utils/interpolate.js";
@@ -423,25 +424,41 @@ async function handleCallSession(
   callId: string,
   welcomePlayedExternally = false
 ): Promise<void> {
-  // Prefer the agent config stashed in memory at dial time — this avoids the
-  // full-agent DB join on the pickup→welcome critical path. On any miss (server
-  // restart between dial and pickup, cross-machine WS, TTL expiry) we fall back
-  // to loading the agent from the DB below, so behaviour is identical to before.
-  const cachedAgent = getAgentConfigCache(callId);
+  // Dial-time context, three tiers: this machine's memory (free) → Redis
+  // (~1ms — covers the cross-machine WS where the OTHER machine dialed) → DB
+  // (as slow as before; only on a genuine double miss e.g. Redis down after a
+  // restart). On a full memory+Redis hit the welcome dispatches with ZERO
+  // database round trips.
+  let rawAgent: unknown | null = getAgentConfigCache(callId);
+  let callFields = getCallFieldsCache(callId);
+  let dialCtx = getCallContext(callId);
 
-  // We still need the Call row (targetName/phone/email + metadataJson) for
-  // per-call {variable} personalization. When the agent came from cache we fetch
-  // the Call WITHOUT the expensive `include: { agent: true }` join; otherwise we
-  // include the agent so the DB remains the single source of truth on a miss.
-  const call = cachedAgent
-    ? await prisma.call.findUnique({ where: { id: callId } })
-    : await prisma.call.findUnique({ where: { id: callId }, include: { agent: true } });
+  if (!rawAgent || !callFields || !dialCtx) {
+    const stored = await loadDialContext(callId);
+    if (stored) {
+      rawAgent = rawAgent ?? stored.agent;
+      callFields = callFields ?? stored.callFields;
+      if (!dialCtx && stored.ctx) dialCtx = { ...stored.ctx, storedAt: Date.now() };
+      log(`[MediaBridge] Dial context restored from Redis for call ${callId} (cross-machine WS)`);
+    }
+  }
 
-  // Resolve the agent: cache first, then the joined DB row on a miss.
-  const rawAgent =
-    cachedAgent ?? (call as unknown as { agent?: unknown } | null)?.agent ?? null;
+  if (!rawAgent || !callFields) {
+    const call = rawAgent
+      ? await prisma.call.findUnique({ where: { id: callId } })
+      : await prisma.call.findUnique({ where: { id: callId }, include: { agent: true } });
+    if (call) {
+      rawAgent = rawAgent ?? (call as unknown as { agent?: unknown }).agent ?? null;
+      callFields = callFields ?? {
+        targetName: call.targetName,
+        targetPhone: call.targetPhone,
+        targetEmail: call.targetEmail,
+        metadataJson: call.metadataJson
+      };
+    }
+  }
 
-  if (!call || !rawAgent) {
+  if (!rawAgent || !callFields) {
     console.error(`[MediaBridge] Call ${callId} not found or has no agent. Closing.`);
     ws.close(1008, "Call not found");
     return;
@@ -459,7 +476,7 @@ async function handleCallSession(
   // variables behave byte-for-byte exactly as before. `welcomeWasTemplated` is
   // captured from the RAW welcome (before interpolation) so the per-call welcome
   // can skip the shared per-agent audio cache (a personalized welcome is unique).
-  const callVariables = buildCallVariables(call);
+  const callVariables = buildCallVariables(callFields);
   const welcomeWasTemplated = hasTemplateVariables(agent.welcomeMessage);
   if (welcomeWasTemplated || hasTemplateVariables(agent.systemPrompt)) {
     const w = interpolateVariables(agent.welcomeMessage ?? "", callVariables);
@@ -495,7 +512,10 @@ async function handleCallSession(
   // accumulate both legs here and upload a stereo WAV when the call ends.
   // Recorder is null when recording is disabled — every push is a no-op
   // then, so the recording path adds zero overhead to non-recorded calls.
-  const ctx = getCallContext(callId);
+  // `dialCtx` (memory or Redis-restored above) — previously this was a bare
+  // memory read, so a cross-machine WS silently lost shouldRecord and the
+  // call was never recorded. The Redis tier fixes that.
+  const ctx = dialCtx;
   const recorder: CallRecorder | null = ctx?.shouldRecord
     ? new CallRecorder(callId, agent.organizationId)
     : null;

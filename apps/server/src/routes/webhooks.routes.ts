@@ -11,6 +11,7 @@ import { resolveTelephonyCredential } from "../services/credentials/CredentialRe
 import { signMediaToken, verifyMediaToken } from "../utils/mediaToken.js";
 import { publishNotification } from "../websocket/NotificationHub.js";
 import { getCallContext } from "../services/telephony/callContextCache.js";
+import { loadDialContext } from "../services/telephony/dialContextStore.js";
 import { getWelcomeWavForAgent } from "../websocket/MediaBridgeServer.js";
 import { getOrgUsage } from "../utils/quota.js";
 import { computeOrgBalance, currentIstMonthKey } from "../utils/billing.js";
@@ -118,9 +119,14 @@ webhookRoutes.get(
     const callId = String(req.params.callId);
 
     // Resolve the auth-token to verify Plivo's signature against. Hit the
-    // in-memory cache first; only fall back to the DB if the cache is empty
-    // (server restart between dial and answer, etc.).
-    const ctx = getCallContext(callId);
+    // in-memory cache first; on a miss (cross-machine webhook — the OTHER
+    // machine dialed) restore the dial context from Redis (~1ms) before ever
+    // falling back to the DB slow path.
+    let ctx = getCallContext(callId);
+    if (!ctx?.authToken) {
+      const stored = await loadDialContext(callId);
+      if (stored?.ctx) ctx = { ...stored.ctx, storedAt: Date.now() };
+    }
     let engine: string | null = ctx?.engine ?? null;
     let agentIdForAnnouncement: string | null = ctx?.agentId ?? null;
 
