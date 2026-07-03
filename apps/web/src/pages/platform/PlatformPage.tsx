@@ -4,6 +4,7 @@ import { NavLink, Navigate, useNavigate } from "react-router-dom";
 import { BarChart3, Building2, ChevronRight, Inbox, PauseCircle, PhoneCall, PlayCircle, Pencil, Plus, ShieldCheck, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { BrandLoader } from "@/components/ui/BrandLoader";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
@@ -285,7 +286,7 @@ export default function PlatformPage() {
                 </div>
               </div>
 
-              {isLoading ? <Card className="form-card">Loading organizations...</Card> : null}
+              {isLoading ? <BrandLoader variant="inline" label="Loading organizations" /> : null}
               {!isLoading && orgs.length === 0 ? (
                 <EmptyState title="No organizations" description="Organizations will appear here as workspaces are created." />
               ) : null}

@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
 import { toast } from "@/components/ui/Toast";
 import { Card } from "@/components/ui/Card";
+import { BrandLoader } from "@/components/ui/BrandLoader";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -187,7 +188,7 @@ export default function PlatformCallsPage() {
         </div>
       </Card>
 
-      {isLoading ? <Card className="form-card">Loading calls…</Card> : null}
+      {isLoading ? <BrandLoader variant="inline" label="Loading calls" /> : null}
 
       {!isLoading && rows.length === 0 ? (
         <EmptyState

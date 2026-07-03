@@ -119,10 +119,10 @@ export function AgentActionsRail({
     setAddOpen(false);
   }
 
-  // Recent ratings (5 most recent) for this agent. Hook is enabled only once
+  // Recent ratings (4 most recent) for this agent. Hook is enabled only once
   // we know the agent id so we don't fire a no-op request.
   const { data: ratingsData, isLoading: ratingsLoading } = useRatings(
-    agent?.id ? { agentId: agent.id, page: 1, limit: 5 } : {}
+    agent?.id ? { agentId: agent.id, page: 1, limit: 4 } : {}
   );
   const recentRatings = agent?.id ? (ratingsData?.rows ?? []) : [];
 
@@ -307,7 +307,7 @@ export function AgentActionsRail({
         </div>
       </div>
 
-      {/* Recent ratings for this agent — top 5 most recent. "View all" jumps to
+      {/* Recent ratings for this agent — top 4 most recent. "View all" jumps to
           the ratings page with this agent's filter pre-applied via ?agentId=. */}
       {agent?.id ? (
         <div className="ab-rail__section ab-rail__ratings">

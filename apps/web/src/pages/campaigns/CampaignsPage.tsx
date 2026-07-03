@@ -17,6 +17,7 @@ import { RowActionMenu } from "@/components/ui/RowActionMenu";
 import { formatAbsoluteDateTime } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { BrandLoader } from "@/components/ui/BrandLoader";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ListSearch } from "@/components/ui/ListSearch";
@@ -261,7 +262,7 @@ export default function CampaignsPage() {
         </Select>
       </div>
 
-      {isLoading ? <Card className="form-card">Loading campaigns...</Card> : null}
+      {isLoading ? <BrandLoader variant="inline" label="Loading campaigns" /> : null}
       {!isLoading && visibleCampaigns.length === 0 ? (
         <EmptyState
           title={searchQuery || statusFilter || campaignFilter ? "No campaigns match" : "No campaigns yet"}

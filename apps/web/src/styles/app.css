@@ -1567,6 +1567,62 @@ body {
   .global-loader__bar { animation-duration: 2.2s; }
 }
 
+/* ─── Branded page loader: Veytrix logo + loading bar below it ───────────── */
+.brand-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  display: grid;
+  place-items: center;
+  background: var(--surface, #f5f7fb);
+}
+/* Inline variant: fills its parent and centers within it (page content area /
+   report body) instead of covering the whole viewport. */
+.brand-loader--inline {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  min-height: 320px;
+  width: 100%;
+  background: transparent;
+}
+.brand-loader__inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* Small gap — bar sits just below the logo, not floating far away. */
+  gap: 12px;
+}
+.brand-loader__logo {
+  height: 56px;
+}
+/* The loading bar: a fixed-width track with a fill that sweeps left→right,
+   one pass per second (a clean, steady "per-second" animation). */
+.brand-loader__track {
+  position: relative;
+  width: 180px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(49, 104, 244, 0.14);
+  overflow: hidden;
+}
+.brand-loader__fill {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #3f92ea 0%, #1bb3a3 50%, #f15f5b 100%);
+  animation: brand-loader-sweep 1s ease-in-out infinite;
+}
+@keyframes brand-loader-sweep {
+  0%   { left: -40%; width: 40%; }
+  50%  { left: 30%;  width: 50%; }
+  100% { left: 100%; width: 40%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-loader__fill { animation-duration: 2s; }
+}
+
 /* ─── Confirm dialog ───────────────────────────────────────────────────── */
 
 @keyframes confirm-dialog-fade {

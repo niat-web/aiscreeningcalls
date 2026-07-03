@@ -17,6 +17,7 @@ import { RowActionMenu } from "@/components/ui/RowActionMenu";
 import { formatAbsoluteDateTime } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { BrandLoader } from "@/components/ui/BrandLoader";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ListSearch } from "@/components/ui/ListSearch";
@@ -230,7 +231,7 @@ export default function BatchesPage() {
         </Select>
       </div>
 
-      {isLoading ? <Card className="form-card">Loading batches...</Card> : null}
+      {isLoading ? <BrandLoader variant="inline" label="Loading batches" /> : null}
       {!isLoading && visibleBatches.length === 0 ? (
         <EmptyState
           title={searchQuery || statusFilter || batchFilter ? "No batches match" : "No batches yet"}

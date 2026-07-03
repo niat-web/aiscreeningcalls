@@ -1,10 +1,8 @@
+import { BrandLoader } from "./BrandLoader";
+
 // Suspense fallback shown while a lazily-loaded route chunk downloads.
-// Reuses the same top loading-bar visual as GlobalLoadingBar so route-level
-// code-splitting feels consistent with data loading.
+// Shows the branded Veytrix loader (logo + animated bar) centered on screen so
+// every page's loading state is on-brand and consistent.
 export function RouteFallback() {
-  return (
-    <div className="global-loader" role="status" aria-label="Loading page">
-      <div className="global-loader__bar" />
-    </div>
-  );
+  return <BrandLoader label="Loading page" />;
 }

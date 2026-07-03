@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom";
 import { Search, Bot, MessageSquare, FileText } from "lucide-react";
 import { api } from "@/lib/api";
 import { BarsLogo } from "@/components/brand/BarsLogo";
+import { BrandLoader } from "@/components/ui/BrandLoader";
 
 interface AgentReportCall {
   id: string;
@@ -96,7 +97,7 @@ export default function AgentReportPage() {
     <div style={pageStyle}>
       <div style={containerStyle}>
         {status === "loading" ? (
-          <div style={cardStyle}><p style={{ color: "#64748b", margin: 0 }}>Loading agent report…</p></div>
+          <BrandLoader variant="inline" label="Loading agent report" />
         ) : status === "notfound" ? (
           <div style={cardStyle}>
             <h1 style={{ fontSize: 20, margin: "0 0 6px" }}>Report not found</h1>

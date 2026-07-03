@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { BarsLogo } from "@/components/brand/BarsLogo";
+import { BrandLoader } from "@/components/ui/BrandLoader";
 
 interface ReportCell {
   value?: string;
@@ -270,7 +271,7 @@ export default function CandidateReportPage() {
     <div style={pageStyle}>
       <div style={containerStyle}>
         {status === "loading" ? (
-          <div style={cardStyle}><p style={{ color: "#64748b", margin: 0 }}>Loading report…</p></div>
+          <BrandLoader variant="inline" label="Loading report" />
         ) : status === "notfound" ? (
           <div style={cardStyle}>
             <h1 style={{ fontSize: 20, margin: "0 0 6px" }}>Report not found</h1>
