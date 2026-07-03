@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
   Bot, IndianRupee, Rocket, Webhook,
@@ -17,6 +17,50 @@ function Code({ children }: { children: string }) {
     <pre className="docs2__code">
       <code>{children}</code>
     </pre>
+  );
+}
+
+// Language-tabbed code block: shows the same request in several languages so a
+// reader can grab the snippet for their stack (Python, Node, PHP, Go, curl).
+// Purely presentational; each tab holds a ready-to-run string.
+function CodeTabs({ tabs }: { tabs: Array<{ label: string; code: string }> }) {
+  const [active, setActive] = useState(0);
+  const [copied, setCopied] = useState(false);
+  const current = tabs[active] ?? tabs[0];
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(current.code);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      /* clipboard blocked — no-op */
+    }
+  }
+
+  return (
+    <div className="docs2__codetabs">
+      <div className="docs2__codetabs-bar" role="tablist" aria-label="Code language">
+        <div className="docs2__codetabs-tabs">
+          {tabs.map((t, i) => (
+            <button
+              key={t.label}
+              type="button"
+              role="tab"
+              aria-selected={i === active}
+              className={`docs2__codetabs-tab${i === active ? " docs2__codetabs-tab--active" : ""}`}
+              onClick={() => setActive(i)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="docs2__codetabs-copy" onClick={copy}>
+          {copied ? "Copied" : "Copy"}
+        </button>
+      </div>
+      <pre className="docs2__code docs2__codetabs-body"><code>{current.code}</code></pre>
+    </div>
   );
 }
 function Title({ eyebrow, children }: { eyebrow: string; children: ReactNode }) {
@@ -1516,6 +1560,142 @@ curl -X POST https://nxtwave-screening.fly.dev/api/batches \\
   -H "Authorization: Bearer acai_…" \\
   -H "Content-Type: application/json" \\
   -d '{ "agentId": "…", "fromNumber": "+91…", "contacts": [{"name":"Asha","phone":"+9198…"}] }'`}</Code>
+
+      <h2 id="code-examples">Use it in your code</h2>
+      <p>
+        <strong>Yes — you can call the API from any language.</strong> An API key is just an HTTP
+        <code>Authorization: Bearer</code> header, so anything that can make an HTTPS request works:
+        Python, Node.js, PHP, Go, Java, Ruby, or plain <code>curl</code>. Pick your stack below — each
+        example reads recent calls and triggers an instant alert dial. Replace{" "}
+        <code>acai_YOUR_KEY</code> and <code>YOUR_AGENT_ID</code> with your real values.
+      </p>
+
+      <h3>Read data (GET) &amp; trigger a call (POST)</h3>
+      <CodeTabs
+        tabs={[
+          {
+            label: "Python",
+            code: `# pip install requests
+import requests
+
+BASE = "https://nxtwave-screening.fly.dev"
+HEADERS = {"Authorization": "Bearer acai_YOUR_KEY"}
+
+# 1) Read recent calls
+resp = requests.get(f"{BASE}/api/calls", headers=HEADERS, timeout=20)
+resp.raise_for_status()
+print(resp.json())
+
+# 2) Instantly dial one or more numbers
+payload = {
+    "agentId": "YOUR_AGENT_ID",
+    "fromNumber": "+91XXXXXXXXXX",
+    "phones": [{"name": "Asha", "phone": "+919876543210"}],
+}
+r = requests.post(f"{BASE}/api/alert", json=payload, headers=HEADERS, timeout=20)
+print(r.status_code, r.json())`
+          },
+          {
+            label: "Node.js",
+            code: `// Node 18+ has fetch built in (no install needed)
+const BASE = "https://nxtwave-screening.fly.dev";
+const HEADERS = {
+  Authorization: "Bearer acai_YOUR_KEY",
+  "Content-Type": "application/json",
+};
+
+// 1) Read recent calls
+const calls = await fetch(\`\${BASE}/api/calls\`, { headers: HEADERS });
+console.log(await calls.json());
+
+// 2) Instantly dial one or more numbers
+const res = await fetch(\`\${BASE}/api/alert\`, {
+  method: "POST",
+  headers: HEADERS,
+  body: JSON.stringify({
+    agentId: "YOUR_AGENT_ID",
+    fromNumber: "+91XXXXXXXXXX",
+    phones: [{ name: "Asha", phone: "+919876543210" }],
+  }),
+});
+console.log(res.status, await res.json());`
+          },
+          {
+            label: "PHP",
+            code: `<?php
+$base = "https://nxtwave-screening.fly.dev";
+$headers = [
+  "Authorization: Bearer acai_YOUR_KEY",
+  "Content-Type: application/json",
+];
+
+// Trigger an instant dial
+$ch = curl_init("$base/api/alert");
+curl_setopt_array($ch, [
+  CURLOPT_RETURNTRANSFER => true,
+  CURLOPT_POST => true,
+  CURLOPT_HTTPHEADER => $headers,
+  CURLOPT_POSTFIELDS => json_encode([
+    "agentId" => "YOUR_AGENT_ID",
+    "fromNumber" => "+91XXXXXXXXXX",
+    "phones" => [["name" => "Asha", "phone" => "+919876543210"]],
+  ]),
+]);
+$response = curl_exec($ch);
+echo $response;`
+          },
+          {
+            label: "Go",
+            code: `package main
+
+import (
+    "bytes"
+    "fmt"
+    "io"
+    "net/http"
+)
+
+func main() {
+    base := "https://nxtwave-screening.fly.dev"
+    body := []byte(\`{
+      "agentId": "YOUR_AGENT_ID",
+      "fromNumber": "+91XXXXXXXXXX",
+      "phones": [{"name": "Asha", "phone": "+919876543210"}]
+    }\`)
+
+    req, _ := http.NewRequest("POST", base+"/api/alert", bytes.NewBuffer(body))
+    req.Header.Set("Authorization", "Bearer acai_YOUR_KEY")
+    req.Header.Set("Content-Type", "application/json")
+
+    res, _ := http.DefaultClient.Do(req)
+    defer res.Body.Close()
+    out, _ := io.ReadAll(res.Body)
+    fmt.Println(res.StatusCode, string(out))
+}`
+          },
+          {
+            label: "curl",
+            code: `# Read recent calls
+curl https://nxtwave-screening.fly.dev/api/calls \\
+  -H "Authorization: Bearer acai_YOUR_KEY"
+
+# Instantly dial one or more numbers
+curl -X POST https://nxtwave-screening.fly.dev/api/alert \\
+  -H "Authorization: Bearer acai_YOUR_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "agentId": "YOUR_AGENT_ID",
+    "fromNumber": "+91XXXXXXXXXX",
+    "phones": [{ "name": "Asha", "phone": "+919876543210" }]
+  }'`
+          }
+        ]}
+      />
+      <Note type="warn">
+        Keep the key on your <strong>server / backend</strong> only — never put it in browser
+        JavaScript, a mobile app, or a public repo, since anyone who sees it can act as your workspace.
+        Store it in an environment variable (e.g. <code>VEYTRIX_API_KEY</code>), not hard-coded.
+      </Note>
 
       <h3>What a key can access (scope)</h3>
       <p>
