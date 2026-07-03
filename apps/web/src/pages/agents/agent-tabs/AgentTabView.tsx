@@ -1,20 +1,39 @@
-import { Button } from "@/components/ui/Button";
+import { FileText, MessageSquare } from "lucide-react";
 import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { SectionCard } from "@/components/agent-builder/SectionCard";
 import type { AgentRecord } from "@/types";
 
+// Public docs page with ready-to-use welcome-message + agent-prompt formats.
+// Both "See … formats" buttons open it in a new tab, deep-linking to the
+// relevant section on the same Agent Prompts page.
+const AGENT_PROMPTS_DOC_URL = "https://veytrix.dpdns.org/documentation/agent-prompts";
+
 interface AgentTabViewProps {
   agent: AgentRecord;
   onAgentChange: (changes: Partial<AgentRecord>) => void;
-  onAiEdit: () => void;
   // Reports which personalization field the cursor is in, so the right-rail
   // "Variables" palette inserts {tokens} into the field you were last editing.
   onFieldFocus?: (field: "welcome" | "prompt") => void;
 }
 
-export default function AgentTabView({ agent, onAgentChange, onAiEdit, onFieldFocus }: AgentTabViewProps) {
+// Small text + icon link that opens the Agent Prompts docs page in a new tab.
+function DocFormatsLink({ href, icon, label }: { href: string; icon: React.ReactNode; label: string }) {
+  return (
+    <a
+      className="section-card__doc-link"
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {icon}
+      <span>{label}</span>
+    </a>
+  );
+}
+
+export default function AgentTabView({ agent, onAgentChange, onFieldFocus }: AgentTabViewProps) {
   const isAnnouncement = agent.conversationEngine === "announcement";
 
   return (
@@ -47,7 +66,17 @@ export default function AgentTabView({ agent, onAgentChange, onAiEdit, onFieldFo
         ) : null}
       </SectionCard>
 
-      <SectionCard title="Agent Welcome Message" description="You can define variables using {variable_name} — add them from the Variables panel on the right.">
+      <SectionCard
+        title="Agent Welcome Message"
+        description="You can define variables using {variable_name} — add them from the Variables panel on the right."
+        action={
+          <DocFormatsLink
+            href={`${AGENT_PROMPTS_DOC_URL}#welcome-formats`}
+            icon={<MessageSquare size={15} />}
+            label="See welcome message formats"
+          />
+        }
+      >
         <Textarea
           id="agent-welcome-message"
           value={agent.welcomeMessage}
@@ -57,7 +86,16 @@ export default function AgentTabView({ agent, onAgentChange, onAiEdit, onFieldFo
         />
       </SectionCard>
 
-      <SectionCard title="Agent Prompt" action={<Button onClick={onAiEdit}>AI Edit</Button>}>
+      <SectionCard
+        title="Agent Prompt"
+        action={
+          <DocFormatsLink
+            href={`${AGENT_PROMPTS_DOC_URL}#templates`}
+            icon={<FileText size={15} />}
+            label="See agent prompt formats"
+          />
+        }
+      >
         <Textarea
           id="agent-prompt-field"
           value={agent.prompt}

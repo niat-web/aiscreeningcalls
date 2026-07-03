@@ -14,7 +14,6 @@ import { useAgent, useAgentTestCall, useActivateAgent, useCreateAgent, useDelete
 import { useAgentEditorStore } from "@/stores/agentEditorStore";
 import type { AgentRecord } from "@/types";
 import AgentTabView from "./agent-tabs/AgentTabView";
-import { AiPromptModal } from "@/components/agent-builder/AiPromptModal";
 import LLMTabView from "./agent-tabs/LLMTabView";
 import AudioTabView from "./agent-tabs/AudioTabView";
 import EngineTabView from "./agent-tabs/EngineTabView";
@@ -128,7 +127,6 @@ export default function AgentBuilderPage({ tab }: AgentBuilderPageProps) {
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isActivateOpen, setIsActivateOpen] = useState(false);
-  const [aiEditOpen, setAiEditOpen] = useState(false);
   const { drafts, hydrateDraft, replaceDraft, updateDraft, clearDraft } = useAgentEditorStore();
 
   useEffect(() => {
@@ -280,13 +278,6 @@ export default function AgentBuilderPage({ tab }: AgentBuilderPageProps) {
     toast("Agent link copied");
   }
 
-  function handlePromptAssist() {
-    if (!agent) {
-      return;
-    }
-    setAiEditOpen(true);
-  }
-
   function handleSetInbound() {
     if (!agent?.id) {
       return;
@@ -361,7 +352,7 @@ export default function AgentBuilderPage({ tab }: AgentBuilderPageProps) {
   }
 
   const tabContent = {
-    agent: <AgentTabView agent={agent} onAgentChange={handleAgentChange} onAiEdit={handlePromptAssist} onFieldFocus={setLastFocusedField} />,
+    agent: <AgentTabView agent={agent} onAgentChange={handleAgentChange} onFieldFocus={setLastFocusedField} />,
     llm: <LLMTabView agent={agent} onAgentChange={handleAgentChange} />,
     audio: <AudioTabView agent={agent} onAgentChange={handleAgentChange} />,
     engine: <EngineTabView agent={agent} onAgentChange={handleAgentChange} />,
@@ -463,12 +454,6 @@ export default function AgentBuilderPage({ tab }: AgentBuilderPageProps) {
         isLoading={deleteAgent.isPending}
         onConfirm={handleConfirmDelete}
         onCancel={() => setIsDeleteOpen(false)}
-      />
-      <AiPromptModal
-        open={aiEditOpen}
-        currentPrompt={agent?.prompt ?? ""}
-        onClose={() => setAiEditOpen(false)}
-        onApply={(prompt) => handleAgentChange({ prompt })}
       />
     </div>
   );
