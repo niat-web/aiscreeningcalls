@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, Navigate } from "react-router-dom";
-import { ArrowLeft, ShieldCheck, Search, Download, FileText } from "lucide-react";
+import { ArrowLeft, ShieldCheck, Search, Download, ExternalLink } from "lucide-react";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
 import { toast } from "@/components/ui/Toast";
@@ -42,16 +42,6 @@ const SOURCE_TONE: Record<string, "info" | "success" | "neutral"> = {
   test: "neutral"
 };
 
-// A CSV report generated this session, with a live object-URL download link.
-interface GeneratedReport {
-  id: string;
-  filename: string;
-  blobUrl: string;
-  rowCount: number;
-  label: string;
-  at: string;
-}
-
 // 95 → "1m 35s", 12 → "0m 12s"; null/0 (never connected) → "--".
 function formatDuration(seconds: number | null): string {
   if (!seconds || seconds <= 0) return "--";
@@ -89,87 +79,34 @@ export default function PlatformCallsPage() {
   }
 
   const [exporting, setExporting] = useState(false);
-  const [reporting, setReporting] = useState(false);
-  // Session-only list of generated reports, each with a live download link.
-  // Cleared on refresh (no server storage) — a running tally of what you've
-  // pulled this visit, so you don't lose a filtered export before saving it.
-  const [reports, setReports] = useState<GeneratedReport[]>([]);
 
-  // Fetch the CSV for the CURRENT filters and return a { blobUrl, filename,
-  // rowCount, label } descriptor. Shared by Export (immediate download) and
-  // Report (adds a download row to the table).
-  async function fetchCsvReport(): Promise<GeneratedReport | null> {
-    const res = await api.get("/platform/calls/export", {
-      params: {
-        ...(search ? { search } : {}),
-        ...(status ? { status } : {}),
-        ...(orgIds.length > 0 ? { orgIds: orgIds.join(",") } : {}),
-        ...(agentIds.length > 0 ? { agentIds: agentIds.join(",") } : {})
-      },
-      responseType: "blob"
-    });
-    const blob = res.data as Blob;
-    const text = await blob.text();
-    // Row count = lines minus the header (empty file → 0).
-    const rowCount = Math.max(0, text.trim() ? text.trim().split(/\r?\n/).length - 1 : 0);
-    // A short human label describing which filters were active.
-    const parts: string[] = [];
-    if (orgIds.length) parts.push(`${orgIds.length} org${orgIds.length > 1 ? "s" : ""}`);
-    else parts.push("all orgs");
-    if (agentIds.length) parts.push(`${agentIds.length} agent${agentIds.length > 1 ? "s" : ""}`);
-    if (status) parts.push(status);
-    if (search) parts.push(`"${search}"`);
-    const stamp = new Date();
-    return {
-      id: `${stamp.getTime()}`,
-      filename: `all-calls-${stamp.toISOString().slice(0, 19).replace(/[:T]/g, "-")}.csv`,
-      blobUrl: URL.createObjectURL(blob),
-      rowCount,
-      label: parts.join(" · "),
-      at: stamp.toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
-    };
-  }
-
-  function triggerDownload(r: GeneratedReport) {
-    const a = document.createElement("a");
-    a.href = r.blobUrl;
-    a.download = r.filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-  }
-
-  // Export = fetch + immediate download (no table row).
+  // Download EVERY row matching the CURRENT filters (search / agents / status /
+  // organizations) as CSV — not just the visible page.
   async function handleExport() {
     setExporting(true);
     try {
-      const r = await fetchCsvReport();
-      if (r) {
-        triggerDownload(r);
-        // Free the object URL — export doesn't keep a link around.
-        setTimeout(() => URL.revokeObjectURL(r.blobUrl), 10_000);
-        toast.success("CSV exported.");
-      }
+      const res = await api.get("/platform/calls/export", {
+        params: {
+          ...(search ? { search } : {}),
+          ...(status ? { status } : {}),
+          ...(orgIds.length > 0 ? { orgIds: orgIds.join(",") } : {}),
+          ...(agentIds.length > 0 ? { agentIds: agentIds.join(",") } : {})
+        },
+        responseType: "blob"
+      });
+      const url = URL.createObjectURL(res.data as Blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `all-calls-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      toast.success("CSV exported.");
     } catch {
       toast.error("Export failed. Please try again.");
     } finally {
       setExporting(false);
-    }
-  }
-
-  // Report = fetch + add a persistent (session) download row to the table.
-  async function handleReport() {
-    setReporting(true);
-    try {
-      const r = await fetchCsvReport();
-      if (r) {
-        setReports((prev) => [r, ...prev].slice(0, 20)); // keep newest 20
-        toast.success(`Report ready — ${r.rowCount.toLocaleString()} row(s).`);
-      }
-    } catch {
-      toast.error("Report failed. Please try again.");
-    } finally {
-      setReporting(false);
     }
   }
 
@@ -185,10 +122,6 @@ export default function PlatformCallsPage() {
           subtitle="Every call across all organizations — batches, campaigns and test calls"
         />
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <Button onClick={handleReport} disabled={reporting || isLoading}>
-            <FileText size={14} />
-            <span>{reporting ? "Generating…" : "Report"}</span>
-          </Button>
           <Button onClick={handleExport} disabled={exporting || isLoading}>
             <Download size={14} />
             <span>{exporting ? "Exporting…" : "Export CSV"}</span>
@@ -199,33 +132,6 @@ export default function PlatformCallsPage() {
           </span>
         </div>
       </div>
-
-      {reports.length > 0 ? (
-        <Card className="form-card">
-          <div className="plat-reports">
-            <div className="plat-reports__title">Generated reports</div>
-            {reports.map((r) => (
-              <div key={r.id} className="plat-reports__row">
-                <FileText size={15} className="plat-reports__icon" />
-                <div className="plat-reports__meta">
-                  <span className="plat-reports__name">{r.filename}</span>
-                  <span className="plat-reports__sub">
-                    {r.rowCount.toLocaleString()} rows · {r.label} · {r.at}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  className="plat-reports__download"
-                  onClick={() => triggerDownload(r)}
-                >
-                  <Download size={14} />
-                  <span>Download</span>
-                </button>
-              </div>
-            ))}
-          </div>
-        </Card>
-      ) : null}
 
       <Card className="form-card">
         <div className="ch-filters ch-filters--platform-calls">
@@ -302,6 +208,7 @@ export default function PlatformCallsPage() {
               <span>Source</span>
               <span>Duration</span>
               <span>Status</span>
+              <span>Report</span>
             </div>
             {rows.map((c) => (
               <div key={c.id} className="data-table__row">
@@ -316,6 +223,17 @@ export default function PlatformCallsPage() {
                 <span>{formatDuration(c.durationSeconds)}</span>
                 <span>
                   <StatusBadge tone={statusTone(c.status)}>{c.status}</StatusBadge>
+                </span>
+                <span>
+                  <a
+                    href={`/report/${c.id}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="plat-report-link"
+                  >
+                    <ExternalLink size={13} />
+                    <span>Report</span>
+                  </a>
                 </span>
               </div>
             ))}

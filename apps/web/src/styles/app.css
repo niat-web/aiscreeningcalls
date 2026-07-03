@@ -5893,83 +5893,34 @@ button.settings-nav__item {
 }
 
 /* All Calls (super-admin) — Org · Agent · Candidate · Mobile · Email · Source · Status */
-/* Generated-reports list (All Calls page) — session download history. */
-.plat-reports {
-  display: flex;
-  flex-direction: column;
-}
-.plat-reports__title {
-  font-size: 12px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-  color: var(--text-muted, #94a3b8);
-  margin-bottom: 10px;
-}
-.plat-reports__row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 0;
-  border-top: 1px solid var(--card-border, #eef0f3);
-}
-.plat-reports__row:first-of-type {
-  border-top: none;
-}
-.plat-reports__icon {
-  color: var(--blue, #3b82f6);
-  flex: none;
-}
-.plat-reports__meta {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  flex: 1;
-}
-.plat-reports__name {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--text-primary, #0f172a);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.plat-reports__sub {
-  font-size: 12px;
-  color: var(--text-muted, #94a3b8);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.plat-reports__download {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex: none;
-  padding: 6px 12px;
-  border: 1px solid var(--blue-soft, rgba(59, 130, 246, 0.35));
-  border-radius: 8px;
-  background: transparent;
-  color: var(--blue, #3b82f6);
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.plat-reports__download:hover {
-  background: var(--blue-soft, rgba(59, 130, 246, 0.1));
-}
-
 .data-table--platform-calls {
-  min-width: 1120px;
+  min-width: 1220px;
   padding: 0 18px;
 }
 .data-table--platform-calls .data-table__head,
 .data-table--platform-calls .data-table__row {
-  /* Org · Agent · Candidate · Mobile · Email · Source · Duration · Status */
-  grid-template-columns: 1.3fr 1fr 1fr 1fr 1.4fr 1fr 0.7fr 0.9fr;
+  /* Org · Agent · Candidate · Mobile · Email · Source · Duration · Status · Report */
+  grid-template-columns: 1.3fr 1fr 1fr 1fr 1.4fr 1fr 0.7fr 0.9fr 0.8fr;
   gap: 12px;
   align-items: center;
+}
+
+/* Per-row Report link (All Calls table) — opens the candidate report. */
+.plat-report-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--blue-soft, rgba(59, 130, 246, 0.35));
+  border-radius: 7px;
+  color: var(--blue, #3b82f6);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.plat-report-link:hover {
+  background: var(--blue-soft, rgba(59, 130, 246, 0.1));
 }
 .plat-cell-strong { font-weight: 600; color: var(--text-primary, #0f172a); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plat-cell-muted { color: var(--text-muted, #94a3b8); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
