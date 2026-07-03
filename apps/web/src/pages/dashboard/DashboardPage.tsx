@@ -115,7 +115,7 @@ function DashTopbar({ userName, userEmail, isAdmin }: { userName: string; userEm
           <ChevronsUpDown size={14} className="dashx-account__chevron" />
         </button>
         {profileOpen ? (
-          <div className="help-menu" role="menu">
+          <div className="help-menu help-menu--account" role="menu">
             <button
               type="button"
               onClick={() => {
@@ -123,14 +123,18 @@ function DashTopbar({ userName, userEmail, isAdmin }: { userName: string; userEm
                 navigate("/settings/workspace");
               }}
             >
-              <Settings size={15} /> Settings
+              <span className="help-menu__ico help-menu__ico--slate"><Settings size={14} /></span>
+              Settings
             </button>
             <a href="/documentation" target="_blank" rel="noreferrer" onClick={() => setProfileOpen(false)}>
-              <BookOpen size={15} /> Documentation
+              <span className="help-menu__ico help-menu__ico--blue"><BookOpen size={14} /></span>
+              Documentation
             </a>
             {/* Theme toggle lives in the profile menu, between Documentation and Log out. */}
             <button type="button" onClick={toggleTheme}>
-              {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
+              <span className="help-menu__ico help-menu__ico--amber">
+                {theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}
+              </span>
               {theme === "dark" ? "Light mode" : "Dark mode"}
             </button>
             <button
@@ -141,7 +145,8 @@ function DashTopbar({ userName, userEmail, isAdmin }: { userName: string; userEm
                 void handleLogout();
               }}
             >
-              <LogOut size={15} /> Log out
+              <span className="help-menu__ico help-menu__ico--red"><LogOut size={14} /></span>
+              Log out
             </button>
           </div>
         ) : null}

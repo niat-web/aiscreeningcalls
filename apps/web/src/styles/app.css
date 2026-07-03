@@ -1160,18 +1160,34 @@ body {
   z-index: 40;
 }
 
+.help-menu--account { min-width: 216px; }
+
+/* Colored icon badge per item, for at-a-glance identification. */
+.help-menu__ico {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: 7px;
+}
+.help-menu__ico--slate { background: var(--slate-soft); color: var(--text-secondary); }
+.help-menu__ico--blue { background: #eff6ff; color: #3b82f6; }
+.help-menu__ico--amber { background: #fffbeb; color: #f59e0b; }
+.help-menu__ico--red { background: #fef2f2; color: #ef4444; }
+
 .help-menu button,
 .help-menu a {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 10px;
+  padding: 6px 8px;
   border: none;
   background: transparent;
   border-radius: 8px;
   font-size: 13px;
   font-weight: 600;
-  color: var(--text-secondary);
+  color: var(--text-primary);
   cursor: pointer;
   text-align: left;
   width: 100%;
@@ -1184,13 +1200,18 @@ body {
   color: var(--text-primary);
 }
 
-/* Danger item (Log out) — red icon + text, even on hover. */
+/* Danger item (Log out) — red text, even on hover. The icon badge is styled
+   separately via .help-menu__ico--red. */
 .help-menu__danger,
 .help-menu__danger:hover {
   color: #ef4444;
+  font-weight: 700;
 }
 .help-menu__danger:hover {
   background: var(--red-soft, #fef2f2);
+}
+.help-menu__danger:hover .help-menu__ico--red {
+  background: #fee2e2;
 }
 
 .app-input,
@@ -4141,6 +4162,14 @@ button.settings-nav__item {
 }
 
 /* ── Add more funds page ──────────────────────────────────────────────────── */
+/* Center only the form section (header + card); the Back button stays top-left. */
+.fund-page__inner {
+  width: 100%;
+  max-width: 620px;
+  margin: 16px auto 0;
+}
+.fund-page__inner .form-card { max-width: none !important; }
+
 .fund-back {
   display: inline-flex;
   align-items: center;

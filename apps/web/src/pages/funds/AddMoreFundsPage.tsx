@@ -77,11 +77,12 @@ export default function AddMoreFundsPage() {
   }
 
   return (
-    <div className="page-stack">
+    <div className="page-stack fund-page">
       <button type="button" className="fund-back" onClick={() => navigate(-1)}>
         <ArrowLeft size={15} /> Back
       </button>
 
+      <div className="fund-page__inner">
       <PageHeader
         title="Add more funds"
         subtitle="Share a few details and our team will reach out within one business day."
@@ -165,6 +166,7 @@ export default function AddMoreFundsPage() {
           usually within one business day.
         </p>
       </Card>
+      </div>
     </div>
   );
 }
