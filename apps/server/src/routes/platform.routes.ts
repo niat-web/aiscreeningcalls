@@ -180,6 +180,7 @@ platformRoutes.get(
           targetPhone: true,
           targetEmail: true,
           status: true,
+          durationSeconds: true,
           startedAt: true
         }
       }),
@@ -228,6 +229,7 @@ platformRoutes.get(
         sourceType,
         sourceName,
         status: c.status,
+        durationSeconds: c.durationSeconds ?? null,
         startedAt: c.startedAt.toISOString()
       };
     });

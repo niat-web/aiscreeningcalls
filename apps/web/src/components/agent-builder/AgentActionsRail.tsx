@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from "react";
 import {
   Trash2, Phone, Save, MessageSquare, Clock, ChevronRight, Star,
-  Plus, X, Braces
+  Plus, X, Braces, FileBarChart, ExternalLink
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
@@ -217,6 +217,21 @@ export function AgentActionsRail({
             <span>{pillText}</span>
           </span>
         </div>
+
+        {/* Public agent report — opens in a new tab. Anyone with the link can
+            view this agent's config + live call table (no login). */}
+        <button
+          type="button"
+          className="ab-rail__report-btn"
+          disabled={!agent?.id}
+          onClick={() => {
+            if (agent?.id) window.open(`/agent-report/${agent.id}`, "_blank", "noopener");
+          }}
+        >
+          <FileBarChart size={14} />
+          <span>Reports</span>
+          <ExternalLink size={13} className="ab-rail__report-ext" />
+        </button>
       </div>
 
       {/* Variables Section — click a chip to insert {token} at the cursor in the

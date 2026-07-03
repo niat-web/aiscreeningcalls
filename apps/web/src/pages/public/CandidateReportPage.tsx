@@ -287,7 +287,7 @@ export default function CandidateReportPage() {
             <header style={topbarStyle}>
               <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                 <BarsLogo size="sm" hideLeftBars />
-                <span style={{ fontSize: 18, fontWeight: 800, color: "#0f172a" }}>Assessment Report</span>
+                <span style={{ fontSize: 18, fontWeight: 800, color: "#0f172a" }}>{report.agentName}</span>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>

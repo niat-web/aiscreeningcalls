@@ -250,6 +250,7 @@ export interface PlatformCallRow {
   sourceType: "campaign" | "batch" | "test";
   sourceName: string;
   status: string;
+  durationSeconds: number | null;
   startedAt: string;
 }
 

@@ -67,6 +67,7 @@ const CallHistoryPage = lazyWithReload(() => import("@/pages/calls/CallHistoryPa
 const RatingsPage = lazyWithReload(() => import("@/pages/ratings/RatingsPage"));
 const AnalyticsPage = lazyWithReload(() => import("@/pages/analytics/AnalyticsPage"));
 const CandidateReportPage = lazyWithReload(() => import("@/pages/public/CandidateReportPage"));
+const AgentReportPage = lazyWithReload(() => import("@/pages/public/AgentReportPage"));
 const PlatformPage = lazyWithReload(() => import("@/pages/platform/PlatformPage"));
 const OrgDetailPage = lazyWithReload(() => import("@/pages/platform/OrgDetailPage"));
 const PlatformConfigPage = lazyWithReload(() => import("@/pages/platform/PlatformConfigPage"));
@@ -113,6 +114,12 @@ export const router = createBrowserRouter([
   {
     path: "/report/:callId",
     element: <CandidateReportPage />
+  },
+  // Public per-agent report — NO authentication. Opened from the agent setup
+  // "Reports" button; reachable only with the agent's UUID.
+  {
+    path: "/agent-report/:agentId",
+    element: <AgentReportPage />
   },
   {
     element: <ProtectedRoutes />,
