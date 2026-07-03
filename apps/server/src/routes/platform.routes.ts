@@ -236,6 +236,108 @@ platformRoutes.get(
   })
 );
 
+// ─── All Calls CSV export (super-admin) ──────────────────────────────────────
+// Same filters as GET /calls (search / status / orgIds / agentIds) but returns
+// EVERY matching row (capped) as a downloadable CSV instead of one page.
+const CALLS_EXPORT_CAP = 20_000;
+
+function csvCell(v: unknown): string {
+  const s = v === null || v === undefined ? "" : String(v);
+  // Quote when the value contains a delimiter/quote/newline; double inner quotes.
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+platformRoutes.get(
+  "/calls/export",
+  asyncHandler(async (req, res) => {
+    const search = String(req.query.search ?? "").trim();
+    const status = String(req.query.status ?? "").trim();
+    const filterOrgIds = String(req.query.orgIds ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const filterAgentIds = String(req.query.agentIds ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const where: Record<string, unknown> = {};
+    if (status) where.status = status;
+    if (filterOrgIds.length > 0) where.organizationId = { in: filterOrgIds };
+    if (filterAgentIds.length > 0) where.agentId = { in: filterAgentIds };
+    if (search) {
+      where.OR = [
+        { targetName: { contains: search, mode: "insensitive" } },
+        { targetPhone: { contains: search, mode: "insensitive" } },
+        { targetEmail: { contains: search, mode: "insensitive" } }
+      ];
+    }
+
+    const calls = await prisma.call.findMany({
+      where,
+      orderBy: { startedAt: "desc" },
+      take: CALLS_EXPORT_CAP,
+      select: {
+        organizationId: true,
+        agentId: true,
+        campaignId: true,
+        batchId: true,
+        targetName: true,
+        targetPhone: true,
+        targetEmail: true,
+        status: true,
+        durationSeconds: true,
+        startedAt: true
+      }
+    });
+
+    // Bulk name resolution — same approach as the list route (no N+1).
+    const orgIds = [...new Set(calls.map((c) => c.organizationId))];
+    const agentIds = [...new Set(calls.map((c) => c.agentId).filter(Boolean) as string[])];
+    const campaignIds = [...new Set(calls.map((c) => c.campaignId).filter(Boolean) as string[])];
+    const batchIds = [...new Set(calls.map((c) => c.batchId).filter(Boolean) as string[])];
+    const [orgs, agents, campaigns, batches] = await Promise.all([
+      prisma.organization.findMany({ where: { id: { in: orgIds } }, select: { id: true, name: true } }),
+      prisma.agent.findMany({ where: { id: { in: agentIds } }, select: { id: true, name: true } }),
+      prisma.campaign.findMany({ where: { id: { in: campaignIds } }, select: { id: true, name: true } }),
+      prisma.batch.findMany({ where: { id: { in: batchIds } }, select: { id: true, name: true } })
+    ]);
+    const orgName = new Map(orgs.map((o) => [o.id, o.name]));
+    const agentName = new Map(agents.map((a) => [a.id, a.name]));
+    const campaignName = new Map(campaigns.map((c) => [c.id, c.name]));
+    const batchName = new Map(batches.map((b) => [b.id, b.name]));
+
+    const header = "Organization,Agent,Candidate,Mobile,Email,Source Type,Source Name,Status,Duration (s),Started At";
+    const lines = calls.map((c) => {
+      let sourceType = "test";
+      let sourceName = "Test call";
+      if (c.campaignId) {
+        sourceType = "campaign";
+        sourceName = campaignName.get(c.campaignId) ?? "Campaign";
+      } else if (c.batchId) {
+        sourceType = "batch";
+        sourceName = batchName.get(c.batchId) ?? "Batch";
+      }
+      return [
+        csvCell(orgName.get(c.organizationId) ?? ""),
+        csvCell(c.agentId ? agentName.get(c.agentId) ?? "" : ""),
+        csvCell(c.targetName ?? ""),
+        csvCell(c.targetPhone ?? ""),
+        csvCell(c.targetEmail ?? ""),
+        csvCell(sourceType),
+        csvCell(sourceName),
+        csvCell(c.status),
+        csvCell(c.durationSeconds ?? ""),
+        csvCell(c.startedAt.toISOString())
+      ].join(",");
+    });
+
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="all-calls-${new Date().toISOString().slice(0, 10)}.csv"`);
+    res.send([header, ...lines].join("\r\n"));
+  })
+);
+
 // ─── All agents (lite) — powers the All Calls agent filter dropdown ──────────
 // Every agent across every organization: just id, name and the org name (shown
 // as the option hint so same-named agents in different orgs are tellable apart).

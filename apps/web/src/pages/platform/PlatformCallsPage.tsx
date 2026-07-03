@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { Link, Navigate } from "react-router-dom";
-import { ArrowLeft, ShieldCheck, Search } from "lucide-react";
+import { ArrowLeft, ShieldCheck, Search, Download } from "lucide-react";
+import { api } from "@/lib/api";
+import { Button } from "@/components/ui/Button";
+import { toast } from "@/components/ui/Toast";
 import { Card } from "@/components/ui/Card";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -67,6 +70,39 @@ export default function PlatformCallsPage() {
     setSearch(searchInput.trim());
   }
 
+  const [exporting, setExporting] = useState(false);
+
+  // Download EVERY row matching the CURRENT filters (search / agents / status /
+  // organizations) as CSV — not just the visible page. With no filters set,
+  // this is the full cross-org export.
+  async function handleExport() {
+    setExporting(true);
+    try {
+      const res = await api.get("/platform/calls/export", {
+        params: {
+          ...(search ? { search } : {}),
+          ...(status ? { status } : {}),
+          ...(orgIds.length > 0 ? { orgIds: orgIds.join(",") } : {}),
+          ...(agentIds.length > 0 ? { agentIds: agentIds.join(",") } : {})
+        },
+        responseType: "blob"
+      });
+      const url = URL.createObjectURL(res.data as Blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `all-calls-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success("CSV exported.");
+    } catch {
+      toast.error("Export failed. Please try again.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
     <div className="page-stack page-compact">
       <Link to="/platform" className="back-link">
@@ -78,10 +114,16 @@ export default function PlatformCallsPage() {
           title="All Calls"
           subtitle="Every call across all organizations — batches, campaigns and test calls"
         />
-        <span className="plat-superadmin-tag">
-          <ShieldCheck size={13} />
-          <span>Super-admin</span>
-        </span>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <Button onClick={handleExport} disabled={exporting || isLoading}>
+            <Download size={14} />
+            <span>{exporting ? "Exporting…" : "Export CSV"}</span>
+          </Button>
+          <span className="plat-superadmin-tag">
+            <ShieldCheck size={13} />
+            <span>Super-admin</span>
+          </span>
+        </div>
       </div>
 
       <Card className="form-card">
