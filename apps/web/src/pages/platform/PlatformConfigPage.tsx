@@ -68,6 +68,37 @@ const CONFIG_ITEMS: ConfigItem[] = [
 
 const INTERVAL_MIN = 1;
 const INTERVAL_MAX = 60;
+
+// ── Maintenance end-time helpers ──────────────────────────────────────────
+// datetime-local inputs use the browser's local time in "YYYY-MM-DDTHH:mm".
+// Convert an ISO string (UTC) to that local format and back.
+function isoToLocalInput(iso: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+function localInputToIso(local: string): string | null {
+  if (!local) return null;
+  const d = new Date(local); // interpreted as local time
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toISOString();
+}
+// Human label like "01/11/2026, 9:15 AM" shown in the banner + card note.
+function formatMaintenanceUntil(iso: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true
+  });
+}
 const INACTIVITY_MIN = 1;
 const INACTIVITY_MAX = 365;
 
@@ -102,6 +133,14 @@ export default function PlatformConfigPage() {
   useEffect(() => {
     if (config?.agentInactivityDays != null) setInactivityInput(String(config.agentInactivityDays));
   }, [config?.agentInactivityDays]);
+
+  // Maintenance end time — a local <input type="datetime-local"> value
+  // ("YYYY-MM-DDTHH:mm"). Empty string = no end time. Kept local so typing
+  // doesn't fire a save per keystroke; a Set button commits it.
+  const [maintUntilInput, setMaintUntilInput] = useState<string>("");
+  useEffect(() => {
+    setMaintUntilInput(isoToLocalInput(config?.maintenanceUntil ?? null));
+  }, [config?.maintenanceUntil]);
 
   // Guard: super-admins only.
   if (!userLoading && currentUser && !currentUser.isPlatformAdmin) {
@@ -181,7 +220,35 @@ export default function PlatformConfigPage() {
     );
   }
 
+  function handleMaintUntilSave() {
+    const iso = localInputToIso(maintUntilInput);
+    if (maintUntilInput && !iso) {
+      toast.error("Enter a valid date and time.");
+      return;
+    }
+    updateConfig.mutate(
+      { maintenanceUntil: iso },
+      {
+        onSuccess: () =>
+          toast.success(iso ? "Maintenance end time set." : "Maintenance end time cleared."),
+        onError: () => toast.error("Failed to update maintenance end time.")
+      }
+    );
+  }
+
+  function handleMaintUntilClear() {
+    setMaintUntilInput("");
+    updateConfig.mutate(
+      { maintenanceUntil: null },
+      {
+        onSuccess: () => toast.success("Maintenance end time cleared."),
+        onError: () => toast.error("Failed to clear maintenance end time.")
+      }
+    );
+  }
+
   const ratingsEnabled = Boolean(config?.ratingsAutoRefreshEnabled);
+  const maintUntilDirty = maintUntilInput !== isoToLocalInput(config?.maintenanceUntil ?? null);
   const intervalDirty =
     config?.ratingsAutoRefreshIntervalMinutes != null &&
     intervalInput !== String(config.ratingsAutoRefreshIntervalMinutes);
@@ -214,6 +281,8 @@ export default function PlatformConfigPage() {
           {CONFIG_ITEMS.map((item) => {
             const Icon = item.icon;
             const value = Boolean(config[item.key]);
+            const isMaintenance = item.key === "maintenanceMode";
+            const untilLabel = formatMaintenanceUntil(config.maintenanceUntil ?? null);
             return (
               <Card key={item.key} className="form-card plat-config-row">
                 <div className="plat-config-row__icon">
@@ -221,8 +290,41 @@ export default function PlatformConfigPage() {
                 </div>
                 <div className="plat-config-row__text">
                   <h3>{item.title}</h3>
-                  <p>{item.description}</p>
+                  <p>
+                    {item.description}
+                    {isMaintenance && untilLabel ? (
+                      <> Currently showing <strong>until {untilLabel}</strong>.</>
+                    ) : null}
+                  </p>
                 </div>
+                {isMaintenance ? (
+                  <div className="plat-maint-controls">
+                    <label className="plat-maint-field">
+                      <span>Until (optional)</span>
+                      <input
+                        type="datetime-local"
+                        className="app-input plat-maint-input"
+                        value={maintUntilInput}
+                        onChange={(e) => setMaintUntilInput(e.target.value)}
+                        aria-label="Maintenance end date and time"
+                      />
+                    </label>
+                    <Button
+                      onClick={handleMaintUntilSave}
+                      disabled={!maintUntilDirty || updateConfig.isPending}
+                    >
+                      Set
+                    </Button>
+                    <button
+                      type="button"
+                      className="plat-maint-clear"
+                      onClick={handleMaintUntilClear}
+                      disabled={!config.maintenanceUntil || updateConfig.isPending}
+                    >
+                      Clear
+                    </button>
+                  </div>
+                ) : null}
                 <Toggle
                   checked={value}
                   onChange={(checked) => handleToggle(item.key, checked)}

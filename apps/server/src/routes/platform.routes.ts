@@ -1098,6 +1098,7 @@ function shapeConfig(config: {
   showInfraToOrgs: boolean;
   showDeveloperApiToOrgs: boolean;
   maintenanceMode: boolean;
+  maintenanceUntil?: Date | null;
   ratingsAutoRefreshEnabled: boolean;
   ratingsAutoRefreshIntervalMinutes: number;
   recordingsEnabled: boolean;
@@ -1110,6 +1111,7 @@ function shapeConfig(config: {
     showInfraToOrgs: config.showInfraToOrgs,
     showDeveloperApiToOrgs: config.showDeveloperApiToOrgs,
     maintenanceMode: config.maintenanceMode,
+    maintenanceUntil: config.maintenanceUntil ? config.maintenanceUntil.toISOString() : null,
     ratingsAutoRefreshEnabled: config.ratingsAutoRefreshEnabled,
     ratingsAutoRefreshIntervalMinutes: config.ratingsAutoRefreshIntervalMinutes,
     recordingsEnabled: config.recordingsEnabled,
@@ -1294,10 +1296,21 @@ platformRoutes.patch(
   asyncHandler(async (req, res) => {
     const config = await getPlatformConfig();
     const body = req.body as Record<string, unknown>;
-    const data: Record<string, boolean | number> = {};
+    const data: Record<string, boolean | number | Date | null> = {};
 
     for (const key of BOOLEAN_CONFIG_KEYS) {
       if (typeof body[key] === "boolean") data[key] = body[key] as boolean;
+    }
+
+    // Maintenance end time: an ISO string sets it, null/"" clears it.
+    if ("maintenanceUntil" in body) {
+      const raw = body.maintenanceUntil;
+      if (raw === null || raw === "") {
+        data.maintenanceUntil = null;
+      } else if (typeof raw === "string") {
+        const d = new Date(raw);
+        if (!Number.isNaN(d.getTime())) data.maintenanceUntil = d;
+      }
     }
 
     // Numeric: ratingsAutoRefreshIntervalMinutes — clamp to [1, 60].

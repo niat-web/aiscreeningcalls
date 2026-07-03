@@ -8,6 +8,22 @@ import { DesktopAlertsBanner } from "@/components/ui/DesktopAlertsBanner";
 import { usePlatformStatus } from "@/hooks/usePlatform";
 import { useNotifications } from "@/hooks/useNotifications";
 
+// " until 01/11/2026, 9:15 AM" when an end time is set; otherwise "".
+function maintenanceUntilLabel(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const when = d.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true
+  });
+  return ` until ${when}`;
+}
+
 export function AppLayout() {
   const { data: platformStatus } = usePlatformStatus();
   const location = useLocation();
@@ -69,7 +85,7 @@ export function AppLayout() {
           <div className="app-maintenance-banner">
             <Wrench size={14} />
             <span>
-              The platform is in maintenance mode. Some actions may be temporarily unavailable.
+              The platform is in maintenance mode{maintenanceUntilLabel(platformStatus.maintenanceUntil)}. Some actions may be temporarily unavailable.
             </span>
           </div>
         ) : null}

@@ -225,6 +225,8 @@ export interface PlatformConfig {
   showInfraToOrgs: boolean;
   showDeveloperApiToOrgs: boolean;
   maintenanceMode: boolean;
+  /** Optional ISO end time for maintenance — banner reads "…until <date>". null = none. */
+  maintenanceUntil?: string | null;
   /** When false the rating worker stops polling for pending ratings entirely. */
   ratingsAutoRefreshEnabled: boolean;
   /** Polling interval in minutes (1-60) when enabled. */

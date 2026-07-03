@@ -72,6 +72,9 @@ model PlatformConfig {
   showInfraToOrgs        Boolean  @default(false) // org roles see Providers/AI Services/Balances
   showDeveloperApiToOrgs Boolean  @default(false) // org roles see API keys / webhooks
   maintenanceMode        Boolean  @default(false) // platform-wide maintenance banner
+  // Optional end time for maintenance — when set, the banner reads "…until
+  // <date/time>". null = no end time shown. Super-admin controlled.
+  maintenanceUntil       DateTime?
   // ─── Rating auto-refresh (super-admin controlled) ───────────────────────
   // The post-call rating worker normally polls every N minutes for finished
   // calls with ratingStatus="pending" and grades them. Super-admin can
