@@ -34,6 +34,7 @@ export const DOCS_NAV: Array<{ section: string; items: Array<{ to: string; label
       { to: "/documentation/campaigns", label: "Campaigns" },
       { to: "/documentation/batches", label: "Batches" },
       { to: "/documentation/knowledge-base", label: "Knowledge Base" },
+      { to: "/documentation/agent-prompts", label: "Agent Prompts" },
       { to: "/documentation/templates", label: "Rating Templates" },
       { to: "/documentation/whatsapp", label: "WhatsApp" }
     ]

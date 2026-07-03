@@ -40,6 +40,7 @@ import {
   DocsWebhooks,
   DocsWhatsapp
 } from "@/pages/documentation/DocsContent";
+import { DocsAgentPrompts } from "@/pages/documentation/DocsAgentPrompts";
 
 // Most page components are lazy-loaded so each route ships as its own chunk.
 // The browser only downloads the code for the route the user actually visits
@@ -210,6 +211,7 @@ export const router = createBrowserRouter([
       { path: "campaigns", element: <DocsCampaigns /> },
       { path: "batches", element: <DocsBatches /> },
       { path: "knowledge-base", element: <DocsKnowledge /> },
+      { path: "agent-prompts", element: <DocsAgentPrompts /> },
       { path: "templates", element: <DocsTemplates /> },
       { path: "whatsapp", element: <DocsWhatsapp /> },
       { path: "calls", element: <DocsCalls /> },
