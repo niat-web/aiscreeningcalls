@@ -9302,7 +9302,7 @@ body:has(.lp) {
   overflow-y: auto;
   background: var(--lp-bg);
   border: 1px solid var(--lp-line);
-  border-radius: 18px;
+  border-radius: 0;
   box-shadow: 0 30px 70px -20px rgba(15, 23, 42, 0.5);
   animation: lp-modal-in 0.18s ease-out;
 }
@@ -9321,7 +9321,7 @@ body:has(.lp) {
   width: 32px;
   height: 32px;
   border: none;
-  border-radius: 9px;
+  border-radius: 0;
   background: rgba(255, 255, 255, 0.7);
   color: var(--lp-muted);
   cursor: pointer;
@@ -9395,7 +9395,7 @@ body:has(.lp) {
   box-sizing: border-box;
   padding: 11px 13px;
   border: 1px solid var(--lp-line);
-  border-radius: 10px;
+  border-radius: 0;
   font-size: 14px;
   font-family: inherit;
   color: var(--lp-ink);
@@ -9453,7 +9453,7 @@ body:has(.lp) {
   margin-bottom: 12px;
   padding: 12px 14px;
   border: 1px solid var(--lp-line);
-  border-radius: 10px;
+  border-radius: 0;
   background: var(--lp-alt);
 }
 
@@ -9493,6 +9493,7 @@ body:has(.lp) {
   width: 100%;
   justify-content: center;
   margin-top: 6px;
+  border-radius: 0;
 }
 
 .lp-modal__done {
@@ -9523,6 +9524,383 @@ body:has(.lp) {
   font-size: 14px;
   color: var(--lp-muted);
   line-height: 1.5;
+}
+
+/* ═══ Get Started page (/get-started) ════════════════════════════════════════
+   A dedicated, full-page lead form that replaced the landing-page modal. Left
+   rail carries the value proposition; the right card holds the form. Lives
+   outside `.lp`, so the landing palette is re-declared here on `.gs`. */
+
+.gs {
+  --lp-ink: #0a0a0a;
+  --lp-text: #18181b;
+  --lp-muted: #52525b;
+  --lp-soft: #a1a1aa;
+  --lp-line: #e4e4e7;
+  --lp-bg: #ffffff;
+  --lp-alt: #fafafa;
+  --lp-accent: #818cf8;
+  --lp-accent-deep: #6366f1;
+  --lp-accent-soft: #eef2ff;
+
+  min-height: 100vh;
+  background:
+    radial-gradient(1100px 520px at 18% -8%, #f5f3ff 0%, rgba(245, 243, 255, 0) 60%),
+    radial-gradient(900px 480px at 100% 0%, #eef2ff 0%, rgba(238, 242, 255, 0) 55%),
+    var(--lp-bg);
+  color: var(--lp-ink);
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Top bar ─────────────────────────────────────────────────────────────── */
+.gs-nav {
+  display: flex;
+  align-items: center;
+  padding: 20px clamp(20px, 5vw, 56px);
+  max-width: 1240px;
+  width: 100%;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+
+/* ── Two-column body ─────────────────────────────────────────────────────── */
+.gs-grid {
+  flex: 1;
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding: clamp(20px, 4vw, 40px) clamp(20px, 5vw, 56px) 64px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(32px, 5vw, 72px);
+  align-items: center;
+}
+
+/* ── Left rail: value + trust ────────────────────────────────────────────── */
+.gs-aside {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: 480px;
+}
+
+.gs-aside__eyebrow {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--lp-accent-deep);
+  margin-bottom: 16px;
+}
+
+.gs-aside__title {
+  margin: 0 0 16px;
+  font-size: clamp(28px, 3.4vw, 40px);
+  line-height: 1.12;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--lp-ink);
+}
+
+.gs-aside__accent {
+  color: var(--lp-accent-deep);
+}
+
+.gs-aside__lead {
+  margin: 0 0 30px;
+  font-size: 15.5px;
+  line-height: 1.65;
+  color: var(--lp-muted);
+}
+
+.gs-trust {
+  list-style: none;
+  margin: 0 0 28px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+}
+
+.gs-trust__item {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.gs-trust__icon {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  background: var(--lp-accent-soft);
+  color: var(--lp-accent-deep);
+}
+
+.gs-trust__item strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--lp-ink);
+  margin-bottom: 2px;
+}
+
+.gs-trust__item span {
+  font-size: 13.5px;
+  color: var(--lp-muted);
+  line-height: 1.55;
+}
+
+.gs-aside__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+.gs-aside__meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--lp-muted);
+}
+
+.gs-aside__meta svg {
+  color: var(--lp-accent-deep);
+}
+
+/* ── Right: the form card ────────────────────────────────────────────────── */
+.gs-card {
+  background: var(--lp-bg);
+  border: 1px solid var(--lp-line);
+  border-radius: 16px;
+  box-shadow: 0 24px 60px -30px rgba(15, 23, 42, 0.32);
+  padding: clamp(24px, 3vw, 36px);
+  width: 100%;
+  max-width: 560px;
+  box-sizing: border-box;
+}
+
+.gs-card__head {
+  margin-bottom: 22px;
+}
+
+.gs-card__title {
+  margin: 0 0 6px;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  color: var(--lp-ink);
+}
+
+.gs-card__sub {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--lp-muted);
+}
+
+/* ── Form ────────────────────────────────────────────────────────────────── */
+.gs-form__row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.gs-field {
+  display: block;
+  margin-bottom: 16px;
+}
+
+.gs-field span {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--lp-ink);
+  margin-bottom: 7px;
+}
+
+.gs-field span em {
+  color: var(--lp-accent-deep);
+  font-style: normal;
+}
+
+.gs-field input,
+.gs-field textarea,
+.gs-field select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border: 1px solid var(--lp-line);
+  border-radius: 10px;
+  font-size: 14px;
+  font-family: inherit;
+  color: var(--lp-ink);
+  background: var(--lp-alt);
+  resize: vertical;
+  transition: border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+}
+
+.gs-field input::placeholder,
+.gs-field textarea::placeholder {
+  color: var(--lp-soft);
+}
+
+.gs-field select {
+  cursor: pointer;
+  appearance: none;
+  background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%2352525b' d='M1 1l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  padding-right: 34px;
+}
+
+.gs-field input:focus,
+.gs-field textarea:focus,
+.gs-field select:focus {
+  outline: none;
+  background: var(--lp-bg);
+  border-color: var(--lp-accent);
+  box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.18);
+}
+
+/* Custom-plan live preview */
+.gs-derived {
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--lp-line);
+  border-radius: 12px;
+  background: var(--lp-alt);
+}
+
+.gs-derived__head {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--lp-muted);
+  margin-bottom: 12px;
+}
+
+.gs-derived__grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+
+.gs-derived__grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gs-derived__grid strong {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--lp-ink);
+}
+
+.gs-derived__grid small {
+  font-size: 11px;
+  color: var(--lp-muted);
+}
+
+.gs-submit {
+  width: 100%;
+  justify-content: center;
+  margin-top: 6px;
+}
+
+.gs-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 14px 0 0;
+  font-size: 12px;
+  color: var(--lp-muted);
+}
+
+.gs-note svg {
+  color: #10b981;
+}
+
+.gs-signin {
+  margin: 12px 0 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--lp-muted);
+}
+
+.gs-signin a {
+  color: var(--lp-accent-deep);
+  font-weight: 600;
+  text-decoration: none;
+}
+.gs-signin a:hover {
+  text-decoration: underline;
+}
+
+/* ── Success state ───────────────────────────────────────────────────────── */
+.gs-done {
+  text-align: center;
+  padding: 12px 6px 8px;
+}
+
+.gs-done__icon {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  margin: 0 auto 18px;
+  border-radius: 50%;
+  background: #dcfce7;
+  color: #16a34a;
+}
+
+.gs-done h2 {
+  margin: 0 0 10px;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--lp-ink);
+}
+
+.gs-done p {
+  margin: 0 auto 24px;
+  max-width: 400px;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--lp-muted);
+}
+
+.gs-done__actions {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 900px) {
+  .gs-grid {
+    grid-template-columns: 1fr;
+    gap: 32px;
+    align-items: start;
+  }
+  .gs-aside { max-width: 620px; }
+  .gs-card { max-width: 620px; }
+}
+
+@media (max-width: 520px) {
+  .gs-form__row { grid-template-columns: 1fr; gap: 0; }
+  .gs-derived__grid { grid-template-columns: repeat(2, 1fr); }
 }
 
 /* ── Responses table (super-admin) ───────────────────────────────────────── */

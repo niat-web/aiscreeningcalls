@@ -51,6 +51,7 @@ import { DocsAgentPrompts } from "@/pages/documentation/DocsAgentPrompts";
 // Documentation is imported eagerly so docs navigation swaps content inside the
 // mounted docs shell without a first-click Suspense flash.
 const LandingPage = lazyWithReload(() => import("@/pages/LandingPage"));
+const GetStartedPage = lazyWithReload(() => import("@/pages/GetStartedPage"));
 const LoginPage = lazyWithReload(() => import("@/pages/auth/LoginPage"));
 const RegisterPage = lazyWithReload(() => import("@/pages/auth/RegisterPage"));
 const DashboardPage = lazyWithReload(() => import("@/pages/dashboard/DashboardPage"));
@@ -95,6 +96,14 @@ export const router = createBrowserRouter([
     element: (
       <PublicOnlyRoute>
         <LandingPage />
+      </PublicOnlyRoute>
+    )
+  },
+  {
+    path: "/get-started",
+    element: (
+      <PublicOnlyRoute>
+        <GetStartedPage />
       </PublicOnlyRoute>
     )
   },
