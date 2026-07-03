@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Check, Copy, KeyRound, Pencil, Plus, Trash2, Webhook, X } from "lucide-react";
+import { Check, Copy, KeyRound, Pencil, Plus, Trash2, Webhook, X, BookOpen } from "lucide-react";
+import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
@@ -54,6 +54,9 @@ export function DeveloperPanel() {
   const [hookEvents, setHookEvents] = useState<string[]>([]);
   const [editingHookId, setEditingHookId] = useState<string | null>(null);
   const [hookToDelete, setHookToDelete] = useState<WebhookRecord | null>(null);
+
+  // Which of the two tabs (single row at the top) is showing.
+  const [activeTab, setActiveTab] = useState<"keys" | "webhooks">("keys");
 
   function handleCreateKey() {
     if (!newKeyName.trim()) {
@@ -169,195 +172,245 @@ export function DeveloperPanel() {
   const savingHook = createWebhook.isPending || updateWebhook.isPending;
 
   return (
-    <div className="tab-stack">
-      {/* ─── API keys ──────────────────────────────────────────────── */}
-      <Card className="form-card dev-card">
-        <div className="dev-section__head">
-          <span className="dev-section__badge"><KeyRound size={17} /></span>
-          <div className="dev-section__heading">
-            <h3 className="dev-section__title">API keys</h3>
-            <p className="dev-section__sub">
+    <div className="dev2">
+      {/* ─── Tabs (single row) ─────────────────────────────────────── */}
+      <div className="dev2__tabs" role="tablist" aria-label="Developer sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "keys"}
+          className={`dev2__tab${activeTab === "keys" ? " dev2__tab--active" : ""}`}
+          onClick={() => setActiveTab("keys")}
+        >
+          API keys
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "webhooks"}
+          className={`dev2__tab${activeTab === "webhooks" ? " dev2__tab--active" : ""}`}
+          onClick={() => setActiveTab("webhooks")}
+        >
+          Webhooks
+        </button>
+      </div>
+
+      {/* ─── API keys tab ──────────────────────────────────────────── */}
+      {activeTab === "keys" ? (
+        <div className="dev2__section">
+          <div className="dev2__bar">
+            <p className="dev2__desc">
               Programmatic access to your workspace. A key is shown once at creation — store it securely.
             </p>
+            <div className="dev2__bar-actions">
+              <Link to="/documentation/api-keys" target="_blank" rel="noopener noreferrer" className="dev2__doc-link">
+                <BookOpen size={14} />
+                <span>API key docs</span>
+              </Link>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setNewKeyName("");
+                  setCreateKeyOpen(true);
+                }}
+              >
+                <Plus size={14} />
+                <span>Create key</span>
+              </Button>
+            </div>
           </div>
-          <Button
-            variant="primary"
-            className="dev-section__head-action"
-            onClick={() => {
-              setNewKeyName("");
-              setCreateKeyOpen(true);
-            }}
-          >
-            <Plus size={14} />
-            <span>Create key</span>
-          </Button>
-        </div>
 
-        {apiKeys.isLoading ? (
-          <p className="dev-muted">Loading keys…</p>
-        ) : apiKeys.data && apiKeys.data.length > 0 ? (
-          <div className="dev-list">
-            {apiKeys.data.map((key) => (
-              <div key={key.id} className="dev-list__row">
-                {editingKeyId === key.id ? (
-                  <>
-                    <span className="dev-list__avatar"><KeyRound size={15} /></span>
-                    <div className="dev-list__main">
-                      <Input
-                        value={editingKeyName}
-                        autoFocus
-                        onChange={(e) => setEditingKeyName(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") saveRename();
-                          if (e.key === "Escape") setEditingKeyId(null);
-                        }}
-                      />
-                    </div>
-                    <div className="dev-list__actions">
-                      <button
-                        type="button"
-                        className="dev-icon-btn"
-                        aria-label="Save name"
-                        title="Save"
-                        onClick={saveRename}
-                        disabled={renameApiKey.isPending}
-                      >
-                        <Check size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        className="dev-icon-btn"
-                        aria-label="Cancel"
-                        title="Cancel"
-                        onClick={() => setEditingKeyId(null)}
-                      >
-                        <X size={14} />
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <span className="dev-list__avatar"><KeyRound size={15} /></span>
-                    <div className="dev-list__main">
-                      <strong>{key.name}</strong>
-                      <code className="dev-list__prefix">{key.keyPrefix}…</code>
-                    </div>
-                    <div className="dev-list__meta">
-                      {key.revokedAt ? (
-                        <StatusBadge tone="danger">Revoked</StatusBadge>
+          {apiKeys.isLoading ? (
+            <p className="dev-muted">Loading keys…</p>
+          ) : apiKeys.data && apiKeys.data.length > 0 ? (
+            <div className="dev2__table-wrap">
+              <table className="dev2__table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Key</th>
+                    <th>Status</th>
+                    <th>Created</th>
+                    <th className="dev2__col-actions">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {apiKeys.data.map((key) => (
+                    <tr key={key.id}>
+                      {editingKeyId === key.id ? (
+                        <>
+                          <td colSpan={4}>
+                            <Input
+                              value={editingKeyName}
+                              autoFocus
+                              onChange={(e) => setEditingKeyName(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") saveRename();
+                                if (e.key === "Escape") setEditingKeyId(null);
+                              }}
+                            />
+                          </td>
+                          <td className="dev2__col-actions">
+                            <div className="dev2__actions">
+                              <button
+                                type="button"
+                                className="dev-icon-btn"
+                                aria-label="Save name"
+                                title="Save"
+                                onClick={saveRename}
+                                disabled={renameApiKey.isPending}
+                              >
+                                <Check size={14} />
+                              </button>
+                              <button
+                                type="button"
+                                className="dev-icon-btn"
+                                aria-label="Cancel"
+                                title="Cancel"
+                                onClick={() => setEditingKeyId(null)}
+                              >
+                                <X size={14} />
+                              </button>
+                            </div>
+                          </td>
+                        </>
                       ) : (
-                        <StatusBadge tone="success">Active</StatusBadge>
+                        <>
+                          <td><strong>{key.name}</strong></td>
+                          <td><code className="dev-list__prefix">{key.keyPrefix}…</code></td>
+                          <td>
+                            {key.revokedAt ? (
+                              <StatusBadge tone="danger">Revoked</StatusBadge>
+                            ) : (
+                              <StatusBadge tone="success">Active</StatusBadge>
+                            )}
+                          </td>
+                          <td className="dev2__muted-cell">{formatDate(key.createdAt)}</td>
+                          <td className="dev2__col-actions">
+                            <div className="dev2__actions">
+                              <button
+                                type="button"
+                                className="dev-icon-btn"
+                                aria-label="Rename key"
+                                title="Rename"
+                                onClick={() => startRename(key)}
+                              >
+                                <Pencil size={14} />
+                              </button>
+                              <button
+                                type="button"
+                                className="dev-icon-btn dev-icon-btn--danger"
+                                aria-label="Delete key"
+                                title="Delete"
+                                onClick={() => setKeyToDelete(key)}
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </td>
+                        </>
                       )}
-                      <span>Created {formatDate(key.createdAt)}</span>
-                    </div>
-                    <div className="dev-list__actions">
-                      <button
-                        type="button"
-                        className="dev-icon-btn"
-                        aria-label="Rename key"
-                        title="Rename"
-                        onClick={() => startRename(key)}
-                      >
-                        <Pencil size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        className="dev-icon-btn dev-icon-btn--danger"
-                        aria-label="Delete key"
-                        title="Delete"
-                        onClick={() => setKeyToDelete(key)}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </>
-                )}
-              </div>
-            ))}
-          </div>
-        ) : (
-          <EmptyState compact title="No API keys" description="Create a key to start using the API." />
-        )}
-      </Card>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <EmptyState compact title="No API keys" description="Create a key to start using the API." />
+          )}
+        </div>
+      ) : null}
 
-      {/* ─── Webhooks ──────────────────────────────────────────────── */}
-      <Card className="form-card dev-card">
-        <div className="dev-section__head">
-          <span className="dev-section__badge"><Webhook size={17} /></span>
-          <div className="dev-section__heading">
-            <h3 className="dev-section__title">Webhooks</h3>
-            <p className="dev-section__sub">
+      {/* ─── Webhooks tab ──────────────────────────────────────────── */}
+      {activeTab === "webhooks" ? (
+        <div className="dev2__section">
+          <div className="dev2__bar">
+            <p className="dev2__desc">
               Register endpoints to receive event notifications. Each request is signed with the webhook secret.
             </p>
+            <div className="dev2__bar-actions">
+              <Link to="/documentation/webhooks" target="_blank" rel="noopener noreferrer" className="dev2__doc-link">
+                <BookOpen size={14} />
+                <span>Webhook docs</span>
+              </Link>
+              <Button variant="primary" onClick={openAddHook}>
+                <Plus size={14} />
+                <span>Add webhook</span>
+              </Button>
+            </div>
           </div>
-          <Button variant="primary" className="dev-section__head-action" onClick={openAddHook}>
-            <Plus size={14} />
-            <span>Add webhook</span>
-          </Button>
-        </div>
 
-        {webhooks.isLoading ? (
-          <p className="dev-muted">Loading webhooks…</p>
-        ) : webhooks.data && webhooks.data.length > 0 ? (
-          <div className="dev-list">
-            {webhooks.data.map((hook) => (
-              <div
-                key={hook.id}
-                className={`dev-list__row dev-list__row--webhook${
-                  editingHookId === hook.id ? " dev-list__row--editing" : ""
-                }`}
-              >
-                <span className="dev-list__avatar"><Webhook size={15} /></span>
-                <div className="dev-list__main">
-                  <strong className="dev-webhook-url">{hook.url}</strong>
-                  <div className="dev-webhook-events">
-                    {hook.events.map((e) => (
-                      <span key={e} className="dev-webhook-event">{e}</span>
-                    ))}
-                  </div>
-                </div>
-                <div className="dev-list__meta">
-                  <StatusBadge tone={hook.isActive ? "success" : "neutral"}>
-                    {hook.isActive ? "Active" : "Paused"}
-                  </StatusBadge>
-                </div>
-                <div className="dev-list__actions">
-                  <button
-                    type="button"
-                    className="dev-icon-btn"
-                    title={hook.isActive ? "Pause webhook" : "Activate webhook"}
-                    onClick={() =>
-                      toggleWebhook.mutate({ hookId: hook.id, isActive: !hook.isActive })
-                    }
-                  >
-                    {hook.isActive ? "Pause" : "Resume"}
-                  </button>
-                  <button
-                    type="button"
-                    className="dev-icon-btn"
-                    aria-label="Edit webhook"
-                    title="Edit"
-                    onClick={() => startEditHook(hook)}
-                  >
-                    <Pencil size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    className="dev-icon-btn dev-icon-btn--danger"
-                    aria-label="Delete webhook"
-                    title="Delete"
-                    onClick={() => setHookToDelete(hook)}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <EmptyState compact title="No webhooks" description="Add an endpoint to receive event callbacks." />
-        )}
-      </Card>
+          {webhooks.isLoading ? (
+            <p className="dev-muted">Loading webhooks…</p>
+          ) : webhooks.data && webhooks.data.length > 0 ? (
+            <div className="dev2__table-wrap">
+              <table className="dev2__table">
+                <thead>
+                  <tr>
+                    <th>Endpoint URL</th>
+                    <th>Events</th>
+                    <th>Status</th>
+                    <th className="dev2__col-actions">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {webhooks.data.map((hook) => (
+                    <tr key={hook.id} className={editingHookId === hook.id ? "dev2__row--editing" : ""}>
+                      <td><span className="dev-webhook-url">{hook.url}</span></td>
+                      <td>
+                        <div className="dev-webhook-events">
+                          {hook.events.map((e) => (
+                            <span key={e} className="dev-webhook-event">{e}</span>
+                          ))}
+                        </div>
+                      </td>
+                      <td>
+                        <StatusBadge tone={hook.isActive ? "success" : "neutral"}>
+                          {hook.isActive ? "Active" : "Paused"}
+                        </StatusBadge>
+                      </td>
+                      <td className="dev2__col-actions">
+                        <div className="dev2__actions">
+                          <button
+                            type="button"
+                            className="dev-icon-btn"
+                            title={hook.isActive ? "Pause webhook" : "Activate webhook"}
+                            onClick={() =>
+                              toggleWebhook.mutate({ hookId: hook.id, isActive: !hook.isActive })
+                            }
+                          >
+                            {hook.isActive ? "Pause" : "Resume"}
+                          </button>
+                          <button
+                            type="button"
+                            className="dev-icon-btn"
+                            aria-label="Edit webhook"
+                            title="Edit"
+                            onClick={() => startEditHook(hook)}
+                          >
+                            <Pencil size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className="dev-icon-btn dev-icon-btn--danger"
+                            aria-label="Delete webhook"
+                            title="Delete"
+                            onClick={() => setHookToDelete(hook)}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <EmptyState compact title="No webhooks" description="Add an endpoint to receive event callbacks." />
+          )}
+        </div>
+      ) : null}
 
       <ConfirmDialog
         open={Boolean(keyToDelete)}

@@ -312,30 +312,34 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
         </aside>
 
         <div className="settings-content">
-          <div className="settings-content__header">
-            <div>
-              <h2 className="settings-content__title">{pageMeta.title}</h2>
-              <p className="settings-content__subtitle">{pageMeta.subtitle}</p>
+          {/* The Developer tab shows its own tab row, so the shared title/
+              subtitle bar is hidden there. */}
+          {tab === "developer" ? null : (
+            <div className="settings-content__header">
+              <div>
+                <h2 className="settings-content__title">{pageMeta.title}</h2>
+                <p className="settings-content__subtitle">{pageMeta.subtitle}</p>
+              </div>
+              {tab === "team" ? (
+                <Button variant="primary" onClick={() => setShowUserForm(true)}>
+                  <Plus size={14} /> Add User
+                </Button>
+              ) : null}
+              {tab === "api-usage" && canSeeDeveloper ? (
+                <label className="apiu__period">
+                  <span>Period</span>
+                  <Select
+                    value={apiUsageRange}
+                    onChange={(e) => setApiUsageRange(e.target.value as ApiUsageRange)}
+                  >
+                    {API_USAGE_RANGE_OPTIONS.map((r) => (
+                      <option key={r.value} value={r.value}>{r.label}</option>
+                    ))}
+                  </Select>
+                </label>
+              ) : null}
             </div>
-            {tab === "team" ? (
-              <Button variant="primary" onClick={() => setShowUserForm(true)}>
-                <Plus size={14} /> Add User
-              </Button>
-            ) : null}
-            {tab === "api-usage" && canSeeDeveloper ? (
-              <label className="apiu__period">
-                <span>Period</span>
-                <Select
-                  value={apiUsageRange}
-                  onChange={(e) => setApiUsageRange(e.target.value as ApiUsageRange)}
-                >
-                  {API_USAGE_RANGE_OPTIONS.map((r) => (
-                    <option key={r.value} value={r.value}>{r.label}</option>
-                  ))}
-                </Select>
-              </label>
-            ) : null}
-          </div>
+          )}
           <div className="settings-content__body">
 
       {/* ─── Workspace ─────────────────────────────────────────────── */}
