@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useParams } from "react-router-dom";
-import { Search, Bot, MessageSquare, FileText } from "lucide-react";
+import { Search, Bot, MessageSquare, FileText, Download, ExternalLink } from "lucide-react";
 import { api } from "@/lib/api";
 import { BarsLogo } from "@/components/brand/BarsLogo";
 import { BrandLoader } from "@/components/ui/BrandLoader";
@@ -93,6 +93,45 @@ export default function AgentReportPage() {
     );
   }, [report, query]);
 
+  // Per-call report link (public candidate report), same shape the All Calls
+  // table uses. Absolute so the URL in the CSV is clickable outside the app.
+  const reportUrl = (callId: string) =>
+    `${typeof window !== "undefined" ? window.location.origin : ""}/report/${callId}`;
+
+  // Build a CSV from the CURRENTLY-FILTERED rows entirely in the browser (the
+  // page is public and already holds all the data — no server round trip). The
+  // last column is the clickable per-candidate report URL.
+  function handleExport() {
+    if (!report) return;
+    const esc = (v: string) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const headers = ["Date", "Candidate", "Mobile", "Email", "Source", "Duration", "Status", "Report URL"];
+    const rows = filteredCalls.map((c) =>
+      [
+        fmtDateTime(c.startedAtIso),
+        c.candidateName,
+        c.phone,
+        c.email,
+        c.sourceName,
+        c.duration,
+        c.status,
+        reportUrl(c.id)
+      ]
+        .map(esc)
+        .join(",")
+    );
+    const csv = [headers.map(esc).join(","), ...rows].join("\r\n");
+    const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    const safeName = (report.agentName || "agent").replace(/[^a-z0-9]+/gi, "-").toLowerCase();
+    a.download = `${safeName}-report-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  }
+
   return (
     <div style={pageStyle}>
       <div style={containerStyle}>
@@ -150,22 +189,33 @@ export default function AgentReportPage() {
             <div style={{ ...cardStyle, padding: 0, overflow: "hidden" }}>
               <div style={{ padding: "16px 20px 0", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
                 <h2 style={{ ...sectionTitle, margin: 0 }}>Calls ({report.calls.length})</h2>
-                <div style={searchWrapStyle}>
-                  <Search size={14} style={{ color: "#94a3b8", flexShrink: 0 }} />
-                  <input
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Search candidate, phone or email…"
-                    style={searchInputStyle}
-                  />
+                <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                  <div style={searchWrapStyle}>
+                    <Search size={14} style={{ color: "#94a3b8", flexShrink: 0 }} />
+                    <input
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder="Search candidate, phone or email…"
+                      style={searchInputStyle}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleExport}
+                    disabled={filteredCalls.length === 0}
+                    style={{ ...exportBtnStyle, opacity: filteredCalls.length === 0 ? 0.5 : 1, cursor: filteredCalls.length === 0 ? "not-allowed" : "pointer" }}
+                  >
+                    <Download size={15} />
+                    <span>Export CSV</span>
+                  </button>
                 </div>
               </div>
 
               <div style={{ overflowX: "auto", padding: "12px 20px 20px" }}>
                 <div style={tableStyle}>
                   <div style={theadStyle}>
-                    <span>Candidate</span><span>Mobile</span><span>Email</span>
-                    <span>Source</span><span>Duration</span><span>Date</span><span>Status</span>
+                    <span>Date</span><span>Candidate</span><span>Mobile</span><span>Email</span>
+                    <span>Source</span><span>Duration</span><span>Status</span><span>Report</span>
                   </div>
                   {filteredCalls.length === 0 ? (
                     <div style={{ padding: "18px 0", color: "#94a3b8", fontSize: 14 }}>
@@ -177,23 +227,30 @@ export default function AgentReportPage() {
                       const src = SOURCE_CHIP[c.sourceType] ?? SOURCE_CHIP.test;
                       return (
                         <div key={c.id} style={trowStyle}>
+                          <span style={{ color: "#64748b" }}>{fmtDateTime(c.startedAtIso)}</span>
                           <span style={strong}>{c.candidateName}</span>
                           <span>{c.phone}</span>
                           <span style={{ color: "#94a3b8" }}>{c.email}</span>
                           <span><span style={{ ...chip, background: src.bg, color: src.color }}>{c.sourceName}</span></span>
                           <span>{c.duration}</span>
-                          <span style={{ color: "#64748b" }}>{fmtDateTime(c.startedAtIso)}</span>
                           <span><span style={{ ...chip, background: sc.bg, color: sc.color }}>{c.status}</span></span>
+                          <span>
+                            <a
+                              href={reportUrl(c.id)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={reportLinkStyle}
+                            >
+                              <span>Report</span>
+                              <ExternalLink size={12} />
+                            </a>
+                          </span>
                         </div>
                       );
                     })
                   )}
                 </div>
               </div>
-            </div>
-
-            <div style={{ textAlign: "center", color: "#94a3b8", fontSize: 12, padding: "6px 0 24px" }}>
-              Generated by Veytrix AI
             </div>
           </>
         )}
@@ -222,9 +279,11 @@ const configText: CSSProperties = { fontSize: 14, lineHeight: 1.6, color: "#3341
 const promptText: CSSProperties = { fontSize: 12.5, lineHeight: 1.55, color: "#334155", margin: 0, whiteSpace: "pre-wrap", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", maxHeight: 320, overflow: "auto" };
 const searchWrapStyle: CSSProperties = { display: "flex", alignItems: "center", gap: 8, border: "1px solid #e6eaf0", borderRadius: 10, padding: "7px 12px", minWidth: 260 };
 const searchInputStyle: CSSProperties = { border: "none", outline: "none", background: "transparent", fontSize: 13, color: "#0f172a", width: "100%" };
-const tableStyle: CSSProperties = { minWidth: 900, display: "flex", flexDirection: "column" };
-const gridCols = "1.1fr 1fr 1.3fr 0.9fr 0.7fr 1fr 0.8fr";
+const tableStyle: CSSProperties = { minWidth: 980, display: "flex", flexDirection: "column" };
+const gridCols = "1fr 1.1fr 1fr 1.3fr 0.9fr 0.7fr 0.8fr 0.7fr";
 const theadStyle: CSSProperties = { display: "grid", gridTemplateColumns: gridCols, gap: 12, padding: "8px 0", borderBottom: "2px solid #eef0f3", fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.4, color: "#94a3b8" };
 const trowStyle: CSSProperties = { display: "grid", gridTemplateColumns: gridCols, gap: 12, padding: "10px 0", borderBottom: "1px solid #f2f4f7", fontSize: 13, color: "#334155", alignItems: "center" };
 const strong: CSSProperties = { fontWeight: 600, color: "#0f172a", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
 const chip: CSSProperties = { display: "inline-block", padding: "2px 10px", borderRadius: 999, fontSize: 12, fontWeight: 600 };
+const exportBtnStyle: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 7, border: "1px solid #e6eaf0", borderRadius: 10, background: "#f0f7ff", color: "#2563eb", fontSize: 13, fontWeight: 600, padding: "8px 14px", whiteSpace: "nowrap" };
+const reportLinkStyle: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 4, color: "#2563eb", fontSize: 12.5, fontWeight: 600, textDecoration: "none" };
