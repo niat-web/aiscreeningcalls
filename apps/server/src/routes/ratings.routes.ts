@@ -298,6 +298,38 @@ ratingRoutes.post(
   })
 );
 
+// India Standard Time is a fixed UTC+5:30 offset (no DST), so a plain shift is
+// exact — same convention as utils/billing.ts. The Ratings page sends the range
+// as IST wall-clock (that is what the operator sees in the table), and calls are
+// stored as UTC instants, so the boundary must be converted, not compared raw.
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+/**
+ * Parse an `<input type="datetime-local">` value ("YYYY-MM-DDTHH:mm", optional
+ * ":ss") interpreted as IST, and return the matching UTC instant.
+ *
+ * A bare date ("YYYY-MM-DD") is also accepted and anchors to 00:00 IST, so a
+ * caller can send day boundaries without a time component. Returns null on
+ * anything unparseable, which the caller treats as "no bound" — a malformed
+ * value must never silently narrow an export to zero rows.
+ */
+function parseIstDateTime(raw: string | undefined): Date | null {
+  if (!raw) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(raw.trim());
+  if (!m) return null;
+  const [, y, mo, d, hh, mm, ss] = m;
+  const utcMs = Date.UTC(
+    Number(y),
+    Number(mo) - 1,
+    Number(d),
+    Number(hh ?? "0"),
+    Number(mm ?? "0"),
+    Number(ss ?? "0")
+  );
+  const instant = new Date(utcMs - IST_OFFSET_MS);
+  return Number.isNaN(instant.getTime()) ? null : instant;
+}
+
 /**
  * GET /api/ratings/export-all
  * Same filters as the list endpoint (agentId, source, campaignId, batchId,
@@ -305,6 +337,13 @@ ratingRoutes.post(
  * exactly like the list response ({ rows, columnHeaders }) so the client can
  * build the same export grid. Collected internally in pages of 500 with a hard
  * 20000-row ceiling so a runaway export can't exhaust memory.
+ *
+ * Additionally accepts an OPTIONAL `from` / `to` IST date-time range (see
+ * parseIstDateTime) filtering on `startedAt` — the same timestamp the export's
+ * "date" column prints — so an operator can export exactly the window they
+ * picked. Both bounds are inclusive and independently optional: `from` alone
+ * means "everything since", `to` alone means "everything up to". Omitting both
+ * preserves the previous behaviour exactly (full filtered set).
  * Declared BEFORE /:callId so the literal path wins over the param.
  */
 ratingRoutes.get(
@@ -316,6 +355,8 @@ ratingRoutes.get(
     const campaignId = req.query.campaignId ? String(req.query.campaignId) : undefined;
     const batchId = req.query.batchId ? String(req.query.batchId) : undefined;
     const search = req.query.search ? String(req.query.search).trim() : "";
+    const from = parseIstDateTime(req.query.from ? String(req.query.from) : undefined);
+    const to = parseIstDateTime(req.query.to ? String(req.query.to) : undefined);
 
     // Mirror the list endpoint's filter construction exactly so the export set
     // matches what the user sees in the table.
@@ -328,6 +369,17 @@ ratingRoutes.get(
     if (source === "test") where.campaignId = null;
     if (campaignId) where.campaignId = campaignId;
     if (batchId) where.batchId = batchId;
+    // Inclusive on both ends (gte/lte). If the caller inverted the range we
+    // swap rather than return nothing — an operator who picked the dates in the
+    // wrong order still gets the window they clearly meant.
+    if (from || to) {
+      const lo = from && to && from > to ? to : from;
+      const hi = from && to && from > to ? from : to;
+      const startedAt: Record<string, Date> = {};
+      if (lo) startedAt.gte = lo;
+      if (hi) startedAt.lte = hi;
+      where.startedAt = startedAt;
+    }
     if (search) {
       where.OR = [
         { targetName: { contains: search, mode: "insensitive" } },

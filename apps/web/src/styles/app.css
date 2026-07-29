@@ -203,14 +203,101 @@ body {
   top: calc(100% + 6px);
   right: 0;
   z-index: 40;
-  min-width: 180px;
+  /* Wider than the old 180px action-only menu: it now carries the date/time
+     range controls above the two export actions. */
+  min-width: 268px;
   display: flex;
   flex-direction: column;
   padding: 6px;
   background: var(--card-bg);
   border: 1px solid var(--card-border);
-  border-radius: 10px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.12);
+  border-radius: var(--radius-nav);
+  box-shadow: var(--shadow-dropdown);
+}
+
+/* ── Export date/time range block ─────────────────────────────────────────
+   Sits at the top of the export menu and scopes ONLY the export — the table
+   behind it is unaffected. Blank inputs mean "no bound on that side". */
+.export-range {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 8px 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--card-border);
+}
+
+.export-range__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.export-range__presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+/* Scoped under .export-menu so these beat the generic `.export-menu button`
+   rule below (which sets width:100% / border:none for the two action rows and
+   would otherwise flatten the chips). */
+.export-menu .export-range__chip {
+  width: auto;
+  padding: 4px 9px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-pill);
+  background: var(--card-bg);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.export-menu .export-range__chip:hover {
+  background: var(--hover-fill);
+  color: var(--text-primary);
+}
+
+.export-menu .export-range__chip--active {
+  background: var(--brand-soft);
+  border-color: color-mix(in srgb, var(--brand) 38%, transparent);
+  color: var(--brand);
+}
+
+.export-range__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.export-range__field > span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+/* Compact variant of .app-input for the two datetime pickers — the menu is
+   narrow, so the 44px-tall form control would dominate it. */
+.export-range__field .app-input {
+  padding: 7px 9px;
+  font-size: 12.5px;
+  border-radius: var(--radius-control);
+}
+
+.export-range__summary {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--text-muted);
 }
 .export-menu button {
   display: flex;
@@ -416,9 +503,9 @@ body {
 }
 
 .sidebar__link--active {
-  background: var(--blue-soft, #edf3ff);
-  color: var(--blue, #3168f4);
-  box-shadow: inset 0 0 0 1px rgba(49, 104, 244, 0.18);
+  background: var(--blue-soft, var(--brand-soft));
+  color: var(--blue, var(--brand));
+  box-shadow: inset 0 0 0 1px rgba(242, 92, 5, 0.18);
 }
 
 /* Trailing chevron on the Workspace Account row — pushed to the far right.
@@ -465,16 +552,16 @@ body {
 }
 .sidebar__submenu-item:hover {
   background: var(--blue-soft, #eff6ff);
-  color: var(--blue, #3168f4);
+  color: var(--blue, var(--brand));
 }
 .sidebar__submenu-item--active {
   background: var(--blue-soft, #eff6ff);
-  color: var(--blue, #3168f4);
+  color: var(--blue, var(--brand));
   font-weight: 600;
 }
 .sidebar__submenu-item:hover svg,
 .sidebar__submenu-item--active svg {
-  color: var(--blue, #3168f4);
+  color: var(--blue, var(--brand));
 }
 
 /* The Documentation link carries the auto margin that pushes the whole footer
@@ -579,7 +666,7 @@ body {
   min-height: 24px;
   padding: 0 8px;
   border-radius: 999px;
-  background: #eef4ff;
+  background: var(--brand-soft);
   color: var(--blue);
   font-size: 11px;
   line-height: 1;
@@ -661,7 +748,7 @@ body {
   margin-left: auto;
   padding: 2px 8px;
   border-radius: 6px;
-  background: var(--blue-soft, #eef4ff);
+  background: var(--blue-soft, var(--brand-soft));
   color: var(--blue);
   font-size: 11px;
   font-weight: 700;
@@ -669,7 +756,7 @@ body {
 }
 
 .sidebar__account-action:hover {
-  background: #f5f8ff;
+  background: var(--hover-fill);
 }
 
 .sidebar__account-action--logout {
@@ -912,7 +999,7 @@ body {
 
 .app-button {
   height: 44px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   border: 1px solid var(--card-border);
   background: var(--card-bg);
   color: var(--text-primary);
@@ -978,7 +1065,7 @@ body {
   width: 30px;
   height: 30px;
   border-radius: 8px;
-  background: #eef4ff;
+  background: var(--brand-soft);
   color: var(--blue);
   display: grid;
   place-items: center;
@@ -1563,7 +1650,7 @@ body {
   right: 0;
   height: 3px;
   z-index: 9999;
-  background: rgba(49, 104, 244, 0.12);
+  background: rgba(242, 92, 5, 0.12);
   overflow: hidden;
   pointer-events: none;
 }
@@ -1573,8 +1660,8 @@ body {
   top: 0;
   height: 100%;
   border-radius: 0 3px 3px 0;
-  background: linear-gradient(90deg, rgba(49, 104, 244, 0) 0%, var(--blue) 55%, #6f9bff 100%);
-  box-shadow: 0 0 8px rgba(49, 104, 244, 0.5);
+  background: linear-gradient(90deg, rgba(242, 92, 5, 0) 0%, var(--blue) 55%, #6f9bff 100%);
+  box-shadow: 0 0 8px rgba(242, 92, 5, 0.5);
   animation: global-loader-slide 1.1s ease-in-out infinite;
 }
 
@@ -1624,7 +1711,7 @@ body {
   width: 180px;
   height: 4px;
   border-radius: 999px;
-  background: rgba(49, 104, 244, 0.14);
+  background: rgba(242, 92, 5, 0.14);
   overflow: hidden;
 }
 .brand-loader__fill {
@@ -2240,19 +2327,25 @@ button.settings-nav__item {
 .status-badge {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   padding: 7px 12px;
-  border-radius: 999px;
-  font-size: 12px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
   font-weight: 700;
   line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  /* Tone-matched hairline derived from the badge's own colour, so every
+     variant gets a border without hardcoding five more hex values. */
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
 }
 
 .status-badge__dot {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: currentColor;
+  flex: none;
 }
 
 .status-badge--success {
@@ -2272,12 +2365,14 @@ button.settings-nav__item {
 
 .status-badge--neutral {
   color: var(--text-muted);
-  background: #f2f4f7;
+  background: var(--hover-fill);
 }
 
+/* "info" is the one badge tone that stays blue — it is never a brand action,
+   and keeping it blue preserves the semantic split from the orange accent. */
 .status-badge--info {
-  color: var(--blue);
-  background: var(--blue-soft);
+  color: var(--info);
+  background: var(--info-soft);
 }
 
 .field {
@@ -6726,7 +6821,7 @@ button.settings-nav__item {
 }
 
 .promote-user-option.is-active {
-  background: #eff6ff;
+  background: var(--brand-soft);
 }
 
 .promote-user-option__email {
@@ -6829,7 +6924,7 @@ button.settings-nav__item {
   min-height: 50px;
   padding: 9px 12px;
   border-radius: 12px;
-  background: #edf3ff;
+  background: var(--brand-soft);
   color: var(--text-secondary);
   font-size: 12px;
   line-height: 1.35;
@@ -6949,7 +7044,7 @@ button.settings-nav__item {
   height: 100vh;
   display: grid;
   grid-template-columns: 280px minmax(0, 1fr);
-  background: linear-gradient(180deg, #eef4ff 0%, #f8fbff 18%, #fbfdff 100%);
+  background: linear-gradient(180deg, var(--brand-soft) 0%, #f8fbff 18%, #fbfdff 100%);
   overflow: hidden;
 }
 
@@ -7183,7 +7278,7 @@ button.settings-nav__item {
   border-radius: 12px;
   display: grid;
   place-items: center;
-  background: #edf3ff;
+  background: var(--brand-soft);
   color: var(--blue);
 }
 
@@ -7215,7 +7310,7 @@ button.settings-nav__item {
   min-height: 28px;
   padding: 0 10px;
   border-radius: 999px;
-  background: #eef4ff;
+  background: var(--brand-soft);
   color: var(--blue);
   font-size: 12px;
   line-height: 1;
@@ -8812,7 +8907,7 @@ button.settings-nav__item {
 .ch-call-card--active {
   border-color: var(--blue);
   background: var(--blue-soft);
-  box-shadow: 0 0 0 2px rgba(49, 104, 244, 0.15);
+  box-shadow: 0 0 0 2px rgba(242, 92, 5, 0.15);
 }
 
 .ch-call-card__top {
@@ -12826,7 +12921,7 @@ body:has(.lp) {
   font-size: 13px;
   line-height: 1.55;
 }
-.ar-tip { background: #eef4ff; color: #1e3a8a; }
+.ar-tip { background: var(--brand-soft); color: #1e3a8a; }
 .ar-warn { background: #fff4ed; color: #9a3412; }
 .ar-tip svg,
 .ar-warn svg { flex: none; margin-top: 1px; }
@@ -13462,7 +13557,7 @@ body:has(.lp) {
 .docs2__brand-mark span {
   width: 3px;
   border-radius: 2px;
-  background: linear-gradient(180deg, #8b5cf6, #3168f4);
+  background: linear-gradient(180deg, #8b5cf6, var(--brand));
 }
 .docs2__brand-mark span:nth-child(1) { height: 6px; }
 .docs2__brand-mark span:nth-child(2) { height: 14px; }
@@ -13508,7 +13603,7 @@ body:has(.lp) {
   padding: 8px 14px;
   border-radius: 9px;
 }
-.docs2__topbar-cta:hover { background: var(--blue-hover, #2457da); }
+.docs2__topbar-cta:hover { background: var(--blue-hover, var(--brand-hover)); }
 
 /* Top-bar search (filters the sidebar; press "/" to focus) */
 .docs2__search {
@@ -13526,7 +13621,7 @@ body:has(.lp) {
 .docs2__search:focus-within {
   border-color: var(--blue);
   background: var(--card-bg);
-  box-shadow: 0 0 0 3px rgba(49, 104, 244, 0.12);
+  box-shadow: 0 0 0 3px rgba(242, 92, 5, 0.12);
 }
 .docs2__search-icon { flex-shrink: 0; color: var(--text-muted); }
 .docs2__search input {
@@ -15773,7 +15868,7 @@ body:has(.lp) {
 .apiu__endpoints-table th { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--text-muted, #94a3b8); text-align: left; padding: 4px 8px; }
 .apiu__endpoints-table td { font-size: 12.5px; padding: 5px 8px; border-top: 1px solid var(--card-border, #e2e8f0); color: var(--text-primary, #0f172a); }
 .apiu__method { display: inline-block; min-width: 46px; padding: 1px 6px; margin-right: 8px; border-radius: 5px; font-size: 10px; font-weight: 700; text-align: center; background: var(--slate-soft, #eef2f7); color: var(--text-secondary, #475569); }
-.apiu__method--get { background: #edf3ff; color: #3168f4; }
+.apiu__method--get { background: var(--brand-soft); color: var(--brand); }
 .apiu__method--post { background: #eafaf1; color: #16a34a; }
 .apiu__method--patch { background: #fff7eb; color: #f59e0b; }
 .apiu__method--delete { background: #fef3f2; color: #ef4444; }
@@ -16024,3 +16119,223 @@ body:has(.lp) {
     padding-top: 8px;
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   VEYTRIX DARK NAVIGATION RAIL
+   The sidebar is a dark rail against the light content area — high-contrast
+   navigation, orange accent on the active item only.
+
+   These rules are appended (rather than edited in place above) so the whole
+   dark-rail treatment is one reviewable block: the sidebar's original layout,
+   sizing and behaviour rules stay exactly where they were, and this section
+   only re-points colour. Equal specificity + later position = these win.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.sidebar {
+  background: var(--sidebar-bg);
+  border-right: 1px solid transparent;
+  color: var(--sidebar-text);
+}
+
+.sidebar__masthead {
+  border-bottom: 1px solid var(--sidebar-divider);
+}
+
+.sidebar__brand-name {
+  color: var(--sidebar-text);
+}
+
+/* Brand tile: soft orange wash with orange initials, legible on near-black. */
+.sidebar__logo,
+.sidebar__avatar {
+  background: rgba(255, 122, 26, 0.16);
+  color: var(--sidebar-active-accent);
+}
+
+.sidebar__menu-button,
+.sidebar__collapse-btn {
+  color: var(--sidebar-text-secondary);
+}
+
+.sidebar__masthead:hover .sidebar__collapse-btn,
+.sidebar__collapse-btn:focus-visible {
+  color: var(--sidebar-text);
+}
+
+.sidebar__collapse-btn:hover {
+  background: var(--sidebar-hover);
+  color: var(--sidebar-text);
+}
+
+/* Section micro-labels: 10px uppercase, wide tracking. */
+.sidebar__section-label {
+  color: var(--sidebar-text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+/* Nav items — uniform neutral icons, no per-item colour. */
+.sidebar__link {
+  min-height: 36px;
+  padding: 8px 12px;
+  border-radius: var(--radius-nav);
+  color: var(--sidebar-text-secondary);
+  font-size: 14px;
+  font-weight: 500;
+  position: relative;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.sidebar__link svg {
+  color: var(--sidebar-text-muted);
+  stroke-width: 2.25;
+}
+
+.sidebar__link:hover {
+  background: var(--sidebar-hover);
+  color: var(--sidebar-text);
+}
+
+.sidebar__link:hover svg {
+  color: var(--sidebar-text-secondary);
+}
+
+/* Active item: soft inset fill, full-contrast label, and a 3px orange accent
+   bar pinned to the left edge (18px tall, vertically centred). */
+.sidebar__link--active {
+  background: var(--sidebar-active-bg);
+  color: var(--sidebar-text);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--sidebar-divider);
+}
+
+.sidebar__link--active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 18px;
+  border-radius: var(--radius-pill);
+  background: var(--sidebar-active-accent);
+}
+
+.sidebar__link--active svg {
+  color: var(--sidebar-text);
+}
+
+/* Flyout submenus stay LIGHT panels (per spec) so they read as surfaces
+   floating above the rail, not as part of it. */
+.sidebar__submenu {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-nav);
+  box-shadow: var(--shadow-dropdown);
+}
+
+.sidebar__submenu-item {
+  color: var(--text-secondary);
+}
+
+.sidebar__submenu-item svg {
+  color: var(--text-muted);
+}
+
+.sidebar__submenu-item:hover,
+.sidebar__submenu-item--active {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.sidebar__submenu-item:hover svg,
+.sidebar__submenu-item--active svg {
+  color: var(--brand);
+}
+
+/* Documentation link — accent-tinted so it separates from the neutral nav. */
+.sidebar__doc-link,
+.sidebar__doc-link svg {
+  color: var(--sidebar-active-accent);
+}
+
+.sidebar__doc-link:hover {
+  background: var(--sidebar-hover);
+  color: var(--sidebar-active-accent);
+}
+
+.sidebar__doc-link:hover svg {
+  color: var(--sidebar-active-accent);
+}
+
+/* Profile block — a translucent panel on the rail rather than a white card,
+   so the sidebar reads as one continuous dark surface. */
+.sidebar__profile {
+  background: var(--sidebar-hover);
+  border: 1px solid var(--sidebar-divider);
+  border-radius: var(--radius-panel);
+  box-shadow: none;
+}
+
+.sidebar__profile:hover {
+  background: var(--sidebar-active-bg);
+  border-color: var(--sidebar-text-muted);
+}
+
+.sidebar__profile:focus-visible {
+  border-color: var(--sidebar-active-accent);
+  box-shadow: 0 0 0 3px rgba(255, 122, 26, 0.22);
+}
+
+.sidebar__profile--open {
+  background: var(--sidebar-active-bg);
+  border-color: var(--sidebar-active-accent);
+}
+
+.sidebar__profile-copy strong {
+  color: var(--sidebar-text);
+}
+
+.sidebar__profile-copy span,
+.sidebar__profile-chev {
+  color: var(--sidebar-text-muted);
+}
+
+.sidebar__profile:hover .sidebar__profile-chev {
+  color: var(--sidebar-text-secondary);
+}
+
+.sidebar__profile--open .sidebar__profile-chev {
+  color: var(--sidebar-active-accent);
+}
+
+/* Role pill on the rail. */
+.sidebar__profile-role {
+  background: rgba(255, 122, 26, 0.16);
+  color: var(--sidebar-active-accent);
+}
+
+/* The account menu is a floating LIGHT panel, like the submenu flyouts. */
+.sidebar__account-menu {
+  border-radius: var(--radius-tabs);
+  box-shadow: var(--shadow-panel);
+}
+
+.sidebar__account-role {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.sidebar__account-action:hover {
+  background: var(--hover-fill);
+}
+
+.sidebar__account-action--logout {
+  color: var(--danger);
+}
+
+.sidebar__account-action--logout:hover {
+  background: var(--danger-soft);
+}
+

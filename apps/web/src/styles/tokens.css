@@ -2,34 +2,99 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ─── Veytrix design tokens ────────────────────────────────────────────────
+   Every colour, radius and shadow in the app resolves through these custom
+   properties, so the whole UI (light + dark) is driven from this one block.
+
+   NOTE ON --blue*: these names are historical. The app shell used to be
+   blue-primary; the brand is now orange, and orange is the ONLY brand accent
+   in the dashboard. Rather than rewrite ~40 call sites (and risk missing one,
+   leaving a stray blue button), the --blue* names are kept as ALIASES that now
+   resolve to the brand orange. New code should use --brand/--brand-hover/
+   --brand-soft. Genuinely informational surfaces use --info/--info-soft. */
 :root {
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #101828;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--font-sans);
+  color: #0f172a;
   background: #f8fafc;
   line-height: 1.45;
   font-weight: 400;
+  letter-spacing: -0.01em;
 
-  --app-bg: #f8fafc;
-  --sidebar-bg: #f5f7fb;
+  /* ── Canvas & surfaces ── */
+  --app-bg: #f8fafc;          /* slate-50  */
   --card-bg: #ffffff;
-  --card-border: #dfe5ef;
-  --card-border-strong: #d3dbe8;
-  --text-primary: #101828;
-  --text-secondary: #344054;
-  --text-muted: #667085;
-  --blue: #3168f4;
-  --blue-hover: #2457da;
-  --blue-soft: #edf3ff;
+  --card-border: #e2e8f0;     /* slate-200 */
+  --card-border-strong: #cbd5e1; /* slate-300 — inputs */
+  --hover-fill: #f1f5f9;      /* slate-100 */
+  --slate-soft: #f1f5f9;
+
+  /* ── Text ── */
+  --text-primary: #0f172a;    /* slate-900 */
+  --text-secondary: #475569;  /* slate-600 */
+  --text-muted: #64748b;      /* slate-500 */
+
+  /* ── Brand orange — the only accent in the app UI ── */
+  --brand-50: #fff3ea;
+  --brand-100: #ffe1cc;
+  --brand-200: #ffc59e;
+  --brand-300: #ffa066;
+  --brand-400: #fb7c33;
+  --brand-500: #f25c05;
+  --brand-600: #d24e04;
+  --brand-700: #ab3f06;
+  --brand-800: #8f360a;
+  --brand-900: #84320a;
+  --brand: #f25c05;
+  --brand-hover: #d24e04;
+  --brand-soft: #fff3ea;
+
+  /* Historical aliases → brand orange (see note above). */
+  --blue: var(--brand);
+  --blue-hover: var(--brand-hover);
+  --blue-soft: var(--brand-soft);
+
+  /* ── Semantic ── */
   --green: #16a34a;
-  --green-soft: #eafaf1;
-  --amber: #f59e0b;
-  --amber-soft: #fff7eb;
-  --red: #ef4444;
-  --red-soft: #fef3f2;
-  --slate-soft: #f6f8fb;
-  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04);
-  --radius-card: 8px;
-  --radius-control: 8px;
+  --green-soft: #dcfce7;
+  --success: #16a34a;
+  --success-soft: #dcfce7;
+  --amber: #d97706;
+  --amber-soft: #fffbeb;
+  --warning: #d97706;
+  --warning-soft: #fffbeb;
+  --red: #dc2626;
+  --red-soft: #fef2f2;
+  --danger: #dc2626;
+  --danger-soft: #fef2f2;
+  /* Info is deliberately rare — never a primary action. */
+  --info: #1d4ed8;
+  --info-soft: #eff6ff;
+
+  /* ── Sidebar (dark rail against the light content area) ── */
+  --sidebar-bg: #0f172a;
+  --sidebar-text: #f8fafc;
+  --sidebar-text-secondary: #cbd5e1;
+  --sidebar-text-muted: #94a3b8;
+  --sidebar-divider: rgba(148, 163, 184, 0.22);
+  --sidebar-hover: rgba(148, 163, 184, 0.14);
+  --sidebar-active-bg: rgba(148, 163, 184, 0.16);
+  --sidebar-active-accent: #ff7a1a;
+
+  /* ── Radius scale ── */
+  --radius-control: 6px;   /* buttons, inputs   */
+  --radius-card: 0.65rem;  /* cards             */
+  --radius-nav: 10px;      /* sidebar nav items */
+  --radius-search: 12px;   /* search fields     */
+  --radius-tabs: 16px;     /* tab containers    */
+  --radius-panel: 14px;    /* modals / panels   */
+  --radius-pill: 999px;
+
+  /* ── Shadows ── */
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-dropdown: 0 14px 34px rgba(0, 0, 0, 0.16);
+  --shadow-panel: 0 18px 48px rgba(0, 0, 0, 0.18);
 
   /* Aliases for inline styles that referenced these (previously undefined)
      names with hardcoded light fallbacks — defining them as theme-aware
@@ -39,41 +104,73 @@
   --border-subtle: var(--card-border);
 }
 
+::selection {
+  background: rgba(242, 92, 5, 0.18);
+}
+
 /* ─── Dark theme ──────────────────────────────────────────────────────────
    Per-account preference (saved in the DB, applied on every login). Because
    the whole app is built on these tokens, overriding them flips the entire
    authenticated UI to dark. Component-specific hardcoded colors are patched
    under [data-theme="dark"] in app.css. */
 :root[data-theme="dark"] {
-  color: #ededed;
+  color: #f4f4f5;
   background: #0a0a0a;
   color-scheme: dark;
 
-  /* Neutral near-black (Vapi-style) — pure-ish black surfaces with subtly
-     elevated cards and neutral-grey borders. No navy/slate tint. */
+  /* Neutral near-black — pure-ish black surfaces with subtly elevated cards
+     and neutral-grey borders. No navy/slate tint. */
   --app-bg: #0a0a0a;
-  --sidebar-bg: #0d0d0d;
   --card-bg: #161618;
   --card-border: #262629;
   --card-border-strong: #34343a;
+  --hover-fill: #1c1c1f;
+  --slate-soft: #1c1c1f;
+
   --text-primary: #f4f4f5;
   --text-secondary: #c7c7cd;
   --text-muted: #8a8a93;
-  --blue: #6b95ff;
-  --blue-hover: #84a8ff;
-  --blue-soft: #1a2236;
+
+  /* Brand lifts to the lighter orange so it stays legible on near-black. */
+  --brand: #ff7a1a;
+  --brand-hover: #ff9440;
+  --brand-soft: #2a1608;
+  --blue: var(--brand);
+  --blue-hover: var(--brand-hover);
+  --blue-soft: var(--brand-soft);
+
   --green: #34d399;
   --green-soft: #11271d;
+  --success: #34d399;
+  --success-soft: #11271d;
   --amber: #fbbf24;
   --amber-soft: #29230f;
+  --warning: #fbbf24;
+  --warning-soft: #29230f;
   --red: #f87171;
   --red-soft: #2a1617;
-  --slate-soft: #1c1c1f;
+  --danger: #f87171;
+  --danger-soft: #2a1617;
+  --info: #6b95ff;
+  --info-soft: #1a2236;
+
+  /* Sidebar sits a touch darker than the cards, matching the app shell. */
+  --sidebar-bg: #0d0d0d;
+  --sidebar-text: #f4f4f5;
+  --sidebar-text-secondary: #c7c7cd;
+  --sidebar-text-muted: #8a8a93;
+  --sidebar-divider: rgba(138, 138, 147, 0.22);
+  --sidebar-hover: rgba(138, 138, 147, 0.14);
+  --sidebar-active-bg: rgba(138, 138, 147, 0.16);
+  --sidebar-active-accent: #ff7a1a;
+
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-dropdown: 0 14px 34px rgba(0, 0, 0, 0.55);
+  --shadow-panel: 0 18px 48px rgba(0, 0, 0, 0.6);
 }
 
 :root[data-theme="dark"] ::selection {
-  background: rgba(91, 134, 255, 0.32);
+  background: rgba(255, 122, 26, 0.28);
 }
 
 * {
@@ -98,9 +195,19 @@ body {
   background: var(--app-bg);
   color: var(--text-primary);
   overflow: hidden;
+  font-family: var(--font-sans);
   font-size: 14px;
+  letter-spacing: -0.01em;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* Numeric columns align when digits share a width — applied to every data
+   surface so tables, stat values and metric cards read cleanly. */
+table,
+.data-table,
+.metric-card__value {
+  font-variant-numeric: tabular-nums;
 }
 
 a {
@@ -113,4 +220,33 @@ input,
 textarea,
 select {
   font: inherit;
+}
+
+/* Thin, unobtrusive scrollbars — 6px with a neutral thumb on a transparent
+   track, so scroll affordance never competes with the data. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #d1d5db transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #d1d5db;
+  border-radius: var(--radius-pill);
+}
+
+:root[data-theme="dark"] * {
+  scrollbar-color: #3f3f46 transparent;
+}
+
+:root[data-theme="dark"] *::-webkit-scrollbar-thumb {
+  background: #3f3f46;
 }

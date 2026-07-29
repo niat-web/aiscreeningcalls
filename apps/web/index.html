@@ -93,6 +93,17 @@
     <meta property="article:author" content="Veytrix AI" />
     <meta property="article:publisher" content="https://veytrix.dpdns.org/" />
 
+    <!-- ─── Brand typeface — Plus Jakarta Sans ──────────────────────────
+         Preconnect first so the font request starts before the CSS parses.
+         `display=swap` renders text in the fallback stack immediately and
+         swaps in Jakarta when it lands, so first paint is never blocked. -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    />
+
     <!-- ─── Calendly demo-booking — fast popup open ─────────────────── -->
     <link rel="preconnect" href="https://assets.calendly.com" crossorigin />
     <link rel="preconnect" href="https://calendly.com" crossorigin />

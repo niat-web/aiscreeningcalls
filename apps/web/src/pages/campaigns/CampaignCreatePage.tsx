@@ -145,8 +145,8 @@ export default function CampaignCreatePage() {
               width: 30,
               height: 30,
               borderRadius: 8,
-              background: "var(--blue-soft, #eff6ff)",
-              color: "var(--blue, #3168f4)"
+              background: "var(--blue-soft, #fff3ea)",
+              color: "var(--blue, #f25c05)"
             }}
           >
             <Info size={16} />

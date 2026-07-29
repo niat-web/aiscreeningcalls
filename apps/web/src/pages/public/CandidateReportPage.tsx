@@ -378,7 +378,7 @@ export default function CandidateReportPage() {
                     ) : (
                       filteredTranscript.map((t, i) => (
                         <div key={i} style={{ fontSize: 14, lineHeight: 1.5, marginBottom: 10 }}>
-                          <strong style={{ color: t.speaker === "Agent" ? "#3168f4" : "#16a34a" }}>{t.speaker}:</strong>{" "}
+                          <strong style={{ color: t.speaker === "Agent" ? "#f25c05" : "#16a34a" }}>{t.speaker}:</strong>{" "}
                           <span style={{ color: "#334155" }}>{t.text}</span>
                         </div>
                       ))

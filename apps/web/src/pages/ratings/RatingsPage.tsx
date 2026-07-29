@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ChevronDown, Download, RefreshCw, Search, Star, X, FileText, AlertCircle, History, Table, BarChart3 } from "lucide-react";
+import { ChevronDown, Download, RefreshCw, Search, Star, X, FileText, AlertCircle, History, Table, BarChart3, CalendarRange } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -21,6 +21,45 @@ import { api } from "@/lib/api";
 import type { RatingCellValue, RatingRow } from "@/types";
 
 const AUTO_REFRESH_MS = 5 * 60 * 1000;
+
+// ─── Export date/time range (IST) ──────────────────────────────────────────
+// The workspace operates in IST and the Ratings table prints IST timestamps, so
+// the export range is entered and interpreted in IST regardless of the
+// browser's own timezone. The backend applies the same fixed +5:30 shift when
+// it parses `from`/`to`, so what the operator picks is exactly what they get.
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+/** Now, as a Date whose UTC getters read back the current IST wall-clock. */
+function istNow(): Date {
+  return new Date(Date.now() + IST_OFFSET_MS);
+}
+
+/** Format an IST-shifted Date as an `<input type="datetime-local">` value. */
+function toDateTimeLocal(istShifted: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return (
+    `${istShifted.getUTCFullYear()}-${p(istShifted.getUTCMonth() + 1)}-${p(istShifted.getUTCDate())}` +
+    `T${p(istShifted.getUTCHours())}:${p(istShifted.getUTCMinutes())}`
+  );
+}
+
+/** Midnight (00:00 IST) of the day `daysAgo` before today, as an input value. */
+function istStartOfDayValue(daysAgo: number): string {
+  const ist = istNow();
+  const midnight = new Date(
+    Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() - daysAgo)
+  );
+  return toDateTimeLocal(midnight);
+}
+
+// Quick ranges offered above the manual inputs. `days: null` clears the range
+// entirely (export everything, i.e. the pre-existing behaviour).
+const EXPORT_RANGE_PRESETS: Array<{ id: string; label: string; days: number | null }> = [
+  { id: "today", label: "Today", days: 0 },
+  { id: "7d", label: "Last 7 days", days: 6 },
+  { id: "30d", label: "Last 30 days", days: 29 },
+  { id: "all", label: "All time", days: null }
+];
 
 // Self-contained HTML painted into the NEW TAB while the sheet is being created
 // on the backend (the tab would otherwise sit on blank white for 5–10s). When
@@ -259,6 +298,43 @@ export default function RatingsPage() {
   const [exportingSheet, setExportingSheet] = useState(false);
   const exportRef = useRef<HTMLDivElement | null>(null);
 
+  // Export date/time range (IST). Empty strings = unbounded on that side, which
+  // reproduces the original "export everything that matches the filters"
+  // behaviour — the range is purely additive and never touches the table.
+  const [exportFrom, setExportFrom] = useState("");
+  const [exportTo, setExportTo] = useState("");
+
+  function applyRangePreset(days: number | null) {
+    if (days === null) {
+      setExportFrom("");
+      setExportTo("");
+      return;
+    }
+    setExportFrom(istStartOfDayValue(days));
+    setExportTo(toDateTimeLocal(istNow()));
+  }
+
+  // Which preset (if any) the current from/to pair corresponds to, so the
+  // matching chip reads as selected after a click and after a manual edit that
+  // happens to line up. "All time" is active only when both bounds are clear.
+  const activePreset = useMemo(() => {
+    if (!exportFrom && !exportTo) return "all";
+    for (const p of EXPORT_RANGE_PRESETS) {
+      if (p.days === null) continue;
+      if (exportFrom === istStartOfDayValue(p.days)) return p.id;
+    }
+    return "";
+  }, [exportFrom, exportTo]);
+
+  const rangeIsSet = Boolean(exportFrom || exportTo);
+  // Human summary shown under the inputs so the operator can confirm the window
+  // before spending an export on it.
+  const rangeSummary = rangeIsSet
+    ? `${exportFrom ? exportFrom.replace("T", " ") : "the beginning"} → ${
+        exportTo ? exportTo.replace("T", " ") : "now"
+      } IST`
+    : "All ratings matching the current filters";
+
   useEffect(() => {
     if (!exportOpen) return;
     function onDocMouseDown(e: MouseEvent) {
@@ -317,12 +393,18 @@ export default function RatingsPage() {
 
   // Fetch the FULL filtered set (no pagination) for exports. Falls back to
   // the rows/columns currently on screen if the endpoint isn't available.
-  async function fetchAllExportRows(): Promise<{ rows: RatingRow[]; columns: string[] }> {
+  // Returns null when a date range was requested but couldn't be applied — see
+  // the catch below. Callers must treat null as "abort the export".
+  async function fetchAllExportRows(): Promise<{ rows: RatingRow[]; columns: string[] } | null> {
     try {
       const params = new URLSearchParams();
       if (source !== "all") params.set("source", source);
       if (agentId) params.set("agentId", agentId);
       if (searchQuery) params.set("search", searchQuery);
+      // IST date/time window — omitted entirely when unset, so an untouched
+      // export behaves exactly as it did before this filter existed.
+      if (exportFrom) params.set("from", exportFrom);
+      if (exportTo) params.set("to", exportTo);
       const qs = params.toString();
       const res = await api.get<{ rows: RatingRow[]; columnHeaders?: string[] }>(
         `/ratings/export-all${qs ? `?${qs}` : ""}`
@@ -334,13 +416,27 @@ export default function RatingsPage() {
           : columns;
       return { rows: allRows, columns: allColumns };
     } catch {
+      // Endpoint unavailable. Falling back to the on-screen page is fine for an
+      // unbounded export, but NOT when a range was chosen — the visible page
+      // isn't range-filtered, so we'd hand back rows outside the window the
+      // operator asked for. Signal failure instead of exporting wrong data.
+      if (rangeIsSet) return null;
       return { rows, columns };
     }
   }
 
   async function handleExportCsv() {
-    if (rows.length === 0) return;
     const full = await fetchAllExportRows();
+    if (!full) {
+      toast.error("Couldn't load the selected date range. Please try again.");
+      return;
+    }
+    if (full.rows.length === 0) {
+      toast.error(
+        rangeIsSet ? "No ratings in the selected date range." : "There's nothing to export yet."
+      );
+      return;
+    }
     // Quote/escape EVERY field per RFC-4180 so a value containing a
     // comma/quote/newline can't shift the columns.
     const csvCell = (v: string) => `"${v.replace(/"/g, '""')}"`;
@@ -350,14 +446,18 @@ export default function RatingsPage() {
     const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
+    // Name the file after the chosen window so exports are self-describing on
+    // disk; unbounded exports keep the original "as-of today" name.
+    a.download = rangeIsSet
+      ? `ratings-${(exportFrom || "start").slice(0, 10)}_to_${(exportTo || "now").slice(0, 10)}.csv`
+      : `ratings-${new Date().toISOString().slice(0, 10)}.csv`;
     a.href = url;
-    a.download = `ratings-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
 
   async function handleExportSheet() {
-    if (rows.length === 0 || exportingSheet) return;
+    if (exportingSheet) return;
     // Open the new tab synchronously inside the click handler so the popup
     // blocker allows it; we point it at the sheet once the backend returns.
     const win = window.open("", "_blank");
@@ -370,7 +470,20 @@ export default function RatingsPage() {
     setExportingSheet(true);
     try {
       const full = await fetchAllExportRows();
-      const title = `Ratings ${exportStamp()}`;
+      if (!full) throw new Error("range-fetch-failed");
+      if (full.rows.length === 0) {
+        // Close the placeholder tab — creating an empty sheet helps nobody.
+        win?.close();
+        toast.error(
+          rangeIsSet ? "No ratings in the selected date range." : "There's nothing to export yet."
+        );
+        return;
+      }
+      // Stamp the window into the sheet title so the exported file is
+      // self-describing once it's sitting in Drive.
+      const title = rangeIsSet
+        ? `Ratings ${(exportFrom || "start").slice(0, 10)} to ${(exportTo || "now").slice(0, 10)}`
+        : `Ratings ${exportStamp()}`;
       const res = await api.post<{ url: string }>("/ratings/export-sheet", {
         title,
         values: buildExportGrid(full.rows, full.columns)
@@ -418,6 +531,56 @@ export default function RatingsPage() {
             </Button>
             {exportOpen ? (
               <div className="export-menu" role="menu">
+                {/* ── Date & time range (IST) ──────────────────────────────
+                    Scopes the export only — the table above keeps showing the
+                    full filtered set. Leave both blank to export everything. */}
+                <div className="export-range">
+                  <div className="export-range__title">
+                    <CalendarRange size={13} />
+                    <span>Date &amp; time range</span>
+                  </div>
+
+                  <div className="export-range__presets">
+                    {EXPORT_RANGE_PRESETS.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        className={
+                          activePreset === p.id
+                            ? "export-range__chip export-range__chip--active"
+                            : "export-range__chip"
+                        }
+                        onClick={() => applyRangePreset(p.days)}
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <label className="export-range__field">
+                    <span>From</span>
+                    <input
+                      type="datetime-local"
+                      className="app-input"
+                      value={exportFrom}
+                      max={exportTo || undefined}
+                      onChange={(e) => setExportFrom(e.target.value)}
+                    />
+                  </label>
+                  <label className="export-range__field">
+                    <span>To</span>
+                    <input
+                      type="datetime-local"
+                      className="app-input"
+                      value={exportTo}
+                      min={exportFrom || undefined}
+                      onChange={(e) => setExportTo(e.target.value)}
+                    />
+                  </label>
+
+                  <p className="export-range__summary">{rangeSummary}</p>
+                </div>
+
                 <button
                   type="button"
                   role="menuitem"
@@ -1106,7 +1269,7 @@ const reportLinkStyle: React.CSSProperties = {
   border: "1px solid var(--card-border)",
   borderRadius: 6,
   background: "var(--card-bg)",
-  color: "var(--blue, #3168f4)",
+  color: "var(--blue, #f25c05)",
   fontSize: 12,
   fontWeight: 500,
   textDecoration: "none",
