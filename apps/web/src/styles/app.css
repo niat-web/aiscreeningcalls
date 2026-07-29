@@ -16148,19 +16148,15 @@ body:has(.lp) {
   color: var(--sidebar-text);
 }
 
-/* Brand lockup renders ALL-WHITE on the dark rail.
-   Two reasons this rule is required rather than cosmetic:
-     1. .bars-logo__word is fill: var(--text-primary) — dark slate in the light
-        theme — so on the dark sidebar the "Veytrix" wordmark was invisible and
-        only the equalizer bars showed.
-     2. The bars carry their colour as an inline SVG `fill` ATTRIBUTE. CSS beats
-        SVG presentation attributes, so we can recolour them here without
-        touching BarsLogo.tsx — the component stays untouched and keeps its
-        full-colour rendering everywhere else (mobile bar, docs, auth, landing),
-        all of which sit on light surfaces. */
-.sidebar__wave-logo .bars-logo__word,
-.sidebar__wave-logo .bars-logo rect,
-.sidebar__wave-logo .bars-logo polygon {
+/* On the dark rail ONLY the "Veytrix" wordmark turns white — the equalizer
+   bars and the teal accent in the V keep their brand colours.
+   Why this is needed at all: .bars-logo__word is fill: var(--text-primary),
+   which is dark slate in the light theme, so against the dark sidebar the
+   wordmark rendered invisible and only the bars showed.
+   Deliberately scoped to .bars-logo__word — the <rect> bars and the <polygon>
+   V-accent carry their colour as inline SVG fill attributes and are left alone,
+   so the lockup keeps its colour identity on the rail. */
+.sidebar__wave-logo .bars-logo__word {
   fill: #ffffff;
 }
 
