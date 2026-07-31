@@ -77,7 +77,7 @@ const navGroups: { label: string; icon: LucideIcon; children: NavItem[] }[] = [
 ];
 
 const accountItems = [
-  { label: "Workspace Account", to: "/settings/workspace", icon: Building2, roles: ["admin"] as UserRole[] }
+  { label: "Workspace", to: "/settings/workspace", icon: Building2, roles: ["admin"] as UserRole[] }
 ];
 
 interface SidebarNavProps {

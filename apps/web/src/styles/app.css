@@ -16206,35 +16206,41 @@ body:has(.lp) {
   letter-spacing: 0.06em;
 }
 
-/* Nav items — uniform neutral icons, no per-item colour. Kept compact so the
-   whole menu fits without scrolling on a laptop viewport. */
-.sidebar__link {
-  min-height: 34px;
-  padding: 6px 12px;
-  border-radius: var(--radius-nav);
-  color: var(--sidebar-text-secondary);
-  font-size: 14px;
-  font-weight: 500;
-  position: relative;
-  transition: background 140ms ease, color 140ms ease;
-}
-
-/* Just enough space above a section label to read as a group heading, without
-   opening a visible gap in the middle of the menu. */
-.sidebar__section-label {
-  margin-top: 10px;
-  margin-bottom: 2px;
-}
-
-/* The rail's own vertical rhythm — the outer gap applied between every child
-   of .sidebar was doing most of the spacing, and compounded with the per-item
-   padding above. */
+/* ── Metrics ported verbatim from myproduct ──────────────────────────────
+   Item box, spacing and type are matched exactly to that codebase so both
+   products share one rail rhythm. Only the COLOUR layer differs, and
+   deliberately: myproduct sets --sidebar-bg to slate-900 (#0f172a) while its
+   links still use --text-primary, which is also #0f172a — dark text on a dark
+   rail, with an active-bar that is likewise invisible. It has no dark-rail
+   override block at all. Copying its colours would make this sidebar
+   unreadable, so the --sidebar-* token layer below stays as-is. */
 .sidebar {
-  gap: 4px;
+  gap: 8px;
 }
 
 .sidebar__nav {
-  gap: 1px;
+  gap: 2px;
+}
+
+.sidebar__link {
+  min-height: 36px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  color: var(--sidebar-text-secondary);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.25;
+  position: relative;
+  transition: background 0.13s ease, color 0.13s ease;
+}
+
+.sidebar__section-label {
+  margin-top: 10px;
+  margin-bottom: 2px;
+  padding: 0 12px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
 }
 
 .sidebar__link svg {
@@ -16260,18 +16266,18 @@ body:has(.lp) {
   box-shadow: inset 0 0 0 1px var(--sidebar-divider);
 }
 
-/* The accent bar sits on the SIDEBAR's left edge, not the item's. .sidebar has
-   10px of horizontal padding, so pulling it out by that amount lines it up with
-   the rail edge (as in the reference) instead of floating inside the item. */
+/* Accent bar — geometry matched to myproduct (3 x 18, rounded on the outer
+   side, flush to the item's left edge). Only the fill differs: myproduct uses
+   --text-primary, which on its slate-900 rail renders invisible. */
 .sidebar__link--active::before {
   content: "";
   position: absolute;
-  left: -10px;
+  left: 0;
   top: 50%;
   transform: translateY(-50%);
   width: 3px;
-  height: 20px;
-  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+  height: 18px;
+  border-radius: 0 3px 3px 0;
   background: var(--sidebar-active-accent);
 }
 
