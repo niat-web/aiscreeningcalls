@@ -1931,6 +1931,22 @@ body {
   flex-direction: column;
 }
 
+/* The agents column must be bounded by its grid cell, not by its content.
+   A grid item defaults to min-height:auto in the block axis, so .ab-list grew
+   to the full height of 20 agent rows, overflowed the cell, and the parent's
+   `overflow: hidden` clipped the bottom — which is why the Rows / Prev / Next
+   strip only appeared once the browser was zoomed to 90%. Constraining the
+   height here lets .ab-list__items take the leftover space and scroll, while
+   .ab-list__pagination (flex-shrink: 0) stays pinned and always visible. */
+.agent-workspace__body .ab-list {
+  height: 100%;
+  min-height: 0;
+}
+
+.agent-workspace__body .ab-list__items {
+  min-height: 0;
+}
+
 .agent-workspace__body .agent-list-panel__items {
   flex: 1;
   overflow-y: auto;
@@ -16190,10 +16206,11 @@ body:has(.lp) {
   letter-spacing: 0.06em;
 }
 
-/* Nav items — uniform neutral icons, no per-item colour. */
+/* Nav items — uniform neutral icons, no per-item colour. Kept compact so the
+   whole menu fits without scrolling on a laptop viewport. */
 .sidebar__link {
-  min-height: 40px;
-  padding: 9px 12px;
+  min-height: 34px;
+  padding: 6px 12px;
   border-radius: var(--radius-nav);
   color: var(--sidebar-text-secondary);
   font-size: 14px;
@@ -16202,15 +16219,22 @@ body:has(.lp) {
   transition: background 140ms ease, color 140ms ease;
 }
 
-/* Section labels get breathing room above them so PLATFORM / ACCOUNT read as
-   real group headings rather than another list row. */
+/* Just enough space above a section label to read as a group heading, without
+   opening a visible gap in the middle of the menu. */
 .sidebar__section-label {
-  margin-top: 14px;
-  margin-bottom: 4px;
+  margin-top: 10px;
+  margin-bottom: 2px;
 }
 
-.sidebar__nav:first-of-type ~ .sidebar__section-label {
-  margin-top: 16px;
+/* The rail's own vertical rhythm — the outer gap applied between every child
+   of .sidebar was doing most of the spacing, and compounded with the per-item
+   padding above. */
+.sidebar {
+  gap: 4px;
+}
+
+.sidebar__nav {
+  gap: 1px;
 }
 
 .sidebar__link svg {
