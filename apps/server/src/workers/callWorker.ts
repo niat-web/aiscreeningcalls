@@ -9,7 +9,7 @@ import { waitForCallCompletion } from "./callCompletion.js";
 import { setCallContext, setAgentConfigCache, setCallFieldsCache } from "../services/telephony/callContextCache.js";
 import { saveDialContext } from "../services/telephony/dialContextStore.js";
 import { checkQuota } from "../utils/quota.js";
-import { acquireOrgQuotaLock, tryAcquireOrgCallSlot, releaseOrgCallSlot, tryAcquireAnnouncementDialSlot } from "../utils/redisLock.js";
+import { acquireOrgQuotaLock, tryAcquireOrgCallSlot, releaseOrgCallSlot, tryAcquireAnnouncementDialSlot, reserveGlobalDialSlot } from "../utils/redisLock.js";
 
 export interface CallJobData {
   callId: string;
@@ -44,9 +44,15 @@ const ORG_CONCURRENCY_REQUEUE_DELAY_MS = 3_000;
 
 // Hard cap on how long a single job will wait for an org slot before giving up
 // and deferring the call back to the queue. Bounds how long one worker slot can
-// be tied up waiting (CALL_WORKER_CONCURRENCY slots are finite). Comfortably
-// shorter than the 10-minute call cap so a busy org's backlog keeps cycling.
-const ORG_CONCURRENCY_MAX_WAIT_MS = 60_000;
+// be tied up waiting (CALL_WORKER_CONCURRENCY slots are finite).
+//
+// Now env-tunable (default 15s, was a hardcoded 60s). The old value livelocked
+// the fleet: with 16 workers against an org ceiling of 2, fourteen workers each
+// pinned themselves for a full minute while the 15s reconciler re-enqueued the
+// very calls they had just deferred — the whole fleet burned to run 2 calls.
+// Shorter waits free the worker fast enough that the queue keeps cycling, and
+// a slot that frees mid-wait is still caught by the 3s re-check below.
+const ORG_CONCURRENCY_MAX_WAIT_MS = env.ORG_CONCURRENCY_MAX_WAIT_MS;
 
 // Statuses that mean "the candidate never had a real conversation" — these
 // are the ones eligible for the final retry pass after the initial run.
@@ -680,6 +686,38 @@ callQueue.process(CALL_WORKER_CONCURRENCY, async (job) => {
       // restores this from Redis in ~1ms instead of falling back to Atlas.
       // Fire-and-forget, fail-open — never delays the dial.
       saveDialContext(callId, { ctx: finalCtx, agent, callFields });
+    }
+
+    // ─── Provider dial-rate gate (Plivo CPS) ─────────────────────────────────
+    // LAST gate before the dial, deliberately. Everything above decides WHETHER
+    // this call may be placed; this decides WHEN, so a call never holds a
+    // provider slot while it is still failing some other check.
+    //
+    // Plivo caps calls-STARTED-per-second per account (2 CPS here) and rejects
+    // the overflow rather than queueing it — which is what turns a burst of free
+    // workers into a screenful of "failed" calls with no duration and no hangup
+    // cause. The gate reserves an evenly-spaced slot on a shared timeline, so
+    // the whole fleet dials at a steady cadence no matter how many workers are
+    // idle. Reservation is FIFO by arrival, so it is fair across organisations
+    // AND across agents inside one organisation — no batch can jump the queue by
+    // being bigger. This is what makes raising maxConcurrentCalls to 10 safe.
+    const dialSlot = await reserveGlobalDialSlot(env.DIAL_MIN_INTERVAL_MS, env.DIAL_MAX_WAIT_MS);
+    if (!dialSlot.allowed) {
+      // The queue is longer than we are willing to pin a worker for. Leave the
+      // row dialable and let the 15s reconciler pick it up — same defer pattern
+      // as the org-concurrency and announcement-pacing paths above, and for the
+      // same reason: never re-enqueue from inside a still-active job (the
+      // deterministic jobId would collide and strand the call in "queued").
+      console.log(
+        `[callWorker] Dial gate queue ${dialSlot.waitMs}ms > cap — deferring call ${callId}`
+      );
+      await prisma.call.update({ where: { id: callId }, data: { status: "queued" } }).catch(() => {});
+      await releaseCallSlotOnce();
+      await releaseQuotaLockOnce();
+      return { success: true, skipped: "dial_rate_limit" };
+    }
+    if (dialSlot.waitMs > 0) {
+      await new Promise((r) => setTimeout(r, dialSlot.waitMs));
     }
 
     const result = await telephonyProvider.makeOutboundCall({

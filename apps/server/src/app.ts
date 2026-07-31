@@ -51,8 +51,20 @@ export function createApp() {
   // a substring or prefix match (that was the source of the prefix-bypass
   // bug — "https://yoursite.com.evil.com".startsWith("https://yoursite.com")
   // would have passed).
+  // APP_URL is the SPA's own origin (e.g. https://veytrix.dpdns.org). It was
+  // missing, so enabling the allowlist would have CORS-blocked the entire
+  // dashboard — which is why NODE_ENV had to stay "development" in production,
+  // leaving `origin: true` (every origin on the internet) as the effective
+  // policy. Adding it here is the prerequisite for flipping NODE_ENV.
+  //
+  // ALSO_ALLOWED_ORIGINS is a comma-separated escape hatch for any additional
+  // browser origin that must reach the API — a *.vercel.app preview URL, a www.
+  // variant, or a second custom domain. Empty by default.
+  const extraOrigins = env.ALSO_ALLOWED_ORIGINS.split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
   const allowedOrigins = new Set(
-    ["http://localhost:5173", "http://localhost:3000", env.SERVER_URL]
+    ["http://localhost:5173", "http://localhost:3000", env.SERVER_URL, env.APP_URL, ...extraOrigins]
       .filter(Boolean)
       .map((u) => {
         try {

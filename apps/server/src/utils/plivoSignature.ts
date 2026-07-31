@@ -49,6 +49,29 @@ function candidateUrls(req: Request): string[] {
   const base = env.SERVER_URL.replace(/\/+$/, "");
   urls.add(`${base}${path}`);
 
+  // 3) The same forms WITHOUT the query string.
+  //
+  // Every form above uses req.originalUrl, which on a GET carries the ~20
+  // parameters Plivo appends (CallUUID, From, To, SessionStart…). If Plivo signs
+  // the answer_url as CONFIGURED — i.e. the bare path we handed it, before its
+  // own params were appended — none of the forms above can ever match, which
+  // fits the observed 100% mismatch on GET (no body involved, so the signature
+  // is url+nonce only, and the auth token demonstrably works for the Call API).
+  //
+  // Adding the query-less variants is security-neutral: the HMAC must still
+  // verify against a real secret, so a forged request matches nothing. It simply
+  // gives the correct URL form a chance to be tried.
+  const pathNoQuery = path.split("?")[0];
+  if (pathNoQuery !== path) {
+    if (host) {
+      const proto = fwdProto || "https";
+      urls.add(`${proto}://${host}${pathNoQuery}`);
+      urls.add(`https://${host}${pathNoQuery}`);
+      urls.add(`http://${host}${pathNoQuery}`);
+    }
+    urls.add(`${base}${pathNoQuery}`);
+  }
+
   return Array.from(urls);
 }
 

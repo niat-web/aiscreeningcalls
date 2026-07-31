@@ -12,6 +12,29 @@ const envSchema = z.object({
   // Frontend (SPA) base URL — where the Google full-page redirect login returns
   // the browser to. Set to the production web origin (e.g. https://veytrix.dpdns.org).
   APP_URL: z.string().default("http://localhost:5173"),
+  // Comma-separated EXTRA browser origins allowed through CORS in production,
+  // on top of APP_URL and SERVER_URL. Use for a *.vercel.app preview URL, a
+  // "www." variant, or a second custom domain. Empty by default.
+  ALSO_ALLOWED_ORIGINS: z.string().default(""),
+  // ─── Voicemail / IVR fast-path ────────────────────────────────────────────
+  // When the candidate's FIRST utterance is an unmistakable voicemail or carrier
+  // announcement ("at the tone, please record your message"), end the call
+  // immediately instead of letting the agent deliver its whole pitch to a
+  // recording. Observed cost per missed detection: ~60s of billed Plivo time
+  // plus ~2000 Cartesia credits, and a transcript the rating engine then grades
+  // as a real conversation.
+  // Set to false to restore the previous behaviour (agent talks to voicemail;
+  // the system prompt usually notices and excuses itself several seconds later).
+  VOICEMAIL_HANGUP_ENABLED: z.coerce.boolean().default(true),
+  // ─── Eager-LLM speculation churn cap ──────────────────────────────────────
+  // startSpeculation() runs on EVERY STT fragment, and each new fragment aborts
+  // the in-flight speculation and starts another — every one of which has
+  // already paid a full Gemini prefill. Production logs show the buffered-
+  // sentence count is 0 essentially every time, so the later restarts buy
+  // nothing but cost a request each. This caps how many speculations a single
+  // turn may start; the FIRST one (which carries the entire measured head start)
+  // is never affected, so reply latency is unchanged.
+  EAGER_LLM_MAX_PER_TURN: z.coerce.number().int().min(1).default(2),
   DATABASE_URL: z
     .string()
     .default("mongodb+srv://username:password@cluster.mongodb.net/voice_screening?appName=Screening"),
@@ -116,6 +139,34 @@ const envSchema = z.object({
   // Organization.maxConcurrentCalls. Default 1 = the old strictly-sequential
   // behaviour; raise (e.g. 5) once RAM is sized and the telephony plan allows it.
   CALL_WORKER_CONCURRENCY: z.coerce.number().int().min(1).default(1),
+  // ─── Provider dial-rate gate (Plivo calls-per-second) ─────────────────────
+  // Plivo caps calls STARTED per second per account (2 CPS here) and REJECTS
+  // the overflow rather than queueing it — a rejected dial surfaces as a bare
+  // "failed" call with no duration and no hangup cause. This is separate from
+  // the 50-call concurrency ceiling: one is a rate, the other a stock.
+  //
+  // Until this gate existed, Organization.maxConcurrentCalls=2 was accidentally
+  // enforcing the rate too (only 2 workers could dial at once). Raising the org
+  // ceiling removes that, so this gate must be in place BEFORE concurrency goes
+  // up. 600ms ≈ 1.67 calls/sec, deliberately under the 2 CPS ceiling: the limit
+  // is measured at the carrier across a window that will not line up with ours,
+  // so dialling at exactly 2/s would clip it on any jitter. Raise the CPS with
+  // Plivo first, then lower this — in that order.
+  DIAL_MIN_INTERVAL_MS: z.coerce.number().int().min(0).default(600),
+  // How long a worker will wait for its turn at the gate before deferring the
+  // call back to the queue. Bounds how long one worker slot is pinned; the
+  // orphaned-queue reconciler re-enqueues a deferred call within ~15s.
+  DIAL_MAX_WAIT_MS: z.coerce.number().int().min(0).default(20_000),
+  // ─── Per-org concurrency wait ─────────────────────────────────────────────
+  // How long a worker holds its slot waiting for one of the org's concurrency
+  // slots to free before giving the call back to the queue. Was a hardcoded
+  // 60s, which pinned most of the fleet: with 16 workers against an org ceiling
+  // of 2, fourteen workers sat spinning for a full minute each while the 15s
+  // reconciler re-enqueued the calls they had just deferred — a livelock that
+  // burned the whole fleet to run 2 calls. 15s keeps a genuinely-about-to-free
+  // slot catchable while freeing the worker fast enough that the fleet keeps
+  // cycling. Env-tunable so it can be dialled without a deploy.
+  ORG_CONCURRENCY_MAX_WAIT_MS: z.coerce.number().int().min(0).default(15_000),
   // Google service-account JSON (Sheets + Drive API enabled) used to create the
   // "Export to Sheet" spreadsheets from the Ratings page.
   GOOGLE_SERVICE_ACCOUNT_JSON: z.string().optional(),

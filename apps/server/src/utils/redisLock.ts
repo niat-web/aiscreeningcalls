@@ -234,3 +234,93 @@ export async function tryAcquireAnnouncementDialSlot(
     return { allowed: true, waitMs: 0 }; // fail open
   }
 }
+
+// ─── GLOBAL dial-rate gate (Plivo CPS ceiling) ──────────────────────────────
+// Plivo enforces a per-account CALLS-PER-SECOND limit — 2 CPS on this account.
+// It is a rate on STARTING calls, completely unrelated to how many may be live
+// at once (50 concurrency). Exceeding it does not queue: Plivo rejects the
+// request outright and the call lands in the UI as a bare "failed" with no
+// duration and no hangup cause — indistinguishable from a genuine no-answer.
+//
+// That is exactly the trap in making the dialer more parallel. Until now the
+// org concurrency ceiling of 2 was ACCIDENTALLY acting as the rate limiter (at
+// most 2 workers could ever dial at once, which is ≤2 CPS by construction).
+// Raising maxConcurrentCalls to 10 removes that protection: 10 free workers
+// dial in the same millisecond, ~8 are rejected, and the batch looks broken.
+// So every dial — two-way, announcement, callback, test — passes through here.
+//
+// Evenly SPACED, not bucketed. A plain "N per second" counter fires all N in
+// the first millisecond of each second, which is still a burst as far as the
+// carrier is concerned. Instead each caller reserves the next free instant on a
+// shared timeline and is told exactly how long to sleep, producing the steady
+// one-call-per-interval cadence the provider expects.
+//
+// Reservation is FIFO by arrival, so it is fair across organisations AND across
+// agents within one organisation by construction: whoever asks first gets the
+// next slot, regardless of which org/agent they belong to or how large their
+// batch is. That is what lets several agents in the same org dial together
+// without one batch starving another.
+//
+// Fails OPEN when Redis is unreachable, matching every other gate in this file —
+// a Redis outage must never stop dialling. The provider's own rate limit is
+// still the backstop in that window.
+const DIAL_GATE_KEY = "plivo-dial-gate";
+
+// Reserve the next slot and return how many ms to wait for it.
+//   KEYS[1] = gate key
+//   ARGV[1] = minimum interval between dials, ms
+//   ARGV[2] = caller's clock, ms
+//   ARGV[3] = key TTL, ms  (self-heals if dialling stops)
+// returns: ms the caller must sleep before dialling (0 = go now)
+const RESERVE_DIAL_SLOT_LUA = `
+local nextFree = tonumber(redis.call('get', KEYS[1]) or '0')
+local now = tonumber(ARGV[2])
+local interval = tonumber(ARGV[1])
+local slot = nextFree
+if slot < now then slot = now end
+redis.call('set', KEYS[1], slot + interval, 'PX', tonumber(ARGV[3]))
+return slot - now
+`;
+
+/**
+ * Reserve this process's turn to place ONE call, platform-wide.
+ *
+ * Returns the milliseconds to sleep before dialling. The slot is already
+ * reserved when this returns, so the caller must either dial after waiting or
+ * simply not dial — there is no release. A skipped slot costs at most one
+ * interval of throughput and can never cause an over-rate dial.
+ *
+ * @param minIntervalMs spacing between consecutive dials across the whole platform
+ * @param maxWaitMs     give up if the queue is longer than this (caller defers)
+ */
+export async function reserveGlobalDialSlot(
+  minIntervalMs: number,
+  maxWaitMs: number
+): Promise<{ allowed: boolean; waitMs: number }> {
+  if (!Number.isFinite(minIntervalMs) || minIntervalMs <= 0) {
+    return { allowed: true, waitMs: 0 };
+  }
+  const c = getClient();
+  if (!isReady) return { allowed: true, waitMs: 0 }; // fail open
+
+  try {
+    // TTL comfortably exceeds the longest queue we would ever wait out, so a
+    // quiet period lets the key expire and the next dial starts immediately.
+    const ttlMs = Math.max(minIntervalMs * 4, maxWaitMs + minIntervalMs, 10_000);
+    const raw = await c.eval(
+      RESERVE_DIAL_SLOT_LUA,
+      1,
+      DIAL_GATE_KEY,
+      String(Math.round(minIntervalMs)),
+      String(Date.now()),
+      String(Math.round(ttlMs))
+    );
+    const waitMs = Math.max(0, Number(raw) || 0);
+    // Too far back in the queue — tell the caller to defer rather than pin a
+    // worker. The slot stays reserved and simply goes unused.
+    if (waitMs > maxWaitMs) return { allowed: false, waitMs };
+    return { allowed: true, waitMs };
+  } catch {
+    return { allowed: true, waitMs: 0 }; // fail open on any Redis error
+  }
+}

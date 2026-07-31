@@ -534,7 +534,31 @@ async function handleCallSession(
     console.error(`[MediaBridge] Knowledge base load failed: ${(err as Error).message}`);
     return "";
   });
-  let knowledgeApplied = false;
+  // Folds the knowledge base into agent.systemPrompt EXACTLY once, and lets
+  // every caller await the same completion.
+  //
+  // Was a bare `if (!knowledgeApplied) { knowledgeApplied = true; await … }` in
+  // two places (the live turn and the eager speculation). Because the flag was
+  // set BEFORE the await, whichever ran second saw `true` and skipped — while
+  // the first had not finished appending yet. On a slow knowledge-base read the
+  // turn's LLM call therefore went out with no knowledge base at all. A shared
+  // promise makes "applied" mean "finished", not "started".
+  let knowledgeFold: Promise<void> | null = null;
+  function applyKnowledgeOnce(): Promise<void> {
+    if (!knowledgeFold) {
+      knowledgeFold = knowledgeReady
+        .then((kbBlock) => {
+          if (kbBlock) {
+            agent.systemPrompt = agent.systemPrompt + kbBlock;
+            log(`[MediaBridge] Knowledge base applied (+${kbBlock.length} chars to prompt)`);
+          }
+        })
+        .catch((err) => {
+          console.error(`[MediaBridge] Knowledge base fold failed: ${(err as Error).message}`);
+        });
+    }
+    return knowledgeFold;
+  }
 
   // Mark the call in-progress WITHOUT blocking. The candidate is waiting to
   // hear the welcome; this DB write is not on that path, so fire-and-forget.
@@ -614,6 +638,9 @@ async function handleCallSession(
     startedAt: number;
   };
   let speculation: EagerSpeculation | null = null;
+  // How many speculations the CURRENT turn has already started. Reset whenever a
+  // turn fires (see fireTurnIfReady) so every turn gets its own budget.
+  let speculationsThisTurn = 0;
   const eagerLlmEnabled = (() => {
     const ids = env.EAGER_LLM_AGENT_IDS.split(",").map((s) => s.trim()).filter(Boolean);
     return ids.includes("*") || ids.includes(agent.id);
@@ -626,6 +653,12 @@ async function handleCallSession(
   // window: if the candidate is still speaking once the window closes, it was a
   // real interruption — barge in then instead of waiting for the full transcript.
   let echoRecheckTimer: ReturnType<typeof setTimeout> | null = null;
+  // Clears a candidateSpeaking flag left latched by a speech-start that never
+  // produced a transcript (see armSpeakingWatchdog).
+  let speakingWatchdogTimer: ReturnType<typeof setTimeout> | null = null;
+  // Safety net for a barge-in that yields no candidate words at all — see
+  // armBargeRecovery.
+  let bargeRecoveryTimer: ReturnType<typeof setTimeout> | null = null;
   let sttWs: WebSocket | null = null;
   let isClosed = false;
   let isTerminating = false;
@@ -637,6 +670,23 @@ async function handleCallSession(
   let activeResponse: ActiveResponse | null = null;
   let speechStartedAt = 0;
   let lastSpeechEndedAt = 0;
+  // Session-level clock for "when did agent audio last leave for Plivo".
+  //
+  // ActiveResponse.firstAudioSentAt is reset to 0 at the START of every sentence
+  // (speakSentenceLive), so between sentences it reads 0 — and the echo-window
+  // check then computed elapsed=0 and treated a late echo from the PREVIOUS
+  // sentence as if the current one had only just begun. That is what produced
+  // "within 900ms echo-protection window (elapsed=0ms)" followed immediately by
+  // a barge-in on the agent's own voice. This clock never resets mid-turn, so it
+  // is a correct fallback anchor. It does NOT change SARVAM_BARGE_PROTECT_MS or
+  // any barge-in timing — it only makes the existing window measure from the
+  // right instant.
+  let lastAgentAudioAt = 0;
+  // Timestamp of the most recent STT speech-start. Used to tell "the candidate
+  // is STILL talking" (a new speech-start arrived after we scheduled the
+  // re-check) apart from "candidateSpeaking is merely still latched from the
+  // echo that scheduled it".
+  let lastSpeechStartAt = 0;
   let lastTranscriptNormalized = "";
   let lastTranscriptAt = 0;
   // Timestamp of the most recent transcript word (interim OR final) confirmed
@@ -868,6 +918,8 @@ async function handleCallSession(
 
   function sendAudioChunkToPlivo(chunk: Buffer): void {
     if (isClosed || ws.readyState !== WebSocket.OPEN) return;
+    // Session-level anchor for the echo window — see lastAgentAudioAt.
+    lastAgentAudioAt = Date.now();
     // Tap for recording. Same μ-law bytes Plivo plays back to the candidate,
     // so the recording sounds exactly like what the candidate heard.
     recorder?.pushAgent(chunk);
@@ -1295,7 +1347,10 @@ async function handleCallSession(
     if (activeResponse === response) activeResponse = null;
     phase = "listening";
 
-    if (result.status === "completed") {
+    // Same honesty rule as the per-sentence path: a welcome that produced zero
+    // bytes (TTS error swallowed into a "completed" result) was still being
+    // written to the transcript and history as if the candidate had heard it.
+    if (result.status === "completed" && result.bytesSent > 0) {
       sequenceNumber++;
       const seq = sequenceNumber;
       prisma.callTurn.create({
@@ -1313,6 +1368,22 @@ async function handleCallSession(
         setTimeout(() => { void endCall("completed"); }, 1000);
       } else {
         log(`[MediaBridge] Welcome delivered (${result.bytesSent}B) — listening, check-in armed at ${POST_WELCOME_CHECKIN_MS}ms`);
+        armCheckInTimer();
+      }
+    } else if (result.status === "completed") {
+      // Completed but silent — TTS failed and the error was swallowed. Nothing
+      // is persisted (see above), but the call still has to settle: an
+      // announcement agent has no conversation loop to fall back on, so end it
+      // rather than leave the line open until the call timeout.
+      console.error(
+        `[MediaBridge] Welcome produced NO audio for call ${callId} — candidate heard silence. ` +
+        `Not recorded as delivered.`
+      );
+      convo(`[AGENT WELCOME] SILENT FAILURE — no audio sent, not persisted`);
+      if (isAnnouncement) {
+        setTimeout(() => { void endCall("failed"); }, 1000);
+      } else {
+        // Two-way: keep listening and let the check-in prompt recover the call.
         armCheckInTimer();
       }
     } else {
@@ -1395,8 +1466,70 @@ async function handleCallSession(
     resetSilenceTimer();
   }
 
+  // ─── Voicemail / carrier-announcement detection ───────────────────────────
+  // Phrases that only ever appear in a recorded greeting or carrier IVR, never
+  // in a live person's first words. Kept deliberately narrow and multi-word: a
+  // false positive hangs up on a real candidate, which is far worse than the
+  // ~60s of billed time a miss costs. Single ambiguous words ("hello", "sorry")
+  // and anything a human might plausibly say are excluded on purpose.
+  const VOICEMAIL_MARKERS = [
+    "forwarded to voicemail",
+    "please record your message",
+    "record your message after",
+    "after the tone",
+    "at the tone",
+    "after the beep",
+    "leave a message",
+    "is not available at the moment",
+    "the person you are trying to reach",
+    "the person you're trying to reach",
+    "is switched off",
+    "is currently unavailable",
+    "please try again later",
+    "when you have finished recording",
+    "not reachable at the moment"
+  ];
+
+  function looksLikeVoicemail(text: string): boolean {
+    const t = normalize(text);
+    if (!t) return false;
+    return VOICEMAIL_MARKERS.some((m) => t.includes(normalize(m)));
+  }
+
   async function processUserUtterance(transcript: string, continuation = false): Promise<void> {
     if (!transcript.trim() || isClosed || isTerminating) return;
+
+    // Voicemail fast-path. Only considered on the candidate's FIRST substantive
+    // turn — once a real back-and-forth has started, a later mention of any of
+    // these phrases is just conversation and must never end the call.
+    //
+    // Without this the agent delivers its entire pitch to a recording: observed
+    // live as a full "I'm calling from the HR Team at NxtWave…" script read to a
+    // voicemail greeting, plus Gemini hallucinating a candidate name out of the
+    // mistranscribed announcement. That burns ~60s of billed Plivo time and
+    // ~2000 Cartesia credits, and writes a transcript the rating engine then
+    // grades as a genuine conversation.
+    const candidateTurnsSoFar = conversationHistory.filter((m) => m.role === "user").length;
+    if (
+      env.VOICEMAIL_HANGUP_ENABLED &&
+      !isAnnouncement &&
+      candidateTurnsSoFar === 0 &&
+      looksLikeVoicemail(transcript)
+    ) {
+      isTerminating = true;
+      pendingUtterance = "";
+      if (utteranceTimer) clearTimeout(utteranceTimer);
+      clearSpeculation();
+      log(`[MediaBridge] Voicemail/IVR detected on first turn — ending call without pitching: "${transcript.slice(0, 80)}"`);
+      convo(`[CALL] VOICEMAIL DETECTED — "${transcript.slice(0, 80)}" — hanging up (no LLM/TTS spend)`);
+      // Record what was heard so the call isn't a blank mystery in the UI.
+      sequenceNumber++;
+      prisma.callTurn
+        .create({ data: { callId, speaker: "user", sequence: sequenceNumber, text: transcript } })
+        .catch((err) => console.error("[MediaBridge] DB write error:", (err as Error).message));
+      void endCall("voicemail");
+      return;
+    }
 
     convo(
       `\n┌─[CANDIDATE]──────────────────────────────────────────────\n` +
@@ -1561,8 +1694,21 @@ async function handleCallSession(
               firstAudioAtMs = response.firstAudioSentAt - utteranceReceivedAt;
               convo(`[TURN] First audio reached candidate in ${firstAudioAtMs}ms (perceived response latency)`);
             }
-            if (result === "completed" && !response.aborted) {
+            // Record a sentence as SPOKEN only if audio actually reached the
+            // candidate. streamSentenceToPlivo returns "completed" from its
+            // generic error handler even when zero bytes were sent (TTS 4xx/5xx,
+            // provider concurrency rejection, exhausted credits) — so a silent
+            // call was being written to the transcript as if it had been said,
+            // and the rating engine then graded a conversation that never
+            // happened. `bytesSent > 0` is the only honest signal.
+            if (result === "completed" && !response.aborted && response.firstAudioSentAt > 0) {
               spokenSentences.push(sentence);
+            } else if (result === "completed" && !response.aborted) {
+              console.error(
+                `[MediaBridge] TTS produced NO audio for "${sentence.slice(0, 60)}" — ` +
+                `not recording it as spoken (candidate heard silence)`
+              );
+              convo(`[TTS] SILENT FAILURE — sentence not persisted: "${sentence.slice(0, 60)}"`);
             }
           }).catch((err) => {
             const e = err as Error;
@@ -1594,15 +1740,11 @@ async function handleCallSession(
 
       // Fold the knowledge base into the system prompt once, before the very
       // first LLM turn. The promise was started at session creation, so by now
-      // it has long since resolved — this await is effectively instant.
-      if (!knowledgeApplied) {
-        knowledgeApplied = true;
-        const kbBlock = await knowledgeReady;
-        if (kbBlock) {
-          agent.systemPrompt = agent.systemPrompt + kbBlock;
-          log(`[MediaBridge] Knowledge base applied (+${kbBlock.length} chars to prompt)`);
-        }
-      }
+      // it has long since resolved — this await is effectively instant. Awaiting
+      // the shared fold (rather than a boolean) guarantees the prompt is
+      // COMPLETE before this turn reads it, even if the speculation started the
+      // fold first.
+      await applyKnowledgeOnce();
 
       let fullReply = "";
       if (spec) {
@@ -1773,6 +1915,30 @@ async function handleCallSession(
     }
   }
 
+  // ─── Stuck-speech-start watchdog ──────────────────────────────────────────
+  // Clears candidateSpeaking when a speech-start produced no candidate word.
+  // The window is generous relative to Sarvam's own end-of-speech emission
+  // (~640ms) so a real speaker is never cut: if ANY transcript arrived after the
+  // speech-start, the flag is left exactly as-is and the normal turn logic runs
+  // unchanged. Only the "VAD fired, nothing followed" case is corrected.
+  const SPEAKING_WATCHDOG_MS = 2500;
+  function armSpeakingWatchdog(): void {
+    if (speakingWatchdogTimer) clearTimeout(speakingWatchdogTimer);
+    const armedAt = Date.now();
+    speakingWatchdogTimer = setTimeout(() => {
+      speakingWatchdogTimer = null;
+      if (isClosed || isTerminating) return;
+      if (!candidateSpeaking) return;
+      // A real speaker produced a word after the speech-start — leave alone.
+      if (lastVoiceAt > armedAt || lastTranscriptAt > armedAt) return;
+      log(
+        `[MediaBridge] Speech-start produced no transcript in ${SPEAKING_WATCHDOG_MS}ms — ` +
+        `clearing stuck candidateSpeaking (was holding the turn open)`
+      );
+      candidateSpeaking = false;
+    }, SPEAKING_WATCHDOG_MS);
+  }
+
   function bargeInCurrentResponse(reason: string, countAsInterruption = true): void {
     if (!activeResponse) return;
     if (echoRecheckTimer) { clearTimeout(echoRecheckTimer); echoRecheckTimer = null; }
@@ -1786,6 +1952,40 @@ async function handleCallSession(
     clearSpeculation();
     clearPlivoAudio();
     phase = "interrupted";
+    armBargeRecovery();
+  }
+
+  // ─── Barge-in recovery ────────────────────────────────────────────────────
+  // A barge-in aborts the LLM + TTS and leaves the turn to be re-fired by the
+  // candidate's words. When the barge came from a VAD speech-start that never
+  // produced a transcript, those words never arrive: pendingUtterance stays
+  // empty, so fireTurnIfReady early-returns and the aborted turn's finally block
+  // (which also requires pendingUtterance) re-processes nothing. The agent goes
+  // silent for the rest of the call.
+  //
+  // This re-arms the EXISTING post-welcome check-in — same prompt, same
+  // POST_WELCOME_CHECKIN_MS window — but ONLY when the barge produced no
+  // candidate speech and no new turn started. A normal barge-in (which always
+  // yields a transcript) cancels this before it fires, so ordinary call
+  // behaviour is untouched.
+  function armBargeRecovery(): void {
+    if (bargeRecoveryTimer) clearTimeout(bargeRecoveryTimer);
+    const armedAt = Date.now();
+    bargeRecoveryTimer = setTimeout(() => {
+      bargeRecoveryTimer = null;
+      if (isClosed || isTerminating || isAnnouncement) return;
+      // Real barge-in: the candidate spoke, normal flow owns the turn.
+      if (lastVoiceAt > armedAt || pendingUtterance.trim()) return;
+      // A reply is already in flight or being spoken — nothing to recover.
+      if (activeResponse || phase !== "listening") return;
+      log(
+        `[MediaBridge] Barge-in produced no candidate speech — re-arming check-in ` +
+        `so the agent doesn't stay silent for the rest of the call`
+      );
+      // Allow the one-shot check-in to run again for this recovery.
+      checkInFired = false;
+      armCheckInTimer();
+    }, POST_WELCOME_CHECKIN_MS);
   }
 
   // ─── Eager-LLM speculation ────────────────────────────────────────────────
@@ -1802,11 +2002,22 @@ async function handleCallSession(
     if (phase !== "listening" || activeResponse) return;
     const utterance = pendingUtterance.trim();
     if (!utterance || !creds.llm.apiKey) return;
+    // Churn cap. This runs on EVERY STT fragment, and each new fragment aborts
+    // the in-flight speculation and starts another — every one having already
+    // paid a full Gemini prefill (~2900 prompt tokens). Production logs show
+    // "0 sentence(s) buffered" essentially every time, so the restarts buy
+    // nothing measurable while costing a request each. The FIRST speculation
+    // carries the entire observed head start and is never blocked here, so reply
+    // latency is unchanged.
+    if (speculationsThisTurn >= env.EAGER_LLM_MAX_PER_TURN) {
+      return;
+    }
     if (speculation) {
       if (speculation.utterance === utterance) return;
       speculation.abort.abort();
       speculation = null;
     }
+    speculationsThisTurn++;
     const abort = new AbortController();
     const spec: EagerSpeculation = {
       utterance,
@@ -1820,16 +2031,10 @@ async function handleCallSession(
     };
     spec.settled = (async () => {
       try {
-        // Same one-time KB fold processUserUtterance would do — the promise
-        // resolved at session start, so this await is effectively instant.
-        if (!knowledgeApplied) {
-          knowledgeApplied = true;
-          const kbBlock = await knowledgeReady;
-          if (kbBlock) {
-            agent.systemPrompt = agent.systemPrompt + kbBlock;
-            log(`[MediaBridge] Knowledge base applied (+${kbBlock.length} chars to prompt)`);
-          }
-        }
+        // Same one-time KB fold processUserUtterance does — shared promise, so
+        // whichever path gets here first performs it and the other simply awaits
+        // the SAME completion instead of skipping a half-finished fold.
+        await applyKnowledgeOnce();
         const HISTORY_WINDOW = 30;
         const history: ConversationMessage[] = [
           ...conversationHistory,
@@ -1999,6 +2204,8 @@ async function handleCallSession(
     const full = pendingUtterance;
     pendingUtterance = "";
     candidateSpeaking = false;
+    // New turn starts now — reset the per-turn speculation budget.
+    speculationsThisTurn = 0;
     const continuation = pendingFromContinuationBargeIn;
     pendingFromContinuationBargeIn = false;
     log(`[MediaBridge] End-of-turn (${silenceNeeded}ms continuous silence, ${isConfirm ? "confirmation" : "answer"}, ${continuation ? "continuation" : "new turn"}): "${full}"`);
@@ -2180,7 +2387,17 @@ async function handleCallSession(
   function handleSpeechStarted(): void {
     if (isClosed || isTerminating) return;
     log(`[MediaBridge] STT speech started`);
+    lastSpeechStartAt = Date.now();
     cancelCheckInTimer();
+    // Watchdog for a speech-start that never produces a transcript (Sarvam
+    // firing on line noise or the agent's echo). candidateSpeaking is only ever
+    // cleared by handleUtteranceEnd or by a turn actually firing, so a stuck
+    // speech-start held the turn open for the full
+    // SARVAM_SPEAKING_HOLD_CAP_MS (12s) of dead air. This clears the flag ONLY
+    // when no candidate word arrived after the speech-start; a real speaker
+    // always produces one (Sarvam emits after ~640ms of silence), so genuine
+    // turns are untouched and no timing constant changes.
+    armSpeakingWatchdog();
 
     if (welcomeStreaming) {
       log(`[MediaBridge] Speech-start during welcome — ignored (welcome is uninterruptible)`);
@@ -2236,9 +2453,17 @@ async function handleCallSession(
         activeResponse &&
         process.env.MEDIABRIDGE_SARVAM_BARGE_IN !== "0"
       ) {
+        // Anchor the echo window on the CURRENT sentence's first audio when we
+        // have it, else on the session-level "when did agent audio last go out"
+        // clock. The old `: 0` fallback made every between-sentence echo look
+        // like it arrived 0ms after the agent started speaking, which forced it
+        // down the re-check path below and produced a self-barge-in on the
+        // agent's own voice. Timing constants are unchanged.
         const elapsed = activeResponse.firstAudioSentAt > 0
           ? Date.now() - activeResponse.firstAudioSentAt
-          : 0;
+          : lastAgentAudioAt > 0
+            ? Date.now() - lastAgentAudioAt
+            : 0;
         if (elapsed > SARVAM_BARGE_PROTECT_MS) {
           log(`[MediaBridge] Sarvam VAD barge-in: speech-start +${elapsed}ms after first audio`);
           convo(`[STT] SARVAM BARGE-IN via VAD speech-start (+${elapsed}ms after first audio)`);
@@ -2254,10 +2479,21 @@ async function handleCallSession(
           // candidate for a noticeable beat.
           if (echoRecheckTimer) clearTimeout(echoRecheckTimer);
           const recheckIn = Math.max(0, SARVAM_BARGE_PROTECT_MS - elapsed) + 60;
+          // Snapshot the moment we scheduled this re-check. The candidate counts
+          // as "still speaking" ONLY if NEW evidence lands after this instant —
+          // another speech-start, or a confirmed candidate word. Testing
+          // `candidateSpeaking` alone was always true here, because
+          // handleSpeechStarted sets it BEFORE the echo classification runs and
+          // only handleUtteranceEnd clears it (which needs ~640ms of Sarvam
+          // silence and so can never arrive inside a ~90ms re-check). That made
+          // the re-check a guaranteed self-barge-in on the agent's own echo.
+          const scheduledAt = Date.now();
           echoRecheckTimer = setTimeout(() => {
             echoRecheckTimer = null;
             if (isClosed || isTerminating) return;
-            if (phase === "speaking" && candidateSpeaking && activeResponse && !activeResponse.aborted) {
+            const freshSpeech =
+              lastSpeechStartAt > scheduledAt || lastVoiceAt > scheduledAt;
+            if (phase === "speaking" && freshSpeech && activeResponse && !activeResponse.aborted) {
               const el = activeResponse.firstAudioSentAt > 0 ? Date.now() - activeResponse.firstAudioSentAt : 0;
               log(`[MediaBridge] Sarvam VAD barge-in (post-echo-window re-check): still speaking +${el}ms after first audio`);
               convo(`[STT] SARVAM BARGE-IN via VAD still-speaking past echo window (+${el}ms)`);
@@ -2390,7 +2626,12 @@ async function handleCallSession(
   const plivoKeepaliveTimer = setInterval(() => {
     if (isClosed || ws.readyState !== WebSocket.OPEN) return;
     try {
-      ws.send(JSON.stringify({ event: "checkpoint", name: "ka" }));
+      // Plivo's event is "checkPoint" (capital P) — this was "checkpoint", so
+      // the frame was unrecognised and silently dropped and the idle-watchdog
+      // protection this interval exists for never actually worked. The "ka"
+      // name is explicitly ignored by the "played" handler below so the welcome
+      // guard is unaffected.
+      ws.send(JSON.stringify({ event: "checkPoint", name: "ka" }));
     } catch {
       /* swallow — next interval retries, ws.close handler will clean up */
     }
@@ -2427,6 +2668,8 @@ async function handleCallSession(
     if (utteranceTimer) clearTimeout(utteranceTimer);
     if (checkInTimer) clearTimeout(checkInTimer);
     if (echoRecheckTimer) clearTimeout(echoRecheckTimer);
+    if (speakingWatchdogTimer) clearTimeout(speakingWatchdogTimer);
+    if (bargeRecoveryTimer) clearTimeout(bargeRecoveryTimer);
     clearInterval(plivoKeepaliveTimer);
 
     // Finalize the call recording (if recording was enabled at dial time).
@@ -2577,6 +2820,12 @@ async function handleCallSession(
           // Ends the welcome guard at the real playback end (see
           // sendPlivoCheckpoint). Require a matching name when Plivo echoes one.
           log(`[MediaBridge] Plivo played event (checkpoint="${msg.name ?? "-"}")`);
+          // Ignore the 10s keepalive's own checkpoint. Now that it is sent with
+          // the correct "checkPoint" event name, Plivo answers it — and an
+          // unnamed echo would otherwise satisfy the `!msg.name` branch and open
+          // the mic MID-WELCOME. Named "ka" frames are filtered here; the
+          // welcome guard keeps its existing behaviour for every other case.
+          if (msg.name === "ka") break;
           if (welcomePlayedResolve && (!msg.name || msg.name === "welcome-end")) {
             welcomePlayedResolve();
           }

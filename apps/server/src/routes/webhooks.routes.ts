@@ -147,26 +147,59 @@ webhookRoutes.get(
     // every candidate token (agent-specific, org default, cached, env). This
     // guarantees reliability is never worse than before this optimization.
     if (!sigOk) {
-      const call = await prisma.call.findUnique({
-        where: { id: callId },
-        select: { organizationId: true, agentId: true }
-      });
-      if (!ctx && call?.agentId) {
-        const a = await prisma.agent.findUnique({
-          where: { id: call.agentId },
-          select: { conversationEngine: true, id: true }
+      // Every DB read on this path is wrapped. Plivo requires XML here: an
+      // uncaught throw would reach errorHandler and return HTTP 500 with a JSON
+      // body, which Plivo records as "Invalid Answer XML" and the candidate
+      // hears as an immediate hangup. A transient Atlas blip must degrade to the
+      // normal <Stream> answer, never to a 500.
+      let call: { organizationId: string; agentId: string | null } | null = null;
+      try {
+        call = await prisma.call.findUnique({
+          where: { id: callId },
+          select: { organizationId: true, agentId: true }
         });
-        engine = a?.conversationEngine ?? null;
-        agentIdForAnnouncement = a?.id ?? null;
+      } catch (err) {
+        console.error(
+          `[webhook/plivo/answer/${callId}] Call lookup failed: ${(err as Error).message} — ` +
+          `continuing with env credentials`
+        );
+      }
+      if (!ctx && call?.agentId) {
+        try {
+          const a = await prisma.agent.findUnique({
+            where: { id: call.agentId },
+            select: { conversationEngine: true, id: true }
+          });
+          engine = a?.conversationEngine ?? null;
+          agentIdForAnnouncement = a?.id ?? null;
+        } catch (err) {
+          console.error(
+            `[webhook/plivo/answer/${callId}] Agent lookup failed: ${(err as Error).message}`
+          );
+        }
       }
 
-      const authTokens = await collectPlivoAuthTokens(call, ctx?.authToken);
-      sigOk = verifyPlivoSignatureLenientMulti(req, authTokens).ok;
+      try {
+        const authTokens = await collectPlivoAuthTokens(call, ctx?.authToken);
+        sigOk = verifyPlivoSignatureLenientMulti(req, authTokens).ok;
+      } catch (err) {
+        console.error(
+          `[webhook/plivo/answer/${callId}] Token resolution failed: ${(err as Error).message}`
+        );
+        sigOk = false;
+      }
     }
 
     if (!sigOk) {
       console.warn(`[webhook/plivo/answer/${callId}] Rejected — signature verification failed`);
-      res.status(401).type("application/xml").send(
+      // 200, not 401. Plivo does NOT parse the body of a non-2xx answer-URL
+      // response — it discards it and logs the call as a configuration error
+      // ("Invalid Answer XML"). So the 401 both (a) counted against the account's
+      // error rate and (b) meant this <Hangup/> never actually executed. Serving
+      // it with 200 hangs the call up cleanly, which is the intent, and stops
+      // polluting the provider's error metrics. Security is unchanged: we still
+      // refuse to bridge media for an unverified request.
+      res.status(200).type("application/xml").send(
         `<?xml version="1.0" encoding="UTF-8"?>\n<Response><Hangup/></Response>`
       );
       return;
@@ -410,9 +443,32 @@ webhookRoutes.post(
           "timeout",
           "silence-timeout"
         ].includes(call.status);
-        if (currentTerminal && isTerminal && call.status !== normalizedStatus) {
+        // EXCEPTION: Plivo is authoritative on whether the phone was actually
+        // answered. A call the candidate picked up and dropped after a few
+        // seconds was being settled locally as "no-answer" (the media WS closes,
+        // the worker settles before Plivo's webhook lands) — and then the guard
+        // above REJECTED Plivo's correct "completed", so the row stayed wrong
+        // forever. Observed live: Duration=6 HangupSource=Callee arriving after
+        // a local no-answer, logged as "Ignoring duplicate".
+        //
+        // Deliberately narrow: only no-answer → completed, and only when Plivo
+        // supplies positive evidence of a pickup (a non-zero duration or an
+        // AnsweredTime). It cannot let a late no-answer clobber
+        // silence-timeout/timeout, and it cannot overwrite completed.
+        const plivoProvesAnswered = duration > 0 || Boolean(answeredTime);
+        const correctingFalseNoAnswer =
+          call.status === "no-answer" && normalizedStatus === "completed" && plivoProvesAnswered;
+
+        if (currentTerminal && isTerminal && call.status !== normalizedStatus && !correctingFalseNoAnswer) {
           console.log(`[webhook/plivo/status] Ignoring duplicate — call ${call.id} already ${call.status}, received ${normalizedStatus}`);
           return;
+        }
+        if (correctingFalseNoAnswer) {
+          console.log(
+            `[webhook/plivo/status] Correcting call ${call.id}: locally settled "no-answer" but Plivo ` +
+            `reports completed (Duration=${duration}, AnsweredTime=${answeredTime ? "yes" : "no"}) — the ` +
+            `candidate did answer`
+          );
         }
 
         await prisma.call.update({
