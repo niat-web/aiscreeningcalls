@@ -405,6 +405,10 @@ export function AgentListPanel() {
             total={filteredAgents.length}
             visibleCount={pagedAgents.length}
             pageSizeOptions={[20, 50, 100]}
+            // The agents list is a narrow sidebar column, so the default control
+            // sizes overflow and wrap "Previous / Page N of M / Next" onto its
+            // own line. Dense keeps it on the same row as the Rows selector.
+            dense
             onPageChange={setListPage}
             onPageSizeChange={(next) => {
               setListPageSize(next);

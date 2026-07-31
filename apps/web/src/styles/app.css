@@ -16192,14 +16192,25 @@ body:has(.lp) {
 
 /* Nav items — uniform neutral icons, no per-item colour. */
 .sidebar__link {
-  min-height: 36px;
-  padding: 8px 12px;
+  min-height: 40px;
+  padding: 9px 12px;
   border-radius: var(--radius-nav);
   color: var(--sidebar-text-secondary);
   font-size: 14px;
   font-weight: 500;
   position: relative;
   transition: background 140ms ease, color 140ms ease;
+}
+
+/* Section labels get breathing room above them so PLATFORM / ACCOUNT read as
+   real group headings rather than another list row. */
+.sidebar__section-label {
+  margin-top: 14px;
+  margin-bottom: 4px;
+}
+
+.sidebar__nav:first-of-type ~ .sidebar__section-label {
+  margin-top: 16px;
 }
 
 .sidebar__link svg {
@@ -16225,15 +16236,18 @@ body:has(.lp) {
   box-shadow: inset 0 0 0 1px var(--sidebar-divider);
 }
 
+/* The accent bar sits on the SIDEBAR's left edge, not the item's. .sidebar has
+   10px of horizontal padding, so pulling it out by that amount lines it up with
+   the rail edge (as in the reference) instead of floating inside the item. */
 .sidebar__link--active::before {
   content: "";
   position: absolute;
-  left: 0;
+  left: -10px;
   top: 50%;
   transform: translateY(-50%);
   width: 3px;
-  height: 18px;
-  border-radius: var(--radius-pill);
+  height: 20px;
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
   background: var(--sidebar-active-accent);
 }
 
@@ -16284,18 +16298,27 @@ body:has(.lp) {
   color: var(--sidebar-active-accent);
 }
 
-/* Profile block — a translucent panel on the rail rather than a white card,
-   so the sidebar reads as one continuous dark surface. */
+/* Profile block sits FLUSH at the foot of the rail — separated by a hairline
+   divider rather than boxed in a card, so it reads as part of the sidebar
+   surface instead of a widget floating on it. */
+.sidebar__profile-wrap {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--sidebar-divider);
+}
+
 .sidebar__profile {
-  background: var(--sidebar-hover);
-  border: 1px solid var(--sidebar-divider);
-  border-radius: var(--radius-panel);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-nav);
+  padding: 8px 10px;
+  gap: 11px;
   box-shadow: none;
 }
 
 .sidebar__profile:hover {
-  background: var(--sidebar-active-bg);
-  border-color: var(--sidebar-text-muted);
+  background: var(--sidebar-hover);
+  border-color: transparent;
 }
 
 .sidebar__profile:focus-visible {
@@ -16305,11 +16328,31 @@ body:has(.lp) {
 
 .sidebar__profile--open {
   background: var(--sidebar-active-bg);
-  border-color: var(--sidebar-active-accent);
+  border-color: transparent;
+}
+
+/* Avatar is a rounded SQUARE with a solid deep fill (not the soft tint used by
+   the brand tile in the masthead) — it needs to read as a person, distinct from
+   the logo directly above it. */
+.sidebar__avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--brand-800);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 700;
 }
 
 .sidebar__profile-copy strong {
   color: var(--sidebar-text);
+  font-size: 13.5px;
+  line-height: 1.25;
+}
+
+.sidebar__profile-copy span {
+  font-size: 12px;
+  line-height: 1.25;
 }
 
 .sidebar__profile-copy span,

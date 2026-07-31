@@ -17,6 +17,14 @@ interface PaginationProps {
   onPageSizeChange: (next: number) => void;
   /** When true, render all controls on a single row (no stacking). */
   compact?: boolean;
+  /**
+   * Tighten every control so the "Rows" selector and the Previous/Next nav stay
+   * on ONE line inside a narrow container. In the Agents sidebar (~340px) the
+   * default sizes overflow and `flex-wrap` drops the nav to its own line, so the
+   * strip renders as three stacked rows. Opt-in, so the wide list pages
+   * (Call History, Ratings, Batches…) keep their existing proportions.
+   */
+  dense?: boolean;
 }
 
 /**
@@ -33,8 +41,15 @@ export function Pagination({
   pageSizeOptions = [50, 100, 200],
   onPageChange,
   onPageSizeChange,
-  compact = false
+  compact = false,
+  dense = false
 }: PaginationProps) {
+  // Dense overrides. Shaving the select width, button padding and inter-control
+  // gaps is what gets "Rows [20]" + "Previous · Page 1 of 2 · Next" under the
+  // ~312px of usable width in the Agents sidebar.
+  const selectS = dense ? { ...selectStyle, width: 56, padding: "0 6px" } : selectStyle;
+  const btnS = dense ? { ...smallBtnStyle, padding: "0 9px" } : smallBtnStyle;
+  const navGap = dense ? 6 : 8;
   const hasTotal = typeof total === "number" && total > 0;
   // Without a total, infer "is there a next page" from whether the current
   // page is full. Matches the heuristic the Ratings page used inline.
@@ -50,12 +65,12 @@ export function Pagination({
   const canNext = hasTotal ? page < totalPages : visibleCount === pageSize;
 
   const rowsSelector = (
-    <label style={sizeLabelStyle}>
+    <label style={dense ? { ...sizeLabelStyle, gap: 6 } : sizeLabelStyle}>
       <span>Rows</span>
       <Select
         value={String(pageSize)}
         onChange={(e) => onPageSizeChange(Number(e.target.value))}
-        style={selectStyle}
+        style={selectS}
       >
         {pageSizeOptions.map((opt) => (
           <option key={opt} value={String(opt)}>
@@ -74,22 +89,32 @@ export function Pagination({
   );
 
   const pageNav = (
-    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+    <div style={{ display: "flex", alignItems: "center", gap: navGap, flexShrink: 0 }}>
       <button
         type="button"
-        style={{ ...smallBtnStyle, ...(canPrev ? {} : disabledBtnStyle) }}
+        style={{ ...btnS, ...(canPrev ? {} : disabledBtnStyle) }}
         onClick={() => onPageChange(Math.max(1, page - 1))}
         disabled={!canPrev}
       >
-        Previous
+        {dense ? "Prev" : "Previous"}
       </button>
-      <span style={{ fontSize: 13, color: "var(--text-secondary)" }}>
-        Page {page}
-        {hasTotal ? ` of ${totalPages}` : ""}
+      <span
+        style={{
+          fontSize: dense ? 12 : 13,
+          color: "var(--text-secondary)",
+          whiteSpace: "nowrap"
+        }}
+      >
+        {dense ? `${page}${hasTotal ? ` / ${totalPages}` : ""}` : (
+          <>
+            Page {page}
+            {hasTotal ? ` of ${totalPages}` : ""}
+          </>
+        )}
       </span>
       <button
         type="button"
-        style={{ ...smallBtnStyle, ...(canNext ? {} : disabledBtnStyle) }}
+        style={{ ...btnS, ...(canNext ? {} : disabledBtnStyle) }}
         onClick={() => onPageChange(page + 1)}
         disabled={!canNext}
       >
@@ -113,8 +138,10 @@ export function Pagination({
       {/* Row 1: range summary, centered */}
       <div style={{ ...summaryRowStyle }}>{summary}</div>
 
-      {/* Row 2: rows selector on left, page nav on right */}
-      <div style={controlsRowStyle}>
+      {/* Row 2: rows selector on left, page nav on right. In dense mode wrapping
+          is disabled so the nav can never drop to a third line — the controls
+          are sized above to fit a narrow column instead. */}
+      <div style={dense ? { ...controlsRowStyle, flexWrap: "nowrap", gap: 8 } : controlsRowStyle}>
         {rowsSelector}
         {pageNav}
       </div>
