@@ -2631,7 +2631,14 @@ async function handleCallSession(
       // protection this interval exists for never actually worked. The "ka"
       // name is explicitly ignored by the "played" handler below so the welcome
       // guard is unaffected.
-      ws.send(JSON.stringify({ event: "checkPoint", name: "ka" }));
+      //
+      // streamId is REQUIRED. Correcting only the event name made Plivo start
+      // parsing the frame, which it then rejected every 10s with an
+      // "incorrectPayload" event because the id was missing. Skip entirely until
+      // the stream has announced its id — before that there is nothing to keep
+      // alive anyway.
+      if (!streamSid) return;
+      ws.send(JSON.stringify({ event: "checkPoint", name: "ka", streamId: streamSid }));
     } catch {
       /* swallow — next interval retries, ws.close handler will clean up */
     }
