@@ -280,7 +280,9 @@ export function SidebarNav({ collapsed, onToggleCollapse }: SidebarNavProps) {
           ))}
         </nav>
 
-        {visibleAccountItems.length > 0 ? <div className="sidebar__section-label">Account</div> : null}
+        {visibleAccountItems.length > 0 || currentUser?.isPlatformAdmin ? (
+          <div className="sidebar__section-label">Account</div>
+        ) : null}
         <nav className="sidebar__nav">
           {visibleAccountItems.map(({ label, to, icon: Icon }) => (
             <NavLink
@@ -298,23 +300,22 @@ export function SidebarNav({ collapsed, onToggleCollapse }: SidebarNavProps) {
               ) : null}
             </NavLink>
           ))}
+          {/* Organizations sits inside ACCOUNT, directly after Workspace. It
+              previously had its own trailing "Platform" section, which rendered a
+              SECOND Platform heading below Account and split the menu into three
+              groups for super-admins. Same route, same guard — only the grouping
+              changed. */}
+          {currentUser?.isPlatformAdmin ? (
+            <NavLink
+              to="/platform"
+              title="Organizations"
+              className={({ isActive }) => `sidebar__link ${isActive ? "sidebar__link--active" : ""}`}
+            >
+              <ShieldCheck size={18} />
+              <span>Organizations</span>
+            </NavLink>
+          ) : null}
         </nav>
-
-        {currentUser?.isPlatformAdmin ? (
-          <>
-            <div className="sidebar__section-label">Platform</div>
-            <nav className="sidebar__nav">
-              <NavLink
-                to="/platform"
-                title="Organizations"
-                className={({ isActive }) => `sidebar__link ${isActive ? "sidebar__link--active" : ""}`}
-              >
-                <ShieldCheck size={18} />
-                <span>Organizations</span>
-              </NavLink>
-            </nav>
-          </>
-        ) : null}
 
         <a
           className="sidebar__link sidebar__doc-link"
