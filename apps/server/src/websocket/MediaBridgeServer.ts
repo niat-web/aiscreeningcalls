@@ -5,7 +5,7 @@ import { CartesiaSttService } from "../services/stt/CartesiaSttService.js";
 import { SarvamSttService } from "../services/stt/SarvamSttService.js";
 import { GeminiService } from "../services/llm/GeminiService.js";
 import { CartesiaTtsService, CartesiaTtsSession, cartesiaLanguageCode } from "../services/tts/CartesiaTtsService.js";
-import { SarvamTtsService } from "../services/tts/SarvamTtsService.js";
+import { SarvamTtsService, SarvamTtsSession } from "../services/tts/SarvamTtsService.js";
 import { loadWelcomeFromStore, saveWelcomeToStore } from "../services/tts/welcomeCacheStore.js";
 import { buildKnowledgeBaseBlock } from "../services/knowledgeBase/knowledgeBasePrompt.js";
 import { AnalyticsService } from "../services/analytics/AnalyticsService.js";
@@ -1060,16 +1060,45 @@ async function handleCallSession(
         }
       } else {
         // Sarvam is the only non-Cartesia TTS provider now (ElevenLabs removed).
-        log(`[MediaBridge] TTS REST (sarvam): "${text.slice(0, 60)}${text.length > 60 ? "…" : ""}"`);
-        const audio = await sarvamTtsService.synthesize(text, {
-          apiKey: creds.tts.apiKey,
-          modelId: agent.ttsModel,
-          voiceId,
-          speedRate: agent.ttsSpeedRate,
-          sampleRate: agent.ttsSampleRate,
-          language: sarvamLangCode(agent.language)
-        });
-        if (audio && !abortSignal.aborted) onChunk(audio);
+        // Prefer the streaming socket — REST only answers once the whole
+        // sentence is rendered, which is 1-3s of dead air on a live call.
+        if (sarvamSession) {
+          log(`[MediaBridge] TTS stream start (sarvam): "${text.slice(0, 60)}${text.length > 60 ? "…" : ""}"`);
+          try {
+            await sarvamSession.synthesize(text, onChunk, abortSignal);
+          } catch (streamErr) {
+            const e = streamErr as Error & { name?: string };
+            if (abortSignal.aborted || e?.name === "AbortError") throw streamErr;
+            // Retire the socket for the rest of the call so we don't pay the
+            // failure on every sentence.
+            sarvamSession = null;
+            if (totalBytes > 0) {
+              // Part of the sentence already reached the candidate; replaying it
+              // over REST would repeat the opening words.
+              console.error(
+                `[MediaBridge] Sarvam streaming failed after ${totalBytes}B — sentence cut short: ${e?.message ?? String(streamErr)}`
+              );
+              convo(`[TTS] Sarvam stream failed after ${totalBytes}B: ${e?.message ?? String(streamErr)}`);
+            } else {
+              console.warn(
+                `[MediaBridge] Sarvam streaming unavailable (${e?.message ?? String(streamErr)}) — falling back to REST`
+              );
+            }
+          }
+        }
+        // REST fallback: streaming disabled, unavailable, or it produced nothing.
+        if (totalBytes === 0 && !abortSignal.aborted && !isClosed) {
+          log(`[MediaBridge] TTS REST (sarvam): "${text.slice(0, 60)}${text.length > 60 ? "…" : ""}"`);
+          const audio = await sarvamTtsService.synthesize(text, {
+            apiKey: creds.tts.apiKey,
+            modelId: agent.ttsModel,
+            voiceId,
+            speedRate: agent.ttsSpeedRate,
+            sampleRate: agent.ttsSampleRate,
+            language: sarvamLangCode(agent.language)
+          });
+          if (audio && !abortSignal.aborted) onChunk(audio);
+        }
       }
     } catch (err) {
       const e = err as Error & { name?: string };
@@ -2593,6 +2622,7 @@ async function handleCallSession(
   // The candidate is silent during the welcome, so STT coming up ~1s later is
   // invisible; every sentence still reuses the warm Cartesia socket.
   let cartesiaSession: CartesiaTtsSession | null = null;
+  let sarvamSession: SarvamTtsSession | null = null;
   void credsReady.then(() => {
     if (isClosed) return;
     if (!credsResolved) {
@@ -2608,6 +2638,23 @@ async function handleCallSession(
           `Falling back to per-sentence WS.`);
         cartesiaSession = null;
       });
+    }
+    if (agent.ttsProvider === "sarvam" && creds.tts.apiKey) {
+      const voiceId = agent.ttsVoiceId ?? creds.tts.defaultVoiceId ?? "";
+      if (voiceId) {
+        sarvamSession = new SarvamTtsSession(creds.tts.apiKey, {
+          modelId: agent.ttsModel,
+          voiceId,
+          speedRate: agent.ttsSpeedRate,
+          language: sarvamLangCode(agent.language),
+          sampleRate: agent.ttsSampleRate
+        });
+        void sarvamSession.ensureOpen().catch((err) => {
+          console.error(`[MediaBridge] Sarvam TTS session pre-open failed: ${(err as Error).message}. ` +
+            `Falling back to REST synthesis.`);
+          sarvamSession = null;
+        });
+      }
     }
   });
 
@@ -2699,6 +2746,11 @@ async function handleCallSession(
     if (cartesiaSession) {
       cartesiaSession.close();
       cartesiaSession = null;
+    }
+
+    if (sarvamSession) {
+      sarvamSession.close();
+      sarvamSession = null;
     }
 
     if (activeResponse) {
