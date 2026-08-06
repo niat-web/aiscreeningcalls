@@ -84,6 +84,19 @@ const envSchema = z.object({
   // validate on a test call (watch logs for "cached=… [explicit-cache]" with a
   // non-zero cached count), then enable in production.
   GEMINI_EXPLICIT_CACHE: z.coerce.boolean().default(false),
+  // OFF by default. When true, every machine re-pings each configured LLM
+  // provider every 30s to keep its HTTP connection pool warm. This was on
+  // unconditionally and turned out to be the ONLY Gemini traffic the app
+  // produced while idle: 2 ticks/min x machine count, and the SDK's own 429
+  // retry doubles each tick into 2 HTTP requests (~8/min at 2 machines,
+  // ~11.5k/day). Those pings burn the same per-day request quota real calls
+  // and the rating worker need, so once it was exhausted EVERYTHING 429'd.
+  // The latency it bought is already covered: the dial path primes Gemini
+  // while the phone rings (see prewarm/primeCache in MediaBridgeServer), and
+  // warmConfiguredLlmPools() still runs once per machine at boot, which keeps
+  // the "is this key still valid?" signal. Leave off unless you are debugging
+  // cold-connection latency.
+  LLM_KEEPALIVE_ENABLED: z.coerce.boolean().default(false),
   // ─── Conversation latency tuning (all optional, hot-dialable via Fly secrets
   // without a code change) ─────────────────────────────────────────────────
   // Sarvam end-of-speech VAD. At 8kHz one frame = 64ms, so Sarvam's default of

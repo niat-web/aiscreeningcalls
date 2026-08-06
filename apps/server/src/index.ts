@@ -261,7 +261,16 @@ async function prewarmAllAgentWelcomes(): Promise<void> {
   }
 }
 
+// Periodic re-warm of the LLM connection pools. OFF by default — see
+// LLM_KEEPALIVE_ENABLED in config/env.ts for why (it was silently burning the
+// Gemini per-day request quota that live calls and ratings share). The boot
+// warm below still runs unconditionally, so an invalid key is still caught on
+// every deploy.
 function startKeepAlive(): void {
+  if (!env.LLM_KEEPALIVE_ENABLED) {
+    console.log("[warmup] LLM keep-alive disabled (LLM_KEEPALIVE_ENABLED=false) — boot warm only");
+    return;
+  }
   const KEEPALIVE_MS = 30_000;
   setInterval(() => {
     void warmConfiguredLlmPools();
