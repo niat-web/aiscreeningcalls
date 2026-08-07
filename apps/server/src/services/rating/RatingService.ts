@@ -656,6 +656,17 @@ ${transcript}`;
       return { status: "skipped", reason: "no candidate turns — agent-only call" };
     }
 
+    // Nothing was said by anyone. Previously this fell through on the assumption
+    // that the worker's `transcriptText: { not: null }` filter guaranteed a
+    // transcript — true for the auto-tick, but NOT for the manual regenerate /
+    // rate-now routes, which call rateCall directly with no such filter. That
+    // path sent an empty transcript to the model and paid for a request that
+    // could only ever return "N/A". Guard it here, where every caller passes.
+    if (!transcript.trim()) {
+      await prisma.call.update({ where: { id: callId }, data: { ratingStatus: "skipped" } });
+      return { status: "skipped", reason: "empty transcript — nothing to rate" };
+    }
+
     const slug =
       (call.agent as unknown as { ratingTemplate?: string }).ratingTemplate || "screening";
 

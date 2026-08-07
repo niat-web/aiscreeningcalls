@@ -3024,6 +3024,17 @@ async function finalizeCallRecord(callId: string, reason: string, agent: AgentCo
       }
     }
 
+    // A call that produced NO transcript can never be rated, and leaving it
+    // "pending" strands it permanently: enqueuePendingRatings filters on
+    // `transcriptText: { not: null }`, so the 5-minute auto-tick skips it on
+    // every pass, forever. It then sits in the Ratings "pending" counter as if
+    // work were still queued when nothing will ever pick it up.
+    //
+    // Settle it here instead. "skipped" is the same terminal state the rating
+    // service already uses for announcement and agent-only calls, so the row
+    // leaves the pending pool and the counter reflects reality.
+    const hasTranscript = Boolean(transcriptText.trim());
+
     await prisma.call.update({
       where: { id: callId },
       data: {
@@ -3031,6 +3042,7 @@ async function finalizeCallRecord(callId: string, reason: string, agent: AgentCo
         endedAt,
         durationSeconds,
         transcriptText: transcriptText || null,
+        ...(hasTranscript ? {} : { ratingStatus: "skipped" }),
         ...(summaryText ? { summaryText } : {}),
         ...(extractedDataJson
           ? { extractedDataJson: extractedDataJson as Parameters<typeof prisma.call.update>[0]["data"]["extractedDataJson"] }

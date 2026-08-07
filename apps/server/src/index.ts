@@ -8,7 +8,7 @@ import { GeminiService } from "./services/llm/GeminiService.js";
 import { prisma } from "./db/prisma.js";
 import { getPlatformOrgId } from "./services/credentials/EnvCredentialSeeder.js";
 import { ensureSystemRatingTemplates } from "./services/ratingTemplate/RatingTemplateSeeder.js";
-import { correctMisclassifiedSilenceTimeouts } from "./workers/ratingWorker.js";
+import { correctMisclassifiedSilenceTimeouts, settleUnratableCalls } from "./workers/ratingWorker.js";
 import { startCampaignScheduler } from "./workers/campaignScheduler.js";
 import { startBatchScheduler } from "./workers/batchScheduler.js";
 import { startCallbackScheduler } from "./workers/callbackScheduler.js";
@@ -312,6 +312,17 @@ server.listen(env.PORT, async () => {
     })
     .catch((err) =>
       console.warn(`[boot] Silence-timeout back-fill failed: ${(err as Error).message}`)
+    );
+  // One-shot sweep: settle calls stranded at ratingStatus "pending" with no
+  // transcript. The auto-tick can never select them (it filters on a non-null
+  // transcript), so without this they inflate the Ratings pending counter
+  // permanently. finalizeCallRecord now prevents new ones.
+  void settleUnratableCalls()
+    .then((n) => {
+      if (n > 0) console.log(`[boot] Settled ${n} unratable call(s) stuck in "pending"`);
+    })
+    .catch((err) =>
+      console.warn(`[boot] Unratable-call sweep failed: ${(err as Error).message}`)
     );
   void warmConfiguredLlmPools();
   void prewarmAllAgentWelcomes();

@@ -62,6 +62,31 @@ export async function correctMisclassifiedSilenceTimeouts(): Promise<number> {
   return result.count;
 }
 
+/**
+ * Settle calls that are stuck "pending" with no transcript.
+ *
+ * enqueuePendingRatings only selects rows where `transcriptText` is not null,
+ * so a terminal call that produced no transcript could never be picked up — it
+ * sat at ratingStatus "pending" forever, inflating the Ratings page's pending
+ * counter with work that no tick would ever do. finalizeCallRecord now settles
+ * these at write time; this sweep clears the ones already in the table.
+ *
+ * Deliberately narrow: only terminal, rateable statuses with a genuinely absent
+ * transcript. A call still in flight, or one that has a transcript and is
+ * legitimately awaiting its turn, is untouched.
+ */
+export async function settleUnratableCalls(): Promise<number> {
+  const result = await prisma.call.updateMany({
+    where: {
+      ratingStatus: "pending",
+      status: { in: ["completed", "timeout", "silence-timeout"] },
+      OR: [{ transcriptText: null }, { transcriptText: "" }]
+    },
+    data: { ratingStatus: "skipped" }
+  });
+  return result.count;
+}
+
 ratingQueue.on("completed", (job, result) => {
   console.log(`[ratingQueue] Job ${job.id} completed:`, result);
 });
