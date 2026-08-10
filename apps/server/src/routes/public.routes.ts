@@ -80,7 +80,15 @@ function fmtDuration(seconds: number | null | undefined): string {
   return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 }
 
-const AGENT_REPORT_CALL_LIMIT = 500;
+// Rows per page. An agent's full history can run to tens of thousands of calls
+// (the busiest in production has ~14k), which is far too much to serialise into
+// one response — the page is public and unauthenticated, so an unbounded query
+// here is also a free way to hammer the DB. The client pages through instead.
+const AGENT_REPORT_PAGE_SIZE = 100;
+const AGENT_REPORT_MAX_PAGE_SIZE = 500;
+// Cap on rows scanned to build the filter option lists + summary aggregates.
+// These need to see the whole history, but only two small scalar fields each.
+const AGENT_REPORT_FACET_SCAN = 20_000;
 
 publicRoutes.get(
   "/agent-reports/:agentId",
@@ -93,25 +101,156 @@ publicRoutes.get(
       return;
     }
 
-    const [org, calls] = await Promise.all([
-      prisma.organization.findUnique({ where: { id: agent.organizationId }, select: { name: true } }),
-      prisma.call.findMany({
-        where: { agentId: agent.id },
-        orderBy: { startedAt: "desc" },
-        take: AGENT_REPORT_CALL_LIMIT,
-        select: {
-          id: true,
-          campaignId: true,
-          batchId: true,
-          targetName: true,
-          targetPhone: true,
-          targetEmail: true,
-          status: true,
-          durationSeconds: true,
-          startedAt: true
-        }
-      })
-    ]);
+    // ─── Query params: paging, search, filters ──────────────────────────
+    const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const pageSize = Math.min(
+      AGENT_REPORT_MAX_PAGE_SIZE,
+      Math.max(1, Number(req.query.pageSize) || AGENT_REPORT_PAGE_SIZE)
+    );
+    const csv = (v: unknown): string[] =>
+      typeof v === "string" && v.trim()
+        ? v.split(",").map((s) => s.trim()).filter(Boolean)
+        : [];
+    const fStatus = csv(req.query.status);
+    const fRating = csv(req.query.ratingStatus);
+    const fSource = csv(req.query.source);
+    // Rating-cell filters arrive as `cell.<Header>=<Value>` pairs.
+    const fCells: Array<{ header: string; value: string }> = [];
+    for (const [k, v] of Object.entries(req.query)) {
+      if (!k.startsWith("cell.") || typeof v !== "string" || !v.trim()) continue;
+      fCells.push({ header: k.slice(5), value: v.trim() });
+    }
+
+    // Rating values live inside CallRating.cells, a JSON blob. Prisma's Mongo
+    // connector has no `path` filter for JSON, so resolve the matching callIds
+    // with a raw dotted-path query and feed them back as an `id IN (...)`.
+    // Doing this server-side is what makes rating filters apply to the WHOLE
+    // history rather than just the rows already loaded in the browser.
+    let cellCallIds: string[] | null = null;
+    if (fCells.length > 0) {
+      // Scoped to this agent — without it the dotted-path query would match
+      // ratings belonging to every other agent on the platform.
+      const mongoQuery: Record<string, unknown> = { agentId: agent.id };
+      for (const { header, value } of fCells) mongoQuery[`cells.${header}.value`] = value;
+      try {
+        // `find` returns only the FIRST cursor batch (~101 docs) and ignores a
+        // large `limit` unless the cursor is drained — which silently truncated
+        // the filter. `aggregate` with an explicit large cursor batchSize
+        // returns the whole result set in one response.
+        const raw = (await prisma.$runCommandRaw({
+          aggregate: "CallRating",
+          pipeline: [{ $match: mongoQuery }, { $project: { callId: 1, _id: 0 } }],
+          cursor: { batchSize: AGENT_REPORT_FACET_SCAN }
+        } as unknown as Parameters<typeof prisma.$runCommandRaw>[0])) as unknown as {
+          cursor?: { firstBatch?: Array<{ callId?: string }> };
+        };
+        cellCallIds = (raw?.cursor?.firstBatch ?? [])
+          .map((d) => d.callId)
+          .filter((v): v is string => typeof v === "string");
+      } catch (err) {
+        console.error("[public/agent-reports] cell filter failed:", (err as Error).message);
+        cellCallIds = [];
+      }
+    }
+
+    // Source filter arrives as batch/campaign NAMES (that's what the table
+    // shows), so resolve them back to ids before querying.
+    let sourceWhere: Record<string, unknown> | null = null;
+    if (fSource.length) {
+      const [mb, mc] = await Promise.all([
+        prisma.batch.findMany({
+          where: { organizationId: agent.organizationId, name: { in: fSource } },
+          select: { id: true }
+        }),
+        prisma.campaign.findMany({
+          where: { organizationId: agent.organizationId, name: { in: fSource } },
+          select: { id: true }
+        })
+      ]);
+      const or: Array<Record<string, unknown>> = [];
+      if (mb.length) or.push({ batchId: { in: mb.map((b) => b.id) } });
+      if (mc.length) or.push({ campaignId: { in: mc.map((c) => c.id) } });
+      if (fSource.includes("Test call")) or.push({ batchId: null, campaignId: null });
+      // No name matched → force an empty result rather than silently ignoring.
+      // Uses batchId (not id) so it can't collide with the cell-filter's
+      // `id: { in: [...] }` clause below.
+      sourceWhere = or.length ? { OR: or } : { batchId: "__no_match__" };
+    }
+
+    const where: Record<string, unknown> = {
+      agentId: agent.id,
+      ...(fStatus.length ? { status: { in: fStatus } } : {}),
+      ...(fRating.length ? { ratingStatus: { in: fRating } } : {}),
+      ...(cellCallIds ? { id: { in: cellCallIds } } : {}),
+      ...(sourceWhere ?? {}),
+      ...(q
+        ? {
+            OR: [
+              { targetName: { contains: q, mode: "insensitive" } },
+              { targetPhone: { contains: q, mode: "insensitive" } },
+              { targetEmail: { contains: q, mode: "insensitive" } }
+            ]
+          }
+        : {})
+    };
+
+    // ─── Sorting ────────────────────────────────────────────────────────
+    // Only scalar Call columns can be sorted in the DB. Rating-derived columns
+    // live in a JSON blob and are deliberately not offered as sort keys.
+    const SORTABLE: Record<string, string> = {
+      Date: "startedAt",
+      Candidate: "targetName",
+      Mobile: "targetPhone",
+      Email: "targetEmail",
+      Duration: "durationSeconds",
+      Status: "status"
+    };
+    const sortKey = typeof req.query.sort === "string" ? req.query.sort : "";
+    const sortDir = req.query.dir === "asc" ? "asc" : "desc";
+    const orderBy =
+      sortKey && SORTABLE[sortKey]
+        ? { [SORTABLE[sortKey]]: sortDir }
+        : { startedAt: "desc" as const };
+
+    const [org, calls, matching, statusGroups, ratingGroups, totalAll, completedAll, ratedAll, avgAgg] =
+      await Promise.all([
+        prisma.organization.findUnique({ where: { id: agent.organizationId }, select: { name: true } }),
+        prisma.call.findMany({
+          where,
+          orderBy: orderBy as never,
+          skip: (page - 1) * pageSize,
+          take: pageSize,
+          // `rating` is included so mapRatedCall can normalise BOTH the current
+          // `cells`/`columnHeaders` shape and the legacy skillRatings shape.
+          //
+          // student/campaign/agent are deliberately NOT included: `agent: true`
+          // would repeat the full system prompt on every row, and mapRatedCall
+          // only reads them for fields this endpoint already resolves itself.
+          include: { rating: true }
+        }),
+        prisma.call.count({ where }),
+        // groupBy counts in the DB across the agent's ENTIRE history. The old
+        // approach pulled up to 20k rows and tallied them in JS, which silently
+        // undercounted once an agent passed that many calls.
+        prisma.call.groupBy({
+          by: ["status"],
+          where: { agentId: agent.id },
+          _count: { _all: true }
+        }),
+        prisma.call.groupBy({
+          by: ["ratingStatus"],
+          where: { agentId: agent.id },
+          _count: { _all: true }
+        }),
+        prisma.call.count({ where: { agentId: agent.id } }),
+        prisma.call.count({ where: { agentId: agent.id, status: "completed" } }),
+        prisma.call.count({ where: { agentId: agent.id, ratingStatus: "rated" } }),
+        prisma.callRating.aggregate({
+          where: { call: { agentId: agent.id }, status: "rated", overallRating: { not: null } },
+          _avg: { overallRating: true }
+        })
+      ]);
 
     // Resolve source (batch/campaign) names in bulk (no N+1).
     const campaignIds = [...new Set(calls.map((c) => c.campaignId).filter(Boolean) as string[])];
@@ -123,9 +262,132 @@ publicRoutes.get(
     const campaignName = new Map(campaigns.map((c) => [c.id, c.name]));
     const batchName = new Map(batches.map((b) => [b.id, b.name]));
 
-    // Aggregate counts for the summary strip.
-    const total = calls.length;
-    const completed = calls.filter((c) => c.status === "completed").length;
+    // Summary strip — whole-history aggregates, computed in the DB so they stay
+    // correct regardless of which page is being viewed.
+    const avgOverall =
+      avgAgg._avg.overallRating != null
+        ? Math.round(avgAgg._avg.overallRating * 100) / 100
+        : null;
+
+    // Project this page's calls through the shared rating mapper, keyed by id.
+    const rated_ = new Map(
+      calls.map((c) => [c.id, mapRatedCall(c as unknown as RatedCallEntity)])
+    );
+
+    // Rating column headers. The table must keep a STABLE column set across
+    // pages, so these come from the agent's bound template rather than from
+    // whichever rows this page happens to contain. Any header a page's rows use
+    // but the template doesn't list is appended, so legacy ratings written under
+    // an older template still render.
+    const tplSlug =
+      (agent as unknown as { ratingTemplate?: string }).ratingTemplate || "screening";
+    const tpl = await prisma.ratingTemplate.findFirst({
+      where: { organizationId: agent.organizationId, slug: tplSlug },
+      select: { columnHeaders: true }
+    });
+    const headerOrder: string[] = [...(tpl?.columnHeaders ?? [])];
+    for (const c of calls) {
+      for (const h of rated_.get(c.id)?.columnHeaders ?? []) {
+        if (h && !headerOrder.includes(h)) headerOrder.push(h);
+      }
+    }
+
+    // Filter facets over the agent's full history, so the drawer's options and
+    // counts describe everything — not just the page in view.
+    // Source facet. Counting by batch/campaign ID in the DB and then mapping to
+    // names gives real numbers — listing batch names alone reported 0 for every
+    // source because nothing was ever counted.
+    const [batchGroups, campaignGroups, testCount] = await Promise.all([
+      prisma.call.groupBy({
+        by: ["batchId"],
+        where: { agentId: agent.id, batchId: { not: null } },
+        _count: { _all: true }
+      }),
+      prisma.call.groupBy({
+        by: ["campaignId"],
+        where: { agentId: agent.id, campaignId: { not: null } },
+        _count: { _all: true }
+      }),
+      prisma.call.count({ where: { agentId: agent.id, batchId: null, campaignId: null } })
+    ]);
+    const [allBatches, allCampaigns] = await Promise.all([
+      prisma.batch.findMany({
+        where: { id: { in: batchGroups.map((g) => g.batchId).filter(Boolean) as string[] } },
+        select: { id: true, name: true }
+      }),
+      prisma.campaign.findMany({
+        where: { id: { in: campaignGroups.map((g) => g.campaignId).filter(Boolean) as string[] } },
+        select: { id: true, name: true }
+      })
+    ]);
+    const bName = new Map(allBatches.map((b) => [b.id, b.name]));
+    const cName = new Map(allCampaigns.map((c) => [c.id, c.name]));
+    // Two batches can share a name, so counts are merged by name.
+    const sourceCounts = new Map<string, number>();
+    for (const g of batchGroups) {
+      const n = g.batchId ? bName.get(g.batchId) : null;
+      if (n) sourceCounts.set(n, (sourceCounts.get(n) ?? 0) + g._count._all);
+    }
+    for (const g of campaignGroups) {
+      const n = g.campaignId ? cName.get(g.campaignId) : null;
+      if (n) sourceCounts.set(n, (sourceCounts.get(n) ?? 0) + g._count._all);
+    }
+    if (testCount > 0) sourceCounts.set("Test call", testCount);
+    // Distinct values for each rating column, across the agent's whole history.
+    // One raw aggregation per column would be N round-trips, so instead sample
+    // the rating docs once and tally client-side in the handler.
+    const cellFacets: Record<string, Array<{ value: string; count: number }>> = {};
+    if (headerOrder.length > 0) {
+      try {
+        // One $group per column via $facet — counting happens in Mongo, so this
+        // reflects the agent's ENTIRE rating history rather than a sampled page.
+        const facetSpec: Record<string, unknown> = {};
+        for (const h of headerOrder) {
+          facetSpec[h] = [
+            { $match: { [`cells.${h}.value`]: { $exists: true, $ne: "N/A" } } },
+            { $group: { _id: `$cells.${h}.value`, n: { $sum: 1 } } },
+            { $sort: { n: -1 } },
+            { $limit: 50 }
+          ];
+        }
+        const raw = (await prisma.$runCommandRaw({
+          aggregate: "CallRating",
+          pipeline: [{ $match: { agentId: agent.id } }, { $facet: facetSpec }],
+          cursor: {}
+        } as unknown as Parameters<typeof prisma.$runCommandRaw>[0])) as unknown as {
+          cursor?: {
+            firstBatch?: Array<Record<string, Array<{ _id?: string; n?: number }>>>;
+          };
+        };
+        const grouped = raw?.cursor?.firstBatch?.[0] ?? {};
+        for (const h of headerOrder) {
+          const rows = (grouped[h] ?? [])
+            .filter((r) => typeof r._id === "string" && r._id)
+            .map((r) => ({ value: String(r._id), count: Number(r.n ?? 0) }));
+          if (rows.length) cellFacets[h] = rows;
+        }
+      } catch (err) {
+        console.error("[public/agent-reports] cell facets failed:", (err as Error).message);
+      }
+    }
+
+    const fromGroups = (
+      rows: Array<{ _count: { _all: number } } & Record<string, unknown>>,
+      key: string
+    ) =>
+      rows
+        .map((r) => ({ value: String(r[key] ?? "").trim(), count: r._count._all }))
+        .filter((r) => r.value)
+        .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
+
+    const facets = {
+      status: fromGroups(statusGroups, "status"),
+      ratingStatus: fromGroups(ratingGroups, "ratingStatus"),
+      source: Array.from(sourceCounts, ([value, count]) => ({ value, count })).sort(
+        (a, b) => b.count - a.count || a.value.localeCompare(b.value)
+      ),
+      cells: cellFacets
+    };
 
     res.json({
       agentId: agent.id,
@@ -136,7 +398,14 @@ publicRoutes.get(
       welcomeMessage: agent.welcomeMessage ?? "",
       prompt: agent.systemPrompt ?? "",
       language: agent.language ?? "English",
-      stats: { total, completed },
+      stats: { total: totalAll, completed: completedAll, rated: ratedAll, avgOverall },
+      // Paging metadata for the Stats table.
+      page,
+      pageSize,
+      matching,
+      totalPages: Math.max(1, Math.ceil(matching / pageSize)),
+      ratingColumns: headerOrder,
+      facets,
       calls: calls.map((c) => {
         let sourceType: "campaign" | "batch" | "test" = "test";
         let sourceName = "Test call";
@@ -147,6 +416,7 @@ publicRoutes.get(
           sourceType = "batch";
           sourceName = batchName.get(c.batchId) ?? "Batch";
         }
+        const m = rated_.get(c.id);
         return {
           id: c.id,
           candidateName: c.targetName ?? "—",
@@ -156,7 +426,15 @@ publicRoutes.get(
           sourceName,
           status: c.status,
           duration: fmtDuration(c.durationSeconds),
-          startedAtIso: c.startedAt.toISOString()
+          startedAtIso: c.startedAt.toISOString(),
+          // ─── rating fields (Stats tab) ───────────────────────────────────
+          ratingStatus: c.ratingStatus ?? "pending",
+          overallRating: m?.overallRating ?? null,
+          endReason: m?.endReason ?? "",
+          remarks: m?.remarks ?? "",
+          followUpStatus: m?.followUpStatus ?? "",
+          callBack: m?.callBack ?? "",
+          cells: m?.cells ?? {}
         };
       })
     });
