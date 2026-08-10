@@ -115,6 +115,22 @@ publicRoutes.get(
     const fStatus = csv(req.query.status);
     const fRating = csv(req.query.ratingStatus);
     const fSource = csv(req.query.source);
+    // Marked filter: "marked", "unmarked", or both (= no constraint). Selecting
+    // neither is treated as no constraint too, so the table never silently
+    // empties itself when a user clears both checkboxes.
+    const fMarked = csv(req.query.marked);
+    const wantMarked = fMarked.includes("marked");
+    const wantUnmarked = fMarked.includes("unmarked");
+    // Every existing Call was backfilled to isMarked=false and @default(false)
+    // covers new ones, so a plain equality check is enough. (Prisma's
+    // `not: true` would NOT work here — it doesn't match documents where the
+    // field is absent, which is how all pre-backfill rows were stored.)
+    const markedWhere =
+      wantMarked && !wantUnmarked
+        ? { isMarked: true }
+        : wantUnmarked && !wantMarked
+          ? { isMarked: false }
+          : {};
     // Rating-cell filters arrive as `cell.<Header>=<Value>` pairs.
     const fCells: Array<{ header: string; value: string }> = [];
     for (const [k, v] of Object.entries(req.query)) {
@@ -178,21 +194,28 @@ publicRoutes.get(
       sourceWhere = or.length ? { OR: or } : { batchId: "__no_match__" };
     }
 
+    // Search, source and marked each need their own OR group. Spreading them
+    // into one object would make the last `OR` key silently overwrite the
+    // others, so every OR-shaped clause goes into AND as a separate entry.
+    const andClauses: Array<Record<string, unknown>> = [];
+    if (sourceWhere) andClauses.push(sourceWhere);
+    if (Object.keys(markedWhere).length > 0) andClauses.push(markedWhere);
+    if (q) {
+      andClauses.push({
+        OR: [
+          { targetName: { contains: q, mode: "insensitive" } },
+          { targetPhone: { contains: q, mode: "insensitive" } },
+          { targetEmail: { contains: q, mode: "insensitive" } }
+        ]
+      });
+    }
+
     const where: Record<string, unknown> = {
       agentId: agent.id,
       ...(fStatus.length ? { status: { in: fStatus } } : {}),
       ...(fRating.length ? { ratingStatus: { in: fRating } } : {}),
       ...(cellCallIds ? { id: { in: cellCallIds } } : {}),
-      ...(sourceWhere ?? {}),
-      ...(q
-        ? {
-            OR: [
-              { targetName: { contains: q, mode: "insensitive" } },
-              { targetPhone: { contains: q, mode: "insensitive" } },
-              { targetEmail: { contains: q, mode: "insensitive" } }
-            ]
-          }
-        : {})
+      ...(andClauses.length ? { AND: andClauses } : {})
     };
 
     // ─── Sorting ────────────────────────────────────────────────────────
@@ -213,7 +236,7 @@ publicRoutes.get(
         ? { [SORTABLE[sortKey]]: sortDir }
         : { startedAt: "desc" as const };
 
-    const [org, calls, matching, statusGroups, ratingGroups, totalAll, completedAll, ratedAll, avgAgg] =
+    const [org, calls, matching, statusGroups, ratingGroups, totalAll, completedAll, ratedAll, markedAll, unmarkedAll, avgAgg] =
       await Promise.all([
         prisma.organization.findUnique({ where: { id: agent.organizationId }, select: { name: true } }),
         prisma.call.findMany({
@@ -246,6 +269,8 @@ publicRoutes.get(
         prisma.call.count({ where: { agentId: agent.id } }),
         prisma.call.count({ where: { agentId: agent.id, status: "completed" } }),
         prisma.call.count({ where: { agentId: agent.id, ratingStatus: "rated" } }),
+        prisma.call.count({ where: { agentId: agent.id, isMarked: true } }),
+        prisma.call.count({ where: { agentId: agent.id, isMarked: false } }),
         prisma.callRating.aggregate({
           where: { call: { agentId: agent.id }, status: "rated", overallRating: { not: null } },
           _avg: { overallRating: true }
@@ -386,6 +411,14 @@ publicRoutes.get(
       source: Array.from(sourceCounts, ([value, count]) => ({ value, count })).sort(
         (a, b) => b.count - a.count || a.value.localeCompare(b.value)
       ),
+      // Counted directly rather than as (total - marked): the two counts run
+      // concurrently, so a mark landing between them made the subtraction drift
+      // by one. Counts span the agent's whole history, so "Unmarked" correctly
+      // includes calls dialled long after the marks were made.
+      marked: [
+        { value: "marked", count: markedAll },
+        { value: "unmarked", count: unmarkedAll }
+      ],
       cells: cellFacets
     };
 
@@ -398,7 +431,7 @@ publicRoutes.get(
       welcomeMessage: agent.welcomeMessage ?? "",
       prompt: agent.systemPrompt ?? "",
       language: agent.language ?? "English",
-      stats: { total: totalAll, completed: completedAll, rated: ratedAll, avgOverall },
+      stats: { total: totalAll, completed: completedAll, rated: ratedAll, marked: markedAll, avgOverall },
       // Paging metadata for the Stats table.
       page,
       pageSize,
@@ -427,6 +460,7 @@ publicRoutes.get(
           status: c.status,
           duration: fmtDuration(c.durationSeconds),
           startedAtIso: c.startedAt.toISOString(),
+          isMarked: c.isMarked === true,
           // ─── rating fields (Stats tab) ───────────────────────────────────
           ratingStatus: c.ratingStatus ?? "pending",
           overallRating: m?.overallRating ?? null,
@@ -438,5 +472,47 @@ publicRoutes.get(
         };
       })
     });
+  })
+);
+
+// ─── POST /api/public/agent-reports/:agentId/mark ───────────────────────────
+// Toggle the manual shortlist flag on one or more of THIS agent's calls.
+//
+// Scoped by agentId in the update filter, so a caller holding one agent's
+// report link can never flip marks on another agent's calls. Ids that don't
+// belong to this agent are silently ignored rather than erroring, which keeps
+// a partially-stale client page from failing the whole request.
+//
+// Marks are shared team state: this page is public, so anyone with the link can
+// change them and there is no per-user attribution.
+publicRoutes.post(
+  "/agent-reports/:agentId/mark",
+  asyncHandler(async (req, res) => {
+    const agentId = String(req.params.agentId);
+    const body = req.body as { callIds?: unknown; marked?: unknown };
+
+    const callIds = Array.isArray(body.callIds)
+      ? body.callIds.filter((v): v is string => typeof v === "string").slice(0, 5_000)
+      : [];
+    const marked = body.marked === true;
+
+    if (callIds.length === 0) {
+      res.status(400).json({ message: "callIds is required." });
+      return;
+    }
+
+    const agent = await prisma.agent.findUnique({ where: { id: agentId }, select: { id: true } });
+    if (!agent) {
+      res.status(404).json({ message: "Agent report not found." });
+      return;
+    }
+
+    const result = await prisma.call.updateMany({
+      where: { id: { in: callIds }, agentId: agent.id },
+      data: { isMarked: marked, markedAt: marked ? new Date() : null }
+    });
+
+    const markedTotal = await prisma.call.count({ where: { agentId: agent.id, isMarked: true } });
+    res.json({ updated: result.count, marked, markedTotal });
   })
 );

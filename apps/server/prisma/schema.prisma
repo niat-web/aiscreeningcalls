@@ -465,6 +465,12 @@ model Call {
   // How many times the rating worker has attempted this call — lets the
   // worker stop retrying permanently-failing transcripts.
   ratingAttempts    Int          @default(0)
+  // Manual shortlist flag, toggled from the agent report's Stats table. Kept on
+  // Call (rather than a join table) so it can be filtered and counted in the
+  // same query as every other column. Defaults false, so existing rows and any
+  // newly dialled call read as unmarked without a backfill.
+  isMarked          Boolean      @default(false)
+  markedAt          DateTime?
   // Google Calendar auto-scheduling result (set by the calendar worker ~30s
   // after rating, only when the agent has the calendar tool enabled). null for
   // calls that never triggered scheduling.
@@ -499,6 +505,9 @@ model Call {
   // Covers the rating worker / Ratings list filter:
   // (org, status IN […], ratingStatus, sort by startedAt).
   @@index([organizationId, ratingStatus, startedAt])
+  // Covers the agent report's Marked/Unmarked filter: (agent, isMarked, sorted
+  // newest-first) — the shape the Stats table queries on every page.
+  @@index([agentId, isMarked, startedAt])
   // Covers parent-completion check after each terminal status (batch +
   // campaign workflows) — "any pending call in this batch/campaign?".
   @@index([batchId, status])

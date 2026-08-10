@@ -25,6 +25,7 @@ interface AgentReportCall {
   status: string;
   duration: string;
   startedAtIso: string;
+  isMarked: boolean;
   ratingStatus: string;
   overallRating: number | null;
   endReason: string;
@@ -45,7 +46,7 @@ interface AgentReport {
   welcomeMessage: string;
   prompt: string;
   language: string;
-  stats: { total: number; completed: number; rated: number; avgOverall: number | null };
+  stats: { total: number; completed: number; rated: number; marked: number; avgOverall: number | null };
   page: number;
   pageSize: number;
   matching: number;
@@ -55,6 +56,7 @@ interface AgentReport {
     status: Facet[];
     ratingStatus: Facet[];
     source: Facet[];
+    marked: Facet[];
     cells: Record<string, Facet[]>;
   };
   calls: AgentReportCall[];
@@ -130,9 +132,16 @@ export default function AgentReportPage() {
   const [fRating, setFRating] = useState<string[]>([]);
   const [fCells, setFCells] = useState<Record<string, string>>({});
 
-  // Marked rows — visual selection only; intentionally not persisted.
+  // Marks are persisted on the Call row and shared across everyone viewing the
+  // report. This set mirrors the server so a toggle can render instantly, then
+  // reconciles from each fetch.
   const [marked, setMarked] = useState<Set<string>>(new Set());
-  const [markedOnly, setMarkedOnly] = useState(false);
+  // Marked filter: which of "marked"/"unmarked" are ticked. Empty = no filter.
+  const [fMarked, setFMarked] = useState<string[]>([]);
+  // Bumped after a successful mark write so the page (and its facet counts)
+  // refetch — necessary when a Marked/Unmarked filter is active, since the
+  // toggled row may no longer belong in the current result set.
+  const [markVersion, setMarkVersion] = useState(0);
 
   const exportRef = useRef<HTMLDivElement | null>(null);
 
@@ -158,7 +167,7 @@ export default function AgentReportPage() {
   );
 
   // Any change to search or filters invalidates the current page number.
-  useEffect(() => { setPage(1); }, [debouncedQuery, fStatus, fSource, fRating, cellParams]);
+  useEffect(() => { setPage(1); }, [debouncedQuery, fStatus, fSource, fRating, fMarked, cellParams]);
 
   // Fetch the current page. Search + filters are applied server-side, so the
   // browser only ever holds one page of rows regardless of history size.
@@ -170,6 +179,7 @@ export default function AgentReportPage() {
     if (fStatus.length) params.set("status", fStatus.join(","));
     if (fRating.length) params.set("ratingStatus", fRating.join(","));
     if (fSource.length) params.set("source", fSource.join(","));
+    if (fMarked.length) params.set("marked", fMarked.join(","));
     if (sort) { params.set("sort", sort.key); params.set("dir", sort.dir); }
     const qs = cellParams ? `${params.toString()}&${cellParams}` : params.toString();
 
@@ -178,6 +188,15 @@ export default function AgentReportPage() {
       .then((res) => {
         if (!active) return;
         setReport(res.data);
+        // Reconcile the mark mirror with what the server says for this page.
+        setMarked((prev) => {
+          const next = new Set(prev);
+          for (const c of res.data.calls) {
+            if (c.isMarked) next.add(c.id);
+            else next.delete(c.id);
+          }
+          return next;
+        });
         setStatus("ok");
         setFetching(false);
       })
@@ -187,7 +206,7 @@ export default function AgentReportPage() {
         setFetching(false);
       });
     return () => { active = false; };
-  }, [agentId, page, pageSize, debouncedQuery, fStatus, fRating, fSource, cellParams, sort]);
+  }, [agentId, page, pageSize, debouncedQuery, fStatus, fRating, fSource, fMarked, cellParams, sort, markVersion]);
 
   // Close the export menu on outside click / Escape, and close the filter
   // drawer on Escape. Both listeners are torn down on unmount.
@@ -225,14 +244,16 @@ export default function AgentReportPage() {
   const cellOptions = report?.facets.cells ?? {};
 
   const activeFilterCount =
-    fStatus.length + fSource.length + fRating.length +
+    fStatus.length + fSource.length + fRating.length + fMarked.length +
     Object.values(fCells).filter(Boolean).length;
 
   // Status, rating status, source, search AND rating-cell filters are all
   // applied server-side now, so the page already holds exactly the right rows.
   // Only marked-only remains client-side (marks are browser state).
   const visibleRows = useMemo(() => {
-    let rows = markedOnly ? pageCalls.filter((c) => marked.has(c.id)) : pageCalls;
+    // Marked filtering is server-side now, so the page already holds the right
+    // rows — nothing to narrow here.
+    let rows = pageCalls;
     // Columns the DB can order by are sorted server-side (across ALL rows).
     // Rating-derived columns live in a JSON blob Mongo can't sort on, so those
     // are ordered here — within the current page.
@@ -253,12 +274,12 @@ export default function AgentReportPage() {
       });
     }
     return rows;
-  }, [pageCalls, markedOnly, marked, sort]);
+  }, [pageCalls, marked, sort]);
 
   // Reset scroll whenever the page's contents change.
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
-  }, [report, fCells, markedOnly]);
+  }, [report, fCells]);
 
   const reportUrl = (callId: string) =>
     `${typeof window !== "undefined" ? window.location.origin : ""}/report/${callId}`;
@@ -267,6 +288,7 @@ export default function AgentReportPage() {
     setFStatus([]);
     setFSource([]);
     setFRating([]);
+    setFMarked([]);
     setFCells({});
   }
 
@@ -288,25 +310,37 @@ export default function AgentReportPage() {
     return sort.dir === "asc" ? <ArrowUp size={12} /> : <ArrowDown size={12} />;
   };
 
-  function toggleMark(id: string) {
+  // Persist a mark change. The UI updates first so the row responds instantly,
+  // then the write goes out; a failure rolls the local state back so the table
+  // never shows a mark the database doesn't have.
+  async function persistMark(ids: string[], next: boolean) {
+    if (ids.length === 0) return;
     setMarked((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
+      const s = new Set(prev);
+      for (const id of ids) { if (next) s.add(id); else s.delete(id); }
+      return s;
     });
+    try {
+      await api.post(`/public/agent-reports/${agentId}/mark`, { callIds: ids, marked: next });
+      setMarkVersion((v) => v + 1);
+    } catch {
+      setMarked((prev) => {
+        const s = new Set(prev);
+        for (const id of ids) { if (next) s.delete(id); else s.add(id); }
+        return s;
+      });
+    }
+  }
+
+  function toggleMark(id: string) {
+    void persistMark([id], !marked.has(id));
   }
 
   // Bulk mark/unmark every row currently visible after filtering.
   const allVisibleMarked =
     visibleRows.length > 0 && visibleRows.every((c) => marked.has(c.id));
   function toggleMarkAllVisible() {
-    setMarked((prev) => {
-      const next = new Set(prev);
-      if (allVisibleMarked) visibleRows.forEach((c) => next.delete(c.id));
-      else visibleRows.forEach((c) => next.add(c.id));
-      return next;
-    });
+    void persistMark(visibleRows.map((c) => c.id), !allVisibleMarked);
   }
 
   // ─── Exports ───────────────────────────────────────────────────────────
@@ -340,12 +374,13 @@ export default function AgentReportPage() {
       if (fStatus.length) params.set("status", fStatus.join(","));
       if (fRating.length) params.set("ratingStatus", fRating.join(","));
       if (fSource.length) params.set("source", fSource.join(","));
+      if (fMarked.length) params.set("marked", fMarked.join(","));
       const qs = cellParams ? `${params.toString()}&${cellParams}` : params.toString();
       const res = await api.get<AgentReport>(`/public/agent-reports/${agentId}?${qs}`);
       out.push(...res.data.calls);
     }
     // Every filter except marked-only is already applied server-side.
-    return markedOnly ? out.filter((c) => marked.has(c.id)) : out;
+    return out;
   }
 
   function download(blob: Blob, ext: string) {
@@ -528,14 +563,22 @@ export default function AgentReportPage() {
                   ) : null}
                 </div>
 
+                {/* Quick toggle for the common case; the drawer has the full
+                    Marked / Unmarked pair. */}
                 <button
                   type="button"
-                  onClick={() => setMarkedOnly((m) => !m)}
-                  title={markedOnly ? "Show all rows" : "Show only marked rows"}
-                  style={markedOnly ? toolBtnOnStyle : toolBtnStyle}
+                  onClick={() =>
+                    setFMarked((cur) => (cur.length === 1 && cur[0] === "marked" ? [] : ["marked"]))
+                  }
+                  title={
+                    fMarked.length === 1 && fMarked[0] === "marked"
+                      ? "Show all rows"
+                      : "Show only marked rows"
+                  }
+                  style={fMarked.includes("marked") ? toolBtnOnStyle : toolBtnStyle}
                 >
                   <BookmarkCheck size={15} />
-                  <span>Marked{marked.size > 0 ? ` (${marked.size})` : ""}</span>
+                  <span>Marked{report.stats.marked > 0 ? ` (${report.stats.marked})` : ""}</span>
                 </button>
               </div>
             </div>
@@ -550,6 +593,7 @@ export default function AgentReportPage() {
                 {fStatus.map((v) => <Chip key={`s${v}`} text={`Status: ${v}`} onClear={() => toggleIn(fStatus, v, setFStatus)} />)}
                 {fSource.map((v) => <Chip key={`o${v}`} text={`Source: ${v}`} onClear={() => toggleIn(fSource, v, setFSource)} />)}
                 {fRating.map((v) => <Chip key={`r${v}`} text={`Rating: ${v}`} onClear={() => toggleIn(fRating, v, setFRating)} />)}
+                {fMarked.map((v) => <Chip key={`m${v}`} text={v === "marked" ? "Marked" : "Unmarked"} onClear={() => toggleIn(fMarked, v, setFMarked)} />)}
                 {Object.entries(fCells).filter(([, v]) => v).map(([k, v]) => (
                   <Chip key={k} text={`${k}: ${v}`} onClear={() => setFCells((p) => ({ ...p, [k]: "" }))} />
                 ))}
@@ -737,6 +781,23 @@ export default function AgentReportPage() {
               </button>
             </div>
             <div style={drawerBodyStyle}>
+              {/* Marked sits first — it's the shortlist view people reach for.
+                  Ticking both (or neither) means no constraint. */}
+              <FilterGroup
+                title="Marked"
+                onAll={() => setFMarked(["marked", "unmarked"])}
+                onNone={() => setFMarked([])}
+              >
+                {(report.facets.marked ?? []).map((o) => (
+                  <CheckRow
+                    key={o.value}
+                    label={o.value === "marked" ? "Marked" : "Unmarked"}
+                    count={o.count}
+                    checked={fMarked.includes(o.value)}
+                    onToggle={() => toggleIn(fMarked, o.value, setFMarked)}
+                  />
+                ))}
+              </FilterGroup>
               {statusOptions.length > 0 ? (
                 <FilterGroup
                   title="Call status"
