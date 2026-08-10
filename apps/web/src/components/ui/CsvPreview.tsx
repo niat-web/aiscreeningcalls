@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, ChevronDown } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, CheckCircle2, ChevronDown, ListFilter, List } from "lucide-react";
 import { parseContactCsv, type CsvPreviewResult } from "@/lib/csv";
 
 // Show all rows inline up to this count; only larger lists paginate via
@@ -21,6 +21,10 @@ export function CsvPreview({
   const [result, setResult] = useState<CsvPreviewResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [visibleCount, setVisibleCount] = useState(PAGE);
+  // "errors" narrows the table to just the rows that failed validation, so a
+  // handful of bad numbers in a 2,500-row upload can be found and fixed without
+  // paging through "Show more" to hunt for them.
+  const [filter, setFilter] = useState<"all" | "errors">("all");
   // Keep the latest callback in a ref so the parse effect depends only on
   // `file` and never re-runs (or loops) when the parent re-renders.
   const onResultRef = useRef(onResult);
@@ -65,10 +69,24 @@ export function CsvPreview({
     };
   }, [file]);
 
-  // Collapse back to the first page whenever a new file is parsed.
+  // Collapse back to the first page (and to the unfiltered view) whenever a new
+  // file is parsed.
   useEffect(() => {
     setVisibleCount(PAGE);
+    setFilter("all");
   }, [result]);
+
+  // Pair every row with its ORIGINAL 1-based CSV position before filtering, so
+  // the "#" column still points at the right line in the user's source file
+  // once the bad rows are shown on their own.
+  const numberedRows = useMemo(
+    () => (result?.rows ?? []).map((row, i) => ({ row, index: i + 1 })),
+    [result]
+  );
+  const errorRows = useMemo(
+    () => numberedRows.filter((r) => !r.row.phoneValid),
+    [numberedRows]
+  );
 
   if (!file) return null;
   if (busy) return <div className="csvprev csvprev--muted">Reading file…</div>;
@@ -87,8 +105,9 @@ export function CsvPreview({
   }
 
   const validCount = result.rows.length - result.invalidPhone;
-  const shown = result.rows.slice(0, visibleCount);
-  const remaining = result.rows.length - shown.length;
+  const activeRows = filter === "errors" ? errorRows : numberedRows;
+  const shown = activeRows.slice(0, visibleCount);
+  const remaining = activeRows.length - shown.length;
   return (
     <div className="csvprev">
       {result.invalidPhone > 0 ? (
@@ -99,6 +118,26 @@ export function CsvPreview({
             <strong>+91</strong> followed by 10 digits, no spaces (e.g. +916303639014). Fix the flagged
             row{result.invalidPhone === 1 ? "" : "s"} below to continue.
           </span>
+          <button
+            type="button"
+            className="csvprev__filterbtn"
+            onClick={() => {
+              setFilter((f) => (f === "errors" ? "all" : "errors"));
+              setVisibleCount(PAGE);
+            }}
+          >
+            {filter === "errors" ? (
+              <>
+                <List size={13} />
+                Show all rows
+              </>
+            ) : (
+              <>
+                <ListFilter size={13} />
+                Show errors ({result.invalidPhone})
+              </>
+            )}
+          </button>
         </div>
       ) : (
         <div className="csvprev__status csvprev__status--ok">
@@ -123,9 +162,9 @@ export function CsvPreview({
             </tr>
           </thead>
           <tbody>
-            {shown.map((row, i) => (
-              <tr key={i} className={row.phoneValid ? undefined : "csvprev__row--bad"}>
-                <td className="csvprev__num">{i + 1}</td>
+            {shown.map(({ row, index }) => (
+              <tr key={index} className={row.phoneValid ? undefined : "csvprev__row--bad"}>
+                <td className="csvprev__num">{index}</td>
                 <td>{row.name}</td>
                 <td className={row.phoneValid ? undefined : "csvprev__bad-text"}>{row.phone}</td>
                 <td>{row.email ?? <span className="csvprev__empty">—</span>}</td>
@@ -156,8 +195,10 @@ export function CsvPreview({
           <ChevronDown size={15} />
           Show more ({remaining} more {remaining === 1 ? "row" : "rows"})
         </button>
-      ) : result.rows.length > PAGE ? (
-        <div className="csvprev__more">Showing all {result.rows.length} contacts.</div>
+      ) : activeRows.length > PAGE ? (
+        <div className="csvprev__more">
+          Showing all {activeRows.length}{filter === "errors" ? " flagged rows" : " contacts"}.
+        </div>
       ) : null}
     </div>
   );

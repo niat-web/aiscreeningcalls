@@ -3320,6 +3320,35 @@ button.settings-nav__item {
   background: var(--red-soft);
   border-color: transparent;
 }
+/* "Show errors" / "Show all rows" toggle, pinned to the right edge of the
+   validation banner. Sits on the red-soft background, so it borrows the
+   banner's own colour rather than the neutral card palette. */
+.csvprev__filterbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-shrink: 0;
+  margin-left: auto;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 120ms ease, opacity 120ms ease;
+}
+.csvprev__filterbtn:hover {
+  background: rgb(from var(--red) r g b / 0.12);
+}
+.csvprev__filterbtn:focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: 2px;
+}
 /* No inner VERTICAL scroll — the table grows to fit its rows (the page scrolls).
    Horizontal scroll is allowed so the columns don't clip on narrow/phone widths.
    Render is bounded to 100 rows; beyond that, "Show more" reveals the next batch. */
