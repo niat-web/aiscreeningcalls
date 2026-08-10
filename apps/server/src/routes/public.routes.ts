@@ -115,6 +115,11 @@ publicRoutes.get(
     const fStatus = csv(req.query.status);
     const fRating = csv(req.query.ratingStatus);
     const fSource = csv(req.query.source);
+    // The Stats table is a RESULTS view, so ungraded calls are excluded by
+    // default — a row with no duration, no score and every rating column empty
+    // is noise there. An explicit `ratingStatus=pending` filter still opts them
+    // back in, so the filter drawer keeps working.
+    const includePending = fRating.includes("pending");
     // Marked filter: "marked", "unmarked", or both (= no constraint). Selecting
     // neither is treated as no constraint too, so the table never silently
     // empties itself when a user clears both checkboxes.
@@ -194,6 +199,14 @@ publicRoutes.get(
       sourceWhere = or.length ? { OR: or } : { batchId: "__no_match__" };
     }
 
+    // Everything the table can show for this agent, before the user's own
+    // filters. Header totals and facets are counted against this so they always
+    // agree with what paging can actually reach.
+    const baseScope: Record<string, unknown> = {
+      agentId: agent.id,
+      ...(includePending ? {} : { ratingStatus: { not: "pending" } })
+    };
+
     // Search, source and marked each need their own OR group. Spreading them
     // into one object would make the last `OR` key silently overwrite the
     // others, so every OR-shaped clause goes into AND as a separate entry.
@@ -213,7 +226,11 @@ publicRoutes.get(
     const where: Record<string, unknown> = {
       agentId: agent.id,
       ...(fStatus.length ? { status: { in: fStatus } } : {}),
-      ...(fRating.length ? { ratingStatus: { in: fRating } } : {}),
+      ...(fRating.length
+        ? { ratingStatus: { in: fRating } }
+        : includePending
+          ? {}
+          : { ratingStatus: { not: "pending" } }),
       ...(cellCallIds ? { id: { in: cellCallIds } } : {}),
       ...(andClauses.length ? { AND: andClauses } : {})
     };
@@ -256,9 +273,14 @@ publicRoutes.get(
         // groupBy counts in the DB across the agent's ENTIRE history. The old
         // approach pulled up to 20k rows and tallied them in JS, which silently
         // undercounted once an agent passed that many calls.
+        //
+        // `baseScope` carries the same ungraded-call exclusion as the row query,
+        // so the header totals and the filter facets describe exactly the set
+        // the table can actually show. Without it the toolbar would advertise
+        // 16,771 calls the user could never page to.
         prisma.call.groupBy({
           by: ["status"],
-          where: { agentId: agent.id },
+          where: baseScope,
           _count: { _all: true }
         }),
         prisma.call.groupBy({
@@ -266,11 +288,11 @@ publicRoutes.get(
           where: { agentId: agent.id },
           _count: { _all: true }
         }),
-        prisma.call.count({ where: { agentId: agent.id } }),
-        prisma.call.count({ where: { agentId: agent.id, status: "completed" } }),
-        prisma.call.count({ where: { agentId: agent.id, ratingStatus: "rated" } }),
-        prisma.call.count({ where: { agentId: agent.id, isMarked: true } }),
-        prisma.call.count({ where: { agentId: agent.id, isMarked: false } }),
+        prisma.call.count({ where: baseScope }),
+        prisma.call.count({ where: { ...baseScope, status: "completed" } }),
+        prisma.call.count({ where: { ...baseScope, ratingStatus: "rated" } }),
+        prisma.call.count({ where: { ...baseScope, isMarked: true } }),
+        prisma.call.count({ where: { ...baseScope, isMarked: false } }),
         prisma.callRating.aggregate({
           where: { call: { agentId: agent.id }, status: "rated", overallRating: { not: null } },
           _avg: { overallRating: true }
