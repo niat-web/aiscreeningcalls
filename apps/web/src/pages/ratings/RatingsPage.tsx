@@ -170,7 +170,19 @@ export default function RatingsPage() {
   const [pageSize, setPageSize] = useState(50);
   // Table ⇄ Insights toggle. "table" is the existing ratings grid; "insights"
   // swaps in the org-wide agent leaderboard + score distribution.
-  const [view, setView] = useState<"table" | "insights">("table");
+  // Table / Insights lives in the URL (?view=insights) so the choice is
+  // shareable and survives a refresh. This page already syncs its other
+  // filters through searchParams, so it uses the same mechanism.
+  const view: "table" | "insights" =
+    searchParams.get("view") === "insights" ? "insights" : "table";
+  const setView = (v: "table" | "insights") => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (v === "insights") next.set("view", "insights");
+      else next.delete("view");
+      return next;
+    });
+  };
 
   // Debounce the search input so typing doesn't fire a request per keystroke
   // (same 300ms pattern as CallHistoryPage).

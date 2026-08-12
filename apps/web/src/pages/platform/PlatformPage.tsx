@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { NavLink, Navigate, useNavigate } from "react-router-dom";
+import { NavLink, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { BarChart3, Building2, ChevronRight, Inbox, KeyRound, PauseCircle, PhoneCall, PlayCircle, Pencil, Plus, ShieldCheck, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -83,7 +83,18 @@ export default function PlatformPage() {
   const [adminToRevoke, setAdminToRevoke] = useState<PlatformAdmin | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [addOrgOpen, setAddOrgOpen] = useState(false);
-  const [activeSection, setActiveSection] = useState<"organizations" | "admins">("organizations");
+  // Section lives in the URL (/platform/organizations, /platform/super-admins)
+  // so it is linkable and survives a refresh, matching how every other
+  // multi-section page in the app already works.
+  // Read from the pathname rather than a param: these are two literal routes
+  // (/platform/organizations and /platform/super-admins), not a :section param,
+  // because /platform/organizations/:orgId already exists and a param route
+  // here would shadow it.
+  const { pathname } = useLocation();
+  const activeSection: "organizations" | "admins" =
+    pathname === "/platform/super-admins" ? "admins" : "organizations";
+  const setActiveSection = (s: "organizations" | "admins") =>
+    navigate(s === "admins" ? "/platform/super-admins" : "/platform/organizations");
 
   const summary = useMemo(() => {
     return {

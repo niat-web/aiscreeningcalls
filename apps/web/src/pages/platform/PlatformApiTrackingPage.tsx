@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, KeyRound, Webhook, ShieldCheck, Search, Trash2, Building2 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
@@ -29,7 +29,12 @@ function fmtDate(iso: string | null): string {
 
 export default function PlatformApiTrackingPage() {
   const { data: currentUser, isLoading: userLoading } = useCurrentUser();
-  const [tab, setTab] = useState<"keys" | "webhooks">("keys");
+  // Tab lives in the URL (/platform/api-tracking/keys|webhooks) so it can be
+  // linked and survives a refresh.
+  const { tab: tabParam } = useParams();
+  const navigate = useNavigate();
+  const tab: "keys" | "webhooks" = tabParam === "webhooks" ? "webhooks" : "keys";
+  const setTab = (t: "keys" | "webhooks") => navigate(`/platform/api-tracking/${t}`);
   const [search, setSearch] = useState("");
 
   const keysQuery = usePlatformApiKeys();

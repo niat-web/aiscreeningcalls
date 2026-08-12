@@ -136,6 +136,41 @@ publicRoutes.get(
         : wantUnmarked && !wantMarked
           ? { isMarked: false }
           : {};
+    // Duration bucket, set when the user drills in from a Stats tile
+    // (e.g. "1 – 2 min"). Bounds match the Stats endpoint's buckets exactly so
+    // the row count the tile advertised is the row count they land on.
+    const DURATION_BUCKETS: Record<string, { gte: number; lt?: number }> = {
+      "under-1m": { gte: 0, lt: 60 },
+      "1-2m": { gte: 60, lt: 120 },
+      "2-3m": { gte: 120, lt: 180 },
+      "3-4m": { gte: 180, lt: 240 },
+      "over-4m": { gte: 240 }
+    };
+    const fDuration = typeof req.query.duration === "string" ? req.query.duration : "";
+    // Transcripts are big and only the export needs them, so they are opt-in.
+    // Including them on every page load would multiply the payload for data the
+    // table never renders.
+    const includeTranscript = req.query.transcript === "1";
+    // Date-range filter for the export ("YYYY-MM-DD"). `to` is pushed to the end
+    // of that day so a same-day from/to still returns that day's calls.
+    const parseDay = (v: unknown, endOfDay = false): Date | null => {
+      if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+      const d = new Date(`${v}T${endOfDay ? "23:59:59.999" : "00:00:00.000"}Z`);
+      return Number.isNaN(d.getTime()) ? null : d;
+    };
+    const fromDate = parseDay(req.query.from);
+    const toDate = parseDay(req.query.to, true);
+    const dateWhere =
+      fromDate || toDate
+        ? { startedAt: { ...(fromDate ? { gte: fromDate } : {}), ...(toDate ? { lte: toDate } : {}) } }
+        : {};
+    const durationWhere = DURATION_BUCKETS[fDuration]
+      ? {
+          status: { in: ["completed", "silence-timeout"] },
+          durationSeconds: DURATION_BUCKETS[fDuration]
+        }
+      : {};
+
     // Rating-cell filters arrive as `cell.<Header>=<Value>` pairs.
     const fCells: Array<{ header: string; value: string }> = [];
     for (const [k, v] of Object.entries(req.query)) {
@@ -232,7 +267,13 @@ publicRoutes.get(
           ? {}
           : { ratingStatus: { not: "pending" } }),
       ...(cellCallIds ? { id: { in: cellCallIds } } : {}),
-      ...(andClauses.length ? { AND: andClauses } : {})
+      ...dateWhere,
+      // Duration goes through AND: it carries its own `status` constraint
+      // (answered calls only), which would otherwise overwrite a user-selected
+      // status filter spread into the same object.
+      ...(andClauses.length || Object.keys(durationWhere).length
+        ? { AND: [...andClauses, ...(Object.keys(durationWhere).length ? [durationWhere] : [])] }
+        : {})
     };
 
     // ─── Sorting ────────────────────────────────────────────────────────
@@ -483,6 +524,7 @@ publicRoutes.get(
           duration: fmtDuration(c.durationSeconds),
           startedAtIso: c.startedAt.toISOString(),
           isMarked: c.isMarked === true,
+          ...(includeTranscript ? { transcript: c.transcriptText ?? "" } : {}),
           // ─── rating fields (Stats tab) ───────────────────────────────────
           ratingStatus: c.ratingStatus ?? "pending",
           overallRating: m?.overallRating ?? null,
@@ -536,5 +578,152 @@ publicRoutes.post(
 
     const markedTotal = await prisma.call.count({ where: { agentId: agent.id, isMarked: true } });
     res.json({ updated: result.count, marked, markedTotal });
+  })
+);
+
+// ─── GET /api/public/agent-reports/:agentId/stats ───────────────────────────
+// Aggregate dashboard for the agent report's Stats tab. Every number is counted
+// in the database over the agent's FULL history — nothing is derived from a
+// page of rows, so the totals stay correct however large the agent gets.
+//
+// `range` narrows to today / this week / this month; omitted means all time.
+publicRoutes.get(
+  "/agent-reports/:agentId/stats",
+  asyncHandler(async (req, res) => {
+    const agentId = String(req.params.agentId);
+    const agent = await prisma.agent.findUnique({
+      where: { id: agentId },
+      select: { id: true, name: true, organizationId: true }
+    });
+    if (!agent) {
+      res.status(404).json({ message: "Agent report not found." });
+      return;
+    }
+
+    // Range filter. Boundaries are computed from "now" on the server so the
+    // numbers can't drift with the viewer's clock.
+    const range = typeof req.query.range === "string" ? req.query.range : "all";
+    const now = new Date();
+    let since: Date | null = null;
+    if (range === "today") {
+      since = new Date(now); since.setHours(0, 0, 0, 0);
+    } else if (range === "week") {
+      since = new Date(now); since.setDate(since.getDate() - 7);
+    } else if (range === "month") {
+      since = new Date(now); since.setDate(since.getDate() - 30);
+    }
+    const base: Record<string, unknown> = {
+      agentId: agent.id,
+      ...(since ? { startedAt: { gte: since } } : {})
+    };
+
+    const ANSWERED = ["completed", "silence-timeout"];
+
+    // Duration buckets are inclusive-low / exclusive-high so a call is counted
+    // exactly once. Only answered calls have a meaningful duration.
+    const bucket = (lo: number, hi: number | null) =>
+      prisma.call.count({
+        where: {
+          ...base,
+          status: { in: ANSWERED },
+          durationSeconds: hi === null ? { gte: lo } : { gte: lo, lt: hi }
+        }
+      });
+
+    const [
+      total, completed, busy, noAnswer, failed, queued, paused, silenceTimeout,
+      rated, ratingPending, ratingSkipped, ratingFailed,
+      under1m, min1to2, min2to3, min3to4, over4m,
+      avgAgg, durAgg
+    ] = await Promise.all([
+      prisma.call.count({ where: base }),
+      prisma.call.count({ where: { ...base, status: "completed" } }),
+      prisma.call.count({ where: { ...base, status: "busy" } }),
+      prisma.call.count({ where: { ...base, status: "no-answer" } }),
+      prisma.call.count({ where: { ...base, status: "failed" } }),
+      prisma.call.count({ where: { ...base, status: "queued" } }),
+      prisma.call.count({ where: { ...base, status: "paused" } }),
+      prisma.call.count({ where: { ...base, status: "silence-timeout" } }),
+      prisma.call.count({ where: { ...base, ratingStatus: "rated" } }),
+      prisma.call.count({ where: { ...base, ratingStatus: "pending" } }),
+      prisma.call.count({ where: { ...base, ratingStatus: "skipped" } }),
+      prisma.call.count({ where: { ...base, ratingStatus: "failed" } }),
+      bucket(0, 60), bucket(60, 120), bucket(120, 180), bucket(180, 240), bucket(240, null),
+      prisma.callRating.aggregate({
+        where: {
+          call: { agentId: agent.id, ...(since ? { startedAt: { gte: since } } : {}) },
+          status: "rated",
+          overallRating: { not: null }
+        },
+        _avg: { overallRating: true }
+      }),
+      prisma.call.aggregate({
+        where: { ...base, status: { in: ANSWERED }, durationSeconds: { gt: 0 } },
+        _sum: { durationSeconds: true },
+        _avg: { durationSeconds: true }
+      })
+    ]);
+
+    const answered = completed + silenceTimeout;
+    const unanswered = busy + noAnswer + failed;
+
+    // Daily trend for the chart. Grouping by day in Mongo via Prisma is awkward,
+    // so pull just the two scalar fields for the window and bucket in memory —
+    // bounded by ONE call per row and capped, unlike shipping full rows.
+    const trendSince = since ?? new Date(now.getTime() - 30 * 864e5);
+    const trendRows = await prisma.call.findMany({
+      where: { agentId: agent.id, startedAt: { gte: trendSince } },
+      select: { startedAt: true, status: true },
+      take: 20_000
+    });
+    const byDay = new Map<string, { total: number; answered: number }>();
+    for (const r of trendRows) {
+      const key = r.startedAt.toISOString().slice(0, 10);
+      const e = byDay.get(key) ?? { total: 0, answered: 0 };
+      e.total++;
+      if (ANSWERED.includes(r.status)) e.answered++;
+      byDay.set(key, e);
+    }
+    const trend = Array.from(byDay, ([date, v]) => ({ date, ...v })).sort((a, b) =>
+      a.date.localeCompare(b.date)
+    );
+
+    res.json({
+      agentId: agent.id,
+      agentName: agent.name,
+      range,
+      totals: {
+        total, answered, unanswered,
+        answerRate: total > 0 ? Math.round((answered / total) * 1000) / 10 : 0,
+        totalMinutes: Math.round((durAgg._sum.durationSeconds ?? 0) / 60),
+        avgDurationSeconds: Math.round(durAgg._avg.durationSeconds ?? 0)
+      },
+      status: [
+        { key: "completed", label: "Completed", count: completed },
+        { key: "busy", label: "Busy", count: busy },
+        { key: "no-answer", label: "No answer", count: noAnswer },
+        { key: "silence-timeout", label: "Went silent", count: silenceTimeout },
+        { key: "failed", label: "Failed", count: failed },
+        { key: "queued", label: "Queued", count: queued },
+        { key: "paused", label: "Paused", count: paused }
+      ].filter((s) => s.count > 0),
+      ratings: {
+        rated, pending: ratingPending, skipped: ratingSkipped, failed: ratingFailed,
+        avgOverall:
+          avgAgg._avg.overallRating != null
+            ? Math.round(avgAgg._avg.overallRating * 100) / 100
+            : null,
+        // Of the calls that were answered, how many actually produced a rating.
+        coverage: answered > 0 ? Math.round((rated / answered) * 1000) / 10 : 0
+      },
+      duration: [
+        { key: "under-1m", label: "Under 1 min", count: under1m },
+        { key: "1-2m", label: "1 – 2 min", count: min1to2 },
+        { key: "2-3m", label: "2 – 3 min", count: min2to3 },
+        { key: "3-4m", label: "3 – 4 min", count: min3to4 },
+        { key: "over-4m", label: "Over 4 min", count: over4m }
+      ],
+      trend
+    });
   })
 );

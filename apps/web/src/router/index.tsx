@@ -128,8 +128,21 @@ export const router = createBrowserRouter([
   },
   // Public per-agent report — NO authentication. Opened from the agent setup
   // "Reports" button; reachable only with the agent's UUID.
+  // Tab lives in the URL so Agent / Ratings / Stats are linkable, bookmarkable,
+  // and survive a refresh. The bare path redirects to /agent so an existing
+  // shared link still lands somewhere valid.
   {
     path: "/agent-report/:agentId",
+    element: <Navigate to="agent" replace />
+  },
+  {
+    path: "/agent-report/:agentId/:tab",
+    element: <AgentReportPage />
+  },
+  // Stats drill-down: /stats/duration/1m, /stats/status/busy, etc. Rendered by
+  // the same page so the sidebar and header stay put.
+  {
+    path: "/agent-report/:agentId/:tab/:drill/:value",
     element: <AgentReportPage />
   },
   {
@@ -185,12 +198,18 @@ export const router = createBrowserRouter([
       { path: "/settings/team", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="team" /></RoleGuard> },
       { path: "/settings/developer", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="developer" /></RoleGuard> },
       { path: "/settings/api-usage", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="api-usage" /></RoleGuard> },
-      { path: "/platform", element: <PlatformPage /> },
+      // Platform sections are real routes so they're linkable and survive a
+      // refresh. The bare paths redirect to the default section rather than
+      // 404ing, so existing links and bookmarks keep working.
+      { path: "/platform", element: <Navigate to="/platform/organizations" replace /> },
+      { path: "/platform/organizations", element: <PlatformPage /> },
+      { path: "/platform/super-admins", element: <PlatformPage /> },
       { path: "/revenue-pricings", element: <RevenuePricingsPage /> },
       { path: "/platform/config", element: <PlatformConfigPage /> },
       { path: "/platform/responses", element: <PlatformResponsesPage /> },
       { path: "/platform/calls", element: <PlatformCallsPage /> },
-      { path: "/platform/api-tracking", element: <PlatformApiTrackingPage /> },
+      { path: "/platform/api-tracking", element: <Navigate to="/platform/api-tracking/keys" replace /> },
+      { path: "/platform/api-tracking/:tab", element: <PlatformApiTrackingPage /> },
       { path: "/platform/org-stats", element: <OrgStatsPage /> },
       { path: "/platform/organizations/:orgId", element: <Navigate to="overview" replace /> },
       { path: "/platform/organizations/:orgId/overview", element: <OrgDetailPage section="overview" /> },

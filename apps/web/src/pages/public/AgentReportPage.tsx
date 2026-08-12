@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useNavigate } from "react-router-dom";
+import { AgentStatsPanel } from "./AgentStatsPanel";
 import {
   Search, Bot, MessageSquare, FileText, Download, ExternalLink,
   SlidersHorizontal, BookmarkCheck, Bookmark, X, ChevronDown, BarChart3, Check,
-  ArrowUp, ArrowDown, ChevronsUpDown
+  ArrowUp, ArrowDown, ChevronsUpDown, ArrowLeft, Star
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { BarsLogo } from "@/components/brand/BarsLogo";
@@ -26,6 +27,9 @@ interface AgentReportCall {
   duration: string;
   startedAtIso: string;
   isMarked: boolean;
+  // Present only when the request asked for it (export path) — the table never
+  // renders transcripts, so normal page loads leave it undefined.
+  transcript?: string;
   ratingStatus: string;
   overallRating: number | null;
   endReason: string;
@@ -106,12 +110,34 @@ const W_REPORT = 56;
 // Columns the server can ORDER BY (real Call fields). Everything else is a
 // rating value inside a JSON blob and gets sorted within the loaded page.
 const SORTABLE_COLS = new Set(["Date", "Candidate", "Mobile", "Email", "Duration", "Status"]);
+// Human labels for the drill-down banner. Keys match both the duration bucket
+// ids and the call statuses the Stats tiles link to.
+const DRILL_LABELS: Record<string, string> = {
+  "under-1m": "under 1 minute",
+  "1-2m": "1 – 2 minute",
+  "2-3m": "2 – 3 minute",
+  "3-4m": "3 – 4 minute",
+  "over-4m": "over 4 minute",
+  completed: "completed",
+  busy: "busy",
+  "no-answer": "no-answer",
+  "silence-timeout": "went-silent",
+  failed: "failed",
+  queued: "queued",
+  paused: "paused"
+};
 
 export default function AgentReportPage() {
-  const { agentId } = useParams();
+  const { agentId, tab: tabParam, drill, value: drillValue } = useParams();
+  const navigate = useNavigate();
   const [report, setReport] = useState<AgentReport | null>(null);
   const [status, setStatus] = useState<"loading" | "ok" | "notfound" | "error">("loading");
-  const [tab, setTab] = useState<"agent" | "stats">("agent");
+  // The tab comes from the URL, so every view is linkable, bookmarkable, and
+  // survives a refresh. Anything unrecognised falls back to the agent tab.
+  const tab: "agent" | "ratings" | "stats" =
+    tabParam === "ratings" ? "ratings" : tabParam === "stats" ? "stats" : "agent";
+  const goTab = (t: "agent" | "ratings" | "stats") =>
+    navigate(`/agent-report/${agentId}/${t}`);
   const [query, setQuery] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -124,6 +150,12 @@ export default function AgentReportPage() {
   // (keep the table on screen, just dim it) so the UI doesn't flash.
   const [fetching, setFetching] = useState(false);
   const [exporting, setExporting] = useState(false);
+  // Export dialog: optional date range + progress while paging through results.
+  const [exportOpenDialog, setExportOpenDialog] = useState<null | "csv" | "sheet">(null);
+  const [expFrom, setExpFrom] = useState("");
+  const [expTo, setExpTo] = useState("");
+  const [exportTotal, setExportTotal] = useState(0);
+  const [exportDone, setExportDone] = useState(0);
 
   // Filter state — call status, rating status, source, and one value per
   // rating column (empty string = "any").
@@ -180,6 +212,17 @@ export default function AgentReportPage() {
     if (fRating.length) params.set("ratingStatus", fRating.join(","));
     if (fSource.length) params.set("source", fSource.join(","));
     if (fMarked.length) params.set("marked", fMarked.join(","));
+    // Drill-down from a Stats tile, carried in the path:
+    //   /ratings/duration/1-2m   or   /ratings/status/busy
+    // Drill-downs must show ungraded calls, otherwise the row count would not
+    // match the tile the user just clicked. Stats counts every call in a bucket;
+    // the Ratings table hides ratingStatus=pending by default. Without this the
+    // "Over 4 min" tile said 174 but the table showed 171 — the 3 long calls
+    // still awaiting a rating. Status tiles need it even more: "busy" and
+    // "no-answer" are never rated at all.
+    if (drill && drillValue) params.set("ratingStatus", "rated,pending,skipped,failed");
+    if (drill === "duration" && drillValue) params.set("duration", drillValue);
+    if (drill === "status" && drillValue) params.set("status", drillValue);
     if (sort) { params.set("sort", sort.key); params.set("dir", sort.dir); }
     const qs = cellParams ? `${params.toString()}&${cellParams}` : params.toString();
 
@@ -206,7 +249,7 @@ export default function AgentReportPage() {
         setFetching(false);
       });
     return () => { active = false; };
-  }, [agentId, page, pageSize, debouncedQuery, fStatus, fRating, fSource, fMarked, cellParams, sort, markVersion]);
+  }, [agentId, page, pageSize, debouncedQuery, fStatus, fRating, fSource, fMarked, cellParams, sort, markVersion, drill, drillValue]);
 
   // Close the export menu on outside click / Escape, and close the filter
   // drawer on Escape. Both listeners are torn down on unmount.
@@ -349,14 +392,18 @@ export default function AgentReportPage() {
   function buildRows(rows: AgentReportCall[]): string[][] {
     const headers = [
       ...BASE_COLS.map((c) => c.key), "End reason", "Rating status", "Overall",
-      ...ratingCols, "Remarks", "Marked", "Report URL"
+      ...ratingCols, "Remarks", "Marked", "Transcript", "Report URL"
     ];
     const body = rows.map((c) => [
       fmtDateTime(c.startedAtIso), c.candidateName, c.phone, c.email,
       c.sourceName, c.duration, c.status, c.endReason, c.ratingStatus,
       c.overallRating != null ? String(c.overallRating) : "",
       ...ratingCols.map((col) => c.cells?.[col]?.value ?? ""),
-      c.remarks, marked.has(c.id) ? "Yes" : "", reportUrl(c.id)
+      c.remarks, marked.has(c.id) ? "Yes" : "",
+      // Newlines are collapsed so the whole conversation stays inside ONE cell —
+      // a raw multi-line value breaks row alignment in most spreadsheet imports.
+      (c.transcript ?? "").replace(/\r?\n/g, "  |  ").trim(),
+      reportUrl(c.id)
     ]);
     return [headers, ...body];
   }
@@ -365,21 +412,38 @@ export default function AgentReportPage() {
   // page on screen — so it pages through the API first. Rating-cell filters and
   // marked-only are client-side, so they're re-applied to the fetched set.
   async function fetchAllMatching(): Promise<AgentReportCall[]> {
-    const CHUNK = 500;
+    // Smaller pages than the table uses: each row now carries a full transcript,
+    // so 500 at a time would make each response very large.
+    const CHUNK = 200;
     const out: AgentReportCall[] = [];
-    const totalPages = Math.max(1, Math.ceil((report?.matching ?? 0) / CHUNK));
-    for (let p = 1; p <= totalPages; p++) {
-      const params = new URLSearchParams({ page: String(p), pageSize: String(CHUNK) });
+    const buildParams = (page: number) => {
+      const params = new URLSearchParams({ page: String(page), pageSize: String(CHUNK) });
       if (debouncedQuery.trim()) params.set("q", debouncedQuery.trim());
       if (fStatus.length) params.set("status", fStatus.join(","));
       if (fRating.length) params.set("ratingStatus", fRating.join(","));
       if (fSource.length) params.set("source", fSource.join(","));
       if (fMarked.length) params.set("marked", fMarked.join(","));
-      const qs = cellParams ? `${params.toString()}&${cellParams}` : params.toString();
-      const res = await api.get<AgentReport>(`/public/agent-reports/${agentId}?${qs}`);
+      if (drill && drillValue) params.set("ratingStatus", "rated,pending,skipped,failed");
+      if (drill === "duration" && drillValue) params.set("duration", drillValue);
+      if (drill === "status" && drillValue) params.set("status", drillValue);
+      // Export-only: date range + transcripts.
+      if (expFrom) params.set("from", expFrom);
+      if (expTo) params.set("to", expTo);
+      params.set("transcript", "1");
+      return cellParams ? `${params.toString()}&${cellParams}` : params.toString();
+    };
+
+    // The date range narrows the set, so the page count must come from a live
+    // probe rather than the table's `matching` (which ignores the range).
+    const first = await api.get<AgentReport>(`/public/agent-reports/${agentId}?${buildParams(1)}`);
+    out.push(...first.data.calls);
+    setExportTotal(first.data.matching);
+    const totalPages = Math.max(1, Math.ceil(first.data.matching / CHUNK));
+    for (let p = 2; p <= totalPages; p++) {
+      const res = await api.get<AgentReport>(`/public/agent-reports/${agentId}?${buildParams(p)}`);
       out.push(...res.data.calls);
+      setExportDone(p * CHUNK);
     }
-    // Every filter except marked-only is already applied server-side.
     return out;
   }
 
@@ -397,7 +461,7 @@ export default function AgentReportPage() {
 
   async function exportCsv() {
     setExportOpen(false);
-    setExporting(true);
+    setExporting(true); setExportDone(0); setExportTotal(0);
     try {
       const rows = await fetchAllMatching();
       const esc = (v: string) => `"${String(v ?? "").replace(/"/g, '""')}"`;
@@ -414,7 +478,7 @@ export default function AgentReportPage() {
   // keeps a true single-sheet workbook with typed number cells.
   async function exportSheet() {
     setExportOpen(false);
-    setExporting(true);
+    setExporting(true); setExportDone(0); setExportTotal(0);
     try {
     const esc = (v: string) =>
       String(v ?? "")
@@ -475,8 +539,9 @@ export default function AgentReportPage() {
           <BarsLogo size="sm" hideLeftBars />
         </div>
         <nav style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          <SideLink icon={<Bot size={16} />} label="Agent" active={tab === "agent"} onClick={() => setTab("agent")} />
-          <SideLink icon={<BarChart3 size={16} />} label="Stats" active={tab === "stats"} onClick={() => setTab("stats")} />
+          <SideLink icon={<Bot size={16} />} label="Agent" active={tab === "agent"} onClick={() => goTab("agent")} />
+          <SideLink icon={<Star size={16} />} label="Ratings" active={tab === "ratings"} onClick={() => goTab("ratings")} />
+          <SideLink icon={<BarChart3 size={16} />} label="Stats" active={tab === "stats"} onClick={() => goTab("stats")} />
         </nav>
         <div style={{ marginTop: "auto", paddingTop: 16, borderTop: "1px solid #e6eaf0" }}>
           <div style={{ fontSize: 13, fontWeight: 700, color: "#0f172a", lineHeight: 1.3 }}>{report.agentName}</div>
@@ -485,10 +550,12 @@ export default function AgentReportPage() {
       </aside>
 
       {/* ── MAIN ── */}
-      <main style={tab === "stats" ? mainStatsStyle : mainStyle}>
-        {/* No title bar on either tab — the agent name and org already sit in
+      <main style={tab === "ratings" ? mainStatsStyle : mainStyle}>
+        {/* No title bar on any tab — the agent name and org already sit in
             the sidebar, so repeating them here only cost vertical space. */}
-        {tab === "agent" ? (
+        {tab === "stats" ? (
+          <AgentStatsPanel agentId={agentId ?? ""} />
+        ) : tab === "agent" ? (
           <>
             <div style={metaStripStyle}>
               <MetaChip label="Type" value={report.agentType} />
@@ -513,6 +580,21 @@ export default function AgentReportPage() {
           </>
         ) : (
           <>
+            {/* Drill-down banner — shown only when arriving from a Stats tile,
+                so there is always a way back to where the number came from. */}
+            {drill && drillValue ? (
+              <div style={drillBarStyle}>
+                <button type="button" onClick={() => goTab("stats")} style={backBtnStyle}>
+                  <ArrowLeft size={15} />
+                  <span>Back to Stats</span>
+                </button>
+                <span style={{ fontSize: 13, color: "#334155" }}>
+                  Showing <strong>{DRILL_LABELS[drillValue] ?? drillValue}</strong> calls
+                  {report ? ` — ${report.matching.toLocaleString("en-IN")} result${report.matching === 1 ? "" : "s"}` : ""}
+                </span>
+              </div>
+            ) : null}
+
             {/* Toolbar: overview (left) · filters + search + export + marked (right) */}
             <div style={toolbarStyle}>
               <div style={{ display: "flex", gap: 22, flexWrap: "wrap", alignItems: "baseline" }}>
@@ -557,8 +639,20 @@ export default function AgentReportPage() {
                   </button>
                   {exportOpen ? (
                     <div style={menuStyle}>
-                      <button type="button" style={menuItemStyle} onClick={exportCsv}>Export CSV</button>
-                      <button type="button" style={menuItemStyle} onClick={exportSheet}>Export to Sheets</button>
+                      <button
+                        type="button"
+                        style={menuItemStyle}
+                        onClick={() => { setExportOpen(false); setExportOpenDialog("csv"); }}
+                      >
+                        Export CSV
+                      </button>
+                      <button
+                        type="button"
+                        style={menuItemStyle}
+                        onClick={() => { setExportOpen(false); setExportOpenDialog("sheet"); }}
+                      >
+                        Export to Sheets
+                      </button>
                     </div>
                   ) : null}
                 </div>
@@ -769,6 +863,76 @@ export default function AgentReportPage() {
         )}
       </main>
 
+      {/* ── EXPORT dialog: optional date range, then download ── */}
+      {exportOpenDialog ? (
+        <>
+          <div style={scrimStyle} onClick={() => !exporting && setExportOpenDialog(null)} />
+          <div style={exportDialogStyle} role="dialog" aria-label="Export">
+            <div style={drawerHeadStyle}>
+              <span style={{ fontSize: 16, fontWeight: 800, color: "#0f172a" }}>
+                {exportOpenDialog === "csv" ? "Export CSV" : "Export to Sheets"}
+              </span>
+              <button type="button" onClick={() => !exporting && setExportOpenDialog(null)} style={iconBtnStyle} aria-label="Close">
+                <X size={18} />
+              </button>
+            </div>
+
+            <div style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 14 }}>
+              <div>
+                <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.4, color: "#94a3b8", marginBottom: 8 }}>
+                  Date range (optional)
+                </div>
+                <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+                  <label style={{ fontSize: 12.5, color: "#64748b", fontWeight: 600 }}>
+                    From{" "}
+                    <input type="date" value={expFrom} max={expTo || undefined}
+                      onChange={(e) => setExpFrom(e.target.value)} style={dateInputStyle} />
+                  </label>
+                  <label style={{ fontSize: 12.5, color: "#64748b", fontWeight: 600 }}>
+                    To{" "}
+                    <input type="date" value={expTo} min={expFrom || undefined}
+                      onChange={(e) => setExpTo(e.target.value)} style={dateInputStyle} />
+                  </label>
+                  {(expFrom || expTo) ? (
+                    <button type="button" onClick={() => { setExpFrom(""); setExpTo(""); }} style={clearAllStyle}>
+                      Clear
+                    </button>
+                  ) : null}
+                </div>
+                <p style={{ fontSize: 12, color: "#94a3b8", margin: "8px 0 0" }}>
+                  Leave blank to export every call matching your current filters.
+                </p>
+              </div>
+
+              <div style={exportNoteStyle}>
+                The file includes a <strong>Transcript</strong> column with the full
+                conversation for each candidate, plus all rating columns.
+              </div>
+
+              {exporting ? (
+                <div style={{ fontSize: 13, color: "#334155", fontWeight: 600 }}>
+                  Exporting… {exportTotal > 0 ? `${Math.min(exportDone, exportTotal).toLocaleString("en-IN")} / ${exportTotal.toLocaleString("en-IN")}` : ""}
+                </div>
+              ) : null}
+            </div>
+
+            <div style={drawerFootStyle}>
+              <button type="button" onClick={() => setExportOpenDialog(null)} disabled={exporting} style={toolBtnStyle}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={exporting}
+                onClick={() => { const kind = exportOpenDialog; setExportOpenDialog(null); if (kind === "csv") void exportCsv(); else void exportSheet(); }}
+                style={applyBtnStyle}
+              >
+                {exporting ? "Exporting…" : "Download"}
+              </button>
+            </div>
+          </div>
+        </>
+      ) : null}
+
       {/* ── FILTERS: full-height right drawer ── */}
       {filtersOpen ? (
         <>
@@ -940,7 +1104,12 @@ const topbarStyle: CSSProperties = { background: "#fff", border: "1px solid #e6e
 const avatarStyle: CSSProperties = { width: 38, height: 38, borderRadius: 10, background: "#eef2ff", color: "#4338ca", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 };
 const metaStripStyle: CSSProperties = { background: "#fff", border: "1px solid #e6eaf0", borderRadius: 12, padding: "10px 16px", display: "flex", gap: 22, flexWrap: "wrap", boxShadow: "0 1px 2px rgba(0,0,0,0.04)" };
 const toolbarStyle: CSSProperties = { ...metaStripStyle, justifyContent: "space-between", alignItems: "center", gap: 14 };
-const appliedBarStyle: CSSProperties = { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", background: "#fff", border: "1px solid #e6eaf0", borderRadius: 12, padding: "10px 14px" };
+const exportDialogStyle: CSSProperties = { position: "fixed", top: "50%", left: "50%", transform: "translate(-50%, -50%)", width: "min(480px, calc(100vw - 32px))", background: "#fff", border: "1px solid #e6eaf0", borderRadius: 14, boxShadow: "0 20px 60px rgba(15,23,42,0.2)", zIndex: 51, display: "flex", flexDirection: "column" };
+const dateInputStyle: CSSProperties = { border: "1px solid #e6eaf0", borderRadius: 8, padding: "6px 9px", fontSize: 13, color: "#0f172a", background: "#fff", marginLeft: 4 };
+const exportNoteStyle: CSSProperties = { fontSize: 12.5, lineHeight: 1.5, color: "#475569", background: "#f8fafc", border: "1px solid #eef0f3", borderRadius: 9, padding: "10px 12px" };
+const drillBarStyle: CSSProperties ={ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", background: "#fff4ed", border: "1px solid #f9c9ac", borderRadius: 12, padding: "10px 14px" };
+const backBtnStyle: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6, border: "1px solid #f9c9ac", borderRadius: 9, background: "#fff", color: "#f25c05", fontSize: 13, fontWeight: 700, padding: "7px 13px", cursor: "pointer", whiteSpace: "nowrap" };
+const appliedBarStyle: CSSProperties ={ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", background: "#fff", border: "1px solid #e6eaf0", borderRadius: 12, padding: "10px 14px" };
 const cardStyle: CSSProperties = { background: "#fff", border: "1px solid #e6eaf0", borderRadius: 14, padding: 20, boxShadow: "0 1px 2px rgba(0,0,0,0.04)" };
 const sectionTitle: CSSProperties = { fontSize: 13, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.4, color: "#64748b", margin: "0 0 8px" };
 const configText: CSSProperties = { fontSize: 14, lineHeight: 1.6, color: "#334155", margin: 0, whiteSpace: "pre-wrap" };
