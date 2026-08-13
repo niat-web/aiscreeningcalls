@@ -56,7 +56,12 @@ export function AgentStatsPanel({ agentId }: { agentId: string }) {
   const navigate = useNavigate();
   const [range, setRange] = useState("all");
   const [data, setData] = useState<AgentStats | null>(null);
-  const [state, setState] = useState<"loading" | "ok" | "error">("loading");
+  // "unavailable" is kept separate from "error": a 404 means the stats endpoint
+  // isn't on the server yet (frontend deployed ahead of the API), which needs a
+  // deploy — not a refresh. Telling the user to retry a 404 sends them in
+  // circles, so the two cases get different messages.
+  const [state, setState] = useState<"loading" | "ok" | "error" | "unavailable">("loading");
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -68,9 +73,12 @@ export function AgentStatsPanel({ agentId }: { agentId: string }) {
         setData(res.data);
         setState("ok");
       })
-      .catch(() => { if (active) setState("error"); });
+      .catch((err: { response?: { status?: number } }) => {
+        if (!active) return;
+        setState(err?.response?.status === 404 ? "unavailable" : "error");
+      });
     return () => { active = false; };
-  }, [agentId, range]);
+  }, [agentId, range, reloadKey]);
 
   // Every tile links into the Ratings table pre-filtered, so a number on this
   // page is always one click from the rows behind it.
@@ -80,12 +88,33 @@ export function AgentStatsPanel({ agentId }: { agentId: string }) {
   if (state === "loading") {
     return <div style={wrapStyle}><BrandLoader variant="inline" label="Loading stats" /></div>;
   }
+  if (state === "unavailable") {
+    return (
+      <div style={wrapStyle}>
+        <div style={cardStyle}>
+          <h2 style={{ fontSize: 18, margin: "0 0 6px" }}>Stats aren&rsquo;t available yet</h2>
+          <p style={{ color: "#64748b", margin: "0 0 4px" }}>
+            This page needs a server update that hasn&rsquo;t been released yet. The
+            Agent and Ratings tabs work normally in the meantime.
+          </p>
+          <p style={{ color: "#94a3b8", margin: 0, fontSize: 12.5 }}>
+            Refreshing won&rsquo;t help — the stats endpoint returns 404.
+          </p>
+        </div>
+      </div>
+    );
+  }
   if (state === "error" || !data) {
     return (
       <div style={wrapStyle}>
         <div style={cardStyle}>
           <h2 style={{ fontSize: 18, margin: "0 0 6px" }}>Couldn&rsquo;t load stats</h2>
-          <p style={{ color: "#64748b", margin: 0 }}>Please refresh and try again.</p>
+          <p style={{ color: "#64748b", margin: "0 0 12px" }}>
+            Something went wrong fetching the numbers.
+          </p>
+          <button type="button" onClick={() => setReloadKey((k) => k + 1)} style={retryBtnStyle}>
+            Try again
+          </button>
         </div>
       </div>
     );
@@ -227,7 +256,8 @@ const wrapStyle: CSSProperties = { display: "flex", flexDirection: "column", gap
 const cardStyle: CSSProperties = { background: "#fff", border: "1px solid #e6eaf0", borderRadius: 14, padding: 20, boxShadow: "0 1px 2px rgba(0,0,0,0.04)" };
 const sectionTitle: CSSProperties = { fontSize: 13, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.4, color: "#64748b", margin: 0 };
 const hintStyle: CSSProperties = { fontSize: 12, color: "#94a3b8", margin: "6px 0 0" };
-const rangeRowStyle: CSSProperties = { display: "flex", gap: 8, flexWrap: "wrap" };
+const retryBtnStyle: CSSProperties = { border: "1px solid #f9c9ac", borderRadius: 9, background: "#fff4ed", color: "#f25c05", fontSize: 13, fontWeight: 700, padding: "8px 16px", cursor: "pointer" };
+const rangeRowStyle: CSSProperties ={ display: "flex", gap: 8, flexWrap: "wrap" };
 const rangeBtnStyle: CSSProperties = { border: "1px solid #e6eaf0", borderRadius: 9, background: "#fff", color: "#475569", fontSize: 13, fontWeight: 600, padding: "7px 14px", cursor: "pointer" };
 const rangeBtnOnStyle: CSSProperties = { ...rangeBtnStyle, background: "#fff4ed", color: "#f25c05", borderColor: "#f9c9ac" };
 const tileGridStyle: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12 };
