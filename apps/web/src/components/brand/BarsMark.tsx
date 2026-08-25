@@ -9,10 +9,11 @@ const TEAL = "#1bb3a3";
 const RED = "#f15f5b";
 
 /**
- * Compact NxtDial brand mark — three equalizer bars beside the bold "V", no
- * "eytrix". The square-ish icon counterpart to <BarsLogo>; used where a small
- * standalone mark is needed (docs badge, favicon). Pure inline SVG; the "V"
- * uses --text-primary so it stays legible in light and dark themes.
+ * Compact NxtDial brand mark — three equalizer bars beside a bold "N", the
+ * square-ish icon counterpart to <BarsLogo>. Used where a small standalone mark
+ * is needed (docs badge, favicon), so it carries the initial rather than the
+ * full wordmark. Pure inline SVG; the letter uses --text-primary so it stays
+ * legible in light and dark themes.
  */
 export function BarsMark({ className }: BarsMarkProps) {
   return (
@@ -26,8 +27,8 @@ export function BarsMark({ className }: BarsMarkProps) {
       <rect x="4" y="28" width="7" height="20" rx="3.5" fill={BLUE} />
       <rect x="13" y="16" width="7" height="32" rx="3.5" fill={TEAL} />
       <rect x="22" y="24" width="7" height="24" rx="3.5" fill={RED} />
-      <text className="bars-mark__v" x="27" y="48" fontSize="46" fontWeight="800">
-        V
+      <text className="bars-mark__v" x="27" y="48" fontSize="42" fontWeight="800">
+        N
       </text>
     </svg>
   );

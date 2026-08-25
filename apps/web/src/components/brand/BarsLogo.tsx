@@ -4,8 +4,11 @@ interface BarsLogoProps {
   size?: "sm" | "md" | "lg";
   /** Extra class on the root <svg> (e.g. for spacing in a specific context). */
   className?: string;
-  /** Hide the four equalizer bars to the LEFT of the "V" and crop the empty
-   *  space they leave, so the wordmark sits flush-left. Used in the sidebar. */
+  /** Retained so every existing call site keeps compiling and rendering the
+   *  same lockup. The equalizer bars that used to sit LEFT of the wordmark are
+   *  gone from the brand entirely, so there is nothing left to hide and this is
+   *  now a no-op. Kept rather than removed to avoid touching a dozen callers
+   *  for a prop that no longer changes anything. */
   hideLeftBars?: boolean;
 }
 
@@ -15,81 +18,67 @@ const TEAL = "#1bb3a3";
 const RED = "#f15f5b";
 
 const BAR_W = 9;
-/* Left cluster stands on the wordmark baseline; top cluster floats above it. */
-const LEFT_BASE = 80;
+/* Top cluster floats above the wordmark baseline. */
 const TOP_BASE = 36;
 
-/* Four bars LEFT of the "V" — blue, teal-green, blue, coral-red. */
-const LEFT_BARS = [
-  { x: 3, y: 44, fill: BLUE },
-  { x: 16, y: 22, fill: TEAL },
-  { x: 29, y: 50, fill: BLUE },
-  { x: 42, y: 30, fill: RED },
-];
-
-/* Six bars floating ABOVE the word — starting at the V and spanning "eytr". */
+/* Six bars floating ABOVE the word — the only equalizer the brand keeps. */
 const TOP_BARS = [
-  { x: 98, y: 18, fill: TEAL },
-  { x: 114, y: 6, fill: BLUE },
-  { x: 130, y: 16, fill: BLUE },
-  { x: 146, y: 4, fill: BLUE },
-  { x: 162, y: 20, fill: TEAL },
-  { x: 178, y: 10, fill: RED },
+  { x: 60, y: 18, fill: TEAL },
+  { x: 76, y: 6, fill: BLUE },
+  { x: 92, y: 16, fill: BLUE },
+  { x: 108, y: 4, fill: BLUE },
+  { x: 124, y: 20, fill: TEAL },
+  { x: 140, y: 10, fill: RED },
 ];
 
 /**
- * The NxtDial brand lockup: a cohesive bold "NxtDial" wordmark — the "V" a
- * prominent capital, "eytrix" lowercase on the same baseline — framed by a
- * colourful audio equalizer (four bars left of the V, six floating above the
- * right of the word) with a teal accent tucked into the base of the V. Pure
- * inline SVG, crisp at any size; the wordmark uses --text-primary so it stays
- * legible in light and dark themes. Paint order: left bars → teal V accent →
- * wordmark (accent shows through the V's counter) → top bars.
+ * The NxtDial brand lockup: a bold "NxtDial" wordmark — "N" and "D" prominent
+ * capitals on a shared baseline — under a colourful audio equalizer floating
+ * above the word. Pure inline SVG, crisp at any size; the wordmark uses
+ * --text-primary so it stays legible in light and dark themes.
+ *
+ * The four bars that used to sit to the LEFT of the mark were dropped with the
+ * rebrand, along with the teal accent wedge that tucked into the old "V". The
+ * viewBox starts at the wordmark so it always sits flush-left, which is what
+ * the sidebar and the auth screens want.
  */
-export function BarsLogo({ size, className, hideLeftBars }: BarsLogoProps) {
+export function BarsLogo({ size, className }: BarsLogoProps) {
   const classes = ["bars-logo", size && `bars-logo--${size}`, className]
     .filter(Boolean)
     .join(" ");
-  // With the left bars removed, crop the viewBox so the "V" sits flush-left
-  // instead of leaving a gap where the bars used to be.
-  const viewBox = hideLeftBars ? "42 0 258 102" : "0 0 300 102";
   return (
     <svg
       className={classes}
-      viewBox={viewBox}
+      viewBox="42 0 258 102"
       role="img"
       aria-label="NxtDial"
       xmlns="http://www.w3.org/2000/svg"
     >
-      {hideLeftBars
-        ? null
-        : LEFT_BARS.map((b, i) => (
-            <rect
-              key={`l${i}`}
-              x={b.x}
-              y={b.y}
-              width={BAR_W}
-              height={LEFT_BASE - b.y}
-              rx={BAR_W / 2}
-              fill={b.fill}
-            />
-          ))}
-
-      {/* Teal accent tucked into the base of the V — peeks through its counter. */}
-      <polygon points="60,55 74,55 67,76" fill={TEAL} />
-
       <text className="bars-logo__word" x="48" y="80" fontSize="66" fontWeight="800">
-        V
+        N
       </text>
       <text
         className="bars-logo__word"
-        x="92"
+        x="100"
         y="80"
         fontSize="58"
         fontWeight="600"
         letterSpacing="-0.5"
       >
-        eytrix
+        xt
+      </text>
+      <text className="bars-logo__word" x="152" y="80" fontSize="66" fontWeight="800">
+        D
+      </text>
+      <text
+        className="bars-logo__word"
+        x="200"
+        y="80"
+        fontSize="58"
+        fontWeight="600"
+        letterSpacing="-0.5"
+      >
+        ial
       </text>
 
       {TOP_BARS.map((b, i) => (
