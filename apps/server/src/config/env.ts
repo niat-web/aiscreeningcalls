@@ -189,7 +189,7 @@ const envSchema = z.object({
   GOOGLE_OAUTH_CLIENT_ID: z.string().optional(),
   // Shared Drive ID the exported sheets are created in (the service account
   // must be a member). Service accounts can't create files in "My Drive".
-  // Defaults to the Veytrix ratings-exports Shared Drive; override via env if
+  // Defaults to the NxtDial ratings-exports Shared Drive; override via env if
   // you ever move it.
   GOOGLE_SHEETS_SHARED_DRIVE_ID: z.string().default("0AB-aqhxZ51IjUk9PVA"),
   // Default per-API-key rate limits (DB-enforced, IST calendar windows). A key

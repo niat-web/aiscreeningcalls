@@ -9,7 +9,7 @@ const TEAL = "#1bb3a3";
 const RED = "#f15f5b";
 
 /**
- * Compact Veytrix brand mark — three equalizer bars beside the bold "V", no
+ * Compact NxtDial brand mark — three equalizer bars beside the bold "V", no
  * "eytrix". The square-ish icon counterpart to <BarsLogo>; used where a small
  * standalone mark is needed (docs badge, favicon). Pure inline SVG; the "V"
  * uses --text-primary so it stays legible in light and dark themes.
@@ -20,7 +20,7 @@ export function BarsMark({ className }: BarsMarkProps) {
       className={`bars-mark${className ? ` ${className}` : ""}`}
       viewBox="0 0 64 64"
       role="img"
-      aria-label="Veytrix"
+      aria-label="NxtDial"
       xmlns="http://www.w3.org/2000/svg"
     >
       <rect x="4" y="28" width="7" height="20" rx="3.5" fill={BLUE} />

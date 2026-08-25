@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ─── Veytrix design tokens ────────────────────────────────────────────────
+/* ─── NxtDial design tokens ────────────────────────────────────────────────
    Every colour, radius and shadow in the app resolves through these custom
    properties, so the whole UI (light + dark) is driven from this one block.
 

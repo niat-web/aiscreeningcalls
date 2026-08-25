@@ -37,7 +37,7 @@ function deriveLeadQuota(monthlyBudget: number) {
 // the heading/sub adapt so the page reads right for the button that opened it.
 const SOURCE_COPY: Record<string, { title: string; sub: string }> = {
   get_started: {
-    title: "Get started with Veytrix AI",
+    title: "Get started with NxtDial AI",
     sub: "Tell us a little about your team and we'll set you up — a real person replies within one business day."
   },
   start_campaign: {
@@ -130,7 +130,7 @@ export default function GetStartedPage() {
     <div className="gs">
       {/* Top bar — brand + back to home */}
       <header className="gs-nav">
-        <Link to="/" className="lp-brand" aria-label="Veytrix AI home">
+        <Link to="/" className="lp-brand" aria-label="NxtDial AI home">
           <BarsLogo size="md" hideLeftBars />
         </Link>
       </header>

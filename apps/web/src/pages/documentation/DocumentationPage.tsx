@@ -155,7 +155,7 @@ export default function DocumentationPage() {
         <Link to="/" className="doc__brand doc__brand--link">
           <BarsMark />
           <div>
-            <div className="doc__brand-name doc__brand-name--gradient">Veytrix AI</div>
+            <div className="doc__brand-name doc__brand-name--gradient">NxtDial AI</div>
             <div className="doc__brand-sub">Documentation</div>
           </div>
         </Link>
@@ -199,7 +199,7 @@ export default function DocumentationPage() {
           {/* Header */}
           <div className="doc__header">
             <div className="doc__badge">Documentation</div>
-            <h1>Veytrix AI Platform</h1>
+            <h1>NxtDial AI Platform</h1>
             <p>
               {isSuper
                 ? "Complete reference for configuring, operating, and scaling AI voice screening on your stack."

@@ -252,7 +252,11 @@ function Stat({ label, value, color }: { label: string; value: number; color: st
 }
 
 /* ── styles ── */
-const wrapStyle: CSSProperties = { display: "flex", flexDirection: "column", gap: 14, overflowY: "auto", paddingBottom: 24 };
+// No overflow/height here on purpose. Setting `overflowY: auto` made this an
+// inner scroll container inside the page's flex column, so it collapsed to the
+// viewport instead of growing with its content and the page could not scroll at
+// all. Letting it size naturally lets the normal page scroll take over.
+const wrapStyle: CSSProperties = { display: "flex", flexDirection: "column", gap: 14, paddingBottom: 24 };
 const cardStyle: CSSProperties = { background: "#fff", border: "1px solid #e6eaf0", borderRadius: 14, padding: 20, boxShadow: "0 1px 2px rgba(0,0,0,0.04)" };
 const sectionTitle: CSSProperties = { fontSize: 13, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.4, color: "#64748b", margin: 0 };
 const hintStyle: CSSProperties = { fontSize: 12, color: "#94a3b8", margin: "6px 0 0" };

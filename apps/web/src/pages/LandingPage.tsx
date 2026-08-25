@@ -588,7 +588,7 @@ const moreCapabilities = [
 // Competitor rates are INDICATIVE only — rough ₹ conversions of publicly
 // listed pricing. Verify and edit before relying on them publicly.
 const PRICE_COMPARISON = [
-  { name: "Veytrix AI", rate: 6, model: "Flat, all-inclusive", fees: "None", us: true },
+  { name: "NxtDial AI", rate: 6, model: "Flat, all-inclusive", fees: "None", us: true },
   { name: "Bland AI", rate: 7.5, model: "All-inclusive per-minute", fees: "Minimal" },
   { name: "Retell AI", rate: 10, model: "Platform fee + provider costs", fees: "Yes" },
   { name: "Vapi", rate: 14, model: "Platform fee + passthrough", fees: "Yes" }
@@ -601,8 +601,8 @@ const COMPARE_SAVINGS = Math.round((1 - 6 / COMPARE_MAX) * 100);
 
 const FAQS = [
   {
-    q: "What is Veytrix AI?",
-    a: "Veytrix AI places real phone calls to your candidates, runs a voice interview with an AI agent, and returns transcripts, summaries and skill ratings — so your team reviews results instead of dialing."
+    q: "What is NxtDial AI?",
+    a: "NxtDial AI places real phone calls to your candidates, runs a voice interview with an AI agent, and returns transcripts, summaries and skill ratings — so your team reviews results instead of dialing."
   },
   {
     q: "How does pricing work?",
@@ -625,7 +625,7 @@ const FAQS = [
     a: "Yes. Upload a CSV and launch a campaign or batch — calls run in parallel through a worker queue, and concurrency scales with your plan."
   },
   {
-    q: "Can I integrate Veytrix with my ATS or CRM?",
+    q: "Can I integrate NxtDial with my ATS or CRM?",
     a: "Yes. Use an API key to trigger calls and pull transcripts, summaries and ratings from your own systems, and register webhooks to be notified the instant a call ends or a rating is ready — so candidate outcomes flow straight into your ATS or CRM."
   },
   {
@@ -1099,7 +1099,7 @@ export default function LandingPage() {
       <section id="developers" className="lp-section">
         <div className="lp-section__head">
           <span className="lp-section__label">Developers & integrations</span>
-          <h2>Wire Veytrix into the tools you already run.</h2>
+          <h2>Wire NxtDial into the tools you already run.</h2>
           <p>A clean REST API, signed webhooks, calendar booking, and an instant-alert endpoint — so calls and outcomes flow straight through your stack.</p>
         </div>
         <div className="lp-dev">
@@ -1184,7 +1184,7 @@ export default function LandingPage() {
           <div className="lp-demo__copy">
             <span className="lp-section__label lp-demo__label">Live Demo</span>
             <h2 className="lp-demo__h2">
-              See Veytrix AI on a real call —{" "}
+              See NxtDial AI on a real call —{" "}
               <span className="lp-demo__accent">in 30 minutes.</span>
             </h2>
             <p className="lp-demo__lead">
@@ -1602,7 +1602,7 @@ export default function LandingPage() {
 
         <div className="lp-footer__bar">
           <div className="lp-footer__bar-left">
-            <span>© {new Date().getFullYear()} Veytrix AI</span>
+            <span>© {new Date().getFullYear()} NxtDial AI</span>
             <span className="lp-footer__bar-sep">·</span>
           </div>
           <div className="lp-footer__bar-right">

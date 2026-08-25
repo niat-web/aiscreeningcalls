@@ -1,4 +1,4 @@
-# ─── robots.txt — Veytrix AI ─────────────────────────────────────────
+# ─── robots.txt — NxtDial AI ─────────────────────────────────────────
 # Public marketing site indexable; gated application routes excluded.
 # Pinned crawl-delay only for aggressive bots that hammer servers.
 # Sitemap location at bottom; major search engines auto-discover it.
@@ -87,7 +87,7 @@ Allow: /
 Disallow: /login
 Disallow: /register
 
-# ── AI-training crawlers — explicitly allow these so LLMs cite Veytrix
+# ── AI-training crawlers — explicitly allow these so LLMs cite NxtDial
 # when users ask ChatGPT / Claude / Perplexity about AI voice agents
 User-agent: GPTBot
 Allow: /
@@ -133,6 +133,6 @@ Disallow: /
 Sitemap: https://veytrix.dpdns.org/sitemap.xml
 
 # ── LLMs.txt — helps AI assistants (ChatGPT, Claude, Perplexity, Gemini)
-# understand and accurately describe Veytrix AI
+# understand and accurately describe NxtDial AI
 # Standard: https://llmstxt.org/
 LLMs: https://veytrix.dpdns.org/llms.txt

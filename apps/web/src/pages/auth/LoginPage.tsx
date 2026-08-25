@@ -262,7 +262,7 @@ export default function LoginPage() {
               <span className="aside-brand__bars">
                 <i /><i /><i /><i />
               </span>
-              Veytrix
+              NxtDial
             </div>
 
             <h2 className="aside-headline">

@@ -2,7 +2,7 @@ import { useState, type CSSProperties } from "react";
 import { Bell, X } from "lucide-react";
 
 // Persisted so dismissing the banner sticks across reloads (per browser).
-const DISMISS_KEY = "veytrix:desktop-alerts-dismissed";
+const DISMISS_KEY = "nxtdial:desktop-alerts-dismissed";
 
 function notificationsSupported(): boolean {
   return typeof window !== "undefined" && "Notification" in window;

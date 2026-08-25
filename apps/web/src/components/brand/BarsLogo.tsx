@@ -38,7 +38,7 @@ const TOP_BARS = [
 ];
 
 /**
- * The Veytrix brand lockup: a cohesive bold "Veytrix" wordmark — the "V" a
+ * The NxtDial brand lockup: a cohesive bold "NxtDial" wordmark — the "V" a
  * prominent capital, "eytrix" lowercase on the same baseline — framed by a
  * colourful audio equalizer (four bars left of the V, six floating above the
  * right of the word) with a teal accent tucked into the base of the V. Pure
@@ -58,7 +58,7 @@ export function BarsLogo({ size, className, hideLeftBars }: BarsLogoProps) {
       className={classes}
       viewBox={viewBox}
       role="img"
-      aria-label="Veytrix"
+      aria-label="NxtDial"
       xmlns="http://www.w3.org/2000/svg"
     >
       {hideLeftBars

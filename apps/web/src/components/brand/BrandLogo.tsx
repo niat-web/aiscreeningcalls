@@ -6,8 +6,8 @@ interface BrandLogoProps {
 }
 
 /**
- * The Veytrix brand lockup: a glowing iridescent "voice" orb that breathes and
- * emits rainbow sonar ripples, beside the "Veytrix" wordmark. Pure CSS (styled
+ * The NxtDial brand lockup: a glowing iridescent "voice" orb that breathes and
+ * emits rainbow sonar ripples, beside the "NxtDial" wordmark. Pure CSS (styled
  * via .brand-logo* in app.css), crisp at any size, works in light & dark, and
  * respects prefers-reduced-motion. Used everywhere the logo appears so all
  * surfaces stay in sync.
@@ -21,7 +21,7 @@ export function BrandLogo({ size = "md", className }: BrandLogoProps) {
         <span className="brand-logo__ring" />
         <span className="brand-logo__core" />
       </span>
-      <span className="brand-logo__word">Veytrix</span>
+      <span className="brand-logo__word">NxtDial</span>
     </span>
   );
 }

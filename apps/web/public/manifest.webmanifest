@@ -1,6 +1,6 @@
 {
-  "name": "Veytrix AI — AI Voice Agents for Screening & Calling",
-  "short_name": "Veytrix AI",
+  "name": "NxtDial AI — AI Voice Agents for Screening & Calling",
+  "short_name": "NxtDial AI",
   "description": "AI voice agents that call your candidates, run voice screening interviews, and deliver transcripts, summaries, and skill ratings. Per-minute pricing from ₹4/call-minute.",
   "start_url": "/",
   "scope": "/",
@@ -25,7 +25,7 @@
       "sizes": "1200x630",
       "type": "image/png",
       "form_factor": "wide",
-      "label": "Veytrix AI landing page"
+      "label": "NxtDial AI landing page"
     }
   ],
   "shortcuts": [

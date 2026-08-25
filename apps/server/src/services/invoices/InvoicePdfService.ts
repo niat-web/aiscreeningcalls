@@ -146,7 +146,7 @@ const LINE = "#e5e7eb";
 
 function drawInvoice(doc: PDFKit.PDFDocument, data: InvoiceData): void {
   // ── Header ───────────────────────────────────────────────────────────────
-  doc.fillColor(ACCENT).font("Helvetica-Bold").fontSize(22).text("Veytrix AI", PAGE_LEFT, 50);
+  doc.fillColor(ACCENT).font("Helvetica-Bold").fontSize(22).text("NxtDial AI", PAGE_LEFT, 50);
   doc.fillColor(MUTED).font("Helvetica").fontSize(9).text("AI Voice Screening Platform", PAGE_LEFT, 76);
 
   doc.fillColor(INK).font("Helvetica-Bold").fontSize(20).text("INVOICE", PAGE_LEFT, 50, { align: "right" });
@@ -223,7 +223,7 @@ function drawInvoice(doc: PDFKit.PDFDocument, data: InvoiceData): void {
     .fontSize(8.5)
     .text(
       `Rate: Rs. ${data.ratePerMin} per minute. Amounts are computed from connected call minutes in ${data.monthLabel}. ` +
-        "This statement is generated automatically by Veytrix AI.",
+        "This statement is generated automatically by NxtDial AI.",
       PAGE_LEFT,
       noteY,
       { width: PAGE_RIGHT - PAGE_LEFT }
@@ -232,7 +232,7 @@ function drawInvoice(doc: PDFKit.PDFDocument, data: InvoiceData): void {
   doc
     .fillColor(MUTED)
     .fontSize(8)
-    .text(`Generated ${fmtIstDate(new Date())} · Veytrix AI`, PAGE_LEFT, 790, {
+    .text(`Generated ${fmtIstDate(new Date())} · NxtDial AI`, PAGE_LEFT, 790, {
       width: PAGE_RIGHT - PAGE_LEFT,
       align: "center"
     });

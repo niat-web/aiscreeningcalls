@@ -212,7 +212,7 @@ export const calendarEventService = {
         startIso,
         endIso,
         attendeeEmails,
-        requestId: `veytrix-${callId}-${randomUUID()}`
+        requestId: `nxtdial-${callId}-${randomUUID()}`
       });
 
       await markCall(callId, {

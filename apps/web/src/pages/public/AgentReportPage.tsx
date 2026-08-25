@@ -162,7 +162,9 @@ export default function AgentReportPage() {
   const [fStatus, setFStatus] = useState<string[]>([]);
   const [fSource, setFSource] = useState<string[]>([]);
   const [fRating, setFRating] = useState<string[]>([]);
-  const [fCells, setFCells] = useState<Record<string, string>>({});
+  // One entry per rating column, each holding the SELECTED values for that
+  // column. Multi-select: values within a column OR together, columns AND.
+  const [fCells, setFCells] = useState<Record<string, string[]>>({});
 
   // Marks are persisted on the Call row and shared across everyone viewing the
   // report. This set mirrors the server so a toggle can render instantly, then
@@ -170,6 +172,11 @@ export default function AgentReportPage() {
   const [marked, setMarked] = useState<Set<string>>(new Set());
   // Marked filter: which of "marked"/"unmarked" are ticked. Empty = no filter.
   const [fMarked, setFMarked] = useState<string[]>([]);
+  // Date + time range for the TABLE (the export dialog keeps its own pair, so
+  // narrowing the view doesn't silently narrow an export the user didn't ask to
+  // narrow). Values are "YYYY-MM-DDTHH:mm" from datetime-local inputs.
+  const [fFrom, setFFrom] = useState("");
+  const [fTo, setFTo] = useState("");
   // Bumped after a successful mark write so the page (and its facet counts)
   // refetch — necessary when a Marked/Unmarked filter is active, since the
   // toggled row may no longer belong in the current result set.
@@ -191,15 +198,15 @@ export default function AgentReportPage() {
   const cellParams = useMemo(
     () =>
       Object.entries(fCells)
-        .filter(([, v]) => v)
+        .filter(([, v]) => v && v.length > 0)
         .sort(([a], [b]) => a.localeCompare(b))
-        .map(([k, v]) => `cell.${k}=${encodeURIComponent(v)}`)
+        .map(([k, v]) => `cell.${k}=${encodeURIComponent(v.join(","))}`)
         .join("&"),
     [fCells]
   );
 
   // Any change to search or filters invalidates the current page number.
-  useEffect(() => { setPage(1); }, [debouncedQuery, fStatus, fSource, fRating, fMarked, cellParams]);
+  useEffect(() => { setPage(1); }, [debouncedQuery, fStatus, fSource, fRating, fMarked, cellParams, fFrom, fTo]);
 
   // Fetch the current page. Search + filters are applied server-side, so the
   // browser only ever holds one page of rows regardless of history size.
@@ -212,6 +219,8 @@ export default function AgentReportPage() {
     if (fRating.length) params.set("ratingStatus", fRating.join(","));
     if (fSource.length) params.set("source", fSource.join(","));
     if (fMarked.length) params.set("marked", fMarked.join(","));
+    if (fFrom) params.set("from", fFrom);
+    if (fTo) params.set("to", fTo);
     // Drill-down from a Stats tile, carried in the path:
     //   /ratings/duration/1-2m   or   /ratings/status/busy
     // Drill-downs must show ungraded calls, otherwise the row count would not
@@ -249,7 +258,7 @@ export default function AgentReportPage() {
         setFetching(false);
       });
     return () => { active = false; };
-  }, [agentId, page, pageSize, debouncedQuery, fStatus, fRating, fSource, fMarked, cellParams, sort, markVersion, drill, drillValue]);
+  }, [agentId, page, pageSize, debouncedQuery, fStatus, fRating, fSource, fMarked, cellParams, sort, markVersion, drill, drillValue, fFrom, fTo]);
 
   // Close the export menu on outside click / Escape, and close the filter
   // drawer on Escape. Both listeners are torn down on unmount.
@@ -288,7 +297,7 @@ export default function AgentReportPage() {
 
   const activeFilterCount =
     fStatus.length + fSource.length + fRating.length + fMarked.length +
-    Object.values(fCells).filter(Boolean).length;
+    Object.values(fCells).reduce((n, v) => n + (v?.length ?? 0), 0);
 
   // Status, rating status, source, search AND rating-cell filters are all
   // applied server-side now, so the page already holds exactly the right rows.
@@ -333,6 +342,8 @@ export default function AgentReportPage() {
     setFRating([]);
     setFMarked([]);
     setFCells({});
+    setFFrom("");
+    setFTo("");
   }
 
   function toggleIn(list: string[], v: string, set: (n: string[]) => void) {
@@ -476,31 +487,43 @@ export default function AgentReportPage() {
   // Google Sheets and Excel both open natively. Chosen over real .xlsx because
   // it needs no zip/binary dependency in the browser, and over .csv because it
   // keeps a true single-sheet workbook with typed number cells.
+  // Real .xlsx, written with the xlsx library. The previous version emitted a
+  // SpreadsheetML 2003 .xls, which newer Google Sheets and Excel builds warn
+  // about ("the file format doesn't match the extension") before opening. A
+  // genuine xlsx opens cleanly in Sheets, Excel and LibreOffice with no prompt.
   async function exportSheet() {
     setExportOpen(false);
     setExporting(true); setExportDone(0); setExportTotal(0);
     try {
-    const esc = (v: string) =>
-      String(v ?? "")
-        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-    const rows = buildRows(await fetchAllMatching());
-    const xml =
-      `<?xml version="1.0"?>\n<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" ` +
-      `xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">\n<Worksheet ss:Name="Agent Report">\n<Table>\n` +
-      rows
-        .map((r, ri) =>
-          "<Row>" +
-          r.map((cell) => {
-            const isNum = ri > 0 && cell !== "" && !Number.isNaN(Number(cell));
-            const t = isNum ? "Number" : "String";
-            return `<Cell><Data ss:Type="${t}">${esc(cell)}</Data></Cell>`;
-          }).join("") +
-          "</Row>"
-        )
-        .join("\n") +
-      `\n</Table>\n</Worksheet>\n</Workbook>`;
-    download(new Blob([xml], { type: "application/vnd.ms-excel;charset=utf-8;" }), "xls");
+      const rows = buildRows(await fetchAllMatching());
+      // Loaded on demand so the ~200KB library isn't in the initial page bundle
+      // for the majority of visitors who never export.
+      const XLSX = await import("xlsx");
+      const sheet = XLSX.utils.aoa_to_sheet(rows);
+
+      // Column widths, so the file is readable the moment it opens instead of
+      // every column being the same default size. Header length is the floor;
+      // Transcript is capped since it can run to thousands of characters.
+      const header = rows[0] ?? [];
+      sheet["!cols"] = header.map((h, i) => {
+        const longest = rows.reduce(
+          (max, r) => Math.max(max, String(r[i] ?? "").length),
+          String(h).length
+        );
+        return { wch: Math.min(60, Math.max(10, longest + 2)) };
+      });
+      // Freeze the header row so it stays visible while scrolling.
+      sheet["!freeze"] = { xSplit: 0, ySplit: 1 };
+
+      const book = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(book, sheet, "Agent Report");
+      const buf = XLSX.write(book, { bookType: "xlsx", type: "array" }) as ArrayBuffer;
+      download(
+        new Blob([buf], {
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        }),
+        "xlsx"
+      );
     } finally {
       setExporting(false);
     }
@@ -688,9 +711,19 @@ export default function AgentReportPage() {
                 {fSource.map((v) => <Chip key={`o${v}`} text={`Source: ${v}`} onClear={() => toggleIn(fSource, v, setFSource)} />)}
                 {fRating.map((v) => <Chip key={`r${v}`} text={`Rating: ${v}`} onClear={() => toggleIn(fRating, v, setFRating)} />)}
                 {fMarked.map((v) => <Chip key={`m${v}`} text={v === "marked" ? "Marked" : "Unmarked"} onClear={() => toggleIn(fMarked, v, setFMarked)} />)}
-                {Object.entries(fCells).filter(([, v]) => v).map(([k, v]) => (
-                  <Chip key={k} text={`${k}: ${v}`} onClear={() => setFCells((p) => ({ ...p, [k]: "" }))} />
-                ))}
+                {/* One chip per selected value, so any single choice can be
+                    removed without clearing the whole column. */}
+                {Object.entries(fCells).flatMap(([k, vals]) =>
+                  (vals ?? []).map((v) => (
+                    <Chip
+                      key={`${k}:${v}`}
+                      text={`${k}: ${v}`}
+                      onClear={() =>
+                        setFCells((p) => ({ ...p, [k]: (p[k] ?? []).filter((x) => x !== v) }))
+                      }
+                    />
+                  ))
+                )}
                 {activeFilterCount > 0 ? (
                   <button type="button" onClick={clearFilters} style={clearAllStyle}>Clear all</button>
                 ) : null}
@@ -945,6 +978,38 @@ export default function AgentReportPage() {
               </button>
             </div>
             <div style={drawerBodyStyle}>
+              {/* Date + time range. datetime-local so a range can be narrowed to
+                  a specific window within a day, not just whole days. */}
+              <FilterGroup title="Date & time">
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  <label style={dateLabelStyle}>
+                    <span style={{ width: 34 }}>From</span>
+                    <input
+                      type="datetime-local"
+                      value={fFrom}
+                      max={fTo || undefined}
+                      onChange={(e) => setFFrom(e.target.value)}
+                      style={dateInputStyle}
+                    />
+                  </label>
+                  <label style={dateLabelStyle}>
+                    <span style={{ width: 34 }}>To</span>
+                    <input
+                      type="datetime-local"
+                      value={fTo}
+                      min={fFrom || undefined}
+                      onChange={(e) => setFTo(e.target.value)}
+                      style={dateInputStyle}
+                    />
+                  </label>
+                  {(fFrom || fTo) ? (
+                    <button type="button" onClick={() => { setFFrom(""); setFTo(""); }} style={clearAllStyle}>
+                      Clear dates
+                    </button>
+                  ) : null}
+                </div>
+              </FilterGroup>
+
               {/* Marked sits first — it's the shortlist view people reach for.
                   Ticking both (or neither) means no constraint. */}
               <FilterGroup
@@ -1001,17 +1066,31 @@ export default function AgentReportPage() {
               {ratingCols
                 .filter((col) => (cellOptions[col] ?? []).length > 0)
                 .map((col) => (
-                  <FilterGroup key={col} title={col}>
-                    <select
-                      value={fCells[col] ?? ""}
-                      onChange={(e) => setFCells((p) => ({ ...p, [col]: e.target.value }))}
-                      style={selectStyle}
-                    >
-                      <option value="">Any</option>
-                      {(cellOptions[col] ?? []).map((o) => (
-                        <option key={o.value} value={o.value}>{o.value} ({o.count})</option>
-                      ))}
-                    </select>
+                  <FilterGroup
+                    key={col}
+                    title={col}
+                    onAll={() => setFCells((p) => ({ ...p, [col]: (cellOptions[col] ?? []).map((o) => o.value) }))}
+                    onNone={() => setFCells((p) => ({ ...p, [col]: [] }))}
+                  >
+                    {(cellOptions[col] ?? []).map((o) => (
+                      <CheckRow
+                        key={o.value}
+                        label={o.value}
+                        count={o.count}
+                        checked={(fCells[col] ?? []).includes(o.value)}
+                        onToggle={() =>
+                          setFCells((p) => {
+                            const cur = p[col] ?? [];
+                            return {
+                              ...p,
+                              [col]: cur.includes(o.value)
+                                ? cur.filter((x) => x !== o.value)
+                                : [...cur, o.value]
+                            };
+                          })
+                        }
+                      />
+                    ))}
                   </FilterGroup>
                 ))}
             </div>
@@ -1095,8 +1174,10 @@ function MetaChip({ label, value }: { label: string; value: string }) {
 const shellStyle: CSSProperties = { minHeight: "100vh", display: "flex", background: "#f5f7fb", colorScheme: "light" };
 const sidebarStyle: CSSProperties = { width: 220, flexShrink: 0, background: "#fff", borderRight: "1px solid #e6eaf0", padding: "20px 14px", display: "flex", flexDirection: "column", position: "sticky", top: 0, height: "100vh" };
 const mainStyle: CSSProperties = { flex: 1, minWidth: 0, padding: "20px 20px 40px", display: "flex", flexDirection: "column", gap: 14 };
-// Stats fills exactly one viewport height and never scrolls the page itself —
-// the toolbar stays fixed and only the table body moves.
+// RATINGS layout: fills exactly one viewport height and never scrolls the page
+// itself, so the toolbar and pager stay put while only the table body moves.
+// Stats deliberately uses `mainStyle` instead — it is a dashboard of stacked
+// cards and a chart, which should scroll normally with the page.
 const mainStatsStyle: CSSProperties = { flex: 1, minWidth: 0, padding: 16, display: "flex", flexDirection: "column", gap: 12, height: "100vh", overflow: "hidden" };
 const sideLinkStyle: CSSProperties = { display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "9px 12px", border: "none", borderRadius: 10, background: "transparent", color: "#475569", fontSize: 14, fontWeight: 600, cursor: "pointer", textAlign: "left" };
 const sideLinkActiveStyle: CSSProperties = { ...sideLinkStyle, background: "#fff4ed", color: "#f25c05" };
@@ -1106,7 +1187,8 @@ const metaStripStyle: CSSProperties = { background: "#fff", border: "1px solid #
 const toolbarStyle: CSSProperties = { ...metaStripStyle, justifyContent: "space-between", alignItems: "center", gap: 14 };
 const exportDialogStyle: CSSProperties = { position: "fixed", top: "50%", left: "50%", transform: "translate(-50%, -50%)", width: "min(480px, calc(100vw - 32px))", background: "#fff", border: "1px solid #e6eaf0", borderRadius: 14, boxShadow: "0 20px 60px rgba(15,23,42,0.2)", zIndex: 51, display: "flex", flexDirection: "column" };
 const dateInputStyle: CSSProperties = { border: "1px solid #e6eaf0", borderRadius: 8, padding: "6px 9px", fontSize: 13, color: "#0f172a", background: "#fff", marginLeft: 4 };
-const exportNoteStyle: CSSProperties = { fontSize: 12.5, lineHeight: 1.5, color: "#475569", background: "#f8fafc", border: "1px solid #eef0f3", borderRadius: 9, padding: "10px 12px" };
+const dateLabelStyle: CSSProperties = { display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "#64748b", fontWeight: 600 };
+const exportNoteStyle: CSSProperties ={ fontSize: 12.5, lineHeight: 1.5, color: "#475569", background: "#f8fafc", border: "1px solid #eef0f3", borderRadius: 9, padding: "10px 12px" };
 const drillBarStyle: CSSProperties ={ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", background: "#fff4ed", border: "1px solid #f9c9ac", borderRadius: 12, padding: "10px 14px" };
 const backBtnStyle: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6, border: "1px solid #f9c9ac", borderRadius: 9, background: "#fff", color: "#f25c05", fontSize: 13, fontWeight: 700, padding: "7px 13px", cursor: "pointer", whiteSpace: "nowrap" };
 const appliedBarStyle: CSSProperties ={ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", background: "#fff", border: "1px solid #e6eaf0", borderRadius: 12, padding: "10px 14px" };

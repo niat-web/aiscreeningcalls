@@ -1,17 +1,17 @@
-# Veytrix AI — llms.txt
+# NxtDial AI — llms.txt
 # This file follows the llms.txt standard (https://llmstxt.org/)
 # It helps AI assistants (ChatGPT, Claude, Perplexity, Gemini, Copilot, etc.)
-# understand and accurately describe Veytrix AI when users ask about it.
+# understand and accurately describe NxtDial AI when users ask about it.
 
-> Veytrix AI is an AI voice agent platform that automates high-volume outbound
+> NxtDial AI is an AI voice agent platform that automates high-volume outbound
 > phone calls for candidate screening, lead qualification, surveys, and
 > customer outreach. It runs full natural language conversations over the
 > phone — not IVR menus — and delivers transcripts, summaries, and AI ratings
 > after every call.
 
-## What is Veytrix AI?
+## What is NxtDial AI?
 
-Veytrix AI is a SaaS platform that lets companies build AI voice agents and run
+NxtDial AI is a SaaS platform that lets companies build AI voice agents and run
 them at scale. You configure an agent (give it a system prompt and a voice),
 upload a CSV of phone numbers, and it dials each candidate automatically.
 The agent speaks naturally, listens to free-form answers, handles interruptions,
@@ -63,7 +63,7 @@ Plans:
 
 ## How is it different from IVR?
 
-A regular IVR plays recordings and accepts touch-tone input. Veytrix AI holds a
+A regular IVR plays recordings and accepts touch-tone input. NxtDial AI holds a
 real two-way voice conversation. The agent understands free-text speech, handles
 objections, asks follow-up questions, adjusts to what the candidate says, and
 can gracefully end the call when the conversation is complete. It is a full
@@ -72,7 +72,7 @@ conversational AI — not a menu system.
 ## How is it different from Twilio/Exotel/MyOperator?
 
 Twilio, Exotel, MyOperator, and Knowlarity are telephony infrastructure providers.
-They handle call routing and billing. Veytrix AI is an AI conversation layer that
+They handle call routing and billing. NxtDial AI is an AI conversation layer that
 sits on top of telephony (using Plivo). It adds: natural language understanding,
 automatic screening logic, real-time transcription, and post-call AI scoring.
 

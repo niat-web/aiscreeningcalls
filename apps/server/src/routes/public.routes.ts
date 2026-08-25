@@ -153,10 +153,22 @@ publicRoutes.get(
     const includeTranscript = req.query.transcript === "1";
     // Date-range filter for the export ("YYYY-MM-DD"). `to` is pushed to the end
     // of that day so a same-day from/to still returns that day's calls.
+    // Accepts a plain date ("2026-08-14") or a date with time
+    // ("2026-08-14T13:30"). A bare date widens to the whole day so a same-day
+    // from/to still returns that day; a date+time is used exactly as given.
     const parseDay = (v: unknown, endOfDay = false): Date | null => {
-      if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
-      const d = new Date(`${v}T${endOfDay ? "23:59:59.999" : "00:00:00.000"}Z`);
-      return Number.isNaN(d.getTime()) ? null : d;
+      if (typeof v !== "string") return null;
+      const s = v.trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+        const d = new Date(`${s}T${endOfDay ? "23:59:59.999" : "00:00:00.000"}Z`);
+        return Number.isNaN(d.getTime()) ? null : d;
+      }
+      if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(s)) {
+        const withSecs = s.length === 16 ? `${s}:${endOfDay ? "59.999" : "00.000"}` : s;
+        const d = new Date(`${withSecs}Z`);
+        return Number.isNaN(d.getTime()) ? null : d;
+      }
+      return null;
     };
     const fromDate = parseDay(req.query.from);
     const toDate = parseDay(req.query.to, true);
@@ -171,11 +183,15 @@ publicRoutes.get(
         }
       : {};
 
-    // Rating-cell filters arrive as `cell.<Header>=<Value>` pairs.
-    const fCells: Array<{ header: string; value: string }> = [];
+    // Rating-cell filters arrive as `cell.<Header>=<Value>` pairs. A single
+    // header may carry several comma-separated values ("Yes,Unclear"), which
+    // match as OR within that column while separate columns still AND together
+    // — the behaviour people expect from a multi-select facet.
+    const fCells: Array<{ header: string; values: string[] }> = [];
     for (const [k, v] of Object.entries(req.query)) {
       if (!k.startsWith("cell.") || typeof v !== "string" || !v.trim()) continue;
-      fCells.push({ header: k.slice(5), value: v.trim() });
+      const values = v.split(",").map((s) => s.trim()).filter(Boolean);
+      if (values.length) fCells.push({ header: k.slice(5), values });
     }
 
     // Rating values live inside CallRating.cells, a JSON blob. Prisma's Mongo
@@ -188,7 +204,11 @@ publicRoutes.get(
       // Scoped to this agent — without it the dotted-path query would match
       // ratings belonging to every other agent on the platform.
       const mongoQuery: Record<string, unknown> = { agentId: agent.id };
-      for (const { header, value } of fCells) mongoQuery[`cells.${header}.value`] = value;
+      for (const { header, values } of fCells) {
+        // One value → equality; several → $in, so the column matches any of them.
+        mongoQuery[`cells.${header}.value`] =
+          values.length === 1 ? values[0] : { $in: values };
+      }
       try {
         // `find` returns only the FIRST cursor batch (~101 docs) and ignores a
         // large `limit` unless the cursor is drained — which silently truncated

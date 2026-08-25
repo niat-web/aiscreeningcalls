@@ -168,7 +168,7 @@ body {
   }
 }
 
-/* ── Veytrix equalizer wordmark: colourful audio bars beside the bold word.
+/* ── NxtDial equalizer wordmark: colourful audio bars beside the bold word.
    Pure inline SVG (see BarsLogo.tsx); wordmark fill tracks the theme. ─────── */
 .bars-logo {
   display: block;
@@ -326,7 +326,7 @@ body {
 }
 
 /* ── Shared brand logo: a glowing iridescent "voice" orb that breathes and
-   emits rainbow sonar ripples, beside the "Veytrix" wordmark. Pure CSS, crisp
+   emits rainbow sonar ripples, beside the "NxtDial" wordmark. Pure CSS, crisp
    at any size. Used in the sidebar, landing nav/footer, docs and auth. ─────── */
 .brand-logo {
   --orb: 40px;
@@ -1678,7 +1678,7 @@ body {
   .global-loader__bar { animation-duration: 2.2s; }
 }
 
-/* ─── Branded page loader: Veytrix logo + loading bar below it ───────────── */
+/* ─── Branded page loader: NxtDial logo + loading bar below it ───────────── */
 .brand-loader {
   position: fixed;
   inset: 0;
@@ -16169,7 +16169,7 @@ body:has(.lp) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   VEYTRIX DARK NAVIGATION RAIL
+   NXTDIAL DARK NAVIGATION RAIL
    The sidebar is a dark rail against the light content area — high-contrast
    navigation, orange accent on the active item only.
 
@@ -16193,7 +16193,7 @@ body:has(.lp) {
   color: var(--sidebar-text);
 }
 
-/* On the dark rail ONLY the "Veytrix" wordmark turns white — the equalizer
+/* On the dark rail ONLY the "NxtDial" wordmark turns white — the equalizer
    bars and the teal accent in the V keep their brand colours.
    Why this is needed at all: .bars-logo__word is fill: var(--text-primary),
    which is dark slate in the light theme, so against the dark sidebar the

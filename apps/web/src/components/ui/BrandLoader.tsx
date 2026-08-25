@@ -12,7 +12,7 @@ interface BrandLoaderProps {
 }
 
 /**
- * Branded loader: the Veytrix logo (exact brand lockup, equalizer bars and all)
+ * Branded loader: the NxtDial logo (exact brand lockup, equalizer bars and all)
  * with a slim animated progress bar directly below it. Used both as the route
  * Suspense fallback (fixed) and for in-page data loading (inline).
  */

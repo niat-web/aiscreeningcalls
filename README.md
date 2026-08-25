@@ -1,6 +1,6 @@
 # 🎙️ Voice Screening Platform (NxtWave Screening)
 
-**Enterprise-grade AI voice automation platform for candidate screening, lead qualification, and customer surveys. Part of the Veytrix ecosystem.**
+**Enterprise-grade AI voice automation platform for candidate screening, lead qualification, and customer surveys. Part of the NxtDial ecosystem.**
 
 <div align="center">
 
@@ -19,11 +19,11 @@
 
 ## Overview
 
-**Voice Screening Platform** (VSP) is a production-ready, multi-tenant AI voice automation system designed for enterprises managing large-scale voice interactions. Built on the Veytrix ecosystem, it combines advanced speech processing, intelligent AI agents, and real-time analytics into a single, unified platform.
+**Voice Screening Platform** (VSP) is a production-ready, multi-tenant AI voice automation system designed for enterprises managing large-scale voice interactions. Built on the NxtDial ecosystem, it combines advanced speech processing, intelligent AI agents, and real-time analytics into a single, unified platform.
 
-### What is Veytrix?
+### What is NxtDial?
 
-Veytrix is a comprehensive communication platform designed specifically for India's emerging tech ecosystem. Voice Screening Platform is a core component providing:
+NxtDial is a comprehensive communication platform designed specifically for India's emerging tech ecosystem. Voice Screening Platform is a core component providing:
 
 - **Scalable Voice Automation:** Handle 10 to 100,000 calls daily
 - **Multi-Tenant Architecture:** Support multiple organizations with complete data isolation
@@ -751,7 +751,7 @@ For licensing inquiries: `legal@veytrix.io`
 
 <div align="center">
 
-**Powered by Veytrix • Built for India's Voice Economy**
+**Powered by NxtDial • Built for India's Voice Economy**
 
 🚀 Enterprise AI Voice Automation • 📞 Scale to Thousands of Calls • 🤖 AI-Powered Intelligence • 🔐 Enterprise-Grade Security
 

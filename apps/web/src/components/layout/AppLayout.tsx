@@ -41,13 +41,13 @@ export function AppLayout() {
   // Desktop sidebar collapse (icon-only rail). Client-only preference —
   // persisted in localStorage, never sent to the backend.
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
-    () => typeof window !== "undefined" && localStorage.getItem("veytrix:sidebar-collapsed") === "1"
+    () => typeof window !== "undefined" && localStorage.getItem("nxtdial:sidebar-collapsed") === "1"
   );
   function toggleSidebar() {
     setSidebarCollapsed((prev) => {
       const next = !prev;
       try {
-        localStorage.setItem("veytrix:sidebar-collapsed", next ? "1" : "0");
+        localStorage.setItem("nxtdial:sidebar-collapsed", next ? "1" : "0");
       } catch {
         /* storage unavailable (e.g. private mode) — keep the in-memory value */
       }

@@ -1,4 +1,4 @@
-// Animated browser-tab favicon: the Veytrix "V + equalizer" mark, with the
+// Animated browser-tab favicon: the NxtDial "V + equalizer" mark, with the
 // three bars gently dancing like an audio waveform.
 //
 // Browsers freeze SVG/CSS favicons to a static image, so the only way to animate

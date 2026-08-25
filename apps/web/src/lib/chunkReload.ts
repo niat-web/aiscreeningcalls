@@ -8,7 +8,7 @@ import { lazy, type ComponentType } from "react";
 // browser fetches the new index.html (with the new filenames). A sessionStorage
 // guard prevents an infinite reload loop if the asset is genuinely missing.
 
-const RELOAD_FLAG = "veytrix:chunk-reloaded";
+const RELOAD_FLAG = "nxtdial:chunk-reloaded";
 
 /**
  * Reload the page once to recover from a stale hashed chunk. Returns true if a

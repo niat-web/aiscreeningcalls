@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <!-- Veytrix mark: three equalizer bars + a bold "V" (no wordmark). The V is a
+  <!-- NxtDial mark: three equalizer bars + a bold "V" (no wordmark). The V is a
        vector path so the favicon renders identically without any system font. -->
   <rect x="4"  y="28" width="7" height="20" rx="3.5" fill="#3f92ea"/>
   <rect x="13" y="16" width="7" height="32" rx="3.5" fill="#1bb3a3"/>

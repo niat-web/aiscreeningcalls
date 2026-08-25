@@ -88,12 +88,12 @@ function DocCard({ to, icon, title, children }: { to: string; icon: ReactNode; t
 
 /**
  * API key request/response animation: your app sends a request carrying the key
- * as a Bearer token; Veytrix verifies it and streams data back. The two packets
+ * as a Bearer token; NxtDial verifies it and streams data back. The two packets
  * loop continuously so new users can "see" the round trip.
  */
 function ApiKeyFlowVisual() {
   return (
-    <div className="vfx" role="img" aria-label="Your app sends a request with the API key as a Bearer token; Veytrix verifies it and returns JSON data.">
+    <div className="vfx" role="img" aria-label="Your app sends a request with the API key as a Bearer token; NxtDial verifies it and returns JSON data.">
       <div className="vfx__node vfx__node--app">
         <span className="vfx__node-icon"><Laptop size={20} /></span>
         <span className="vfx__node-label">Your App</span>
@@ -112,7 +112,7 @@ function ApiKeyFlowVisual() {
 
       <div className="vfx__node vfx__node--api">
         <span className="vfx__node-icon vfx__node-icon--pulse"><Server size={20} /></span>
-        <span className="vfx__node-label">Veytrix API</span>
+        <span className="vfx__node-label">NxtDial API</span>
         <span className="vfx__node-sub">verifies key → responds</span>
       </div>
     </div>
@@ -120,15 +120,15 @@ function ApiKeyFlowVisual() {
 }
 
 /**
- * Webhook push animation: the moment a call ends, Veytrix fires a signed event
+ * Webhook push animation: the moment a call ends, NxtDial fires a signed event
  * to your endpoint, which verifies the signature and acknowledges with 2xx.
  */
 function WebhookFlowVisual() {
   return (
-    <div className="vfx" role="img" aria-label="When a call ends, Veytrix sends a signed event to your endpoint, which verifies the signature and replies 200.">
+    <div className="vfx" role="img" aria-label="When a call ends, NxtDial sends a signed event to your endpoint, which verifies the signature and replies 200.">
       <div className="vfx__node vfx__node--api">
         <span className="vfx__node-icon vfx__node-icon--pulse"><Phone size={20} /></span>
-        <span className="vfx__node-label">Veytrix</span>
+        <span className="vfx__node-label">NxtDial</span>
         <span className="vfx__node-sub">call ends / rating ready</span>
       </div>
 
@@ -174,7 +174,7 @@ export function DocsIntro() {
     <>
       <Title eyebrow="Get started">Introduction</Title>
       <Lead>
-        Veytrix AI places real phone calls to your contacts, runs a natural voice conversation with an
+        NxtDial AI places real phone calls to your contacts, runs a natural voice conversation with an
         AI agent, and returns transcripts, summaries, ratings, recordings, and exports so your team
         reviews outcomes instead of manually dialing. It is built for candidate screening, lead
         qualification, reminders, feedback calls, and high-volume outreach.
@@ -184,7 +184,7 @@ export function DocsIntro() {
       <ol className="docs2__steps">
         <li><strong>Build an agent</strong> — a persona with a welcome message, screening prompt, voice and language.</li>
         <li><strong>Point it at numbers</strong> — a single test call, or a CSV of hundreds (campaigns / batches).</li>
-        <li><strong>Veytrix dials</strong> — over Plivo telephony, streaming the audio through a live STT → LLM → TTS pipeline.</li>
+        <li><strong>NxtDial dials</strong> — over Plivo telephony, streaming the audio through a live STT → LLM → TTS pipeline.</li>
         <li><strong>Review results</strong> — every call is transcribed, summarized and scored against your rubric.</li>
       </ol>
 
@@ -437,7 +437,7 @@ If the candidate asks a policy question, answer only from the linked knowledge b
 End politely after all required questions are complete.`}</Code>
 
       <h2>The conversation pipeline</h2>
-      <p>Veytrix streams call audio through three pluggable providers, each chosen per agent:</p>
+      <p>NxtDial streams call audio through three pluggable providers, each chosen per agent:</p>
       <div className="docs2__table-wrap">
         <table className="docs2__table">
           <thead><tr><th>Stage</th><th>Providers</th><th>Role</th></tr></thead>
@@ -599,7 +599,7 @@ export function DocsAnnouncementAgent() {
         <li>Write the message that should be played after the recipient answers.</li>
         <li>Select the voice, language, provider credential, and Plivo calling number.</li>
         <li>Launch from a campaign, batch, or test call.</li>
-        <li>Veytrix plays the message and hangs up after the announcement is complete.</li>
+        <li>NxtDial plays the message and hangs up after the announcement is complete.</li>
       </ol>
 
       <h2>Best use cases</h2>
@@ -710,7 +710,7 @@ export function DocsConversationAgent() {
         <li>The LLM decides the next response using the prompt and linked knowledge bases.</li>
         <li>TTS speaks the response back to the caller.</li>
         <li>The call continues until the script is complete, silence timeout triggers, or total timeout is reached.</li>
-        <li>After the call, Veytrix stores transcript, summary, rating, recording, and webhook events based on settings.</li>
+        <li>After the call, NxtDial stores transcript, summary, rating, recording, and webhook events based on settings.</li>
       </ol>
 
       <h2>Best use cases</h2>
@@ -1218,7 +1218,7 @@ export function DocsIntegrations() {
     <>
       <Title eyebrow="Integrations">Integrations</Title>
       <Lead>
-        Integrations connect Veytrix to external services so the platform can act beyond the phone
+        Integrations connect NxtDial to external services so the platform can act beyond the phone
         call — for example, automatically placing a confirmed interview on a recruiter&rsquo;s
         calendar. Open <strong>Integrations</strong> from the sidebar to manage them.
       </Lead>
@@ -1269,17 +1269,17 @@ export function DocsGoogleCalendar() {
     <>
       <Title eyebrow="Integrations">Google Calendar</Title>
       <Lead>
-        After a screening call is rated, if the candidate confirmed a clear date &amp; time, Veytrix
+        After a screening call is rated, if the candidate confirmed a clear date &amp; time, NxtDial
         automatically creates an interview event (with a Google Meet link) on the host&rsquo;s
         calendar and invites the candidate.
       </Lead>
 
       <h2>How it works</h2>
       <ol className="docs2__steps">
-        <li><strong>You add a service account</strong> — create one in Google Cloud, download its JSON key, and paste it in Integrations → Add Account. Veytrix encrypts and stores it.</li>
+        <li><strong>You add a service account</strong> — create one in Google Cloud, download its JSON key, and paste it in Integrations → Add Account. NxtDial encrypts and stores it.</li>
         <li><strong>Admin authorizes the key</strong> — your Workspace admin grants that service account&rsquo;s Client ID domain-wide delegation with scope <code>calendar.events</code>. This is what lets the key touch your users&rsquo; calendars — the JSON alone is not enough.</li>
         <li><strong>You set a host email per agent</strong> — on an agent (Tools tab → Google Calendar) set the host email: the real Workspace user whose calendar the event lands on.</li>
-        <li><strong>Veytrix creates the event</strong> — when a rated call has a confirmed slot, Veytrix builds a token from the key that says &ldquo;act as the host email&rdquo;, and Google creates the event on that host&rsquo;s primary calendar with a Meet link.</li>
+        <li><strong>NxtDial creates the event</strong> — when a rated call has a confirmed slot, NxtDial builds a token from the key that says &ldquo;act as the host email&rdquo;, and Google creates the event on that host&rsquo;s primary calendar with a Meet link.</li>
       </ol>
 
       <Note type="info">
@@ -1294,7 +1294,7 @@ export function DocsGoogleCalendar() {
         <li>Create a <strong>Service Account</strong> → Keys → Add Key → <strong>JSON</strong>, and download the file.</li>
         <li>Copy the service account&rsquo;s <strong>Client ID</strong> (a long number) from its details.</li>
         <li>In <strong>Google Workspace Admin → Security → API controls → Domain-wide delegation</strong>, add that Client ID with scope <code>https://www.googleapis.com/auth/calendar.events</code>.</li>
-        <li>In <strong>Veytrix → Integrations → Add Account</strong>, paste the JSON, give it a label, and Save.</li>
+        <li>In <strong>NxtDial → Integrations → Add Account</strong>, paste the JSON, give it a label, and Save.</li>
         <li>On each agent (<strong>Tools tab → Google Calendar</strong>), enable the tool and set the <strong>host email</strong> (a real user in your Workspace domain).</li>
         <li>Use <strong>Test Connection</strong> on the credential to confirm it works before relying on it in a live call.</li>
       </ol>
@@ -1335,7 +1335,7 @@ export function DocsGoogleCalendar() {
       </div>
 
       <Note type="warn">
-        The downloaded JSON key is a secret. Veytrix stores it encrypted and never shows it again —
+        The downloaded JSON key is a secret. NxtDial stores it encrypted and never shows it again —
         keep your own copy safe and never commit it to source control.
       </Note>
     </>
@@ -1370,7 +1370,7 @@ export function DocsIntegrationsComingSoon() {
       </div>
 
       <Note type="tip">
-        Need one of these sooner? Tell your Veytrix admin which integration matters most so it can be
+        Need one of these sooner? Tell your NxtDial admin which integration matters most so it can be
         prioritized.
       </Note>
     </>
@@ -1511,7 +1511,7 @@ export function DocsApiKeys() {
     <>
       <Title eyebrow="Developer">API Keys</Title>
       <Lead>
-        API keys authenticate programmatic access to your Veytrix workspace. Use them when your ATS,
+        API keys authenticate programmatic access to your NxtDial workspace. Use them when your ATS,
         CRM, admin panel, or automation service needs to call backend APIs securely.
       </Lead>
 
@@ -1521,8 +1521,8 @@ export function DocsApiKeys() {
       <FlowSteps
         steps={[
           "Your app makes a request and attaches the API key as a Bearer token",
-          "Veytrix checks the key is valid and belongs to your workspace",
-          "If valid, Veytrix runs the action and returns JSON; if not, it returns 401"
+          "NxtDial checks the key is valid and belongs to your workspace",
+          "If valid, NxtDial runs the action and returns JSON; if not, it returns 401"
         ]}
       />
 
@@ -1867,12 +1867,12 @@ export function DocsWebhooks() {
     <>
       <Title eyebrow="Developer">Webhooks</Title>
       <Lead>
-        Webhooks push Veytrix events to your URL in real time. Use them to update an ATS, notify a
+        Webhooks push NxtDial events to your URL in real time. Use them to update an ATS, notify a
         team channel, start an automation, or store completed call and rating results in another system.
       </Lead>
       <p>
         Webhooks are managed under <strong>Settings → Developer → Webhooks</strong>. The instant a call
-        finishes or a rating is ready, Veytrix sends an HTTP <code>POST</code> with a JSON body to the
+        finishes or a rating is ready, NxtDial sends an HTTP <code>POST</code> with a JSON body to the
         endpoint you register.
       </p>
 
@@ -1881,8 +1881,8 @@ export function DocsWebhooks() {
       <WebhookFlowVisual />
       <FlowSteps
         steps={[
-          "An event happens in Veytrix (a call ends or a rating is ready)",
-          "Veytrix POSTs the event to your URL with a signature header",
+          "An event happens in NxtDial (a call ends or a rating is ready)",
+          "NxtDial POSTs the event to your URL with a signature header",
           "Your endpoint verifies the signature, then replies 2xx to acknowledge"
         ]}
       />
