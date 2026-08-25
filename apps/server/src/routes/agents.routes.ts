@@ -1,4 +1,5 @@
 import { Router } from "express";
+import type { Prisma } from "@prisma/client";
 import { requireRoles } from "../middleware/auth.middleware.js";
 import { prisma } from "../db/prisma.js";
 import { env } from "../config/env.js";
@@ -112,6 +113,11 @@ function readRatingTemplate(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
+function readKeypadConfig(payload: Record<string, unknown>): Prisma.InputJsonValue | undefined {
+  const value = payload.keypadConfig ?? payload.keypadConfigJson;
+  return value && typeof value === "object" ? (value as Prisma.InputJsonValue) : undefined;
+}
+
 /**
  * Build full agent write input for CREATE — includes all fields with defaults.
  * Used for POST /agents only.
@@ -164,6 +170,7 @@ function buildAgentCreateInput(payload: Record<string, unknown>) {
     recordingEnabled: readBoolean(payload.recordingEnabled, false),
     voicemailDetection: readBoolean(payload.voicemailDetection, false),
     dtmfEnabled: readBoolean(payload.dtmfEnabled, false),
+    keypadConfigJson: readKeypadConfig(payload),
     autoReschedule: readBoolean(payload.autoReschedule, false),
     autoCallbackEnabled: readBoolean(payload.autoCallbackEnabled, false),
     hangupOnSilence: readBoolean(payload.hangupOnSilence, true),
@@ -260,6 +267,9 @@ function buildAgentUpdateInput(payload: Record<string, unknown>): Record<string,
   if (has("recordingEnabled")) update.recordingEnabled = readBoolean(payload.recordingEnabled, false);
   if (has("voicemailDetection")) update.voicemailDetection = readBoolean(payload.voicemailDetection, false);
   if (has("dtmfEnabled")) update.dtmfEnabled = readBoolean(payload.dtmfEnabled, false);
+  if (has("keypadConfig") || has("keypadConfigJson")) {
+    update.keypadConfigJson = readKeypadConfig(payload) ?? null;
+  }
   if (has("autoReschedule")) update.autoReschedule = readBoolean(payload.autoReschedule, false);
   if (has("autoCallbackEnabled")) update.autoCallbackEnabled = readBoolean(payload.autoCallbackEnabled, false);
   if (has("hangupOnSilence")) update.hangupOnSilence = readBoolean(payload.hangupOnSilence, true);

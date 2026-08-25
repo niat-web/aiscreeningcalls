@@ -10,6 +10,7 @@ import { setCallContext, setAgentConfigCache, setCallFieldsCache } from "../serv
 import { saveDialContext } from "../services/telephony/dialContextStore.js";
 import { checkQuota } from "../utils/quota.js";
 import { acquireOrgQuotaLock, tryAcquireOrgCallSlot, releaseOrgCallSlot, tryAcquireAnnouncementDialSlot, reserveGlobalDialSlot } from "../utils/redisLock.js";
+import { isPhoneSuppressed } from "../services/keypad/keypad.js";
 
 export interface CallJobData {
   callId: string;
@@ -354,6 +355,30 @@ callQueue.process(CALL_WORKER_CONCURRENCY, async (job) => {
         await prisma.call.update({ where: { id: callId }, data: { status: "paused" } });
         return { success: true, skipped: "campaign_paused" };
       }
+    }
+
+    // Honor keypad snooze/opt-out actions before reserving quota or placing a
+    // billable provider call.
+    if (callRow?.targetPhone && (await isPhoneSuppressed(data.organizationId, callRow.targetPhone))) {
+      console.log(`[callWorker] Skipping call ${callId} — ${callRow.targetPhone} is snoozed or opted out`);
+      await prisma.call.update({
+        where: { id: callId },
+        data: {
+          status: "skipped",
+          subStatus: "suppressed",
+          ratingStatus: "skipped",
+          endedAt: new Date()
+        }
+      });
+      if (studentId) {
+        await prisma.student.update({
+          where: { id: studentId },
+          data: { latestStatus: "skipped", lastCalledAt: new Date() }
+        });
+      }
+      if (callRow.batchId) await triggerFinalRetryIfBatchDone(callRow.batchId);
+      if (callRow.campaignId) await triggerFinalRetryIfCampaignDone(callRow.campaignId);
+      return { success: true, skipped: "suppressed" };
     }
 
     // Idempotency guard: never re-dial a call the candidate already engaged
@@ -731,7 +756,9 @@ callQueue.process(CALL_WORKER_CONCURRENCY, async (job) => {
     // Fire-and-forget — must NOT block this worker's success path. Errors are
     // logged inside prewarmWelcomeAudio; the bridge still works without the
     // cache (falls back to live streaming on miss).
-    void prewarmWelcomeAudio(agentId);
+    if (agent?.conversationEngine !== "keypad") {
+      void prewarmWelcomeAudio(agentId);
+    }
 
     // Store the provider's call ID for webhook correlation
     await prisma.call.update({

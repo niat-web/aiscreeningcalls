@@ -1055,6 +1055,8 @@ platformRoutes.delete(
       const callIds = calls.map((c) => c.id);
       const campaignIds = campaigns.map((c) => c.id);
 
+      await tx.keypadResponse.deleteMany({ where: { organizationId: orgId } });
+      await tx.callSuppression.deleteMany({ where: { organizationId: orgId } });
       await tx.callTurn.deleteMany({ where: { callId: { in: callIds } } });
       await tx.callRating.deleteMany({ where: { organizationId: orgId } });
       await tx.call.deleteMany({ where: { organizationId: orgId } });

@@ -261,6 +261,9 @@ model Agent {
   recordingEnabled           Boolean      @default(false)
   voicemailDetection         Boolean      @default(false)
   dtmfEnabled                Boolean      @default(false)
+  // Menu configuration for keypad/DTMF agents. Only read when
+  // conversationEngine = "keypad"; all existing agent types ignore it.
+  keypadConfigJson           Json?
   autoReschedule             Boolean      @default(false)
   hangupOnSilence            Boolean      @default(true)
   hangupOnSilenceSeconds     Int          @default(30)
@@ -306,6 +309,37 @@ model Agent {
   updatedAt                  DateTime     @updatedAt
   campaigns                  Campaign[]
   calls                      Call[]
+}
+
+// Active dial suppression created by a keypad snooze or opt-out action.
+model CallSuppression {
+  id             String    @id @default(uuid()) @map("_id")
+  organizationId String
+  phone          String
+  reason         String    // snooze | optout
+  agentId        String?
+  callId         String?
+  expiresAt      DateTime? // null means permanent opt-out
+  createdAt      DateTime  @default(now())
+
+  @@index([organizationId, phone])
+  @@index([expiresAt])
+}
+
+// Auditable record of every valid keypad action received during a call.
+model KeypadResponse {
+  id             String   @id @default(uuid()) @map("_id")
+  organizationId String
+  agentId        String
+  callId         String?
+  phone          String
+  digit          String
+  action         String
+  label          String?
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, agentId])
+  @@index([callId])
 }
 
 // A rating template = the rubric the post-call evaluator uses for one type of

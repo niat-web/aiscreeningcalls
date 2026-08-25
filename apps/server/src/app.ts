@@ -33,6 +33,7 @@ import { whatsappRoutes } from "./routes/whatsapp.routes.js";
 import { recordingsRoutes } from "./routes/recordings.routes.js";
 import { analyticsRoutes } from "./routes/analytics.routes.js";
 import { publicRoutes } from "./routes/public.routes.js";
+import { keypadRoutes } from "./routes/keypad.routes.js";
 import { env } from "./config/env.js";
 import { prisma } from "./db/prisma.js";
 import { callQueue } from "./queues/callQueue.js";
@@ -214,6 +215,7 @@ export function createApp() {
   app.use("/api/alert", authMiddleware, maintenanceGuard, auditMiddleware, alertRoutes);
   app.use("/api/whatsapp", authMiddleware, maintenanceGuard, auditMiddleware, whatsappRoutes);
   app.use("/api/recordings", authMiddleware, maintenanceGuard, auditMiddleware, recordingsRoutes);
+  app.use("/api/keypad", authMiddleware, maintenanceGuard, auditMiddleware, keypadRoutes);
   // auditMiddleware added to match the other audited org-facing mounts.
   app.use("/api/ratings", authMiddleware, maintenanceGuard, auditMiddleware, ratingRoutes);
   app.use("/api/numbers", authMiddleware, maintenanceGuard, auditMiddleware, numberRoutes);

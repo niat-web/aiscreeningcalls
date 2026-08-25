@@ -52,6 +52,7 @@ interface AgentEntity {
   recordingEnabled: boolean;
   voicemailDetection: boolean;
   dtmfEnabled: boolean;
+  keypadConfigJson?: unknown;
   autoReschedule: boolean;
   autoCallbackEnabled: boolean;
   hangupOnSilence: boolean;
@@ -333,6 +334,7 @@ export function mapAgent(agent: AgentEntity, inactivityThresholdDays?: number) {
     recordingEnabled: (agent as unknown as { recordingEnabled?: boolean }).recordingEnabled ?? false,
     voicemailDetection: agent.voicemailDetection,
     dtmfEnabled: agent.dtmfEnabled,
+    keypadConfig: agent.keypadConfigJson ?? null,
     autoReschedule: agent.autoReschedule,
     autoCallbackEnabled: (agent as unknown as { autoCallbackEnabled?: boolean }).autoCallbackEnabled ?? false,
     finalCallMessage: agent.finalMessage ?? "",

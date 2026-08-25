@@ -13,6 +13,7 @@ import { publishNotification } from "../websocket/NotificationHub.js";
 import { getCallContext } from "../services/telephony/callContextCache.js";
 import { loadDialContext } from "../services/telephony/dialContextStore.js";
 import { getWelcomeWavForAgent } from "../websocket/MediaBridgeServer.js";
+import { buildKeypadAnswerXml, handleKeypadPress } from "../services/keypad/keypad.js";
 import { getOrgUsage } from "../utils/quota.js";
 import { computeOrgBalance, currentIstMonthKey } from "../utils/billing.js";
 
@@ -205,6 +206,14 @@ webhookRoutes.get(
       return;
     }
 
+    // Keypad agents use Plivo's native GetDigits flow and do not open the
+    // conversational media WebSocket or consume STT/LLM/TTS services.
+    if (engine === "keypad") {
+      const xml = await buildKeypadAnswerXml(callId, agentIdForAnnouncement);
+      res.type("application/xml").send(xml);
+      return;
+    }
+
     // Issue a short-lived media token bound to this callId. The WebSocket
     // upgrade handler in MediaBridgeServer rejects any connection that
     // doesn't present a matching token. Without this, anyone who guesses
@@ -263,6 +272,44 @@ webhookRoutes.get(
         `  </Stream>\n` +
         `</Response>`
     );
+  })
+);
+
+// Plivo posts the digit captured by <GetDigits> here. Unlike the reference
+// implementation, this state-changing endpoint fails closed when the Plivo
+// signature cannot be verified.
+webhookRoutes.post(
+  "/plivo/keypad/:callId",
+  asyncHandler(async (req, res) => {
+    const callId = String(req.params.callId);
+    const call = await prisma.call.findUnique({
+      where: { id: callId },
+      select: { organizationId: true, agentId: true }
+    });
+    if (!call) {
+      res.status(200).type("application/xml").send(
+        `<?xml version="1.0" encoding="UTF-8"?>\n<Response><Hangup/></Response>`
+      );
+      return;
+    }
+
+    let ctx = getCallContext(callId);
+    if (!ctx?.authToken) {
+      const stored = await loadDialContext(callId);
+      if (stored?.ctx) ctx = { ...stored.ctx, storedAt: Date.now() };
+    }
+    const authTokens = await collectPlivoAuthTokens(call, ctx?.authToken);
+    if (!verifyPlivoSignatureLenientMulti(req, authTokens).ok) {
+      console.warn(`[webhook/plivo/keypad/${callId}] Rejected — signature verification failed`);
+      res.status(200).type("application/xml").send(
+        `<?xml version="1.0" encoding="UTF-8"?>\n<Response><Hangup/></Response>`
+      );
+      return;
+    }
+
+    const digits = String((req.body?.Digits ?? req.query?.Digits ?? "") as string);
+    const xml = await handleKeypadPress(callId, digits);
+    res.type("application/xml").send(xml);
   })
 );
 

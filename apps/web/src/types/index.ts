@@ -26,7 +26,24 @@ export interface MetricStat {
   tone?: "default" | "success" | "warning";
 }
 
-export type ConversationEngine = "pipeline" | "gemini-live" | "announcement";
+export type ConversationEngine = "pipeline" | "gemini-live" | "announcement" | "keypad";
+
+export type KeypadAction = "snooze" | "transfer" | "optout" | "record" | "repeat" | "hangup";
+
+export interface KeypadOption {
+  action: KeypadAction;
+  minutes?: number;
+  number?: string;
+  label?: string;
+  say?: string;
+}
+
+export interface KeypadConfig {
+  menuPrompt: string;
+  timeoutSeconds?: number;
+  maxRetries?: number;
+  options: Record<string, KeypadOption>;
+}
 
 export interface AgentRecord {
   id: string;
@@ -47,6 +64,7 @@ export interface AgentRecord {
   costPerMinute?: string;
   welcomeMessage: string;
   prompt: string;
+  keypadConfig?: KeypadConfig | null;
   llmProvider: string;
   llmModel: string;
   llmTokens: number;

@@ -86,6 +86,7 @@ const WhatsappCampaignCreatePage = lazyWithReload(() => import("@/pages/whatsapp
 const WhatsappCampaignDetailPage = lazyWithReload(() => import("@/pages/whatsapp/WhatsappCampaignDetailPage"));
 const WhatsappQuickSendPage = lazyWithReload(() => import("@/pages/whatsapp/WhatsappQuickSendPage"));
 const RecordingsPage = lazyWithReload(() => import("@/pages/recordings/RecordingsPage"));
+const KeypadActivityPage = lazyWithReload(() => import("@/pages/keypad/KeypadActivityPage"));
 const AddMoreFundsPage = lazyWithReload(() => import("@/pages/funds/AddMoreFundsPage"));
 const SettingsPage = lazyWithReload(() => import("@/pages/settings/SettingsPage"));
 const IntegrationsPage = lazyWithReload(() => import("@/pages/integrations/IntegrationsPage"));
@@ -186,6 +187,7 @@ export const router = createBrowserRouter([
       { path: "/whatsapp/send", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter"]}><WhatsappQuickSendPage /></RoleGuard> },
       { path: "/whatsapp/:id", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter", "viewer"]}><WhatsappCampaignDetailPage /></RoleGuard> },
       { path: "/recordings", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter", "viewer"]}><RecordingsPage /></RoleGuard> },
+      { path: "/keypad", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter", "viewer"]}><KeypadActivityPage /></RoleGuard> },
       { path: "/add-more-funds", element: <AddMoreFundsPage /> },
       { path: "/settings", element: <Navigate to="/settings/providers" replace /> },
       { path: "/settings/workspace", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="workspace" /></RoleGuard> },

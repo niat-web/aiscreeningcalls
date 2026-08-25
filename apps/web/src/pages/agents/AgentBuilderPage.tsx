@@ -41,6 +41,7 @@ function createDraftAgent(): AgentRecord {
     telephonyCredentialId: "",
     welcomeMessage: "",
     prompt: "",
+    keypadConfig: null,
     llmProvider: "Gemini",
     llmModel: "gemini-2.5-flash",
     llmTokens: 450,
