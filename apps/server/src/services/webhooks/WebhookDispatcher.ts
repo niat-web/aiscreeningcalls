@@ -18,8 +18,9 @@ export type WebhookEventType =
  * Fire-and-forget: failures are logged, never thrown, so a customer's broken
  * endpoint can't break call finalization / rating. Each delivery is signed with
  * HMAC-SHA256 over the exact JSON body (keyed by the subscription secret) in the
- * `X-Veytrix-Signature: sha256=<hex>` header so the receiver can verify
- * authenticity.
+ * `X-NxtDial-Signature: sha256=<hex>` header so the receiver can verify
+ * authenticity. The pre-rename `X-Veytrix-*` headers are still sent alongside,
+ * carrying the same values, so existing integrations keep verifying.
  */
 export async function dispatchWebhookEvent(
   organizationId: string,
@@ -55,6 +56,12 @@ export async function dispatchWebhookEvent(
           method: "POST",
           headers: {
             "Content-Type": "application/json",
+            "X-NxtDial-Event": event,
+            "X-NxtDial-Signature": `sha256=${signature}`,
+            // Legacy aliases, identical values. Receivers integrated before the
+            // rename verify X-Veytrix-Signature and would reject every delivery
+            // the moment it stopped arriving, so both names ship together until
+            // consumers have migrated. Remove only once nobody reads these.
             "X-Veytrix-Event": event,
             "X-Veytrix-Signature": `sha256=${signature}`
           },

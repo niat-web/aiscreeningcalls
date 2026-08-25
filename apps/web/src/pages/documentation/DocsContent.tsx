@@ -1694,7 +1694,7 @@ curl -X POST https://nxtwave-screening.fly.dev/api/alert \\
       <Note type="warn">
         Keep the key on your <strong>server / backend</strong> only — never put it in browser
         JavaScript, a mobile app, or a public repo, since anyone who sees it can act as your workspace.
-        Store it in an environment variable (e.g. <code>VEYTRIX_API_KEY</code>), not hard-coded.
+        Store it in an environment variable (e.g. <code>NXTDIAL_API_KEY</code>), not hard-coded.
       </Note>
 
       <h3>What a key can access (scope)</h3>
@@ -1910,8 +1910,8 @@ export function DocsWebhooks() {
       <p>Every delivery is a JSON body shaped like this:</p>
       <Code>{`POST  (your endpoint)
 Content-Type: application/json
-X-Veytrix-Event: call.completed
-X-Veytrix-Signature: sha256=9f0b…   ← HMAC of the body
+X-NxtDial-Event: call.completed
+X-NxtDial-Signature: sha256=9f0b…   ← HMAC of the body
 
 {
   "event": "call.completed",
@@ -1930,7 +1930,7 @@ X-Veytrix-Signature: sha256=9f0b…   ← HMAC of the body
 
       <h3>Verify the signature</h3>
       <p>
-        Each request carries <code>X-Veytrix-Signature: sha256=&lt;hex&gt;</code> — an HMAC-SHA256 of the
+        Each request carries <code>X-NxtDial-Signature: sha256=&lt;hex&gt;</code> — an HMAC-SHA256 of the
         raw request body keyed by your webhook's secret. Always verify it before trusting a payload, so
         nobody can forge events:
       </p>
@@ -1940,10 +1940,10 @@ import express from "express";
 const SECRET = process.env.VEYTRIX_WEBHOOK_SECRET; // whsec_…
 const app = express();
 
-app.post("/veytrix-webhook",
+app.post("/nxtdial-webhook",
   express.raw({ type: "application/json" }),   // need the RAW body
   (req, res) => {
-    const sig = req.header("X-Veytrix-Signature") || "";
+    const sig = req.header("X-NxtDial-Signature") || "";
     const expected =
       "sha256=" + crypto.createHmac("sha256", SECRET).update(req.body).digest("hex");
 
