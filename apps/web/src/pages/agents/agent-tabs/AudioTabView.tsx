@@ -2,17 +2,21 @@ import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Slider } from "@/components/ui/Slider";
 import { SectionCard } from "@/components/agent-builder/SectionCard";
-import { useVoices } from "@/hooks/useVoices";
+import { useVoices, type VoiceRecord } from "@/hooks/useVoices";
 import { useAiCredentials, type AiProvider } from "@/hooks/useAiCredentials";
+import { defaultTtsSpeedRate } from "@/lib/ttsDefaults";
 import type { AgentRecord } from "@/types";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 
 interface AudioTabViewProps {
   agent: AgentRecord;
   onAgentChange: (changes: Partial<AgentRecord>) => void;
 }
 
-const languages = ["English", "Telugu", "Hindi"];
+const languages = [
+  "English", "Hindi", "Bengali", "Tamil", "Telugu", "Kannada",
+  "Malayalam", "Marathi", "Gujarati", "Punjabi", "Odia"
+];
 
 const languageCodeMap: Record<string, string> = {
   english: "en",
@@ -22,8 +26,24 @@ const languageCodeMap: Record<string, string> = {
   kannada: "kn",
   malayalam: "ml",
   bengali: "bn",
-  marathi: "mr"
+  marathi: "mr",
+  gujarati: "gu",
+  punjabi: "pa",
+  odia: "od"
 };
+
+/** Reverse of languageCodeMap: "en" → "English". Falls back to the raw code so
+ *  a voice tagged with a language we do not name still reads sensibly. */
+const languageNames: Record<string, string> = Object.fromEntries(
+  Object.entries(languageCodeMap).map(([name, code]) => [
+    code,
+    name.charAt(0).toUpperCase() + name.slice(1)
+  ])
+);
+
+function languageLabel(code: string): string {
+  return languageNames[code] ?? code.toUpperCase();
+}
 
 const sttProviders = ["sarvam", "cartesia"];
 const sttProviderLabels: Record<string, string> = {
@@ -38,7 +58,10 @@ const baseSttModels: Record<string, string[]> = {
 const ttsProviders = ["sarvam", "cartesia"];
 const ttsProviderLabels: Record<string, string> = { sarvam: "Sarvam", cartesia: "Cartesia" };
 const baseTtsModels: Record<string, string[]> = {
-  sarvam: ["bulbul:v2", "bulbul:v3"],
+  // bulbul:v3 first — it is the current Sarvam model and the default a new
+  // agent starts on, and defaultTtsModel() below picks index 0 when the user
+  // switches the TTS provider to Sarvam.
+  sarvam: ["bulbul:v3", "bulbul:v2"],
   // sonic-3 = current Cartesia model: 42-language support (incl. Telugu) and
   // better naturalness. sonic-2 / sonic-turbo are deprecated (June 1, 2026).
   cartesia: ["sonic-3", "sonic-2", "sonic-turbo"]
@@ -139,17 +162,123 @@ export default function AudioTabView({ agent, onAgentChange }: AudioTabViewProps
     }
   }, [voices, agent.ttsVoiceName, normalizedTts, onAgentChange]);
 
+  /* ── Voice selection: language / gender / name ────────────────────────
+     The three dropdowns narrow each other, and the two filters are DERIVED
+     from the currently-selected voice rather than stored on the agent. That
+     keeps the persisted shape unchanged (still just `ttsVoiceName`) and means
+     an agent opens with its filters already matching whatever voice it holds.
+
+     Local state only kicks in once the user changes a filter by hand; until
+     then the selected voice is the source of truth. */
+  const [voiceFilter, setVoiceFilter] = useState<{ language?: string; gender?: string }>({});
+
+  // The agent's configured call language, as a BCP-47 short code. Used only to
+  // pick a sensible default language filter for a voice that has none.
+  const agentLangCode = languageCodeMap[agent.language?.toLowerCase() ?? ""] ?? "en";
+
+  const providerVoices = useMemo(
+    () => voices.filter((v: VoiceRecord) => v.provider === normalizedTts),
+    [voices, normalizedTts]
+  );
+
+  const selectedVoice = useMemo(
+    () =>
+      providerVoices.find(
+        (v: VoiceRecord) => v.voiceId === agent.ttsVoiceName && v.language === agentLangCode
+      ) ?? providerVoices.find((v: VoiceRecord) => v.voiceId === agent.ttsVoiceName) ?? null,
+    [providerVoices, agent.ttsVoiceName, agentLangCode]
+  );
+
+  // Languages actually present for this provider — never a hardcoded list, so
+  // the dropdown can only offer combinations that resolve to a real voice.
+  const voiceLanguages = useMemo(() => {
+    const set = new Set(providerVoices.map((v: VoiceRecord) => v.language).filter(Boolean));
+    return Array.from(set).sort();
+  }, [providerVoices]);
+
+  const voiceLanguage =
+    voiceFilter.language ??
+    (voiceLanguages.includes(agentLangCode) ? agentLangCode : selectedVoice?.language) ??
+    voiceLanguages[0] ?? "";
+
+  const voiceGenders = useMemo(() => {
+    const set = new Set(
+      providerVoices
+        .filter((v: VoiceRecord) => !voiceLanguage || v.language === voiceLanguage)
+        .map((v: VoiceRecord) => v.gender)
+        .filter((g): g is string => Boolean(g))
+    );
+    return Array.from(set).sort();
+  }, [providerVoices, voiceLanguage]);
+
+  const voiceGender = voiceFilter.gender ?? selectedVoice?.gender ?? "";
+
+  const matchingVoices = useMemo(
+    () =>
+      providerVoices.filter(
+        (v: VoiceRecord) =>
+          (!voiceLanguage || v.language === voiceLanguage) &&
+          (!voiceGender || v.gender === voiceGender)
+      ),
+    [providerVoices, voiceLanguage, voiceGender]
+  );
+
+  /* Changing a filter re-points the agent at the first voice that matches, so
+     the selection can never be left on a voice the filters exclude. */
+  function handleVoiceFilterChange(key: "language" | "gender", value: string) {
+    const next = { ...voiceFilter, [key]: value };
+    // Switching language can strip a gender that does not exist there.
+    if (key === "language") delete next.gender;
+    setVoiceFilter(next);
+
+    const lang = next.language ?? voiceLanguage;
+    const gender = key === "language" ? "" : (next.gender ?? "");
+    const candidates = providerVoices.filter(
+      (v: VoiceRecord) => (!lang || v.language === lang) && (!gender || v.gender === gender)
+    );
+    const pick = candidates.find((v: VoiceRecord) => v.isDefault) ?? candidates[0];
+    const languageChange = key === "language"
+      ? { language: languageLabel(value) }
+      : {};
+    if (pick) {
+      setIsCustomVoice(false);
+      onAgentChange({ ...languageChange, ttsVoiceName: pick.voiceId });
+    } else if (key === "language") {
+      onAgentChange(languageChange);
+    }
+  }
+
+  function handleAgentLanguageChange(language: string) {
+    const code = languageCodeMap[language.toLowerCase()] ?? "en";
+    setVoiceFilter((current) => ({ ...current, language: code, gender: undefined }));
+    const candidates = providerVoices.filter((voice) => voice.language === code);
+    const currentSpeaker = candidates.find((voice) => voice.voiceId === agent.ttsVoiceName);
+    const pick = currentSpeaker ?? candidates.find((voice) => voice.isDefault) ?? candidates[0];
+    onAgentChange({
+      language,
+      ...(pick ? { ttsVoiceName: pick.voiceId } : {})
+    });
+  }
+
   function handleSttProviderChange(provider: string) {
     onAgentChange({ sttProvider: provider, sttModel: defaultSttModel(provider), sttCredentialId: "" });
   }
 
   function handleTtsProviderChange(provider: string) {
     setIsCustomVoice(false);
+    // Clear the voice filters too: a language/gender picked for Sarvam may not
+    // exist for Cartesia, and a stale filter would narrow the new provider's
+    // voice list to nothing (or silently to the wrong voice).
+    setVoiceFilter({});
     onAgentChange({
       ttsProvider: provider,
       ttsModel: defaultTtsModel(provider),
       ttsVoiceName: "",
-      ttsCredentialId: ""
+      ttsCredentialId: "",
+      // The two engines read speed on different scales, so a value tuned for
+      // one is wrong on the other — carrying it across would silently leave a
+      // switched agent at the previous provider's pace.
+      ttsSpeedRate: defaultTtsSpeedRate(provider)
     });
   }
 
@@ -158,7 +287,7 @@ export default function AudioTabView({ agent, onAgentChange }: AudioTabViewProps
       <SectionCard title="Configure Language">
         <label className="field">
           <span>Language</span>
-          <Select value={agent.language} onChange={(event) => onAgentChange({ language: event.target.value })}>
+          <Select value={agent.language} onChange={(event) => handleAgentLanguageChange(event.target.value)}>
             {languages.map((language) => (
               <option key={language} value={language}>
                 {language}
@@ -238,62 +367,77 @@ export default function AudioTabView({ agent, onAgentChange }: AudioTabViewProps
               ))}
             </Select>
           </label>
+        </div>
+
+        {/* ── Voice selection ──────────────────────────────────────────────
+            Split out of the provider/model row into its own card. The Voice
+            Library stores language and gender as their own fields, so instead
+            of one merged "Shreya (English) (female)" line these are three
+            dropdowns that narrow each other: pick a language, pick a gender,
+            pick from the voices that match.
+
+            Language and gender are DERIVED from the selected voice rather than
+            stored on the agent — the agent still persists only `ttsVoiceName`,
+            so nothing new is written and an existing agent opens with its
+            filters already reflecting whatever voice it has. */}
+      </SectionCard>
+
+      <SectionCard title="Voice">
+        <div className="form-grid form-grid--3">
           <label className="field">
-            <span>Voice</span>
-            {(() => {
-              // Map agent.language → BCP-47 short code
-              const agentLangCode = languageCodeMap[agent.language?.toLowerCase() ?? ""] ?? "en";
+            <span>Language</span>
+            <Select
+              value={voiceLanguage}
+              onChange={(event) => handleVoiceFilterChange("language", event.target.value)}
+              disabled={providerVoices.length === 0}
+            >
+              {voiceLanguages.map((code) => (
+                <option key={code} value={code}>
+                  {languageLabel(code)}
+                </option>
+              ))}
+            </Select>
+          </label>
 
-              // Extract Sarvam model (bulbul:v2 / bulbul:v3) from voice description.
-              // Only applied when the current TTS provider is sarvam.
-              const extractSarvamModel = (desc?: string | null): string | null => {
-                if (!desc) return null;
-                const m = desc.match(/bulbul:v(\d+)/i);
-                return m ? `bulbul:v${m[1]}` : null;
-              };
+          <label className="field">
+            <span>Gender</span>
+            <Select
+              value={voiceGender}
+              onChange={(event) => handleVoiceFilterChange("gender", event.target.value)}
+              disabled={providerVoices.length === 0}
+            >
+              <option value="">All</option>
+              {voiceGenders.map((g) => (
+                <option key={g} value={g}>
+                  {g.charAt(0).toUpperCase() + g.slice(1)}
+                </option>
+              ))}
+            </Select>
+          </label>
 
-              // Filter by provider → language → model (Sarvam only).
-              // Each filter falls back gracefully if it empties the list so the
-              // dropdown never goes blank when voices exist.
-              const providerVoices = voices.filter((v) => v.provider === normalizedTts);
-              const langMatched = providerVoices.filter((v) => v.language === agentLangCode);
-              const afterLang = langMatched.length > 0 ? langMatched : providerVoices;
-
-              let visibleVoices = afterLang;
-              if (normalizedTts === "sarvam" && agent.ttsModel) {
-                const modelMatched = afterLang.filter((v) => {
-                  const m = extractSarvamModel(v.description);
-                  // Keep voices that match the model — and voices with no model
-                  // tag at all (manually-added voices rarely embed "bulbul:vX"
-                  // in their description, and would otherwise be hidden).
-                  return m === null || m === agent.ttsModel;
-                });
-                if (modelMatched.length > 0) visibleVoices = modelMatched;
-              }
-
-              return visibleVoices.length > 0 ? (
-                <Select
-                  value={isCustomVoice ? "__custom" : agent.ttsVoiceName}
-                  onChange={(event) => {
-                    if (event.target.value === "__custom") {
-                      setIsCustomVoice(true);
-                    } else {
-                      setIsCustomVoice(false);
-                      onAgentChange({ ttsVoiceName: event.target.value });
-                    }
-                  }}
-                >
-                  <option value="">Select a voice...</option>
-                  {visibleVoices.map((v) => (
-                    <option key={v.id} value={v.voiceId}>
-                      {v.name}{v.gender ? ` (${v.gender})` : ""}{v.isDefault ? " [Default]" : ""}
-                    </option>
-                  ))}
-                  <option value="__custom">Custom Voice ID...</option>
-                </Select>
-              ) : null;
-            })()}
-            {voices.filter((v) => v.provider === normalizedTts).length === 0 && (
+          <label className="field">
+            <span>Voice name</span>
+            {providerVoices.length > 0 ? (
+              <Select
+                value={isCustomVoice ? "__custom" : agent.ttsVoiceName}
+                onChange={(event) => {
+                  if (event.target.value === "__custom") {
+                    setIsCustomVoice(true);
+                  } else {
+                    setIsCustomVoice(false);
+                    onAgentChange({ ttsVoiceName: event.target.value });
+                  }
+                }}
+              >
+                <option value="">Select a voice...</option>
+                {matchingVoices.map((v) => (
+                  <option key={v.id} value={v.voiceId}>
+                    {v.name}{v.isDefault ? " [Default]" : ""}
+                  </option>
+                ))}
+                <option value="__custom">Custom Voice ID...</option>
+              </Select>
+            ) : (
               <Input
                 value={agent.ttsVoiceName}
                 placeholder={
@@ -303,6 +447,11 @@ export default function AudioTabView({ agent, onAgentChange }: AudioTabViewProps
                 }
                 onChange={(event) => onAgentChange({ ttsVoiceName: event.target.value })}
               />
+            )}
+            {matchingVoices.length === 0 && providerVoices.length > 0 && (
+              <span className="field__hint">
+                No voices for this combination — try a different language or gender.
+              </span>
             )}
             {isCustomVoice && (
               <Input
@@ -314,7 +463,11 @@ export default function AudioTabView({ agent, onAgentChange }: AudioTabViewProps
             )}
           </label>
         </div>
+      </SectionCard>
 
+      {/* Delivery tuning stays with the TTS engine rather than the voice: these
+          affect how audio is streamed, not which voice speaks. */}
+      <SectionCard title="Audio delivery">
         <div className="form-grid form-grid--2">
           <div className="field">
             <span>Buffer Size</span>

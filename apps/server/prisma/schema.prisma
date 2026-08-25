@@ -233,8 +233,8 @@ model Agent {
   sttModel                   String       @default("ink-whisper")
   sttCredentialId            String?      // FK → AiCredential
   keywords                   String?
-  ttsProvider                String       @default("cartesia")
-  ttsModel                   String       @default("sonic-2")
+  ttsProvider                String       @default("sarvam")
+  ttsModel                   String       @default("bulbul:v3")
   ttsVoiceId                 String?
   ttsCredentialId            String?      // FK → AiCredential
   geminiCredentialId         String?      // FK → AiCredential (for gemini-live engine)

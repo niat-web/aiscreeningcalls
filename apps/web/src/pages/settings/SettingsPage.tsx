@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
 import {
-  Plus, Trash2, X, Save, CheckCircle, FlaskConical, Edit2,
+  Plus, Trash2, Save, FlaskConical,
   Building2, BarChart3, ReceiptText, PhoneCall, Sparkles, Database, Users, Code2, Gauge
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -18,10 +18,9 @@ import {
   useSettings, useSaveGemini, useSaveCartesia, useSaveStorage,
   useTestAI, useTestStorage, useAgentUsage, type UsagePeriod
 } from "@/hooks/useSettings";
-import { useVoices, useCreateVoice, useUpdateVoice, useDeleteVoice, type VoiceRecord } from "@/hooks/useVoices";
 import { useCreateTeamMember, useUpdateTeamMember, useDeleteTeamMember } from "@/hooks/useTeam";
 import { usePlatformStatus } from "@/hooks/usePlatform";
-import { AiCredentialsManager } from "@/components/settings/AiCredentialsManager";
+import { AiServicesPanel } from "@/components/settings/AiServicesPanel";
 import { TelephonyCredentialsManager } from "@/components/settings/TelephonyCredentialsManager";
 import { DeveloperPanel } from "@/components/settings/DeveloperPanel";
 import { ApiUsagePanel } from "@/components/settings/ApiUsagePanel";
@@ -46,16 +45,6 @@ const SETTINGS_PAGE_META: Record<SettingsPageProps["tab"], { title: string; subt
   developer: { title: "Developer", subtitle: "API keys and webhooks." },
   "api-usage": { title: "API Usage", subtitle: "Request volume, success rate, and per-key rate limits." }
 };
-
-// Voice language code → display label, for the Voice Library filter chips.
-const VOICE_LANG_LABELS: Record<string, string> = {
-  en: "English", hi: "Hindi", te: "Telugu", ta: "Tamil",
-  kn: "Kannada", ml: "Malayalam", bn: "Bengali", mr: "Marathi",
-  gu: "Gujarati", pa: "Punjabi", od: "Odia"
-};
-function voiceLangLabel(code: string): string {
-  return VOICE_LANG_LABELS[code] ?? (code ? code.toUpperCase() : "Other");
-}
 
 function SaveBtn({ onClick, isPending, label }: { onClick: () => void; isPending: boolean; label?: string }) {
   return (
@@ -84,10 +73,6 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
   const canSeeDeveloper = isSuperAdmin || Boolean(platformStatus?.showDeveloperApiToOrgs);
   const infraTab = tab === "providers" || tab === "ai-services";
   const tabBlocked = (infraTab && !canSeeInfra) || (tab === "developer" && !canSeeDeveloper);
-  const { data: voices = [] } = useVoices();
-  const createVoice = useCreateVoice();
-  const updateVoice = useUpdateVoice();
-  const deleteVoice = useDeleteVoice();
 
   // AI state
   const [geminiKey, setGeminiKey] = useState("");
@@ -104,26 +89,8 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
   const [awsRegion, setAwsRegion] = useState("");
   const [awsBucket, setAwsBucket] = useState("");
 
-  // Voice form state
-  const [showVoiceForm, setShowVoiceForm] = useState(false);
-  const [vName, setVName] = useState("");
-  const [vId, setVId] = useState("");
-  const [vProvider, setVProvider] = useState("cartesia");
-  const [vLang, setVLang] = useState("en");
-  const [vGender, setVGender] = useState("");
-  const [vDesc, setVDesc] = useState("");
-  const [vDefault, setVDefault] = useState(false);
-  // When set, the form is in EDIT mode for this voice id; otherwise CREATE mode.
-  const [editingVoiceId, setEditingVoiceId] = useState<string | null>(null);
-  // Delete-confirmation state (in-app ConfirmDialog instead of window.confirm).
-  const [pendingVoiceDelete, setPendingVoiceDelete] = useState<VoiceRecord | null>(null);
-
-  // Voice Library filter tabs
   // API Usage period — lifted here so the dropdown can live in the page header.
   const [apiUsageRange, setApiUsageRange] = useState<ApiUsageRange>("24h");
-  const [voiceTab, setVoiceTab] = useState<"sarvam" | "cartesia">("sarvam");
-  const [voiceLangFilter, setVoiceLangFilter] = useState<string>("all");
-  const [voiceModelFilter, setVoiceModelFilter] = useState<"all" | "bulbul:v2" | "bulbul:v3">("all");
 
   // Team state
   const [showUserForm, setShowUserForm] = useState(false);
@@ -136,17 +103,6 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
   const deleteTeamMember = useDeleteTeamMember();
   // Delete-confirmation state for team members.
   const [pendingMemberDelete, setPendingMemberDelete] = useState<{ id: string; name: string } | null>(null);
-
-  function handleConfirmVoiceDelete() {
-    if (!pendingVoiceDelete) return;
-    deleteVoice.mutate(pendingVoiceDelete.id, {
-      onSuccess: () => setPendingVoiceDelete(null),
-      onError: () => {
-        setPendingVoiceDelete(null);
-        toast.error("Failed to delete voice.");
-      }
-    });
-  }
 
   function handleConfirmMemberDelete() {
     if (!pendingMemberDelete) return;
@@ -204,56 +160,6 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
       onSuccess: (r) => toast.success(r.message),
       onError: () => toast.error("Test failed.")
     });
-  }
-
-  function resetVoiceForm() {
-    setVName("");
-    setVId("");
-    setVProvider("cartesia");
-    setVLang("en");
-    setVGender("");
-    setVDesc("");
-    setVDefault(false);
-    setEditingVoiceId(null);
-    setShowVoiceForm(false);
-  }
-
-  function startEditVoice(v: VoiceRecord) {
-    setEditingVoiceId(v.id);
-    setVName(v.name);
-    setVId(v.voiceId);
-    setVProvider(v.provider);
-    setVLang(v.language);
-    setVGender(v.gender ?? "");
-    setVDesc(v.description ?? "");
-    setVDefault(v.isDefault);
-    setShowVoiceForm(true);
-  }
-
-  function handleSaveVoice() {
-    if (!vName.trim() || !vId.trim()) { toast.error("Name and Voice ID required."); return; }
-
-    if (editingVoiceId) {
-      updateVoice.mutate(
-        {
-          id: editingVoiceId,
-          payload: {
-            name: vName.trim(),
-            voiceId: vId.trim(),
-            language: vLang,
-            gender: vGender || null,
-            description: vDesc || null,
-            isDefault: vDefault
-          }
-        },
-        { onSuccess: resetVoiceForm }
-      );
-    } else {
-      createVoice.mutate(
-        { name: vName.trim(), voiceId: vId.trim(), provider: vProvider, language: vLang, gender: vGender || undefined, description: vDesc || undefined, isDefault: vDefault },
-        { onSuccess: resetVoiceForm }
-      );
-    }
   }
 
   if (isLoading) {
@@ -393,254 +299,8 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
         <TelephonyCredentialsManager />
       ) : null}
 
-      {/* ─── AI Services ───────────────────────────────────────────── */}
-      {tab === "ai-services" && canSeeInfra ? (
-        <div className="tab-stack">
-          <AiCredentialsManager />
-
-          {/* Voice Library */}
-          <Card className="form-card">
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-              <div className="section-title" style={{ marginBottom: 0 }}>Voice Library</div>
-              <Button variant="primary" onClick={() => (showVoiceForm ? resetVoiceForm() : setShowVoiceForm(true))}>
-                {showVoiceForm ? <><X size={14} /> Cancel</> : <><Plus size={14} /> Add Voice</>}
-              </Button>
-            </div>
-
-            {showVoiceForm && (
-              <div style={{ padding: 16, borderRadius: 12, background: "var(--slate-soft)", marginBottom: 16 }}>
-                {editingVoiceId && (
-                  <div style={{ marginBottom: 12, fontSize: 13, fontWeight: 600, color: "var(--blue)" }}>
-                    Editing voice
-                  </div>
-                )}
-                <div className="form-grid form-grid--2">
-                  <label className="field"><span>Voice Name *</span><Input placeholder="e.g. Sarah English" value={vName} onChange={(e) => setVName(e.target.value)} /></label>
-                  <label className="field">
-                    <span>
-                      {vProvider === "sarvam" ? "Speaker Name *" : "Voice ID (UUID) *"}
-                    </span>
-                    <Input
-                      placeholder={
-                        vProvider === "sarvam"
-                          ? "e.g. ritu, anushka, meera (lowercase)"
-                          : "e.g. faf0731e-dfb9-4cfc-8119-..."
-                      }
-                      value={vId}
-                      onChange={(e) => setVId(e.target.value)}
-                    />
-                  </label>
-                  <label className="field"><span>Provider</span>
-                    <Select value={vProvider} onChange={(e) => setVProvider(e.target.value)} disabled={!!editingVoiceId}>
-                      <option value="cartesia">Cartesia</option>
-                      <option value="sarvam">Sarvam</option>
-                    </Select>
-                    {editingVoiceId && <small style={{ color: "var(--text-muted)", fontSize: 11 }}>Provider can't be changed when editing.</small>}
-                  </label>
-                  <label className="field"><span>Language</span>
-                    <Select value={vLang} onChange={(e) => setVLang(e.target.value)}>
-                      <option value="en">English</option><option value="hi">Hindi</option><option value="te">Telugu</option><option value="ta">Tamil</option><option value="kn">Kannada</option><option value="ml">Malayalam</option>
-                    </Select>
-                  </label>
-                  <label className="field"><span>Gender</span>
-                    <Select value={vGender} onChange={(e) => setVGender(e.target.value)}>
-                      <option value="">Not specified</option><option value="female">Female</option><option value="male">Male</option>
-                    </Select>
-                  </label>
-                  <label className="field"><span>Description</span><Input placeholder="e.g. Warm, professional" value={vDesc} onChange={(e) => setVDesc(e.target.value)} /></label>
-                </div>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 12 }}>
-                  <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
-                    <input type="checkbox" checked={vDefault} onChange={(e) => setVDefault(e.target.checked)} /> Set as default
-                  </label>
-                  <div style={{ display: "flex", gap: 8 }}>
-                    {editingVoiceId && (
-                      <Button onClick={resetVoiceForm} disabled={updateVoice.isPending}>
-                        Cancel
-                      </Button>
-                    )}
-                    <Button
-                      variant="primary"
-                      onClick={handleSaveVoice}
-                      disabled={createVoice.isPending || updateVoice.isPending}
-                    >
-                      {editingVoiceId
-                        ? (updateVoice.isPending ? "Saving..." : "Save Changes")
-                        : (createVoice.isPending ? "Adding..." : "Add Voice")}
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Provider tabs */}
-            {(() => {
-              const providerTabs: Array<{ id: "sarvam" | "cartesia"; label: string }> = [
-                { id: "sarvam", label: "Sarvam" },
-                { id: "cartesia", label: "Cartesia" }
-              ];
-              const providerCounts: Record<string, number> = voices.reduce((acc, v) => {
-                acc[v.provider] = (acc[v.provider] ?? 0) + 1;
-                return acc;
-              }, {} as Record<string, number>);
-
-              // Extract model (bulbul:v2 / bulbul:v3) from Sarvam voice description.
-              // The seeder embeds "(bulbul:vX)" in the description for Sarvam voices.
-              const extractSarvamModel = (desc: string | null | undefined): string | null => {
-                if (!desc) return null;
-                const m = desc.match(/bulbul:v(\d+)/i);
-                return m ? `bulbul:v${m[1]}` : null;
-              };
-
-              // Languages available for the currently selected provider
-              const langsForProvider = Array.from(
-                new Set(voices.filter((v) => v.provider === voiceTab).map((v) => v.language))
-              ).sort();
-              const showLangFilter = voiceTab === "sarvam" && langsForProvider.length > 1;
-
-              // Models available for the currently selected provider (Sarvam only)
-              const modelsForProvider = Array.from(
-                new Set(
-                  voices
-                    .filter((v) => v.provider === voiceTab)
-                    .map((v) => extractSarvamModel(v.description))
-                    .filter((m): m is string => m !== null)
-                )
-              ).sort();
-              const showModelFilter = voiceTab === "sarvam" && modelsForProvider.length > 1;
-
-              const filteredVoices = voices.filter((v) => {
-                if (v.provider !== voiceTab) return false;
-                if (showLangFilter && voiceLangFilter !== "all" && v.language !== voiceLangFilter) return false;
-                if (showModelFilter && voiceModelFilter !== "all") {
-                  const m = extractSarvamModel(v.description);
-                  if (m !== voiceModelFilter) return false;
-                }
-                return true;
-              });
-
-              return (
-                <>
-                  <div style={{ display: "flex", gap: 4, borderBottom: "1px solid var(--card-border)", marginBottom: 14 }}>
-                    {providerTabs.map((t) => (
-                      <button
-                        key={t.id}
-                        onClick={() => { setVoiceTab(t.id); setVoiceLangFilter("all"); setVoiceModelFilter("all"); }}
-                        style={{
-                          padding: "8px 16px",
-                          background: "transparent",
-                          border: "none",
-                          borderBottom: voiceTab === t.id ? "2px solid var(--blue)" : "2px solid transparent",
-                          color: voiceTab === t.id ? "var(--blue)" : "var(--text-muted)",
-                          fontWeight: voiceTab === t.id ? 700 : 500,
-                          fontSize: 13,
-                          cursor: "pointer",
-                          marginBottom: -1
-                        }}
-                      >
-                        {t.label}
-                        <span style={{ marginLeft: 6, fontSize: 11, color: "var(--text-muted)", fontWeight: 500 }}>
-                          ({providerCounts[t.id] ?? 0})
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Language sub-filter (Sarvam only, when multiple languages exist) */}
-                  {showLangFilter && (
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
-                      <span style={{ fontSize: 11, fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: ".04em", minWidth: 70 }}>Language</span>
-                      <div style={{ display: "flex", gap: 6 }}>
-                        {["all", ...langsForProvider].map((lang) => (
-                          <button
-                            key={lang}
-                            onClick={() => setVoiceLangFilter(lang)}
-                            style={{
-                              padding: "4px 12px",
-                              background: voiceLangFilter === lang ? "var(--blue-soft)" : "transparent",
-                              border: `1px solid ${voiceLangFilter === lang ? "var(--blue)" : "var(--card-border)"}`,
-                              borderRadius: 999,
-                              color: voiceLangFilter === lang ? "var(--blue)" : "var(--text-secondary)",
-                              fontSize: 12,
-                              fontWeight: voiceLangFilter === lang ? 700 : 500,
-                              cursor: "pointer"
-                            }}
-                          >
-                            {lang === "all" ? "All" : voiceLangLabel(lang)}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Model sub-filter (Sarvam only, when multiple models exist) */}
-                  {showModelFilter && (
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
-                      <span style={{ fontSize: 11, fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: ".04em", minWidth: 70 }}>Model</span>
-                      <div style={{ display: "flex", gap: 6 }}>
-                        {(["all", ...modelsForProvider] as const).map((model) => (
-                          <button
-                            key={model}
-                            onClick={() => setVoiceModelFilter(model as "all" | "bulbul:v2" | "bulbul:v3")}
-                            style={{
-                              padding: "4px 12px",
-                              background: voiceModelFilter === model ? "var(--blue-soft)" : "transparent",
-                              border: `1px solid ${voiceModelFilter === model ? "var(--blue)" : "var(--card-border)"}`,
-                              borderRadius: 999,
-                              color: voiceModelFilter === model ? "var(--blue)" : "var(--text-secondary)",
-                              fontSize: 12,
-                              fontWeight: voiceModelFilter === model ? 700 : 500,
-                              cursor: "pointer"
-                            }}
-                          >
-                            {model === "all" ? "All" : model}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {filteredVoices.length === 0 ? (
-                    <div style={{ textAlign: "center", padding: "24px 0", color: "var(--text-muted)", fontSize: 13 }}>
-                      No {voiceTab} voices{showLangFilter && voiceLangFilter !== "all" ? ` in ${voiceLangLabel(voiceLangFilter)}` : ""}. Click "Add Voice" to create one.
-                    </div>
-                  ) : (
-                    <div style={{ display: "grid", gap: 8 }}>
-                      {filteredVoices.map((v) => (
-                        <div key={v.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 14px", borderRadius: 10, border: "1px solid var(--card-border)", background: v.isDefault ? "var(--blue-soft)" : "white" }}>
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                              <strong style={{ fontSize: 14 }}>{v.name}</strong>
-                              {v.isDefault && <StatusBadge tone="info">Default</StatusBadge>}
-                              {v.gender && <span style={{ fontSize: 11, color: "var(--text-muted)", textTransform: "capitalize" }}>{v.gender}</span>}
-                            </div>
-                            <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2, display: "flex", gap: 12 }}>
-                              <span>{v.provider}</span><span>Lang: {v.language}</span><span style={{ fontFamily: "monospace", fontSize: 11 }}>{v.voiceId.slice(0, 16)}...</span>
-                            </div>
-                            {v.description && <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 4 }}>{v.description}</div>}
-                          </div>
-                          <div style={{ display: "flex", gap: 6 }}>
-                            <Button onClick={() => startEditVoice(v)} title="Edit voice">
-                              <Edit2 size={13} />
-                            </Button>
-                            <Button
-                              onClick={() => setPendingVoiceDelete(v)}
-                              disabled={deleteVoice.isPending}
-                              title="Delete voice"
-                            >
-                              <Trash2 size={13} />
-                            </Button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </>
-              );
-            })()}
-          </Card>
-        </div>
-      ) : null}
+      {/* AI Services */}
+      {tab === "ai-services" && canSeeInfra ? <AiServicesPanel /> : null}
 
       {/* ─── Storage ───────────────────────────────────────────────── */}
       {tab === "storage" ? (
@@ -763,17 +423,6 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
       ) : null}
 
       {/* Delete confirmations — portal-rendered, replace window.confirm. */}
-      <ConfirmDialog
-        open={Boolean(pendingVoiceDelete)}
-        tone="danger"
-        title={`Delete "${pendingVoiceDelete?.name ?? "this voice"}"?`}
-        description="This removes the voice from your Voice Library. This cannot be undone."
-        confirmLabel="Delete voice"
-        cancelLabel="Cancel"
-        isLoading={deleteVoice.isPending}
-        onConfirm={handleConfirmVoiceDelete}
-        onCancel={() => setPendingVoiceDelete(null)}
-      />
       <ConfirmDialog
         open={Boolean(pendingMemberDelete)}
         tone="danger"

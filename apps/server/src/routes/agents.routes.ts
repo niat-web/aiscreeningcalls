@@ -11,12 +11,14 @@ import type { CallJobData } from "../workers/callWorker.js";
 import { getPlatformOrgId } from "../services/credentials/EnvCredentialSeeder.js";
 import { getPlatformConfig } from "../utils/platformConfig.js";
 import { clampInactivityDays } from "../utils/agentActivity.js";
+import { defaultTtsSpeedRate } from "../utils/ttsDefaults.js";
 import { prewarmWelcomeAudio } from "../websocket/MediaBridgeServer.js";
 
 export const agentRoutes = Router();
 
 const TELEPHONY_PROVIDERS = new Set(["plivo"]);
 const DEFAULT_AGENT_NAME = "New Agent";
+const DEFAULT_SARVAM_VOICE_ID = "shreya";
 
 function readString(value: unknown, fallback = "") {
   if (typeof value === "string") {
@@ -134,7 +136,7 @@ function buildAgentCreateInput(payload: Record<string, unknown>) {
     welcomeMessage: readString(payload.welcomeMessage, ""),
     systemPrompt: readString(payload.prompt ?? payload.systemPrompt, ""),
     finalMessage: readNullableString(payload.finalCallMessage ?? payload.finalMessage),
-    // New-agent provider defaults — Gemini LLM + Sarvam STT + Cartesia TTS.
+    // New-agent provider defaults — Gemini LLM + Sarvam STT + Sarvam TTS.
     llmProvider: readProvider(payload.llmProvider, "gemini"),
     llmModel: readTrimmedString(payload.llmModel, "gemini-2.5-flash"),
     llmTemperature: readNumber(payload.llmTemperature, 0.2),
@@ -143,14 +145,17 @@ function buildAgentCreateInput(payload: Record<string, unknown>) {
     sttProvider: readProvider(payload.sttProvider, "sarvam"),
     sttModel: readTrimmedString(payload.sttModel, "saaras:v3"),
     keywords: readNullableString(payload.keywords),
-    ttsProvider: readProvider(payload.ttsProvider, "cartesia"),
-    ttsModel: readTrimmedString(payload.ttsModel, "sonic-2"),
+    ttsProvider: readProvider(payload.ttsProvider, "sarvam"),
+    ttsModel: readTrimmedString(payload.ttsModel, "bulbul:v3"),
     // Voice default is resolved in the POST handler from the platform Voice
     // Library (Voice.isDefault) — not from env — so the super-admin can pick
     // which voice new agents start with via Settings → Voice Library.
     ttsVoiceId: readNullableString(payload.ttsVoiceName ?? payload.ttsVoiceId),
     ttsBufferSize: Math.max(0, Math.round(readNumber(payload.ttsBufferSize, 200))),
-    ttsSpeedRate: readNumber(payload.ttsSpeedRate, 1),
+    ttsSpeedRate: readNumber(
+      payload.ttsSpeedRate,
+      defaultTtsSpeedRate(readProvider(payload.ttsProvider, "sarvam"))
+    ),
     ttsSampleRate: Math.max(8000, Math.round(readNumber(payload.ttsSampleRate, 8000))),
     ttsSimilarityBoost: readNumber(payload.ttsSimilarityBoost, 0.75),
     ttsStability: readNumber(payload.ttsStability, 0.5),
@@ -233,8 +238,8 @@ function buildAgentUpdateInput(payload: Record<string, unknown>): Record<string,
   if (has("sttModel")) update.sttModel = readTrimmedString(payload.sttModel, "ink-whisper");
   if (has("sttCredentialId")) update.sttCredentialId = readNullableString(payload.sttCredentialId);
   if (has("keywords")) update.keywords = readNullableString(payload.keywords);
-  if (has("ttsProvider")) update.ttsProvider = readProvider(payload.ttsProvider, "cartesia");
-  if (has("ttsModel")) update.ttsModel = readTrimmedString(payload.ttsModel, "sonic-2");
+  if (has("ttsProvider")) update.ttsProvider = readProvider(payload.ttsProvider, "sarvam");
+  if (has("ttsModel")) update.ttsModel = readTrimmedString(payload.ttsModel, "bulbul:v3");
   if (has("ttsVoiceName") || has("ttsVoiceId")) {
     update.ttsVoiceId = readNullableString(payload.ttsVoiceName ?? payload.ttsVoiceId);
   }
@@ -377,6 +382,9 @@ agentRoutes.post(
           where: { organizationId: platformOrgId, provider: input.ttsProvider, isDefault: true }
         });
         if (defaultVoice) input.ttsVoiceId = defaultVoice.voiceId;
+      }
+      if (!input.ttsVoiceId && input.ttsProvider === "sarvam") {
+        input.ttsVoiceId = DEFAULT_SARVAM_VOICE_ID;
       }
     }
 

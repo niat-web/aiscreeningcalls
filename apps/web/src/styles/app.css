@@ -16455,4 +16455,134 @@ body:has(.lp) {
 .sidebar__account-action--logout:hover {
   background: var(--danger-soft);
 }
++/* Super-admin Voice Library: dense enough for the complete provider catalogue
+   while retaining readable columns and touch-safe, visually small actions. */
+.voice-library__toolbar {
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) minmax(150px, 190px) minmax(140px, 170px);
+  gap: 10px;
+  margin-bottom: 12px;
+}
 
+.voice-library__table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+}
+
+.voice-library__table {
+  width: 100%;
+  min-width: 900px;
+  border-collapse: collapse;
+  background: var(--card-bg);
+}
+
+.voice-library__table th,
+.voice-library__table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--card-border);
+  text-align: left;
+  vertical-align: middle;
+  font-size: 12px;
+}
+
+.voice-library__table th {
+  color: var(--text-muted);
+  background: var(--slate-soft);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.voice-library__table td:first-child {
+  min-width: 220px;
+}
+
+.voice-library__table td strong,
+.voice-library__table td small {
+  display: block;
+}
+
+.voice-library__table td small {
+  max-width: 300px;
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.voice-library__table code {
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.voice-library__row--default {
+  background: var(--blue-soft);
+}
+
+.voice-library__capitalize {
+  text-transform: capitalize;
+}
+
+.voice-library__actions-heading {
+  text-align: right !important;
+}
+
+.voice-library__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 5px;
+}
+
+.voice-library__actions button,
+.voice-library__pagination button {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--card-border);
+  border-radius: 7px;
+  background: var(--card-bg);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.voice-library__actions button:hover,
+.voice-library__pagination button:hover:not(:disabled) {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
+.voice-library__actions button:disabled,
+.voice-library__pagination button:disabled {
+  cursor: not-allowed;
+  opacity: .45;
+}
+
+.voice-library__pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.voice-library__pagination > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 760px) {
+  .voice-library__toolbar {
+    grid-template-columns: 1fr;
+  }
+}

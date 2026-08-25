@@ -284,7 +284,7 @@ export default function AgentGeneratorPage() {
         ratingTemplateSlug = tpl.slug;
       }
       // 2) Create the new draft agent (inherits the org's standard provider
-      //    defaults: Gemini 2.5 Flash + Sarvam + Cartesia + Plivo) and bind it
+      //    defaults: Gemini 2.5 Flash + Sarvam STT/TTS + Plivo) and bind it
       //    to the generated rating template.
       const agent = await createAgent.mutateAsync({
         name: agentName.trim(),
@@ -568,7 +568,7 @@ export default function AgentGeneratorPage() {
           {/* ── Save bar ─────────────────────────────────────────────────── */}
           <Card style={{ padding: 16, marginTop: 14, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
             <div style={{ fontSize: 13, color: "var(--text-muted)", maxWidth: 520 }}>
-              Saving creates a real screening agent (Gemini 2.5 Flash · Sarvam · Cartesia · Plivo) plus this rating template.
+              Saving creates a real screening agent (Gemini 2.5 Flash · Sarvam STT/TTS · Plivo) plus this rating template.
               You&rsquo;ll finish setup by attaching a phone number and a voice.
             </div>
             <div style={{ display: "flex", gap: 10 }}>

@@ -12,6 +12,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { useAgent, useAgentTestCall, useActivateAgent, useCreateAgent, useDeleteAgent, useUpdateAgent } from "@/hooks/useAgents";
 import { useAgentEditorStore } from "@/stores/agentEditorStore";
+import { defaultTtsSpeedRate } from "@/lib/ttsDefaults";
 import type { AgentRecord } from "@/types";
 import AgentTabView from "./agent-tabs/AgentTabView";
 import LLMTabView from "./agent-tabs/LLMTabView";
@@ -52,13 +53,13 @@ function createDraftAgent(): AgentRecord {
     sttModel: "saaras:v3",
     sttCredentialId: "",
     keywords: "",
-    ttsProvider: "cartesia",
-    ttsModel: "sonic-3",
+    ttsProvider: "sarvam",
+    ttsModel: "bulbul:v3",
     ttsVoiceName: "",
     ttsCredentialId: "",
     geminiCredentialId: "",
     ttsBufferSize: 200,
-    ttsSpeedRate: 0.85,
+    ttsSpeedRate: defaultTtsSpeedRate("sarvam"),
     ttsSampleRate: 8000,
     ttsSimilarityBoost: 0.75,
     ttsStability: 0.5,

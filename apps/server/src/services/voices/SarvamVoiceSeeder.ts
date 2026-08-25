@@ -63,7 +63,7 @@ const SARVAM_VOICES: SeedVoice[] = SARVAM_V3_SPEAKERS.flatMap((s) => [
  * are missing. Adding new entries to SARVAM_V3_SPEAKERS will backfill
  * existing orgs on the next /api/voices load.
  *
- * Ritu (English) is marked as default on a fresh seed.
+ * Shreya (English) is marked as default on a fresh seed.
  */
 export async function seedSarvamVoicesForOrganization(organizationId: string): Promise<number> {
   const existing = await prisma.voice.findMany({
@@ -87,7 +87,7 @@ export async function seedSarvamVoicesForOrganization(organizationId: string): P
         language: v.language,
         gender: v.gender,
         description: v.description,
-        isDefault: !hasAnyVoices && v.voiceId === "ritu" && v.language === "en"
+        isDefault: !hasAnyVoices && v.voiceId === "shreya" && v.language === "en"
       }
     });
     seeded++;
