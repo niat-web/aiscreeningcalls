@@ -1,10 +1,10 @@
-// Animated browser-tab favicon: the NxtDial "V + equalizer" mark, with the
+// Animated browser-tab favicon: the NxtDial "N + equalizer" mark, with the
 // three bars gently dancing like an audio waveform.
 //
 // Browsers freeze SVG/CSS favicons to a static image, so the only way to animate
 // a tab icon is to redraw frames on a <canvas> and swap the <link rel="icon">
 // href. We keep it SUBTLE (bars easing up and down) because the tab icon renders
-// at ~16px — the bold "V" anchors the mark, the bars add a little life.
+// at ~16px — the bold "N" anchors the mark, the bars add a little life.
 //
 // CPU-friendly: requestAnimationFrame naturally pauses on hidden tabs, and we
 // only re-encode the icon ~11×/sec (not every frame). Honours reduced-motion —
@@ -58,15 +58,21 @@ function roundRect(
   ctx.closePath();
 }
 
-function drawV(ctx: CanvasRenderingContext2D): void {
+function drawN(ctx: CanvasRenderingContext2D): void {
+  // Two uprights joined by a diagonal, at the same stroke weight and bounds as
+  // the "V" this replaced, so the mark keeps its optical weight at 16px.
   ctx.fillStyle = INK;
   ctx.beginPath();
   ctx.moveTo(31, 15);
-  ctx.lineTo(40, 15);
-  ctx.lineTo(45.5, 38);
-  ctx.lineTo(51, 15);
+  ctx.lineTo(39, 15);
+  ctx.lineTo(52, 37);
+  ctx.lineTo(52, 15);
   ctx.lineTo(60, 15);
-  ctx.lineTo(45.5, 49);
+  ctx.lineTo(60, 49);
+  ctx.lineTo(52, 49);
+  ctx.lineTo(39, 27);
+  ctx.lineTo(39, 49);
+  ctx.lineTo(31, 49);
   ctx.closePath();
   ctx.fill();
 }
@@ -104,7 +110,7 @@ export function startAnimatedFavicon(): void {
       ctx!.fill();
     }
 
-    drawV(ctx!);
+    drawN(ctx!);
 
     // Re-encode the favicon at a throttled rate (toDataURL is the costly bit).
     if (now - lastSwap > SWAP_INTERVAL_MS) {
