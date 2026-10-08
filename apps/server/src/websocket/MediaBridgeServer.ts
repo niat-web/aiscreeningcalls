@@ -2660,8 +2660,53 @@ async function handleCallSession(
 
   if (agent.callTimeoutSeconds > 0) {
     callTimeoutTimer = setTimeout(() => {
-      void endCall("timeout");
+      void wrapUpAndEndOnTimeLimit();
     }, agent.callTimeoutSeconds * 1000);
+  }
+
+  // Call time limit reached. A two-way call used to be cut off mid-sentence;
+  // now it stops the current reply, says the agent's final message (or a short
+  // default goodbye) and then hangs up. isTerminating blocks any new turn while
+  // the goodbye plays, and a hard cap guarantees the line is released even if
+  // TTS stalls. Announcement agents keep the old immediate behaviour.
+  const TIME_LIMIT_GOODBYE = "We are out of time for this call. Thank you for your time, goodbye!";
+  const TIME_LIMIT_WRAP_UP_CAP_MS = 12_000;
+
+  async function wrapUpAndEndOnTimeLimit(): Promise<void> {
+    if (isClosed) return;
+    if (isAnnouncement || ws.readyState !== WebSocket.OPEN) {
+      void endCall("timeout");
+      return;
+    }
+    isTerminating = true;
+    const hardStop = setTimeout(() => { void endCall("timeout"); }, TIME_LIMIT_WRAP_UP_CAP_MS);
+    try {
+      if (activeResponse) {
+        activeResponse.aborted = true;
+        activeResponse.llmAbort.abort();
+        activeResponse.ttsAbort.abort();
+        clearPlivoAudio();
+      }
+      const text = (agent.finalMessage ?? "").trim() || TIME_LIMIT_GOODBYE;
+      log(`[MediaBridge] Call time limit (${agent.callTimeoutSeconds}s) reached — saying goodbye before hanging up`);
+      phase = "speaking";
+      rememberAgentSpeech(text);
+      const result = await streamSentenceToPlivo(text, new AbortController().signal);
+      if (result.bytesSent > 0) {
+        sequenceNumber++;
+        prisma.callTurn.create({
+          data: { callId, speaker: "assistant", sequence: sequenceNumber, text }
+        }).catch((err) => console.error("[MediaBridge] DB write error:", (err as Error).message));
+        sessionStore.append(callId, `Agent: ${text}`);
+        const playbackMs = Math.ceil(result.bytesSent / 8) + PLAYBACK_TAIL_MS + 300;
+        await new Promise((resolve) => setTimeout(resolve, Math.min(playbackMs, TIME_LIMIT_WRAP_UP_CAP_MS)));
+      }
+    } catch (err) {
+      console.error("[MediaBridge] Time-limit goodbye failed:", (err as Error).message);
+    } finally {
+      clearTimeout(hardStop);
+      void endCall("timeout");
+    }
   }
 
   // Plivo's Stream WS silently closes after periods of zero inbound/outbound

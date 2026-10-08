@@ -778,6 +778,67 @@ batchRoutes.post(
   })
 );
 
+// ─── Get batch results (machine-readable, for API integrations) ─────────────
+// Unlike /items (display-formatted for the UI), this returns raw values for
+// every call in the batch — including unanswered/failed ones — together with
+// the rating, so an external system can sync outcomes by polling one endpoint.
+batchRoutes.get(
+  "/:batchId/results",
+  asyncHandler(async (req, res) => {
+    const batchId = String(req.params.batchId);
+    const batch = await prisma.batch.findUnique({ where: { id: batchId } });
+
+    if (!batch || batch.organizationId !== req.auth!.organizationId) {
+      res.status(404).json({ message: "Batch not found." });
+      return;
+    }
+
+    const calls = await prisma.call.findMany({
+      where: { organizationId: req.auth!.organizationId, batchId },
+      include: { rating: true },
+      orderBy: { startedAt: "asc" }
+    });
+
+    const iso = (value: Date | null | undefined) => (value ? value.toISOString() : null);
+    res.json({
+      batch: {
+        id: batch.id,
+        name: batch.name,
+        status: batch.status,
+        agentId: batch.agentId,
+        totalItems: batch.totalItems
+      },
+      calls: calls.map((call) => ({
+        callId: call.id,
+        name: call.targetName,
+        phone: call.targetPhone,
+        email: call.targetEmail,
+        status: call.status,
+        subStatus: call.subStatus,
+        startedAt: iso(call.startedAt),
+        answeredAt: iso(call.answeredAt),
+        endedAt: iso(call.endedAt),
+        durationSeconds: call.durationSeconds ?? null,
+        recordingUrl: call.recordingUrl ?? null,
+        summary: call.summaryText ?? null,
+        metadata: call.metadataJson ?? null,
+        errorMessage: call.errorMessage ?? null,
+        ratingStatus: call.ratingStatus,
+        rating: call.rating
+          ? {
+              overallRating: call.rating.overallRating ?? null,
+              remarks: call.rating.remarks ?? null,
+              followUpStatus: call.rating.followUpStatus ?? null,
+              callBack: call.rating.callBack ?? null,
+              columnHeaders: call.rating.columnHeaders ?? [],
+              cells: call.rating.cells ?? null
+            }
+          : null
+      }))
+    });
+  })
+);
+
 // ─── Get batch calls ──────────────────────────────────────────────────────────
 batchRoutes.get(
   "/:batchId/items",

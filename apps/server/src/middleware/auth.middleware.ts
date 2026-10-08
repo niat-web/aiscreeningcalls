@@ -28,7 +28,8 @@ const API_KEY_ALLOWED_PREFIXES = [
   "/api/wallet",
   "/api/balances",
   "/api/numbers",
-  "/api/recordings"
+  "/api/recordings",
+  "/api/rating-templates"
 ];
 
 // Throttle lastUsedAt writes so a busy key doesn't hammer the DB: at most one
