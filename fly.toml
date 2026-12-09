@@ -1,108 +1,39 @@
-app = "nxtwave-screening-bom"
-primary_region = "bom"
+# fly.toml app configuration file generated for nxtwave-screening-bom on 2026-12-09T06:25:44Z
+#
+# See https://docs.fly.io/reference/configuration for information about how to use this file.
+#
 
-# Give the process up to 60s after SIGTERM to drain live calls and run graceful
-# shutdown before Fly sends SIGKILL (default is 5s, which would cut calls off).
-kill_timeout = 60
+app = 'nxtwave-screening-bom'
+primary_region = 'sin'
+kill_timeout = '1m0s'
 
 [build]
-
 [env]
-  PORT = "8080"
-  NODE_ENV = "production"
-  # Turn-end silence wait for substantive answers. Lowered 1100 -> 700 to cut
-  # felt response latency to ~1.5-2s. Held high enough to survive a normal
-  # mid-answer breath (candidates pause ~0.5-1s while thinking). Barge-in
-  # logic is untouched. Revert to 1100 if the agent starts cutting people off.
-  TURN_SILENCE_INCOMPLETE_MS = "700"
-  # Turn-end silence wait for SHORT confirmations only ("yes" / "done" / "okay").
-  # Lowered 400 -> 250 so confirmations reply ~150ms faster. Safe because these
-  # utterances are clearly finished — unlike full answers, they have no
-  # mid-sentence pauses to protect. Full answers still use INCOMPLETE (700).
-  TURN_SILENCE_COMPLETE_MS = "250"
-  # Sarvam VAD: consecutive SILENT frames before it fires END_SPEECH and emits
-  # the final transcript. At 8kHz each frame is 64ms, so 12 ≈ 0.77s, 10 ≈ 0.64s.
-  # Lowered 12 -> 10 to start each turn ~128ms sooner. This runs BEFORE the
-  # TURN_SILENCE_INCOMPLETE_MS (700ms) window — that window still re-holds the
-  # turn if the candidate resumes after a mid-sentence breath, so a short pause
-  # only "escapes" as a fragment if it exceeds ~0.64s + 0.7s ≈ 1.3s total. Revert
-  # to 12 (or raise) if the agent starts firing on half-sentences.
-  SARVAM_NEGATIVE_FRAMES_COUNT = "10"
-  # How many call jobs each machine's Bull worker processes at once. The REAL
-  # ceilings are still the per-org Edit Organization values (maxConcurrentCalls
-  # for two-way, announcementMaxConcurrentCalls for one-way), enforced by the
-  # shared Redis slot counter — this is just raw worker capacity so those org
-  # limits can actually apply.
-  #
-  # Lowered 8 -> 4 for the 10-concurrency rollout. Bull hands jobs out
-  # first-come-first-served with NO per-machine balancing, so at 8 workers a
-  # single machine could grab 8 of the 10 live calls and pin its (single) Node
-  # event loop with ~400 audio events/sec. 4 workers x 3 machines = 12 slots,
-  # comfortably above the org ceiling of 10, while capping any one machine at 4
-  # concurrent calls. Raise only alongside machine count, never on its own.
-  CALL_WORKER_CONCURRENCY = "4"
-  # ─── Provider dial-rate gate (Plivo CPS) ──────────────────────────────────
-  # Plivo caps calls STARTED per second per account (2 CPS) and rejects the
-  # overflow instead of queueing it — a rejected dial shows up as a bare
-  # "failed" call with no duration and no hangup cause. Until this gate existed,
-  # the org ceiling of 2 was ACCIDENTALLY enforcing the rate as well; raising it
-  # to 10 removes that, so the gate must be live before concurrency goes up.
-  # 600ms ≈ 1.67 calls/sec, deliberately under 2 CPS because the carrier
-  # measures across a window that will not line up with ours. Raise the CPS with
-  # Plivo first, then lower this — in that order.
-  DIAL_MIN_INTERVAL_MS = "600"
-  # How long a worker waits for its turn at the gate before deferring the call
-  # back to the queue (the 15s reconciler re-dials it).
-  DIAL_MAX_WAIT_MS = "20000"
-  # How long a worker waits for one of the org's concurrency slots before giving
-  # the call back to the queue. Was hardcoded 60s, which livelocked the fleet:
-  # 14 of 16 workers pinned for a full minute each while the 15s reconciler
-  # re-enqueued the very calls they had just deferred.
-  ORG_CONCURRENCY_MAX_WAIT_MS = "15000"
-  # Echo-protection window for Sarvam VAD barge-in. The agent's own audio echoes
-  # back through the phone/speakerphone ~750ms later; at 600ms that echo slipped
-  # past the window and false-triggered a barge-in, so the agent cut ITSELF off
-  # mid-reply ("not listening after welcome"). Raised to 900 to cover the
-  # observed 746-760ms echo return. Real echo bursts fire in the first ~100ms,
-  # so 900 costs almost nothing in genuine barge-in responsiveness.
-  SARVAM_BARGE_PROTECT_MS = "900"
+  CALL_WORKER_CONCURRENCY = '4'
+  DIAL_MAX_WAIT_MS = '20000'
+  DIAL_MIN_INTERVAL_MS = '600'
+  NODE_ENV = 'production'
+  ORG_CONCURRENCY_MAX_WAIT_MS = '15000'
+  PORT = '8080'
+  SARVAM_BARGE_PROTECT_MS = '900'
+  SARVAM_NEGATIVE_FRAMES_COUNT = '10'
+  TURN_SILENCE_COMPLETE_MS = '250'
+  TURN_SILENCE_INCOMPLETE_MS = '700'
 
 [http_service]
   internal_port = 8080
   force_https = true
-  auto_stop_machines = false
+  auto_stop_machines = 'off'
   auto_start_machines = true
-  # Raised 2 -> 3 for the 10-concurrency rollout. Three machines x
-  # CALL_WORKER_CONCURRENCY=4 = 12 worker slots, above the org ceiling of 10,
-  # with no single machine able to exceed 4 live calls. It also keeps capacity
-  # during a rolling deploy: at 2 machines a redeploy halves the fleet, at 3 it
-  # costs a third. NOTE: this only governs autostart — the actual machine count
-  # is set by `fly scale count 3 -a nxtwave-screening-bom`.
   min_machines_running = 3
 
-  # Readiness check against /health (pings Mongo + Redis). A node that fails
-  # this is pulled from the load balancer until it recovers.
   [[http_service.checks]]
-    interval = "15s"
-    timeout = "5s"
-    grace_period = "30s"
-    method = "GET"
-    path = "/health"
+    interval = '15s'
+    timeout = '5s'
+    grace_period = '30s'
+    method = 'GET'
+    path = '/health'
 
 [[vm]]
-  # Sized for 10 concurrent calls (org maxConcurrentCalls = 10).
-  #
-  # The bottleneck is CPU, not RAM. Each live call pushes ~50 Plivo media events
-  # per second, and every one costs a JSON.parse + base64 decode + forward to the
-  # STT socket, plus a base64 encode on each TTS chunk going out — all on Node's
-  # single event loop. At 10 concurrent that is ~500 events/sec across the fleet.
-  #
-  # RAM stays at 1GB deliberately: measured usage is ~300-450MB per machine at
-  # 4-5 concurrent calls (Node baseline + call sessions + the 128-entry welcome
-  # cache), so 1GB is already 2-3x headroom. Buying more RAM would be spending on
-  # the wrong axis — shared-cpu-4x@1GB is $7.78/mo and gives 4 shared CPUs, while
-  # shared-cpu-2x@4GB is $21.40/mo for only 2. Same reason performance-1x ($31/mo
-  # for one dedicated CPU) is not used yet: revisit only if latency drifts under
-  # real load at 4x.
-  size = "shared-cpu-4x"
-  memory = "1gb"
+  size = 'shared-cpu-4x'
+  memory = '1gb'
