@@ -250,8 +250,10 @@ webhookRoutes.get(
 
     // `&` must be XML-escaped inside the element text; Plivo unescapes it
     // before connecting, so the bridge receives a normal `...?t=…&wp=1` URL.
+    // a=<epoch ms> stamps the moment of pickup so the bridge can log how long
+    // Plivo took to connect the audio and how long the first word took.
     const mediaStreamUrl =
-      `${wsUrl}/ws/media/${callId}?t=${mediaToken}` +
+      `${wsUrl}/ws/media/${callId}?t=${mediaToken}&amp;a=${Date.now()}` +
       (welcomePlayedExternally ? `&amp;wp=1` : "");
 
     res.setHeader("Content-Type", "application/xml");

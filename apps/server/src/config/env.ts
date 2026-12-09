@@ -140,6 +140,12 @@ const envSchema = z.object({
   // filtered separately by agent-echo word-overlap matching. Raise to 2 if
   // phantom single words start cutting the agent off.
   BARGE_MIN_WORDS: z.coerce.number().int().default(1),
+  // Background-voice filter (services/audio/NearFieldGate): audio more than
+  // this many dB quieter than the candidate's own voice is replaced with
+  // silence before speech-to-text. Lower (10-12) cuts more of the room but
+  // risks clipping a soft-spoken candidate; higher (16-18) is gentler. The
+  // filter itself is switched off with NEARFIELD_GATE=0.
+  NEARFIELD_MARGIN_DB: z.coerce.number().min(6).max(30).default(14),
   // ─── Call concurrency ─────────────────────────────────────────────────────
   // Platform-wide ceiling on simultaneous live calls per worker process. Bounds
   // RAM (each call holds warm LLM/STT/TTS sessions) and the telephony account's

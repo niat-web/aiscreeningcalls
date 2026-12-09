@@ -4,7 +4,7 @@ import { prisma } from "../db/prisma.js";
 import { createTelephonyProviderFromCredential } from "../services/telephony/TelephonyFactory.js";
 import { env } from "../config/env.js";
 import { resolveTelephonyCredential } from "../services/credentials/CredentialResolver.js";
-import { prewarmWelcomeAudio } from "../websocket/MediaBridgeServer.js";
+import { prewarmWelcomeAudio, prewarmCallWelcome } from "../websocket/MediaBridgeServer.js";
 import { waitForCallCompletion } from "./callCompletion.js";
 import { setCallContext, setAgentConfigCache, setCallFieldsCache } from "../services/telephony/callContextCache.js";
 import { saveDialContext } from "../services/telephony/dialContextStore.js";
@@ -650,6 +650,15 @@ callQueue.process(CALL_WORKER_CONCURRENCY, async (job) => {
       setAgentConfigCache(callId, agent);
     }
 
+    // Call-row fields for {variable} interpolation — already loaded above in
+    // the pause-check query, so building them is free.
+    const callFields = {
+      targetName: callRow?.targetName ?? null,
+      targetPhone: callRow?.targetPhone ?? data.to ?? null,
+      targetEmail: callRow?.targetEmail ?? null,
+      metadataJson: callRow?.metadataJson ?? null
+    };
+
     // Stash everything the /answer webhook needs in memory so it doesn't have
     // to hit the DB on the critical path. Shaves ~350ms off the audio-arrival
     // latency on every call.
@@ -662,14 +671,6 @@ callQueue.process(CALL_WORKER_CONCURRENCY, async (job) => {
       };
       setCallContext(callId, finalCtx);
 
-      // Call-row fields for {variable} interpolation — already loaded above in
-      // the pause-check query, so caching them is free.
-      const callFields = {
-        targetName: callRow?.targetName ?? null,
-        targetPhone: callRow?.targetPhone ?? data.to ?? null,
-        targetEmail: callRow?.targetEmail ?? null,
-        metadataJson: callRow?.metadataJson ?? null
-      };
       setCallFieldsCache(callId, callFields);
 
       // Cross-machine twin: whichever Fly machine receives Plivo's webhook/WS
@@ -708,6 +709,14 @@ callQueue.process(CALL_WORKER_CONCURRENCY, async (job) => {
     }
     if (dialSlot.waitMs > 0) {
       await new Promise((r) => setTimeout(r, dialSlot.waitMs));
+    }
+
+    // A welcome with {variables} is unique to this candidate. Start rendering
+    // it NOW, just before the dial, so it is ready by the time they pick up
+    // instead of being synthesized after they are already on the line.
+    // Fire-and-forget: it never delays or fails the dial.
+    if (agent && agent.conversationEngine !== "keypad") {
+      void prewarmCallWelcome(callId, agent, callFields);
     }
 
     const result = await telephonyProvider.makeOutboundCall({

@@ -6,7 +6,13 @@ import { SarvamSttService } from "../services/stt/SarvamSttService.js";
 import { GeminiService } from "../services/llm/GeminiService.js";
 import { CartesiaTtsService, CartesiaTtsSession, cartesiaLanguageCode } from "../services/tts/CartesiaTtsService.js";
 import { SarvamTtsService, SarvamTtsSession } from "../services/tts/SarvamTtsService.js";
-import { loadWelcomeFromStore, saveWelcomeToStore } from "../services/tts/welcomeCacheStore.js";
+import {
+  loadWelcomeFromStore,
+  saveWelcomeToStore,
+  loadCallWelcomeFromStore,
+  saveCallWelcomeToStore
+} from "../services/tts/welcomeCacheStore.js";
+import { NearFieldGate } from "../services/audio/NearFieldGate.js";
 import { buildKnowledgeBaseBlock } from "../services/knowledgeBase/knowledgeBasePrompt.js";
 import { AnalyticsService } from "../services/analytics/AnalyticsService.js";
 import { prisma } from "../db/prisma.js";
@@ -20,7 +26,7 @@ import {
 } from "../services/credentials/CredentialResolver.js";
 import { verifyMediaToken } from "../utils/mediaToken.js";
 import { getCallContext, getAgentConfigCache, clearAgentConfigCache, getCallFieldsCache } from "../services/telephony/callContextCache.js";
-import { loadDialContext } from "../services/telephony/dialContextStore.js";
+import { loadDialContext, type CallFields } from "../services/telephony/dialContextStore.js";
 import { hangupCall } from "../utils/callControl.js";
 import { buildCallVariables, hasTemplateVariables, interpolateVariables } from "../utils/interpolate.js";
 
@@ -194,10 +200,10 @@ export async function prewarmWelcomeAudio(
 
     const text = (agent.welcomeMessage ?? "").trim();
     if (!text) return;
-    if (agent.ttsProvider !== "cartesia") return;
+    if (agent.ttsProvider !== "cartesia" && agent.ttsProvider !== "sarvam") return;
     // A welcome containing {variables} is per-candidate — it must NOT be prewarmed
     // into the shared per-agent cache (that would cache a literal "{name}").
-    // Those welcomes are synthesized live (interpolated) inside the call session.
+    // Those are rendered per call by prewarmCallWelcome while the phone rings.
     if (hasTemplateVariables(text)) return;
 
     const creds = await resolveCredentialsForAgent(agent);
@@ -236,13 +242,7 @@ export async function prewarmWelcomeAudio(
     }
 
     console.log(`[prewarm] Rendering welcome for "${agent.name}" while phone is ringing…`);
-    const audio = await cartesiaTtsService.synthesize(text, {
-      apiKey: creds.tts.apiKey,
-      modelId: agent.ttsModel,
-      voiceId,
-      speedRate: agent.ttsSpeedRate ?? 1,
-      language: cartesiaLanguageCode(agent.language)
-    });
+    const audio = await renderWelcomeAudio(agent, creds.tts.apiKey, voiceId, text);
 
     if (!audio || audio.length < 4_000) {
       console.warn(`[prewarm] Welcome render returned ${audio?.length ?? 0}B — not caching (likely error)`);
@@ -260,6 +260,189 @@ export async function prewarmWelcomeAudio(
   } catch (err) {
     console.warn(`[prewarm] Welcome pre-render failed (will fall back to live stream): ${(err as Error).message}`);
   }
+}
+
+function sarvamLangCode(lang: string): string {
+  switch ((lang ?? "").toLowerCase()) {
+    case "hindi":    return "hi-IN";
+    case "tamil":    return "ta-IN";
+    case "telugu":   return "te-IN";
+    case "kannada":  return "kn-IN";
+    case "malayalam":return "ml-IN";
+    case "marathi":  return "mr-IN";
+    case "gujarati": return "gu-IN";
+    case "bengali":  return "bn-IN";
+    case "punjabi":  return "pa-IN";
+    case "odia":     return "od-IN";
+    default:         return "en-IN";
+  }
+}
+
+// Render a whole welcome to Plivo-ready mu-law in one request. Used only OFF
+// the live path (while the phone rings), where a one-shot render is fine.
+async function renderWelcomeAudio(
+  agent: AgentConfig,
+  apiKey: string,
+  voiceId: string,
+  text: string
+): Promise<Buffer | null> {
+  if (agent.ttsProvider === "cartesia") {
+    return cartesiaTtsService.synthesize(text, {
+      apiKey,
+      modelId: agent.ttsModel,
+      voiceId,
+      speedRate: agent.ttsSpeedRate ?? 1,
+      language: cartesiaLanguageCode(agent.language)
+    });
+  }
+  if (agent.ttsProvider === "sarvam") {
+    return sarvamTtsService.synthesize(text, {
+      apiKey,
+      modelId: agent.ttsModel,
+      voiceId: voiceId.toLowerCase(),
+      speedRate: agent.ttsSpeedRate,
+      sampleRate: agent.ttsSampleRate,
+      language: sarvamLangCode(agent.language)
+    });
+  }
+  return null;
+}
+
+// ─── Per-candidate welcome, rendered while the phone rings ──────────────────
+// "Hi, am I speaking with {name}?" is unique to each candidate, so it never
+// hit the shared welcome cache: every call resolved credentials, opened the
+// TTS socket and synthesized the line AFTER the candidate had already picked
+// up — about half a second of dead air on top of Plivo's own connect time.
+// The phone rings for 5-20 seconds first. prewarmCallWelcome uses that time to
+// render this candidate's exact welcome, so on pickup the session only has to
+// send bytes it already holds.
+//
+// Keyed by the same welcomeCacheKey as the shared cache (it embeds the final,
+// interpolated text and the voice), so the session finds it without knowing
+// which machine dialed: memory on the dialing machine, Redis on the others.
+const CALL_WELCOME_TTL_MS = 15 * 60_000;
+const CALL_WELCOME_MAX_ENTRIES = 300;
+const callWelcomeCache = new Map<string, { audio: Buffer; at: number }>();
+const callWelcomePending = new Map<string, Promise<Buffer | null>>();
+
+function perCallWelcomeEnabled(): boolean {
+  return process.env.WELCOME_PRERENDER_PER_CALL !== "0";
+}
+
+function setCallWelcome(cacheKey: string, audio: Buffer): void {
+  if (callWelcomeCache.size >= CALL_WELCOME_MAX_ENTRIES) {
+    const oldest = callWelcomeCache.keys().next().value;
+    if (oldest) callWelcomeCache.delete(oldest);
+  }
+  callWelcomeCache.set(cacheKey, { audio, at: Date.now() });
+}
+
+// One line for the call summary: how much audio the gate silenced, so a log
+// shows at a glance whether it helped, did nothing, or cut too much.
+function describeGate(gate: NearFieldGate | null): string {
+  if (!gate) return "background-voice filter: off";
+  const s = gate.getStats();
+  if (!s.calibrated) return "background-voice filter: on, never engaged (candidate level not learned)";
+  const seconds = (ms: number) => (ms / 1000).toFixed(1);
+  return (
+    `background-voice filter: on — silenced ${seconds(s.silencedMs)}s of ${seconds(s.totalMs)}s ` +
+    `(${seconds(s.silencedSpeechMs)}s of it quieter voices), candidate level ${s.candidateLevelDb}dB, ` +
+    `noise floor ${s.noiseFloorDb}dB, recoveries=${s.rescues}`
+  );
+}
+
+function capped<T>(promise: Promise<T | null>, ms: number): Promise<T | null> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), ms);
+    promise.then(
+      (value) => { clearTimeout(timer); resolve(value); },
+      () => { clearTimeout(timer); resolve(null); }
+    );
+  });
+}
+
+/**
+ * Render this candidate's personalised welcome while their phone rings.
+ * Fire-and-forget from the dial path: never throws, never delays the dial. A
+ * miss of any kind simply leaves the session on its existing live-render path.
+ */
+export async function prewarmCallWelcome(
+  callId: string,
+  rawAgent: unknown,
+  callFields: CallFields
+): Promise<void> {
+  if (!perCallWelcomeEnabled()) return;
+  const t0 = Date.now();
+  try {
+    const agent = rawAgent as AgentConfig;
+    if (!agent || !hasTemplateVariables(agent.welcomeMessage)) return;
+    if (agent.ttsProvider !== "cartesia" && agent.ttsProvider !== "sarvam") return;
+
+    // Must produce the exact string the session will speak (see the
+    // personalised-call block in handleCallSession) or the keys won't match.
+    const text = interpolateVariables(
+      agent.welcomeMessage ?? "",
+      buildCallVariables(callFields)
+    ).text.trim();
+    if (!text) return;
+
+    const creds = await resolveCredentialsForAgent(agent);
+    const voiceId = agent.ttsVoiceId || creds.tts.defaultVoiceId || "";
+    if (!voiceId || !creds.tts.apiKey) return;
+
+    const cacheKey = welcomeCacheKey(
+      text,
+      agent.ttsProvider,
+      agent.ttsModel,
+      voiceId,
+      agent.ttsSpeedRate ?? 1
+    );
+    const existing = callWelcomeCache.get(cacheKey);
+    if (existing && Date.now() - existing.at < CALL_WELCOME_TTL_MS) return;
+    if (callWelcomePending.has(cacheKey)) return;
+
+    const render = (async (): Promise<Buffer | null> => {
+      // A redial of the same candidate inside the TTL reuses the earlier render.
+      const stored = await loadCallWelcomeFromStore(cacheKey);
+      if (stored) return stored;
+      const audio = await renderWelcomeAudio(agent, creds.tts.apiKey as string, voiceId, text);
+      if (!audio || audio.length < 4_000) return null;
+      void saveCallWelcomeToStore(cacheKey, audio);
+      return audio;
+    })().catch((err) => {
+      console.warn(`[prewarm] Personalised welcome render failed for call ${callId}: ${(err as Error).message}`);
+      return null;
+    });
+
+    callWelcomePending.set(cacheKey, render);
+    const audio = await render;
+    callWelcomePending.delete(cacheKey);
+    if (!audio) return;
+
+    setCallWelcome(cacheKey, audio);
+    console.log(
+      `[prewarm] Personalised welcome ready (${audio.length}B) for call ${callId} in ${Date.now() - t0}ms — ` +
+      `plays instantly on pickup`
+    );
+  } catch (err) {
+    console.warn(`[prewarm] Personalised welcome skipped for call ${callId}: ${(err as Error).message}`);
+  }
+}
+
+/**
+ * Find a personalised welcome rendered at dial time. Never waits long: the
+ * live render it would otherwise fall back to needs ~500ms of its own
+ * (credentials + TTS socket), and that setup already runs in parallel.
+ */
+async function lookupCallWelcome(cacheKey: string): Promise<Buffer | null> {
+  if (!perCallWelcomeEnabled()) return null;
+  const hit = callWelcomeCache.get(cacheKey);
+  if (hit && Date.now() - hit.at < CALL_WELCOME_TTL_MS) return hit.audio;
+  // Same machine, render still in flight (candidate picked up very fast).
+  const pending = callWelcomePending.get(cacheKey);
+  if (pending) return capped(pending, 600);
+  // Another machine dialed: its render is in Redis.
+  return capped(loadCallWelcomeFromStore(cacheKey), 250);
 }
 
 // μ-law → 16-bit PCM lookup table (ITU-T G.711, RFC 1890). Built once at
@@ -407,8 +590,14 @@ export function createMediaBridgeServer(server: Server) {
     // only and never re-send the audio.
     const welcomePlayedExternally = queryParams.get("wp") === "1";
 
+    // a=<epoch ms> — when the answer webhook replied, i.e. the moment of
+    // pickup as our servers saw it. Only used to log how long each step of
+    // pickup → first word took; absent on inbound calls and older URLs.
+    const answeredAtMs = Number(queryParams.get("a")) || 0;
+    const upgradeAtMs = Date.now();
+
     wss.handleUpgrade(request, socket, head, (ws) => {
-      void handleCallSession(ws, callId, welcomePlayedExternally);
+      void handleCallSession(ws, callId, welcomePlayedExternally, { answeredAtMs, upgradeAtMs });
     });
   });
 
@@ -421,8 +610,30 @@ export function createMediaBridgeServer(server: Server) {
 async function handleCallSession(
   ws: WebSocket,
   callId: string,
-  welcomePlayedExternally = false
+  welcomePlayedExternally = false,
+  pickup: { answeredAtMs: number; upgradeAtMs: number } = { answeredAtMs: 0, upgradeAtMs: Date.now() }
 ): Promise<void> {
+  // Plivo starts sending frames the instant the socket opens, but the real
+  // handlers are attached at the bottom of this function — after the dial
+  // context has been loaded, which on a cross-machine call awaits Redis or
+  // Mongo. `ws` drops any event that has no listener, so a "start" frame or a
+  // close arriving during that wait was simply lost: the welcome then waited
+  // for the next media frame, and an early hang-up left the session's sockets
+  // and timers running until the call timeout. Hold those events here and
+  // replay them once the real handlers exist.
+  const early: {
+    frames: Array<{ raw: unknown; isBinary: boolean }>;
+    close: { code: number; reason: Buffer } | null;
+  } = { frames: [], close: null };
+  const onEarlyMessage = (raw: unknown, isBinary: boolean): void => {
+    if (early.frames.length < 500) early.frames.push({ raw, isBinary });
+  };
+  const onEarlyClose = (code: number, reason: Buffer): void => {
+    early.close = { code, reason };
+  };
+  ws.on("message", onEarlyMessage);
+  ws.on("close", onEarlyClose);
+
   // Dial-time context, three tiers: this machine's memory (free) → Redis
   // (~1ms — covers the cross-machine WS where the OTHER machine dialed) → DB
   // (as slow as before; only on a genuine double miss e.g. Redis down after a
@@ -467,6 +678,34 @@ async function handleCallSession(
   // shared cached agent object (which a retry/fallback could reuse).
   const agent: AgentConfig = { ...(rawAgent as AgentConfig) };
   sessionStore.create(callId, agent.id);
+
+  // Silences voices quieter than the candidate's own (people talking behind
+  // them, the agent's echo) before the audio reaches speech-to-text, so they
+  // can neither hold a finished turn open nor cut the agent off. Passes
+  // everything until it has learned the candidate's level. NEARFIELD_GATE=0
+  // switches it off; announcement agents never listen, so they skip it.
+  const nearFieldGate: NearFieldGate | null =
+    process.env.NEARFIELD_GATE === "0" || agent.conversationEngine === "announcement"
+      ? null
+      : new NearFieldGate({ marginDb: env.NEARFIELD_MARGIN_DB });
+
+  // Pickup → first word, broken into its steps, logged once per call.
+  let plivoStartAtMs = 0;
+  let pickupTimingLogged = false;
+  function logPickupTiming(source: "ready" | "live"): void {
+    if (pickupTimingLogged) return;
+    pickupTimingLogged = true;
+    const now = Date.now();
+    const startAt = plivoStartAtMs || now;
+    const parts: string[] = [];
+    if (pickup.answeredAtMs > 0) {
+      parts.push(`total=${now - pickup.answeredAtMs}ms`);
+      parts.push(`plivo-connect=${pickup.upgradeAtMs - pickup.answeredAtMs}ms`);
+    }
+    parts.push(`session-ready=${startAt - pickup.upgradeAtMs}ms`);
+    parts.push(`welcome-audio=${now - startAt}ms (${source === "ready" ? "pre-rendered" : "rendered live"})`);
+    convo(`[TIMING] pickup → first word: ${parts.join(" | ")}`);
+  }
 
   // ─── Personalized-call variables ─────────────────────────────────────────
   // Substitute {name}, {role}, {date}… in the welcome + system prompt from this
@@ -754,6 +993,10 @@ async function handleCallSession(
   // they are speaking again, hold the turn — capped so a stuck speech-start
   // (noise with no following transcript) cannot freeze the turn forever.
   const SARVAM_SPEAKING_HOLD_CAP_MS = 12000;
+  // How long after the candidate's own voice was last heard (by the near-field
+  // gate) a remote speech-start is still believed to be them. Longer than the
+  // gate's hangover plus a breath, shorter than any real mid-answer resume.
+  const CANDIDATE_VOICE_STALE_MS = 900;
 
   const recentAgentSpeech: Array<{ normalized: string; at: number }> = [];
 
@@ -766,22 +1009,6 @@ async function handleCallSession(
   const INTERRUPT_LOCKOUT_MS = 180;
   const FAST_RESPONSE_TARGET_MS = 1800;
   const END_CALL_SENTINEL = "<<END_CALL>>";
-
-  function sarvamLangCode(lang: string): string {
-    switch ((lang ?? "").toLowerCase()) {
-      case "hindi":    return "hi-IN";
-      case "tamil":    return "ta-IN";
-      case "telugu":   return "te-IN";
-      case "kannada":  return "kn-IN";
-      case "malayalam":return "ml-IN";
-      case "marathi":  return "mr-IN";
-      case "gujarati": return "gu-IN";
-      case "bengali":  return "bn-IN";
-      case "punjabi":  return "pa-IN";
-      case "odia":     return "od-IN";
-      default:         return "en-IN";
-    }
-  }
 
   function normalize(text: string): string {
     return text
@@ -1271,8 +1498,12 @@ async function handleCallSession(
       agent.ttsSpeedRate ?? 1
     );
     // A personalized welcome (contained {variables}) is unique per candidate —
-    // never read from or write to the shared per-agent cache for it.
-    const cached = welcomeWasTemplated ? undefined : welcomeAudioCache.get(cacheKey);
+    // never read from or write to the shared per-agent cache for it. It has its
+    // own short-lived store, filled while the phone was ringing.
+    let cached = welcomeWasTemplated ? undefined : welcomeAudioCache.get(cacheKey);
+    if (!cached && welcomeWasTemplated) {
+      cached = (await lookupCallWelcome(cacheKey)) ?? undefined;
+    }
 
     let result;
     if (cached && cached.length > 4_000) {
@@ -1281,6 +1512,7 @@ async function handleCallSession(
       convo(`[AGENT WELCOME] CACHE HIT (${cached.length}B) — dispatching to Plivo immediately`);
 
       response.firstAudioSentAt = Date.now();
+      logPickupTiming("ready");
       const CHUNK = 32_000;
       for (let off = 0; off < cached.length; off += CHUNK) {
         if (isClosed || ttsAbort.signal.aborted) break;
@@ -1324,7 +1556,7 @@ async function handleCallSession(
         result = await streamSentenceToPlivo(
           text,
           ttsAbort.signal,
-          () => { response.firstAudioSentAt = Date.now(); },
+          () => { response.firstAudioSentAt = Date.now(); logPickupTiming("live"); },
           collected
         );
       } catch (err) {
@@ -2183,6 +2415,18 @@ async function handleCallSession(
     // CAN see it: while it reports the candidate is speaking again, hold the
     // turn so the resumed speech is never cut off and the agent never talks
     // over them. Capped so a stuck speech-start cannot freeze the turn.
+    // Sarvam's speech-start is a remote guess. If the gate knows the
+    // candidate's level and has not heard their own voice for a while, whoever
+    // Sarvam heard was not the candidate (a voice behind them, line noise) —
+    // do not let it hold a finished turn open for up to 12 seconds.
+    if (
+      candidateSpeaking &&
+      nearFieldGate?.isCalibrated() &&
+      nearFieldGate.msSinceCandidateVoice() > CANDIDATE_VOICE_STALE_MS
+    ) {
+      log(`[MediaBridge] Speech-start not backed by the candidate's own voice (${Math.round(nearFieldGate.msSinceCandidateVoice())}ms since it was last heard) — not holding the turn`);
+      candidateSpeaking = false;
+    }
     if (agent.sttProvider === "sarvam" && candidateSpeaking) {
       const sinceVoiceNow = lastVoiceAt > 0 ? Date.now() - lastVoiceAt : 0;
       if (sinceVoiceNow < SARVAM_SPEAKING_HOLD_CAP_MS) {
@@ -2736,6 +2980,7 @@ async function handleCallSession(
       ` providers: stt=${agent.sttProvider}/${agent.sttModel} llm=${credsResolved ? creds.llmProvider : "?"}/${agent.llmModel} tts=${agent.ttsProvider}/${agent.ttsModel}\n` +
       ` stats: mediaEvents=${plivoMediaEventsReceived} sttBytes=${sttBytesForwarded}B interruptions=${interruptionCount} ` +
       `welcomeSent=${welcomeSent} checkInFired=${checkInFired}\n` +
+      ` ${describeGate(nearFieldGate)}\n` +
       ` final pending="${pendingUtterance.slice(0, 40)}"\n` +
       `── transcript (${conversationHistory.length} turns) ──\n` +
       (transcriptLines || "  (empty)") +
@@ -2837,6 +3082,7 @@ async function handleCallSession(
             ?? "";
           sessionStore.setStreamSid(callId, streamSid);
           log(`[MediaBridge] Plivo ${msg.event} — streamSid=${streamSid}`);
+          if (plivoStartAtMs === 0) plivoStartAtMs = Date.now();
           if (!welcomeSent) {
             if (welcomePlayedExternally) markWelcomePlayedExternally();
             else void streamWelcomeMessage();
@@ -2854,6 +3100,7 @@ async function handleCallSession(
           if (!welcomeSent) {
             streamSid = msg.streamId ?? msg.streamSid ?? streamSid;
             sessionStore.setStreamSid(callId, streamSid);
+            if (plivoStartAtMs === 0) plivoStartAtMs = Date.now();
             log(`[MediaBridge] First media — streamSid=${streamSid} — triggering welcome`);
             if (welcomePlayedExternally) markWelcomePlayedExternally();
             else void streamWelcomeMessage();
@@ -2863,10 +3110,18 @@ async function handleCallSession(
           }
           if (msg.media?.payload) {
             const audioChunk = Buffer.from(msg.media.payload, "base64");
+            // The gate hears every frame (it has to keep learning levels even
+            // before speech-to-text is connected) and decides what STT gets:
+            // the frame itself, or silence in place of a quieter voice.
+            const forSTT = nearFieldGate
+              ? nearFieldGate.process(audioChunk, phase === "listening" && !welcomeStreaming)
+              : [audioChunk];
             if (sttWs) {
-              sttBytesForwarded += audioChunk.length;
-              if (agent.sttProvider === "sarvam") sarvamSttService.sendAudio(sttWs, audioChunk);
-              else cartesiaSttService.sendAudio(sttWs, audioChunk);
+              for (const chunk of forSTT) {
+                sttBytesForwarded += chunk.length;
+                if (agent.sttProvider === "sarvam") sarvamSttService.sendAudio(sttWs, chunk);
+                else cartesiaSttService.sendAudio(sttWs, chunk);
+              }
             }
           }
           if (plivoMediaEventsReceived % 500 === 0) {
@@ -2937,6 +3192,19 @@ async function handleCallSession(
     console.error(`[MediaBridge] Plivo WebSocket error:`, err.message);
     void endCall("error");
   });
+
+  // Real handlers are live — hand over anything that arrived while the session
+  // was still loading (see the top of this function).
+  ws.off("message", onEarlyMessage);
+  ws.off("close", onEarlyClose);
+  if (early.frames.length > 0) {
+    log(`[MediaBridge] Replaying ${early.frames.length} frame(s) received before the session was ready`);
+    for (const frame of early.frames) ws.emit("message", frame.raw, frame.isBinary);
+    early.frames = [];
+  }
+  if (early.close) {
+    ws.emit("close", early.close.code, early.close.reason);
+  }
 }
 
 // ============================================================================

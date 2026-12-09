@@ -89,3 +89,42 @@ export async function saveWelcomeToStore(cacheKey: string, audio: Buffer): Promi
     /* fail open — worst case we re-render on next boot */
   }
 }
+
+// ─── Per-candidate welcomes ──────────────────────────────────────────────────
+// A welcome with {variables} ("Hi, am I speaking with Asha?") is different for
+// every candidate, so it can never live in the long-lived per-agent store
+// above. It is rendered while the phone rings and only has to survive until
+// the candidate picks up — on whichever machine receives the call. A short TTL
+// keeps these from piling up; a redial of the same candidate inside the window
+// reuses the bytes for free.
+const CALL_KEY_PREFIX = "welcome-call:";
+const CALL_TTL_SECONDS = 15 * 60;
+
+function callStoreKey(cacheKey: string): string {
+  return CALL_KEY_PREFIX + crypto.createHash("sha1").update(cacheKey).digest("hex");
+}
+
+/** Load a per-candidate welcome rendered at dial time. null = miss / Redis down. */
+export async function loadCallWelcomeFromStore(cacheKey: string): Promise<Buffer | null> {
+  const c = getClient();
+  if (!isReady) return null;
+  try {
+    const buf = await c.getBuffer(callStoreKey(cacheKey));
+    if (!buf || buf.length < 4_000) return null;
+    return buf;
+  } catch {
+    return null;
+  }
+}
+
+/** Persist a per-candidate welcome for the ring window (never throws). */
+export async function saveCallWelcomeToStore(cacheKey: string, audio: Buffer): Promise<void> {
+  if (!audio || audio.length < 4_000 || audio.length > MAX_STORE_BYTES) return;
+  const c = getClient();
+  if (!isReady) return;
+  try {
+    await c.set(callStoreKey(cacheKey), audio, "EX", CALL_TTL_SECONDS);
+  } catch {
+    /* fail open — the call simply renders its welcome live */
+  }
+}
