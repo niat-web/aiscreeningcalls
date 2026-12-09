@@ -74,6 +74,20 @@ export interface NearFieldGateStats {
   silencedMs: number;
   silencedSpeechMs: number;
   rescues: number;
+  /** Loudest value the learned candidate level reached during the call. */
+  peakCandidateLevelDb: number | null;
+  /** Audio time heard in each loudness band, quietest band first. */
+  levelHistogram: Array<{ fromDb: number; ms: number }>;
+}
+
+/** Loudness of the audio heard since the previous `takeSegment()` call. */
+export interface NearFieldSegment {
+  /** Loudest single frame, before any silencing. */
+  peakDb: number;
+  /** Time at the candidate's own volume (passed as their voice). */
+  candidateVoiceMs: number;
+  /** Time that sounded like speech but was quieter, and was silenced. */
+  silencedVoiceMs: number;
 }
 
 /** Lowest level treated as possible speech at all (below this is line hiss). */
@@ -84,6 +98,24 @@ const SPEECH_OVER_FLOOR_DB = 9;
 const LEVEL_RISE_TAU_MS = 300;
 /** …and quieter speech slowly, so one soft word does not lower the bar. */
 const LEVEL_FALL_TAU_MS = 4000;
+/**
+ * Frames this close to the learned level (or above it) are the candidate at
+ * speaking volume; only they move the level at the normal speeds above.
+ */
+const LEVEL_CORE_BAND_DB = 6;
+/**
+ * Passing frames below that band are the candidate's soft syllables — or some
+ * other sound that happens to sit inside the margin (music, a nearby talker,
+ * the agent's echo on a speakerphone). They lower the level only very slowly.
+ * Without this, a steady background sound a few dB inside the margin walked
+ * the level down to itself within seconds, the cutoff followed it down, and
+ * the gate ended up passing everything.
+ */
+const LEVEL_SOFT_FALL_TAU_MS = 25_000;
+/** Loudness bands for the per-call histogram: -60, -54 … -12 dB and above. */
+const HIST_START_DB = -60;
+const HIST_STEP_DB = 6;
+const HIST_BANDS = 9;
 /** Noise floor creeps up this fast; it drops immediately on a quieter frame. */
 const FLOOR_RISE_DB_PER_S = 0.8;
 
@@ -118,6 +150,12 @@ export class NearFieldGate {
   private silencedMs = 0;
   private silencedSpeechMs = 0;
   private rescues = 0;
+  private peakLevelDb: number | null = null;
+  private readonly histogramMs = new Array<number>(HIST_BANDS).fill(0);
+
+  private segPeakDb = -96;
+  private segCandidateMs = 0;
+  private segSilencedVoiceMs = 0;
 
   constructor(options: NearFieldGateOptions = {}) {
     this.marginDb = options.marginDb ?? 14;
@@ -151,8 +189,41 @@ export class NearFieldGate {
       totalMs: Math.round(this.totalMs),
       silencedMs: Math.round(this.silencedMs),
       silencedSpeechMs: Math.round(this.silencedSpeechMs),
-      rescues: this.rescues
+      rescues: this.rescues,
+      peakCandidateLevelDb: this.peakLevelDb === null ? null : Math.round(this.peakLevelDb * 10) / 10,
+      levelHistogram: this.histogramMs.map((ms, i) => ({
+        fromDb: HIST_START_DB + i * HIST_STEP_DB,
+        ms: Math.round(ms)
+      }))
     };
+  }
+
+  /** How many times the gate re-learned a quieter candidate (see process). */
+  getRescueCount(): number {
+    return this.rescues;
+  }
+
+  /** Current cutoff: frames quieter than this are silenced. Null while learning. */
+  getCutoffDb(): number | null {
+    if (!this.calibrated || this.levelDb === null) return null;
+    return Math.round(Math.max(this.levelDb - this.marginDb, ABS_SPEECH_MIN_DB) * 10) / 10;
+  }
+
+  /**
+   * Loudness of everything heard since the last call, then start a new
+   * segment. Called once per transcript, so a log can show whether the words
+   * just transcribed came in at the candidate's volume or from further away.
+   */
+  takeSegment(): NearFieldSegment {
+    const segment: NearFieldSegment = {
+      peakDb: Math.round(this.segPeakDb * 10) / 10,
+      candidateVoiceMs: Math.round(this.segCandidateMs),
+      silencedVoiceMs: Math.round(this.segSilencedVoiceMs)
+    };
+    this.segPeakDb = -96;
+    this.segCandidateMs = 0;
+    this.segSilencedVoiceMs = 0;
+    return segment;
   }
 
   /**
@@ -170,6 +241,11 @@ export class NearFieldGate {
     this.totalMs += frameMs;
 
     const db = frameLevelDb(mulaw);
+    if (db > this.segPeakDb) this.segPeakDb = db;
+    if (db >= HIST_START_DB) {
+      const band = Math.min(HIST_BANDS - 1, Math.floor((db - HIST_START_DB) / HIST_STEP_DB));
+      this.histogramMs[band] += frameMs;
+    }
 
     // Noise floor: drop to a quieter frame at once, creep up slowly otherwise.
     if (this.floorDb === null || db < this.floorDb) {
@@ -184,6 +260,7 @@ export class NearFieldGate {
     if (!this.calibrated) {
       if (speechLike) {
         this.followLevel(db, frameMs);
+        this.segCandidateMs += frameMs;
         this.calibrationHeardMs += frameMs;
         this.lastLoudAtWallMs = now;
         if (this.calibrationHeardMs >= this.calibrationMs) this.calibrated = true;
@@ -201,6 +278,7 @@ export class NearFieldGate {
 
     if (loud) {
       this.followLevel(db, frameMs);
+      this.segCandidateMs += frameMs;
       this.openLeftMs = this.hangoverMs;
       this.lastLoudAtWallMs = now;
       this.listenNoLoudMs = 0;
@@ -230,6 +308,7 @@ export class NearFieldGate {
 
     if (speechLike) {
       this.silencedSpeechMs += frameMs;
+      this.segSilencedVoiceMs += frameMs;
       this.quietLevelDb = this.quietLevelDb === null ? db : Math.max(this.quietLevelDb - 0.05, db);
     }
 
@@ -244,6 +323,7 @@ export class NearFieldGate {
         // held, so their answer arrives late instead of never.
         this.rescues++;
         this.levelDb = (this.quietLevelDb ?? db) + 3;
+        this.segCandidateMs += this.quietSpeechMs;
         this.openLeftMs = this.hangoverMs;
         this.listenNoLoudMs = 0;
         this.quietSpeechMs = 0;
@@ -263,11 +343,17 @@ export class NearFieldGate {
   private followLevel(db: number, frameMs: number): void {
     if (this.levelDb === null) {
       this.levelDb = db;
-      return;
+    } else {
+      const tau =
+        db > this.levelDb
+          ? LEVEL_RISE_TAU_MS
+          : db >= this.levelDb - LEVEL_CORE_BAND_DB
+            ? LEVEL_FALL_TAU_MS
+            : LEVEL_SOFT_FALL_TAU_MS;
+      const alpha = Math.min(1, frameMs / tau);
+      this.levelDb += (db - this.levelDb) * alpha;
     }
-    const tau = db > this.levelDb ? LEVEL_RISE_TAU_MS : LEVEL_FALL_TAU_MS;
-    const alpha = Math.min(1, frameMs / tau);
-    this.levelDb += (db - this.levelDb) * alpha;
+    if (this.peakLevelDb === null || this.levelDb > this.peakLevelDb) this.peakLevelDb = this.levelDb;
   }
 
   private hold(mulaw: Buffer, frameMs: number): void {

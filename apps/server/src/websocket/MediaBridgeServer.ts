@@ -10,7 +10,12 @@ import {
   loadWelcomeFromStore,
   saveWelcomeToStore,
   loadCallWelcomeFromStore,
-  saveCallWelcomeToStore
+  saveCallWelcomeToStore,
+  loadCallWelcomeForCall,
+  saveCallWelcomeForCall,
+  welcomeKeyHash,
+  connectWelcomeStore,
+  type CallWelcomeForCall
 } from "../services/tts/welcomeCacheStore.js";
 import { NearFieldGate } from "../services/audio/NearFieldGate.js";
 import { buildKnowledgeBaseBlock } from "../services/knowledgeBase/knowledgeBasePrompt.js";
@@ -347,8 +352,23 @@ function describeGate(gate: NearFieldGate | null): string {
   return (
     `background-voice filter: on — silenced ${seconds(s.silencedMs)}s of ${seconds(s.totalMs)}s ` +
     `(${seconds(s.silencedSpeechMs)}s of it quieter voices), candidate level ${s.candidateLevelDb}dB, ` +
-    `noise floor ${s.noiseFloorDb}dB, recoveries=${s.rescues}`
+    `(loudest ${s.peakCandidateLevelDb}dB), noise floor ${s.noiseFloorDb}dB, recoveries=${s.rescues}
+` +
+    ` line loudness: ${describeLoudness(s.levelHistogram)}`
   );
+}
+
+// "-48…-42dB 12.3s, -30…-24dB 2.1s" — where the call's audio sat, so a log
+// shows how far apart the candidate and the background really were.
+function describeLoudness(histogram: Array<{ fromDb: number; ms: number }>): string {
+  const parts: string[] = [];
+  for (let i = 0; i < histogram.length; i++) {
+    const { fromDb, ms } = histogram[i];
+    if (ms < 100) continue;
+    const range = i === histogram.length - 1 ? `above ${fromDb}dB` : `${fromDb}…${histogram[i + 1].fromDb}dB`;
+    parts.push(`${range} ${(ms / 1000).toFixed(1)}s`);
+  }
+  return parts.length > 0 ? parts.join(", ") : "nothing above -60dB";
 }
 
 function capped<T>(promise: Promise<T | null>, ms: number): Promise<T | null> {
@@ -398,8 +418,20 @@ export async function prewarmCallWelcome(
       agent.ttsSpeedRate ?? 1
     );
     const existing = callWelcomeCache.get(cacheKey);
-    if (existing && Date.now() - existing.at < CALL_WELCOME_TTL_MS) return;
-    if (callWelcomePending.has(cacheKey)) return;
+    if (existing && Date.now() - existing.at < CALL_WELCOME_TTL_MS) {
+      // Already rendered for an earlier dial of this candidate — still publish
+      // it under THIS call id for whichever machine takes the pickup.
+      void saveCallWelcomeForCall(callId, cacheKey, existing.audio);
+      console.log(`[prewarm] Personalised welcome reused (${existing.audio.length}B) for call ${callId} — plays instantly on pickup`);
+      return;
+    }
+    // Same welcome already being rendered for another dial: share that render.
+    const inFlight = callWelcomePending.get(cacheKey);
+    if (inFlight) {
+      const shared = await inFlight;
+      if (shared) void saveCallWelcomeForCall(callId, cacheKey, shared);
+      return;
+    }
 
     const render = (async (): Promise<Buffer | null> => {
       // A redial of the same candidate inside the TTL reuses the earlier render.
@@ -420,6 +452,9 @@ export async function prewarmCallWelcome(
     if (!audio) return;
 
     setCallWelcome(cacheKey, audio);
+    // Publish under the call id so a different machine can fetch it the
+    // moment the media socket opens (see loadCallWelcomeForCall).
+    void saveCallWelcomeForCall(callId, cacheKey, audio);
     console.log(
       `[prewarm] Personalised welcome ready (${audio.length}B) for call ${callId} in ${Date.now() - t0}ms — ` +
       `plays instantly on pickup`
@@ -434,15 +469,23 @@ export async function prewarmCallWelcome(
  * live render it would otherwise fall back to needs ~500ms of its own
  * (credentials + TTS socket), and that setup already runs in parallel.
  */
-async function lookupCallWelcome(cacheKey: string): Promise<Buffer | null> {
+async function lookupCallWelcome(
+  cacheKey: string,
+  fromOtherMachine: Promise<CallWelcomeForCall | null>
+): Promise<Buffer | null> {
   if (!perCallWelcomeEnabled()) return null;
   const hit = callWelcomeCache.get(cacheKey);
   if (hit && Date.now() - hit.at < CALL_WELCOME_TTL_MS) return hit.audio;
   // Same machine, render still in flight (candidate picked up very fast).
   const pending = callWelcomePending.get(cacheKey);
   if (pending) return capped(pending, 600);
-  // Another machine dialed: its render is in Redis.
-  return capped(loadCallWelcomeFromStore(cacheKey), 250);
+  // Another machine dialed. The fetch by call id started when the socket
+  // opened, so it has normally finished by now; allow it a little longer.
+  const stored = await capped(fromOtherMachine, 400);
+  if (!stored) return null;
+  // Only use it if it was rendered for exactly this text and voice.
+  if (!stored.keyHash.equals(welcomeKeyHash(cacheKey))) return null;
+  return stored.audio;
 }
 
 // μ-law → 16-bit PCM lookup table (ITU-T G.711, RFC 1890). Built once at
@@ -548,6 +591,9 @@ export async function getWelcomeWavForAgent(agentId: string): Promise<Buffer | n
 export function createMediaBridgeServer(server: Server) {
   const wss = new WebSocketServer({ noServer: true });
 
+  // Open the welcome store's Redis connection at boot, not on the first call.
+  connectWelcomeStore();
+
   server.on("upgrade", (request, socket, head) => {
     if (!request.url?.startsWith("/ws/media/")) {
       // Not ours — return WITHOUT destroying. Other upgrade handlers
@@ -634,6 +680,15 @@ async function handleCallSession(
   ws.on("message", onEarlyMessage);
   ws.on("close", onEarlyClose);
 
+  // Start fetching this call's pre-rendered welcome right away, in parallel
+  // with loading the call's context below. Only the call id is needed, and
+  // that came with the socket. On the machine that dialed this is redundant
+  // (the audio is in memory); on any other machine it is what makes the
+  // welcome ready by the time the session is.
+  const welcomeFromOtherMachine: Promise<CallWelcomeForCall | null> = perCallWelcomeEnabled()
+    ? loadCallWelcomeForCall(callId).catch(() => null)
+    : Promise.resolve(null);
+
   // Dial-time context, three tiers: this machine's memory (free) → Redis
   // (~1ms — covers the cross-machine WS where the OTHER machine dialed) → DB
   // (as slow as before; only on a genuine double miss e.g. Redis down after a
@@ -688,6 +743,9 @@ async function handleCallSession(
     process.env.NEARFIELD_GATE === "0" || agent.conversationEngine === "announcement"
       ? null
       : new NearFieldGate({ marginDb: env.NEARFIELD_MARGIN_DB });
+
+  let gateCalibrationLogged = false;
+  let gateRescuesLogged = 0;
 
   // Pickup → first word, broken into its steps, logged once per call.
   let plivoStartAtMs = 0;
@@ -1502,7 +1560,7 @@ async function handleCallSession(
     // own short-lived store, filled while the phone was ringing.
     let cached = welcomeWasTemplated ? undefined : welcomeAudioCache.get(cacheKey);
     if (!cached && welcomeWasTemplated) {
-      cached = (await lookupCallWelcome(cacheKey)) ?? undefined;
+      cached = (await lookupCallWelcome(cacheKey, welcomeFromOtherMachine)) ?? undefined;
     }
 
     let result;
@@ -2506,6 +2564,19 @@ async function handleCallSession(
       `(phase=${phase}, welcomeStreaming=${welcomeStreaming}, ` +
       `isFinal=${metadata.isFinal ?? "-"}, speechFinal=${metadata.speechFinal ?? "-"})`
     );
+    // How loud were the words just transcribed, next to the candidate's own
+    // level? Tells a candidate's answer from a voice or sound behind them.
+    if (nearFieldGate && metadata.isFinal !== false) {
+      const seg = nearFieldGate.takeSegment();
+      const cutoff = nearFieldGate.getCutoffDb();
+      convo(
+        `[FILTER] "${text.slice(0, 30)}" — loudest ${seg.peakDb}dB, ` +
+        (cutoff === null
+          ? "candidate level not learned yet"
+          : `candidate level ${nearFieldGate.getStats().candidateLevelDb}dB, cutoff ${cutoff}dB, ` +
+            `${seg.candidateVoiceMs}ms at candidate volume, ${seg.silencedVoiceMs}ms of quieter voice silenced`)
+      );
+    }
 
     if (
       lastSpeechEndedAt > 0 &&
@@ -3116,6 +3187,14 @@ async function handleCallSession(
             const forSTT = nearFieldGate
               ? nearFieldGate.process(audioChunk, phase === "listening" && !welcomeStreaming)
               : [audioChunk];
+            if (nearFieldGate && !gateCalibrationLogged && nearFieldGate.isCalibrated()) {
+              gateCalibrationLogged = true;
+              convo(`[FILTER] Candidate level learned: ${nearFieldGate.getStats().candidateLevelDb}dB (cutoff ${nearFieldGate.getCutoffDb()}dB)`);
+            }
+            if (nearFieldGate && nearFieldGate.getRescueCount() > gateRescuesLogged) {
+              gateRescuesLogged = nearFieldGate.getRescueCount();
+              convo(`[FILTER] Recovery — quieter speech on the candidate's turn; level re-learned to ${nearFieldGate.getStats().candidateLevelDb}dB and held audio replayed`);
+            }
             if (sttWs) {
               for (const chunk of forSTT) {
                 sttBytesForwarded += chunk.length;
