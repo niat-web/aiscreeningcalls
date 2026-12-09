@@ -91,6 +91,81 @@ function safeEqual(a: string, b: string): boolean {
   return crypto.timingSafeEqual(ab, bb);
 }
 
+// ─── Plivo's official V3 string-to-sign ─────────────────────────────────────
+// Ported from Plivo's own SDK (plivo-python plivo/utils/signature_v3.py):
+//   GET : scheme://host + URL-decoded path, then "?" + the query parameters
+//         decoded and sorted by name, joined as k=v&k=v (first value only).
+//   POST: the same URL (with "?" always present), then "." if the URL had a
+//         query, then every POST parameter sorted by name as key+value.
+//   signature = base64(HMAC-SHA256(auth_token, string_to_sign + "." + nonce))
+// The X-Plivo-Signature-V3 header can hold several comma-separated signatures.
+
+function safeDecodePath(path: string): string {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+}
+
+function sortedQueryString(query: string): string {
+  const sp = new URLSearchParams(query);
+  const keys = Array.from(new Set(Array.from(sp.keys()))).sort();
+  return keys.map((k) => `${k}=${sp.get(k) ?? ""}`).join("&");
+}
+
+function sortedParamsString(sp: URLSearchParams): string {
+  const keys = Array.from(new Set(Array.from(sp.keys()))).sort();
+  return keys
+    .map((k) => {
+      const values = sp.getAll(k);
+      if (values.length > 1) return values.sort().map((v) => `${k}${v}`).join("");
+      return `${k}${values[0] ?? ""}`;
+    })
+    .join("");
+}
+
+function postParams(req: Request): URLSearchParams {
+  if (req.method === "GET") return new URLSearchParams();
+  const contentType = String(req.headers["content-type"] ?? "");
+  if (!contentType.includes("application/x-www-form-urlencoded")) return new URLSearchParams();
+  return new URLSearchParams(getRawBody(req));
+}
+
+function officialV3StringsToSign(req: Request): string[] {
+  const [rawPath, ...rest] = req.originalUrl.split("?");
+  const query = rest.join("?");
+  const path = safeDecodePath(rawPath);
+  const sortedQuery = sortedQueryString(query);
+  const params = postParams(req);
+  const hasPostParams = Array.from(params.keys()).length > 0;
+
+  const prefixes = new Set<string>();
+  const fwdProto = String(req.headers["x-forwarded-proto"] ?? "").split(",")[0].trim();
+  const fwdHost = String(req.headers["x-forwarded-host"] ?? "").split(",")[0].trim();
+  const host = fwdHost || String(req.headers["host"] ?? "").trim();
+  if (host) {
+    prefixes.add(`${fwdProto || "https"}://${host}`);
+    prefixes.add(`https://${host}`);
+    prefixes.add(`http://${host}`);
+  }
+  prefixes.add(env.SERVER_URL.replace(/\/+$/, ""));
+
+  const out: string[] = [];
+  for (const prefix of prefixes) {
+    let base = `${prefix}${path}`;
+    if (!hasPostParams) {
+      if (sortedQuery) base += `?${sortedQuery}`;
+    } else {
+      base += `?${sortedQuery}`;
+      if (sortedQuery) base += ".";
+      base += sortedParamsString(params);
+    }
+    out.push(base);
+  }
+  return out;
+}
+
 export interface PlivoSignatureResult {
   ok: boolean;
   reason?: string;
@@ -114,13 +189,24 @@ export function verifyPlivoSignatureWithToken(req: Request, authToken: string): 
     return { ok: false, reason: "missing-nonce-header" };
   }
 
+  const provided = signature
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const matches = (expected: string) => provided.some((p) => safeEqual(expected, p));
+
+  // Plivo's official algorithm first.
+  for (const base of officialV3StringsToSign(req)) {
+    if (matches(computeExpectedSignature(`${base}.${nonce}`, authToken))) {
+      return { ok: true };
+    }
+  }
+
+  // Older forms this file used before, kept as a fallback.
   const body = req.method === "GET" ? "" : getRawBody(req);
   const urls = candidateUrls(req);
-
-  // Accept if the signature matches the HMAC for ANY plausible URL form.
   for (const url of urls) {
-    const expected = computeExpectedSignature(`${url}${nonce}${body}`, authToken);
-    if (safeEqual(expected, signature)) {
+    if (matches(computeExpectedSignature(`${url}${nonce}${body}`, authToken))) {
       return { ok: true };
     }
   }
