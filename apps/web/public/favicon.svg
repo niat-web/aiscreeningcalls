@@ -1,10 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <!-- NxtDial mark: three equalizer bars + a bold "N" (no wordmark). The N is a
-       vector path so the favicon renders identically without any system font.
-       Drawn as two uprights plus a connecting diagonal, matching the stroke
-       weight of the old "V" it replaced so the mark keeps its optical weight. -->
-  <rect x="4"  y="28" width="7" height="20" rx="3.5" fill="#3f92ea"/>
-  <rect x="13" y="16" width="7" height="32" rx="3.5" fill="#1bb3a3"/>
-  <rect x="22" y="24" width="7" height="24" rx="3.5" fill="#f15f5b"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="26 13 38 38">
+  <!-- NxtDial mark: a bold "N" (no wordmark). The N is a vector path so the
+       favicon renders identically without any system font: two uprights plus a
+       connecting diagonal. The viewBox is cropped around it so it fills the tab. -->
   <path d="M31 15 H39 L52 37 V15 H60 V49 H52 L39 27 V49 H31 Z" fill="#0f172a"/>
 </svg>

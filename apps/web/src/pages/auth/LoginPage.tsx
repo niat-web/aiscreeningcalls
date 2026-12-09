@@ -258,12 +258,7 @@ export default function LoginPage() {
           <div className="aside-grid" />
 
           <div className="aside-content">
-            <div className="aside-brand">
-              <span className="aside-brand__bars">
-                <i /><i /><i /><i />
-              </span>
-              NxtDial
-            </div>
+            <div className="aside-brand">NxtDial</div>
 
             <h2 className="aside-headline">
               Voice AI that <span className="aside-grad">screens, scores &amp; schedules</span> — at scale.
