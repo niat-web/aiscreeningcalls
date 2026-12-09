@@ -1,5 +1,5 @@
 import OpenAI from "openai";
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { env } from "../../config/env.js";
 import type { ConversationMessage } from "./types.js";
 import { buildVoiceCallGuidelines } from "./voiceGuidelines.js";
@@ -13,6 +13,24 @@ const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai
 // Cheap, broadly-available model used only to prime the HTTP connection in
 // warmup() — never user-facing. Same family the calls/ratings already use.
 const WARMUP_MODEL = "gemini-2.5-flash";
+
+// Gemini "thinking" delays the first token by 1–3s, too slow for a live call,
+// so it is turned down for every model that thinks. 2.5 models accept "none";
+// 3.x models and the -latest aliases reject "none" with a 400 but accept
+// "minimal". 2.0 and older models don't think, so they get no setting.
+function reasoningEffortFor(model: string): "none" | "minimal" | undefined {
+  if (model.includes("2.5")) return "none";
+  if (model.startsWith("gemini-3") || model.endsWith("-latest")) return "minimal";
+  return undefined;
+}
+
+// The same setting for the native @google/genai client.
+function nativeThinkingConfig(model: string) {
+  const effort = reasoningEffortFor(model);
+  if (effort === "none") return { thinkingBudget: 0 };
+  if (effort === "minimal") return { thinkingLevel: ThinkingLevel.MINIMAL };
+  return undefined;
+}
 
 // Stable, fast non-crypto hash (djb2) used to key the per-prompt cache registry.
 function hashPrompt(s: string): string {
@@ -166,7 +184,7 @@ export class GeminiService {
   ): Promise<string> {
     const ai = this.getNativeClient(apiKey);
     const contents = this.toGeminiContents(history);
-    const disableThinking = model.includes("2.5");
+    const thinkingConfig = nativeThinkingConfig(model);
 
     const stream = await ai.models
       .generateContentStream({
@@ -176,7 +194,7 @@ export class GeminiService {
           temperature,
           maxOutputTokens: maxTokens,
           cachedContent: cacheName,
-          ...(disableThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+          ...(thinkingConfig ? { thinkingConfig } : {}),
           ...(signal ? { abortSignal: signal } : {})
         }
       })
@@ -284,14 +302,14 @@ export class GeminiService {
     const client = this.getClient(apiKey);
     const messages = this.buildMessages(systemPrompt, history, language);
 
-    // Disable Gemini 2.5 "thinking" for fast first-token latency (see streamNextTurn).
-    const disableThinking = model.includes("2.5");
+    // Turn Gemini "thinking" down for fast first-token latency (see reasoningEffortFor).
+    const reasoningEffort = reasoningEffortFor(model);
     const completion = await client.chat.completions.create({
       model,
       messages,
       temperature,
       max_tokens: maxTokens,
-      ...(disableThinking ? { reasoning_effort: "none" } : {})
+      ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {})
     } as unknown as OpenAI.Chat.ChatCompletionCreateParamsNonStreaming);
 
     return completion.choices[0]?.message?.content?.trim() ?? "";
@@ -358,12 +376,11 @@ export class GeminiService {
     const client = this.getClient(apiKey);
     const messages = this.buildMessages(systemPrompt, history, language);
 
-    // Gemini 2.5 models "think" before replying, which adds ~1–2s to the first
-    // token — unacceptable for a live phone call. Disable thinking on 2.5-series
-    // models so the reply starts streaming immediately. "none" is a Gemini-only
-    // value (not in the OpenAI type union), hence the cast. Older 2.0 models
-    // don't think, so we skip the param for them.
-    const disableThinking = model.includes("2.5");
+    // Gemini models "think" before replying, which adds 1–3s to the first token,
+    // unacceptable for a live phone call. reasoningEffortFor picks the setting
+    // that turns it down for this model. "none" and "minimal" are Gemini-only
+    // values (not in the OpenAI type union), hence the cast.
+    const reasoningEffort = reasoningEffortFor(model);
     let stream;
     try {
       stream = await client.chat.completions.create(
@@ -373,7 +390,7 @@ export class GeminiService {
           temperature,
           max_tokens: maxTokens,
           stream: true,
-          ...(disableThinking ? { reasoning_effort: "none" } : {}),
+          ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
           // Gemini emits a final chunk with usage stats. Used to verify implicit
           // prompt caching is hitting (cached_tokens > 0 means cache hit).
           stream_options: { include_usage: true }

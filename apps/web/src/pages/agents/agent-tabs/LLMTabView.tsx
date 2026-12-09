@@ -25,6 +25,11 @@ const MODELS_BY_PROVIDER: Record<string, string[]> = {
   gemini: [
     // Only REAL Gemini models verified to exist in Google's catalogue.
     // Non-existent IDs return HTTP 400 and break every agent call.
+    // Google API keys from projects created after the 2.5 cutoff get 404 on
+    // every 2.5 model, so the 3.x models come first; 2.5 stays for older keys.
+    "gemini-3.5-flash-lite",
+    "gemini-3.5-flash",
+    "gemini-3.1-flash-lite",
     "gemini-2.5-flash-lite",
     "gemini-2.5-flash",
     "gemini-2.5-pro",
