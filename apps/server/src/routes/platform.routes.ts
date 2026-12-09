@@ -1086,8 +1086,7 @@ const BOOLEAN_CONFIG_KEYS = [
   "showInfraToOrgs",
   "showDeveloperApiToOrgs",
   "maintenanceMode",
-  "ratingsAutoRefreshEnabled",
-  "recordingsEnabled"
+  "ratingsAutoRefreshEnabled"
 ] as const;
 
 // Clamp the auto-refresh interval to a sane band — too short flogs Groq,
@@ -1103,7 +1102,6 @@ function shapeConfig(config: {
   maintenanceUntil?: Date | null;
   ratingsAutoRefreshEnabled: boolean;
   ratingsAutoRefreshIntervalMinutes: number;
-  recordingsEnabled: boolean;
   apiKeyDailyLimitDefault: number;
   apiKeyMonthlyLimitDefault: number;
   agentInactivityDays?: number;
@@ -1116,7 +1114,6 @@ function shapeConfig(config: {
     maintenanceUntil: config.maintenanceUntil ? config.maintenanceUntil.toISOString() : null,
     ratingsAutoRefreshEnabled: config.ratingsAutoRefreshEnabled,
     ratingsAutoRefreshIntervalMinutes: config.ratingsAutoRefreshIntervalMinutes,
-    recordingsEnabled: config.recordingsEnabled,
     apiKeyDailyLimitDefault: config.apiKeyDailyLimitDefault,
     apiKeyMonthlyLimitDefault: config.apiKeyMonthlyLimitDefault,
     agentInactivityDays: clampInactivityDays(config.agentInactivityDays)

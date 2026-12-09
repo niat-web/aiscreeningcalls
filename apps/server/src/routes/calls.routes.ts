@@ -6,45 +6,9 @@ import { mapCall, summarizeTranscript } from "../utils/viewModels.js";
 import { enqueueCallJob } from "../queues/callQueue.js";
 import { removeCallJob, hangupCall } from "../utils/callControl.js";
 import { checkQuota } from "../utils/quota.js";
-import { resolveS3Service } from "../services/storage/S3StorageService.js";
 import type { CallJobData } from "../workers/callWorker.js";
 
 export const callRoutes = Router();
-
-// ─── Recording presigned URL ────────────────────────────────────────────────
-// Returns a short-lived pre-signed S3 URL for the call's recording so the
-// browser can play it without the bucket being public. The stored URL on
-// Call.recordingUrl is the raw bucket URL (private 403 from browser); we
-// resign per-request so the bucket never has to be opened up.
-callRoutes.get(
-  "/:callId/recording-url",
-  asyncHandler(async (req, res) => {
-    const callId = String(req.params.callId);
-    const call = await prisma.call.findUnique({
-      where: { id: callId },
-      select: { organizationId: true, recordingUrl: true }
-    });
-    if (!call || call.organizationId !== req.auth!.organizationId) {
-      res.status(404).json({ message: "Call not found." });
-      return;
-    }
-    if (!call.recordingUrl) {
-      res.status(404).json({ message: "This call has no recording." });
-      return;
-    }
-    const s3 = await resolveS3Service(call.organizationId);
-    if (!s3) {
-      res.status(503).json({ message: "Storage is not configured for this org." });
-      return;
-    }
-    const url = await s3.getPresignedUrlFromBucketUrl(call.recordingUrl);
-    if (!url) {
-      res.status(500).json({ message: "Could not generate playable URL." });
-      return;
-    }
-    res.json({ url, expiresInSeconds: 3600 });
-  })
-);
 
 callRoutes.get(
   "/",
@@ -181,26 +145,6 @@ callRoutes.get(
       transcriptText: call.transcriptText ?? summarizeTranscript(call.turns),
       turns: call.turns
     });
-  })
-);
-
-// Fixed: return actual recording URL from DB
-callRoutes.get(
-  "/:callId/recording",
-  asyncHandler(async (req, res) => {
-    const callId = String(req.params.callId);
-
-    const call = await prisma.call.findUnique({
-      where: { id: callId },
-      select: { id: true, organizationId: true, recordingUrl: true }
-    });
-
-    if (!call || call.organizationId !== req.auth!.organizationId) {
-      res.status(404).json({ message: "Call not found." });
-      return;
-    }
-
-    res.json({ url: call.recordingUrl ?? null, callId });
   })
 );
 

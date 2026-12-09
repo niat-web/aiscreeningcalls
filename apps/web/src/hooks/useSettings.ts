@@ -98,17 +98,6 @@ export function useSaveCartesia() {
   });
 }
 
-export function useSaveStorage() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (payload: { accessKeyId: string; secretAccessKey: string; region: string; bucketName: string }) => {
-      const res = await api.put("/settings/storage", payload);
-      return res.data;
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["settings"] })
-  });
-}
-
 export function useTestProviders() {
   return useMutation({
     mutationFn: async () => {
@@ -122,15 +111,6 @@ export function useTestAI() {
   return useMutation({
     mutationFn: async () => {
       const res = await api.post<{ success: boolean; message: string }>("/settings/ai-services/test");
-      return res.data;
-    }
-  });
-}
-
-export function useTestStorage() {
-  return useMutation({
-    mutationFn: async () => {
-      const res = await api.post<{ success: boolean; message: string }>("/settings/storage/test");
       return res.data;
     }
   });

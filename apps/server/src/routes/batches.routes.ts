@@ -819,7 +819,6 @@ batchRoutes.get(
         answeredAt: iso(call.answeredAt),
         endedAt: iso(call.endedAt),
         durationSeconds: call.durationSeconds ?? null,
-        recordingUrl: call.recordingUrl ?? null,
         summary: call.summaryText ?? null,
         metadata: call.metadataJson ?? null,
         errorMessage: call.errorMessage ?? null,

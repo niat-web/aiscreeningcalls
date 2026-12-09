@@ -559,7 +559,7 @@ fly status
 ```
 
 **Deployment Configuration:**
-- App: `nxtwave-screening`
+- App: `nxtwave-screening-bom`
 - Region: `iad` (US East)
 - Machine: Shared 1x CPU, 1GB RAM
 - Auto-scaling: Enabled

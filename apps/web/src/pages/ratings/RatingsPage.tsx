@@ -16,7 +16,6 @@ import { useRatingDetail, useRatings, useRatingsAnalytics, useRatingsByPhone, us
 import { useRatingTemplates } from "@/hooks/useRatingTemplates";
 import { exportStamp } from "@/lib/utils";
 import { Pagination } from "@/components/ui/Pagination";
-import { RecordingPlayer } from "@/components/ui/RecordingPlayer";
 import { api } from "@/lib/api";
 import type { RatingCellValue, RatingRow } from "@/types";
 
@@ -877,9 +876,6 @@ export default function RatingsPage() {
                   </td>
                   <td style={tdStyle} onClick={(e) => e.stopPropagation()}>
                     <div style={{ display: "flex", gap: 6 }}>
-                      {row.recordingUrl ? (
-                        <RecordingPlayer url={row.recordingUrl} callId={row.id} label={`${row.candidateName ?? "Candidate"} · ${row.candidatePhone ?? ""}`} compact />
-                      ) : null}
                       {row.candidatePhone ? (
                         <button
                           type="button"

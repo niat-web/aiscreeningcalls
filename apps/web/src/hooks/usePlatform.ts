@@ -232,7 +232,6 @@ export interface PlatformConfig {
   /** Polling interval in minutes (1-60) when enabled. */
   ratingsAutoRefreshIntervalMinutes: number;
   /** Platform-wide kill switch for call recordings. Agents can only record when this is ON. */
-  recordingsEnabled: boolean;
   /** Default daily API-key request cap for ALL orgs (a key can override it). */
   apiKeyDailyLimitDefault?: number;
   /** Default monthly API-key request cap for ALL orgs (a key can override it). */

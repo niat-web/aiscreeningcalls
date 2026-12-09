@@ -96,7 +96,6 @@ export interface AgentRecord {
   invokeAfterSeconds: number;
   ambientNoise: string;
   noiseCancellation: boolean;
-  recordingEnabled: boolean;
   voicemailDetection: boolean;
   dtmfEnabled: boolean;
   autoReschedule: boolean;
@@ -165,8 +164,6 @@ export interface CallRecord {
   startedAt: string;
   summary: string;
   transcript: Array<{ speaker: "Bot" | "Candidate"; text: string }>;
-  /** S3 URL of the call recording (MP3) if recording was enabled. */
-  recordingUrl?: string | null;
   /** Google Calendar auto-scheduling result: created | skipped | failed | null. */
   calendarStatus?: string | null;
   /** Meet / event link when an event was created. */
@@ -254,7 +251,6 @@ export interface RatingRow {
   startedAt: string;
   startedAtIso: string;
   endedAtIso: string | null;
-  recordingUrl: string | null;
   agentSkills: string[];
   selfIntroRating: number | null;
   selfIntroReason: string;
@@ -329,13 +325,6 @@ export interface ServiceSettings {
   defaultModel: string;
 }
 
-export interface StorageSettings {
-  accessKeyId: string;
-  secretAccessKey: string;
-  region: string;
-  bucketName: string;
-}
-
 export interface CartesiaSettings {
   apiKey: string;
   defaultVoiceId: string;
@@ -355,7 +344,6 @@ export interface SettingsRecord {
     gemini: GeminiSettings;
     cartesia: CartesiaSettings;
   };
-  storage: StorageSettings;
   team: TeamMember[];
 }
 

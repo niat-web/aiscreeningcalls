@@ -432,8 +432,7 @@ authRoutes.get(
       showInfraToOrgs: config.showInfraToOrgs,
       showDeveloperApiToOrgs: config.showDeveloperApiToOrgs,
       maintenanceMode: config.maintenanceMode,
-      maintenanceUntil: config.maintenanceUntil ? config.maintenanceUntil.toISOString() : null,
-      recordingsEnabled: config.recordingsEnabled
+      maintenanceUntil: config.maintenanceUntil ? config.maintenanceUntil.toISOString() : null
     });
   })
 );

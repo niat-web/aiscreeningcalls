@@ -14,7 +14,6 @@ import {
   Megaphone,
   Layers,
   Star,
-  AudioLines,
   ChevronRight,
   Building2,
   PhoneOff,
@@ -373,9 +372,6 @@ export default function DashboardPage() {
               </button>
               <button type="button" className="dboard-quick" onClick={() => navigate("/ratings")}>
                 <Star size={15} /> Ratings
-              </button>
-              <button type="button" className="dboard-quick" onClick={() => navigate("/recordings")}>
-                <AudioLines size={15} /> Recordings
               </button>
               {wallet?.ratePerMin != null ? (
                 <span

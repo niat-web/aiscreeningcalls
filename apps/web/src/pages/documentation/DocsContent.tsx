@@ -175,7 +175,7 @@ export function DocsIntro() {
       <Title eyebrow="Get started">Introduction</Title>
       <Lead>
         NxtDial AI places real phone calls to your contacts, runs a natural voice conversation with an
-        AI agent, and returns transcripts, summaries, ratings, recordings, and exports so your team
+        AI agent, and returns transcripts, summaries, ratings, and exports so your team
         reviews outcomes instead of manually dialing. It is built for candidate screening, lead
         qualification, reminders, feedback calls, and high-volume outreach.
       </Lead>
@@ -196,7 +196,7 @@ export function DocsIntro() {
             <tr><td>Agent</td><td>The AI persona that runs the conversation (prompt, voice, LLM/STT/TTS, behavior knobs).</td></tr>
             <tr><td>Campaign</td><td>A list of contacts dialed sequentially with a calling window and auto-retries.</td></tr>
             <tr><td>Batch</td><td>An ad-hoc group of calls — upload, launch, watch progress.</td></tr>
-            <tr><td>Call</td><td>One phone conversation, with its transcript, summary and recording.</td></tr>
+            <tr><td>Call</td><td>One phone conversation, with its transcript and summary.</td></tr>
             <tr><td>Rating</td><td>The post-call score produced from a rubric (template) you choose per agent.</td></tr>
             <tr><td>Knowledge base</td><td>Reference text injected into an agent's prompt so it answers from your facts.</td></tr>
           </tbody>
@@ -243,8 +243,7 @@ export function DocsIntro() {
             <tr><td>WhatsApp</td><td>Send approved WhatsApp templates to CSV recipients and map template variables to CSV columns.</td><td>Admins, managers, recruiters</td></tr>
             <tr><td>Call History</td><td>Search calls, inspect transcript and summary, filter by status/provider, and export the current page.</td><td>All workspace roles</td></tr>
             <tr><td>Ratings</td><td>Review AI scoring, regenerate ratings, inspect candidate history, and export to CSV or Google Sheets.</td><td>All workspace roles</td></tr>
-            <tr><td>Recordings</td><td>Play, copy, or download S3-backed recordings when platform and agent recording switches are enabled.</td><td>All workspace roles</td></tr>
-            <tr><td>Settings</td><td>Configure providers, AI credentials, storage, team members, usage, invoices, API keys, and webhooks.</td><td>Admins</td></tr>
+            <tr><td>Settings</td><td>Configure providers, AI credentials, team members, usage, API keys, and webhooks.</td><td>Admins</td></tr>
           </tbody>
         </table>
       </div>
@@ -264,7 +263,7 @@ export function DocsIntro() {
           Launch one-off CSV calling jobs, validate rows, watch items, and review batch outcomes.
         </DocCard>
         <DocCard to="/documentation/calls" icon={<Bot size={20} />} title="Call History">
-          Review call statuses, transcripts, summaries, recordings, and exports.
+          Review call statuses, transcripts, summaries, and exports.
         </DocCard>
         <DocCard to="/documentation/api-keys" icon={<Webhook size={20} />} title="API Keys">
           Create workspace keys for secure integrations with your ATS or CRM.
@@ -295,7 +294,7 @@ export function DocsGettingStarted() {
       <p>
         Sign in or register. The first user becomes the workspace admin. Admins can later invite
         teammates from <strong>Settings &gt; Team</strong> and control provider credentials, usage,
-        storage, developer access, and billing-related settings.
+        developer access, and billing-related settings.
       </p>
       <p>
         You can sign in with your <strong>email and password</strong>, or use <strong>Sign in with
@@ -309,7 +308,6 @@ export function DocsGettingStarted() {
       <ul>
         <li><strong>Settings &gt; Providers</strong> - add or verify the Plivo account used for dialing.</li>
         <li><strong>Settings &gt; AI Services</strong> - add credentials for the LLM, STT, and TTS providers your agents use.</li>
-        <li><strong>Settings &gt; Storage</strong> - configure S3 if you plan to store call recordings.</li>
         <li><strong>Settings &gt; Usage</strong> - check monthly minute allowance and wallet balance before large runs.</li>
         <li><strong>Integrations</strong> - connect Google Calendar account(s) if you want agents to auto-book interview slots (see the Tools tab in <Link to="/documentation/build-agent">Build an Agent</Link>).</li>
       </ul>
@@ -329,7 +327,7 @@ export function DocsGettingStarted() {
         <li><strong>LLM</strong> - model, API credential, tokens, temperature, and linked knowledge bases.</li>
         <li><strong>Audio</strong> - language, STT provider/model, TTS provider/model, voice, speed, and credentials.</li>
         <li><strong>Engine</strong> - Pipeline for modular STT + LLM + TTS, or Gemini Live for speech-to-speech.</li>
-        <li><strong>Call</strong> - Plivo account, ambient noise, voicemail detection, recording, silence timeout, and call timeout.</li>
+        <li><strong>Call</strong> - Plivo account, ambient noise, voicemail detection, silence timeout, and call timeout.</li>
         <li><strong>Analytics</strong> - rating template, webhook URL, summarization, and extraction prompt.</li>
       </ul>
 
@@ -368,7 +366,6 @@ Vikram S,+918765432109,`}</Code>
       <ul>
         <li><strong>Call History</strong> - search by call ID, phone, candidate, status, or provider; open a call to read transcript and summary.</li>
         <li><strong>Ratings</strong> - review template-based scoring, regenerate a rating, inspect candidate history, and export.</li>
-        <li><strong>Recordings</strong> - play or download audio if recordings are enabled at platform and agent level.</li>
         <li><strong>Dashboard</strong> - monitor call volume, cost, completion rate, funnel progress, and active campaigns.</li>
       </ul>
 
@@ -493,7 +490,6 @@ End politely after all required questions are complete.`}</Code>
             <tr><td>Ambient noise</td><td>Adds optional office/cafe/street-style background noise.</td></tr>
             <tr><td>Noise cancellation</td><td>Attempts to reduce caller-side background noise.</td></tr>
             <tr><td>Voicemail detection</td><td>Helps identify voicemail instead of a live candidate.</td></tr>
-            <tr><td>Record calls</td><td>Records only when the platform recording switch and agent toggle are both enabled.</td></tr>
             <tr><td>Auto Reschedule</td><td>Automatically re-dials no-answer / failed calls one more time.</td></tr>
             <tr><td>Auto Callback</td><td>When a candidate asks to be called back at a specific time (e.g. &ldquo;tomorrow around 12&rdquo; or &ldquo;after 20 minutes&rdquo;), the agent automatically dials them again at that time after the call is rated. Off by default.</td></tr>
             <tr><td>Final call message</td><td>What the agent says before ending the call.</td></tr>
@@ -555,7 +551,6 @@ End politely after all required questions are complete.`}</Code>
             <tr><td>Hang up on silence</td><td>20s</td><td>Ends the call after this much candidate silence.</td></tr>
             <tr><td>Call timeout</td><td>600s</td><td>Hard cap on total call length.</td></tr>
             <tr><td>LLM temperature</td><td>0.2</td><td>Lower = more consistent answers.</td></tr>
-            <tr><td>Recording</td><td>off</td><td>Per-agent opt-in (also needs the platform recording switch on).</td></tr>
             <tr><td>Summarization / Extraction</td><td>off</td><td>Post-call summary and structured field extraction.</td></tr>
             <tr><td>Rating template</td><td>screening</td><td>The rubric used to score the call.</td></tr>
           </tbody>
@@ -622,7 +617,7 @@ export function DocsAnnouncementAgent() {
           <tbody>
             <tr><td>Agent</td><td>Required</td><td>Agent type, name, and announcement message.</td></tr>
             <tr><td>Audio</td><td>Required</td><td>TTS provider, voice, model, speed, language, and credential.</td></tr>
-            <tr><td>Call</td><td>Required</td><td>Plivo account/number, timeout, voicemail detection, and recording if needed.</td></tr>
+            <tr><td>Call</td><td>Required</td><td>Plivo account/number, timeout, and voicemail detection.</td></tr>
             <tr><td>LLM</td><td>Usually not required</td><td>Only needed if your announcement is generated by prompt logic.</td></tr>
             <tr><td>Engine</td><td>Usually not required</td><td>Announcement calls do not need live endpointing or interruption tuning.</td></tr>
             <tr><td>Analytics</td><td>Optional</td><td>Use for webhooks, summaries, extraction, or audit workflows.</td></tr>
@@ -660,7 +655,6 @@ Thank you.`}</Code>
       <ul>
         <li>Select the Plivo account or outbound number used for dialing.</li>
         <li>Keep call timeout short because there is no conversation after the message.</li>
-        <li>Enable recording only if your policy requires proof that the message was played.</li>
         <li>Use voicemail detection if announcements should not be counted as successful when voicemail answers.</li>
       </ul>
 
@@ -699,7 +693,7 @@ export function DocsConversationAgent() {
       <Title eyebrow="After Build">Two-way Conversation</Title>
       <Lead>
         Two-way conversation agents run real-time AI phone calls. The agent listens, understands,
-        asks follow-up questions, and produces transcripts, summaries, ratings, recordings, and
+        asks follow-up questions, and produces transcripts, summaries, ratings, and
         exports after the call.
       </Lead>
 
@@ -710,7 +704,7 @@ export function DocsConversationAgent() {
         <li>The LLM decides the next response using the prompt and linked knowledge bases.</li>
         <li>TTS speaks the response back to the caller.</li>
         <li>The call continues until the script is complete, silence timeout triggers, or total timeout is reached.</li>
-        <li>After the call, NxtDial stores transcript, summary, rating, recording, and webhook events based on settings.</li>
+        <li>After the call, NxtDial stores transcript, summary, rating, and webhook events based on settings.</li>
       </ol>
 
       <h2>Best use cases</h2>
@@ -735,7 +729,7 @@ export function DocsConversationAgent() {
             <tr><td>LLM</td><td>Required</td><td>Provider, model, credential, max tokens, temperature, and knowledge bases.</td></tr>
             <tr><td>Audio</td><td>Required</td><td>Language, STT provider/model, TTS provider/model, voice, speed, and credentials.</td></tr>
             <tr><td>Engine</td><td>Required</td><td>Pipeline or Gemini Live, interruption, endpointing, and response timing settings.</td></tr>
-            <tr><td>Call</td><td>Required</td><td>Plivo account/number, silence timeout, call timeout, recording, voicemail detection, final message.</td></tr>
+            <tr><td>Call</td><td>Required</td><td>Plivo account/number, silence timeout, call timeout, voicemail detection, final message.</td></tr>
             <tr><td>Analytics</td><td>Recommended</td><td>Rating template, summary, extraction prompt, and webhook URL.</td></tr>
             <tr><td>Inbound</td><td>Optional</td><td>Assign a phone number if this agent should receive inbound calls.</td></tr>
           </tbody>
@@ -790,7 +784,6 @@ End politely after all required questions are complete.`}</Code>
         <li>Set <strong>Hangup on user silence</strong> so silent calls end automatically.</li>
         <li>Set <strong>Total call timeout</strong> to protect usage and avoid very long calls.</li>
         <li>Enable voicemail detection when campaign quality depends on live answers.</li>
-        <li>Enable recording only when your workspace policy allows it and S3 storage is configured.</li>
         <li>Write a final call message the agent can say before ending.</li>
       </ul>
 
@@ -901,7 +894,7 @@ Priya K,+917654321098,priya@example.com`}</Code>
         <li><strong>Campaign overview</strong> - see total contacts, processed calls, success count, failed count, and current status.</li>
         <li><strong>Students tab</strong> - check imported contacts and per-student status.</li>
         <li><strong>Calls tab</strong> - review campaign calls in context.</li>
-        <li><strong>Call History</strong> - inspect transcript, summary, provider, status, and recording.</li>
+        <li><strong>Call History</strong> - inspect transcript, summary, provider, and status.</li>
         <li><strong>Ratings</strong> - review post-call rubric output for completed calls.</li>
       </ul>
 
@@ -1402,7 +1395,7 @@ export function DocsCalls() {
         <li>Filter by provider, currently Plivo.</li>
         <li>Filter by status such as Completed, Failed, No Answer, Candidate Went Silent, Time Limit Reached, Busy, Running, or Ringing.</li>
         <li>Use pagination and page size controls for large workspaces.</li>
-        <li>Click a call to open the detail panel with metadata, AI summary, recording, and transcript turns.</li>
+        <li>Click a call to open the detail panel with metadata, AI summary, and transcript turns.</li>
       </ul>
 
       <h2>Call status meanings</h2>
@@ -1410,7 +1403,7 @@ export function DocsCalls() {
         <table className="docs2__table">
           <thead><tr><th>Status</th><th>Meaning</th><th>Next action</th></tr></thead>
           <tbody>
-            <tr><td>Completed</td><td>The call connected and finished normally.</td><td>Review transcript, summary, rating, and recording if enabled.</td></tr>
+            <tr><td>Completed</td><td>The call connected and finished normally.</td><td>Review transcript, summary, and rating.</td></tr>
             <tr><td>No Answer</td><td>The candidate did not answer.</td><td>Wait for automatic retry or manually retry from the campaign/batch page.</td></tr>
             <tr><td>Busy</td><td>The candidate line was busy.</td><td>Retry later.</td></tr>
             <tr><td>Failed</td><td>The provider or call flow failed.</td><td>Check provider credentials, phone format, and retry.</td></tr>
@@ -1468,42 +1461,6 @@ export function DocsRatings() {
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// Recordings
-// ════════════════════════════════════════════════════════════════════════════
-export function DocsRecordings() {
-  return (
-    <>
-      <Title eyebrow="Results">Recordings</Title>
-      <Lead>
-        Recordings let your team listen back to completed calls when recording is enabled before the
-        call starts. Audio is stored in your configured S3 bucket.
-      </Lead>
-      <h2>Recordings</h2>
-      <p>
-        Recordings appear only when both switches are enabled: the platform-level recording switch
-        and the agent-level <strong>Record Calls</strong> toggle. Audio is stored in your S3 bucket.
-        From the <strong>Recordings</strong> page you can search by candidate, phone, agent, or call ID,
-        then play, copy URL, or download the recording.
-      </p>
-
-      <h2>Enable recordings</h2>
-      <ol className="docs2__steps">
-        <li>Configure S3 under <strong>Settings &gt; Storage</strong>.</li>
-        <li>Enable the platform recording switch if your role has access.</li>
-        <li>Open the agent's <strong>Call</strong> tab.</li>
-        <li>Enable <strong>Record Calls</strong>.</li>
-        <li>Place a new call. Existing calls are not retroactively recorded.</li>
-      </ol>
-
-      <Note type="tip">
-        If a recording is missing, check whether S3 was configured, platform recording was enabled,
-        and the agent's Record Calls toggle was on before the call started.
-      </Note>
-    </>
-  );
-}
-
-// ════════════════════════════════════════════════════════════════════════════
 // API Keys
 // ════════════════════════════════════════════════════════════════════════════
 export function DocsApiKeys() {
@@ -1552,11 +1509,11 @@ export function DocsApiKeys() {
         your workspace.
       </p>
       <Code>{`# Read recent calls
-curl https://nxtwave-screening.fly.dev/api/calls \\
+curl https://nxtwave-screening-bom.fly.dev/api/calls \\
   -H "Authorization: Bearer acai_db3e3994f7be9340728e64ecb993eb08f3742e30894b90aa"
 
 # Trigger a batch of screening calls from your own backend
-curl -X POST https://nxtwave-screening.fly.dev/api/batches \\
+curl -X POST https://nxtwave-screening-bom.fly.dev/api/batches \\
   -H "Authorization: Bearer acai_…" \\
   -H "Content-Type: application/json" \\
   -d '{ "agentId": "…", "fromNumber": "+91…", "contacts": [{"name":"Asha","phone":"+9198…"}] }'`}</Code>
@@ -1578,7 +1535,7 @@ curl -X POST https://nxtwave-screening.fly.dev/api/batches \\
             code: `# pip install requests
 import requests
 
-BASE = "https://nxtwave-screening.fly.dev"
+BASE = "https://nxtwave-screening-bom.fly.dev"
 HEADERS = {"Authorization": "Bearer acai_YOUR_KEY"}
 
 # 1) Read recent calls
@@ -1598,7 +1555,7 @@ print(r.status_code, r.json())`
           {
             label: "Node.js",
             code: `// Node 18+ has fetch built in (no install needed)
-const BASE = "https://nxtwave-screening.fly.dev";
+const BASE = "https://nxtwave-screening-bom.fly.dev";
 const HEADERS = {
   Authorization: "Bearer acai_YOUR_KEY",
   "Content-Type": "application/json",
@@ -1623,7 +1580,7 @@ console.log(res.status, await res.json());`
           {
             label: "PHP",
             code: `<?php
-$base = "https://nxtwave-screening.fly.dev";
+$base = "https://nxtwave-screening-bom.fly.dev";
 $headers = [
   "Authorization: Bearer acai_YOUR_KEY",
   "Content-Type: application/json",
@@ -1656,7 +1613,7 @@ import (
 )
 
 func main() {
-    base := "https://nxtwave-screening.fly.dev"
+    base := "https://nxtwave-screening-bom.fly.dev"
     body := []byte(\`{
       "agentId": "YOUR_AGENT_ID",
       "fromNumber": "+91XXXXXXXXXX",
@@ -1676,11 +1633,11 @@ func main() {
           {
             label: "curl",
             code: `# Read recent calls
-curl https://nxtwave-screening.fly.dev/api/calls \\
+curl https://nxtwave-screening-bom.fly.dev/api/calls \\
   -H "Authorization: Bearer acai_YOUR_KEY"
 
 # Instantly dial one or more numbers
-curl -X POST https://nxtwave-screening.fly.dev/api/alert \\
+curl -X POST https://nxtwave-screening-bom.fly.dev/api/alert \\
   -H "Authorization: Bearer acai_YOUR_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{
@@ -1710,7 +1667,7 @@ curl -X POST https://nxtwave-screening.fly.dev/api/alert \\
           <tbody>
             <tr><td>Agents</td><td><code>/api/agents</code></td><td>✅</td></tr>
             <tr><td>Campaigns &amp; Batches</td><td><code>/api/campaigns</code>, <code>/api/batches</code></td><td>✅</td></tr>
-            <tr><td>Calls &amp; Recordings</td><td><code>/api/calls</code>, <code>/api/recordings</code></td><td>✅</td></tr>
+            <tr><td>Calls</td><td><code>/api/calls</code></td><td>✅</td></tr>
             <tr><td>Ratings</td><td><code>/api/ratings</code></td><td>✅</td></tr>
             <tr><td>Dashboard &amp; Analytics</td><td><code>/api/dashboard</code>, <code>/api/analytics</code></td><td>✅</td></tr>
             <tr><td>Usage &amp; Wallet</td><td><code>/api/wallet</code>, <code>/api/balances</code></td><td>✅</td></tr>
@@ -1786,7 +1743,7 @@ curl -X POST https://nxtwave-screening.fly.dev/api/alert \\
         </table>
       </div>
       <p>Example:</p>
-      <Code>{`curl -X POST https://nxtwave-screening.fly.dev/api/alert \\
+      <Code>{`curl -X POST https://nxtwave-screening-bom.fly.dev/api/alert \\
   -H "Authorization: Bearer acai_YOUR_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{

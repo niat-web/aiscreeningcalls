@@ -33,7 +33,6 @@ import {
   MessagesSquare,
   Zap,
   BarChart3,
-  Mic2,
   Database,
   Layers,
   Briefcase,
@@ -561,11 +560,6 @@ const moreCapabilities = [
     icon: BarChart3,
     title: "Analytics & dashboards",
     desc: "Per-agent stats, screening funnel, cost tracking, engagement buckets, and rating distribution — live in the dashboard."
-  },
-  {
-    icon: Mic2,
-    title: "Call recordings",
-    desc: "Capture full call audio to your own S3 bucket, then play, download, or share it from the Recordings page."
   },
   {
     icon: Database,
@@ -1152,7 +1146,7 @@ export default function LandingPage() {
         <div className="lp-section__head">
           <span className="lp-section__label">More capabilities</span>
           <h2>Everything else the platform does.</h2>
-          <p>Inbound calls, analytics, recordings, data extraction, a multi-org console, and enforced access control — all included.</p>
+          <p>Inbound calls, analytics, data extraction, a multi-org console, and enforced access control — all included.</p>
         </div>
         <div className="lp-features">
           {moreCapabilities.map((f, i) => {

@@ -4,7 +4,7 @@
 // usage view all agree on both the rate AND which calendar month a call falls
 // in (the org operates in IST; the server runs in UTC).
 
-export const COST_PER_MINUTE = 4; // ₹ per minute — single canonical selling rate (wallet, balance, dashboard, invoices)
+export const COST_PER_MINUTE = 4; // ₹ per minute — single canonical selling rate (wallet, balance, dashboard)
 
 // Per-minute rate for the Settings → Usage "Amount used" column and the monthly
 // invoices. Unified with COST_PER_MINUTE so every surface bills the same rate.
@@ -136,16 +136,6 @@ export function monthLabel(year: number, month: number): string {
   return `${MONTH_NAMES[month]} ${year}`;
 }
 
-/** Parse "YYYY-MM" → { year, month(0-based) } or null. */
-export function parseYearMonth(ym: string): { year: number; month: number } | null {
-  const m = /^(\d{4})-(\d{2})$/.exec(ym.trim());
-  if (!m) return null;
-  const year = Number(m[1]);
-  const month = Number(m[2]) - 1;
-  if (month < 0 || month > 11) return null;
-  return { year, month };
-}
-
 /** Zero-padded "YYYY-MM" key for an IST calendar month. */
 export function yearMonthKey(year: number, month: number): string {
   return `${year}-${String(month + 1).padStart(2, "0")}`;
@@ -155,21 +145,4 @@ export function yearMonthKey(year: number, month: number): string {
 export function currentIstMonthKey(ref: Date = new Date()): string {
   const ist = new Date(ref.getTime() + IST_OFFSET_MS);
   return yearMonthKey(ist.getUTCFullYear(), ist.getUTCMonth());
-}
-
-/**
- * IST calendar months from the month containing `fromDate` up to and INCLUDING
- * last month — the current in-progress month is excluded (you can't invoice a
- * month that isn't over). Newest first. Empty if `fromDate` is in this month.
- */
-export function istInvoiceMonths(fromDate: Date): Array<{ year: number; month: number }> {
-  const fromP = istParts(fromDate);
-  const nowP = istParts(new Date());
-  const startIdx = fromP.year * 12 + fromP.month;
-  const lastIdx = nowP.year * 12 + nowP.month - 1; // exclude current month
-  const out: Array<{ year: number; month: number }> = [];
-  for (let idx = lastIdx; idx >= startIdx; idx--) {
-    out.push({ year: Math.floor(idx / 12), month: ((idx % 12) + 12) % 12 });
-  }
-  return out;
 }

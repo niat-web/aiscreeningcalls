@@ -35,7 +35,6 @@ import {
   DocsKnowledge,
   DocsPricing,
   DocsRatings,
-  DocsRecordings,
   DocsTemplates,
   DocsWebhooks,
   DocsWhatsapp
@@ -85,7 +84,6 @@ const WhatsappCampaignsPage = lazyWithReload(() => import("@/pages/whatsapp/What
 const WhatsappCampaignCreatePage = lazyWithReload(() => import("@/pages/whatsapp/WhatsappCampaignCreatePage"));
 const WhatsappCampaignDetailPage = lazyWithReload(() => import("@/pages/whatsapp/WhatsappCampaignDetailPage"));
 const WhatsappQuickSendPage = lazyWithReload(() => import("@/pages/whatsapp/WhatsappQuickSendPage"));
-const RecordingsPage = lazyWithReload(() => import("@/pages/recordings/RecordingsPage"));
 const KeypadActivityPage = lazyWithReload(() => import("@/pages/keypad/KeypadActivityPage"));
 const AddMoreFundsPage = lazyWithReload(() => import("@/pages/funds/AddMoreFundsPage"));
 const SettingsPage = lazyWithReload(() => import("@/pages/settings/SettingsPage"));
@@ -186,17 +184,14 @@ export const router = createBrowserRouter([
       { path: "/whatsapp/new", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter"]}><WhatsappCampaignCreatePage /></RoleGuard> },
       { path: "/whatsapp/send", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter"]}><WhatsappQuickSendPage /></RoleGuard> },
       { path: "/whatsapp/:id", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter", "viewer"]}><WhatsappCampaignDetailPage /></RoleGuard> },
-      { path: "/recordings", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter", "viewer"]}><RecordingsPage /></RoleGuard> },
       { path: "/keypad", element: <RoleGuard allowedRoles={["admin", "manager", "recruiter", "viewer"]}><KeypadActivityPage /></RoleGuard> },
       { path: "/add-more-funds", element: <AddMoreFundsPage /> },
       { path: "/settings", element: <Navigate to="/settings/providers" replace /> },
       { path: "/settings/workspace", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="workspace" /></RoleGuard> },
       { path: "/settings/usage", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="usage" /></RoleGuard> },
-      { path: "/settings/invoices", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="invoices" /></RoleGuard> },
       { path: "/settings/balances", element: <Navigate to="/settings/usage" replace /> },
       { path: "/settings/providers", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="providers" /></RoleGuard> },
       { path: "/settings/ai-services", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="ai-services" /></RoleGuard> },
-      { path: "/settings/storage", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="storage" /></RoleGuard> },
       { path: "/settings/team", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="team" /></RoleGuard> },
       { path: "/settings/developer", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="developer" /></RoleGuard> },
       { path: "/settings/api-usage", element: <RoleGuard allowedRoles={["admin"]}><SettingsPage tab="api-usage" /></RoleGuard> },
@@ -248,7 +243,6 @@ export const router = createBrowserRouter([
       { path: "whatsapp", element: <DocsWhatsapp /> },
       { path: "calls", element: <DocsCalls /> },
       { path: "ratings", element: <DocsRatings /> },
-      { path: "recordings", element: <DocsRecordings /> },
       { path: "api-keys", element: <DocsApiKeys /> },
       { path: "webhooks", element: <DocsWebhooks /> },
       { path: "calls-ratings", element: <Navigate to="/documentation/calls" replace /> },

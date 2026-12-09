@@ -6,7 +6,6 @@ import { Toggle } from "@/components/ui/Toggle";
 import { Textarea } from "@/components/ui/Textarea";
 import { SectionCard } from "@/components/agent-builder/SectionCard";
 import { useTelephonyCredentials, type TelephonyProviderId } from "@/hooks/useTelephonyCredentials";
-import { usePlatformStatus } from "@/hooks/usePlatform";
 import type { AgentRecord } from "@/types";
 
 interface CallTabViewProps {
@@ -21,12 +20,6 @@ export default function CallTabView({ agent, onAgentChange }: CallTabViewProps) 
   const { data: credentials, isSuccess } = useTelephonyCredentials(provider);
   const credentialList = credentials ?? [];
 
-  // Platform-level master switch for recordings. Even if this agent has
-  // recordingEnabled=true, no calls are recorded when the platform switch
-  // is off. We surface this so the user understands why their per-agent
-  // toggle isn't taking effect.
-  const { data: platformStatus } = usePlatformStatus();
-  const platformRecordingsOn = Boolean(platformStatus?.recordingsEnabled);
 
   // If the currently selected credential belongs to a different provider,
   // clear it so the UI shows "Use default" until the user picks one. Gate
@@ -132,22 +125,6 @@ export default function CallTabView({ agent, onAgentChange }: CallTabViewProps) 
               checked={Boolean(agent.autoCallbackEnabled)}
               onChange={(checked) => onAgentChange({ autoCallbackEnabled: checked })}
               ariaLabel="Auto callback at the candidate's requested time"
-            />
-          </div>
-          <div className="inline-control">
-            <span>
-              Record Calls{" "}
-              {!platformRecordingsOn ? (
-                <em style={{ fontSize: 11, color: "var(--text-muted)" }}>
-                  (disabled at platform level)
-                </em>
-              ) : null}
-            </span>
-            <Toggle
-              checked={Boolean(agent.recordingEnabled) && platformRecordingsOn}
-              onChange={(checked) => onAgentChange({ recordingEnabled: checked })}
-              ariaLabel="Record this agent's calls"
-              disabled={!platformRecordingsOn}
             />
           </div>
         </div>

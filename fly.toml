@@ -1,4 +1,4 @@
-app = "nxtwave-screening"
+app = "nxtwave-screening-bom"
 primary_region = "bom"
 
 # Give the process up to 60s after SIGTERM to drain live calls and run graceful
@@ -77,7 +77,7 @@ kill_timeout = 60
   # with no single machine able to exceed 4 live calls. It also keeps capacity
   # during a rolling deploy: at 2 machines a redeploy halves the fleet, at 3 it
   # costs a third. NOTE: this only governs autostart — the actual machine count
-  # is set by `fly scale count 3 -a nxtwave-screening`.
+  # is set by `fly scale count 3 -a nxtwave-screening-bom`.
   min_machines_running = 3
 
   # Readiness check against /health (pings Mongo + Redis). A node that fails

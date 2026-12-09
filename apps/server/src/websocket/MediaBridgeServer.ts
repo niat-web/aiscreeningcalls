@@ -21,7 +21,6 @@ import {
 import { verifyMediaToken } from "../utils/mediaToken.js";
 import { getCallContext, getAgentConfigCache, clearAgentConfigCache, getCallFieldsCache } from "../services/telephony/callContextCache.js";
 import { loadDialContext } from "../services/telephony/dialContextStore.js";
-import { CallRecorder } from "../services/recording/CallRecorder.js";
 import { hangupCall } from "../utils/callControl.js";
 import { buildCallVariables, hasTemplateVariables, interpolateVariables } from "../utils/interpolate.js";
 
@@ -507,22 +506,6 @@ async function handleCallSession(
       "All dates and times are in India Standard Time (IST).";
   }
 
-  // Capture call audio if the dial-time decision said to record. Plivo's
-  // native `record:true` doesn't capture bidirectional Stream audio, so we
-  // accumulate both legs here and upload a stereo WAV when the call ends.
-  // Recorder is null when recording is disabled — every push is a no-op
-  // then, so the recording path adds zero overhead to non-recorded calls.
-  // `dialCtx` (memory or Redis-restored above) — previously this was a bare
-  // memory read, so a cross-machine WS silently lost shouldRecord and the
-  // call was never recorded. The Redis tier fixes that.
-  const ctx = dialCtx;
-  const recorder: CallRecorder | null = ctx?.shouldRecord
-    ? new CallRecorder(callId, agent.organizationId)
-    : null;
-  if (recorder) {
-    console.log(`[MediaBridge] Recording ENABLED for call ${callId} — accumulating audio`);
-  }
-
   // Load the agent's linked knowledge base OFF the critical path. The welcome
   // does not need it, and the first LLM turn is many seconds away (welcome
   // playback + caller speaking + end-of-turn silence). The first turn awaits
@@ -920,9 +903,6 @@ async function handleCallSession(
     if (isClosed || ws.readyState !== WebSocket.OPEN) return;
     // Session-level anchor for the echo window — see lastAgentAudioAt.
     lastAgentAudioAt = Date.now();
-    // Tap for recording. Same μ-law bytes Plivo plays back to the candidate,
-    // so the recording sounds exactly like what the candidate heard.
-    recorder?.pushAgent(chunk);
     ws.send(JSON.stringify({
       event: "playAudio",
       media: {
@@ -2771,23 +2751,6 @@ async function handleCallSession(
     if (bargeRecoveryTimer) clearTimeout(bargeRecoveryTimer);
     clearInterval(plivoKeepaliveTimer);
 
-    // Finalize the call recording (if recording was enabled at dial time).
-    // Done in the background so the WS-close path isn't blocked by an S3
-    // upload — that could take 1-3s for long calls. Errors are swallowed
-    // inside finalize(); we just persist the URL when it arrives.
-    if (recorder) {
-      void recorder.finalize().then(async (url) => {
-        if (!url) return;
-        try {
-          await prisma.call.update({ where: { id: callId }, data: { recordingUrl: url } });
-        } catch (err) {
-          console.error(
-            `[MediaBridge] Failed to persist recordingUrl for call ${callId}: ${(err as Error).message}`
-          );
-        }
-      });
-    }
-
     if (cartesiaSession) {
       cartesiaSession.close();
       cartesiaSession = null;
@@ -2900,8 +2863,6 @@ async function handleCallSession(
           }
           if (msg.media?.payload) {
             const audioChunk = Buffer.from(msg.media.payload, "base64");
-            // Tap for recording — same bytes the STT sees.
-            recorder?.pushCandidate(audioChunk);
             if (sttWs) {
               sttBytesForwarded += audioChunk.length;
               if (agent.sttProvider === "sarvam") sarvamSttService.sendAudio(sttWs, audioChunk);

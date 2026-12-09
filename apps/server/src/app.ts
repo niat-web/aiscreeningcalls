@@ -27,10 +27,8 @@ import { inboundRoutes } from "./routes/inbound.routes.js";
 import { knowledgeBaseRoutes } from "./routes/knowledgeBase.routes.js";
 import { ratingTemplateRoutes } from "./routes/ratingTemplates.routes.js";
 import { walletRoutes } from "./routes/wallet.routes.js";
-import { invoiceRoutes } from "./routes/invoices.routes.js";
 import { platformRoutes } from "./routes/platform.routes.js";
 import { whatsappRoutes } from "./routes/whatsapp.routes.js";
-import { recordingsRoutes } from "./routes/recordings.routes.js";
 import { analyticsRoutes } from "./routes/analytics.routes.js";
 import { publicRoutes } from "./routes/public.routes.js";
 import { keypadRoutes } from "./routes/keypad.routes.js";
@@ -144,7 +142,7 @@ export function createApp() {
     legacyHeaders: false,
     // Provider webhooks (Plivo) all originate from a small set of provider IPs
     // and can legitimately burst past a per-IP ceiling on a busy campaign.
-    // Throttling them would drop call-status / recording / delivery callbacks,
+    // Throttling them would drop call-status / delivery callbacks,
     // so they are exempt from the global limiter (they're signature-verified
     // instead).
     skip: (req) => req.path.startsWith("/webhooks/") || req.path.startsWith("/inbound/"),
@@ -214,7 +212,6 @@ export function createApp() {
   // integrations. API-key reachable (see API_KEY_ALLOWED_PREFIXES).
   app.use("/api/alert", authMiddleware, maintenanceGuard, auditMiddleware, alertRoutes);
   app.use("/api/whatsapp", authMiddleware, maintenanceGuard, auditMiddleware, whatsappRoutes);
-  app.use("/api/recordings", authMiddleware, maintenanceGuard, auditMiddleware, recordingsRoutes);
   app.use("/api/keypad", authMiddleware, maintenanceGuard, auditMiddleware, keypadRoutes);
   // auditMiddleware added to match the other audited org-facing mounts.
   app.use("/api/ratings", authMiddleware, maintenanceGuard, auditMiddleware, ratingRoutes);
@@ -222,7 +219,6 @@ export function createApp() {
   app.use("/api/knowledge-base", authMiddleware, maintenanceGuard, auditMiddleware, knowledgeBaseRoutes);
   app.use("/api/rating-templates", authMiddleware, maintenanceGuard, auditMiddleware, ratingTemplateRoutes);
   app.use("/api/wallet", authMiddleware, maintenanceGuard, walletRoutes);
-  app.use("/api/invoices", authMiddleware, maintenanceGuard, requireRoles(["admin"]), invoiceRoutes);
   app.use("/api/voices", authMiddleware, maintenanceGuard, auditMiddleware, voiceRoutes);
   app.use("/api/ai-credentials", authMiddleware, maintenanceGuard, requireRoles(["admin", "manager"]), auditMiddleware, aiCredentialRoutes);
   app.use("/api/telephony-credentials", authMiddleware, maintenanceGuard, requireRoles(["admin", "manager"]), auditMiddleware, telephonyCredentialRoutes);

@@ -59,8 +59,7 @@ export const DOCS_NAV: Array<{ section: string; items: Array<{ to: string; label
     section: "Results",
     items: [
       { to: "/documentation/calls", label: "Call History" },
-      { to: "/documentation/ratings", label: "Ratings" },
-      { to: "/documentation/recordings", label: "Recordings" }
+      { to: "/documentation/ratings", label: "Ratings" }
     ]
   },
   {

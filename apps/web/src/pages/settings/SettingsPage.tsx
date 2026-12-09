@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
 import {
   Plus, Trash2, Save, FlaskConical,
-  Building2, BarChart3, ReceiptText, PhoneCall, Sparkles, Database, Users, Code2, Gauge
+  Building2, BarChart3, PhoneCall, Sparkles, Users, Code2, Gauge
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -15,8 +15,8 @@ import { Select } from "@/components/ui/Select";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import {
-  useSettings, useSaveGemini, useSaveCartesia, useSaveStorage,
-  useTestAI, useTestStorage, useAgentUsage, type UsagePeriod
+  useSettings, useSaveGemini, useSaveCartesia,
+  useTestAI, useAgentUsage, type UsagePeriod
 } from "@/hooks/useSettings";
 import { useCreateTeamMember, useUpdateTeamMember, useDeleteTeamMember } from "@/hooks/useTeam";
 import { usePlatformStatus } from "@/hooks/usePlatform";
@@ -25,22 +25,19 @@ import { TelephonyCredentialsManager } from "@/components/settings/TelephonyCred
 import { DeveloperPanel } from "@/components/settings/DeveloperPanel";
 import { ApiUsagePanel } from "@/components/settings/ApiUsagePanel";
 import { API_USAGE_RANGE_OPTIONS, type ApiUsageRange } from "@/hooks/useDeveloper";
-import { InvoicesPanel } from "@/components/settings/InvoicesPanel";
 import { OrganizationPlanCard } from "@/components/settings/OrganizationPlanCard";
 import { toast } from "@/components/ui/Toast";
 
 interface SettingsPageProps {
-  tab: "workspace" | "usage" | "invoices" | "providers" | "ai-services" | "storage" | "team" | "developer" | "api-usage";
+  tab: "workspace" | "usage" | "providers" | "ai-services" | "team" | "developer" | "api-usage";
 }
 
 // Title + subtitle shown at the top of the right-hand content column, per tab.
 const SETTINGS_PAGE_META: Record<SettingsPageProps["tab"], { title: string; subtitle: string }> = {
   workspace: { title: "Workspace", subtitle: "Your workspace identity and access model." },
   usage: { title: "Usage", subtitle: "Plan limits and per-agent usage this month." },
-  invoices: { title: "Invoices", subtitle: "Monthly usage statements for your workspace." },
   providers: { title: "Providers", subtitle: "Telephony provider credentials." },
   "ai-services": { title: "AI Services", subtitle: "LLM, speech-to-text, text-to-speech & voices." },
-  storage: { title: "Storage", subtitle: "Call-recording storage (AWS S3)." },
   team: { title: "Users & Roles", subtitle: "Workspace members and their access." },
   developer: { title: "Developer", subtitle: "API keys and webhooks." },
   "api-usage": { title: "API Usage", subtitle: "Request volume, success rate, and per-key rate limits." }
@@ -83,11 +80,6 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
   const [cartesiaStt, setCartesiaStt] = useState("");
   const [cartesiaTts, setCartesiaTts] = useState("");
 
-  // Storage state
-  const [awsKeyId, setAwsKeyId] = useState("");
-  const [awsSecret, setAwsSecret] = useState("");
-  const [awsRegion, setAwsRegion] = useState("");
-  const [awsBucket, setAwsBucket] = useState("");
 
   // API Usage period — lifted here so the dropdown can live in the page header.
   const [apiUsageRange, setApiUsageRange] = useState<ApiUsageRange>("24h");
@@ -135,9 +127,7 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
   // Mutations
   const saveGemini = useSaveGemini();
   const saveCartesia = useSaveCartesia();
-  const saveStorage = useSaveStorage();
   const testAI = useTestAI();
-  const testStorage = useTestStorage();
 
   // Hydrate from server data
   useEffect(() => {
@@ -149,10 +139,6 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
     setCartesiaVoice(data.aiServices.cartesia?.defaultVoiceId ?? "");
     setCartesiaStt(data.aiServices.cartesia?.sttModel ?? "ink-whisper");
     setCartesiaTts(data.aiServices.cartesia?.ttsModel ?? "sonic-2");
-    setAwsKeyId(data.storage.accessKeyId);
-    setAwsSecret(data.storage.secretAccessKey);
-    setAwsRegion(data.storage.region);
-    setAwsBucket(data.storage.bucketName);
   }, [data]);
 
   function handleTest(mutation: typeof testAI) {
@@ -196,14 +182,12 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
           <div className="settings-nav__group">
             <div className="settings-nav__label">Organization settings</div>
             <NavLink to="/settings/usage" className={({ isActive }) => (isActive ? "settings-nav__item settings-nav__item--active" : "settings-nav__item")}><BarChart3 size={16} /><span>Usage</span></NavLink>
-            <NavLink to="/settings/invoices" className={({ isActive }) => (isActive ? "settings-nav__item settings-nav__item--active" : "settings-nav__item")}><ReceiptText size={16} /><span>Invoices</span></NavLink>
             {isSuperAdmin ? (
               <NavLink to="/settings/providers" className={({ isActive }) => (isActive ? "settings-nav__item settings-nav__item--active" : "settings-nav__item")}><PhoneCall size={16} /><span>Providers</span></NavLink>
             ) : null}
             {isSuperAdmin ? (
               <NavLink to="/settings/ai-services" className={({ isActive }) => (isActive ? "settings-nav__item settings-nav__item--active" : "settings-nav__item")}><Sparkles size={16} /><span>AI Services</span></NavLink>
             ) : null}
-            <NavLink to="/settings/storage" className={({ isActive }) => (isActive ? "settings-nav__item settings-nav__item--active" : "settings-nav__item")}><Database size={16} /><span>Storage</span></NavLink>
             <NavLink to="/settings/team" className={({ isActive }) => (isActive ? "settings-nav__item settings-nav__item--active" : "settings-nav__item")}><Users size={16} /><span>Users &amp; Roles</span></NavLink>
           </div>
 
@@ -278,9 +262,6 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
       {/* ─── Usage ─────────────────────────────────────────────────── */}
       {tab === "usage" ? <UsageTab /> : null}
 
-      {/* ─── Invoices ──────────────────────────────────────────────── */}
-      {tab === "invoices" ? <InvoicesPanel /> : null}
-
       {/* Gated section the current role/plan cannot access. */}
       {tabBlocked ? (
         <Card className="form-card">
@@ -301,25 +282,6 @@ export default function SettingsPage({ tab }: SettingsPageProps) {
 
       {/* AI Services */}
       {tab === "ai-services" && canSeeInfra ? <AiServicesPanel /> : null}
-
-      {/* ─── Storage ───────────────────────────────────────────────── */}
-      {tab === "storage" ? (
-        <div className="tab-stack">
-          <Card className="form-card">
-            <div className="section-title">AWS S3</div>
-            <div className="form-grid form-grid--2">
-              <label className="field"><span>Access Key ID</span><Input value={awsKeyId} onChange={(e) => setAwsKeyId(e.target.value)} /></label>
-              <label className="field"><span>Secret Access Key</span><Input value={awsSecret} onChange={(e) => setAwsSecret(e.target.value)} /></label>
-              <label className="field"><span>Region</span><Input value={awsRegion} onChange={(e) => setAwsRegion(e.target.value)} /></label>
-              <label className="field"><span>Bucket Name</span><Input value={awsBucket} onChange={(e) => setAwsBucket(e.target.value)} /></label>
-            </div>
-          </Card>
-          <div style={{ display: "flex", gap: 10 }}>
-            <SaveBtn onClick={() => saveStorage.mutate({ accessKeyId: awsKeyId, secretAccessKey: awsSecret, region: awsRegion, bucketName: awsBucket }, { onSuccess: () => toast.success("Storage settings saved.") })} isPending={saveStorage.isPending} />
-            <TestBtn onClick={() => handleTest(testStorage)} isPending={testStorage.isPending} />
-          </div>
-        </div>
-      ) : null}
 
       {/* ─── Team ──────────────────────────────────────────────────── */}
       {tab === "team" ? (

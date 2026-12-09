@@ -6300,17 +6300,6 @@ button.settings-nav__item {
   gap: 12px;
 }
 
-/* Invoices table — Settings → Invoices tab. Month on the left, action
-   buttons (View / Download PDF) right-aligned. */
-.data-table--invoices .data-table__head,
-.data-table--invoices .data-table__row {
-  grid-template-columns: 1fr auto;
-  padding-left: 16px;
-  padding-right: 16px;
-  gap: 12px;
-  align-items: center;
-}
-
 /* Inline text/link-style button (e.g. View PDF / Download PDF). */
 .link-button {
   background: none;

@@ -12,7 +12,6 @@ import { QueryState } from "@/components/ui/QueryState";
 import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { RecordingPlayer } from "@/components/ui/RecordingPlayer";
 import { useCall, useCalls } from "@/hooks/useCalls";
 import type { CallRecord } from "@/types";
 
@@ -290,11 +289,6 @@ export default function CallHistoryPage() {
                 <div className="ch-call-card__top">
                   <div className="ch-call-card__id">{call.id.slice(0, 8)}</div>
                   <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                    {call.recordingUrl ? (
-                      <span onClick={(e) => e.stopPropagation()}>
-                        <RecordingPlayer url={call.recordingUrl} callId={call.id} label={`${call.studentName || "Candidate"} · ${call.phone || ""}`} compact />
-                      </span>
-                    ) : null}
                     <StatusBadge tone={statusTone(call.status)}>{call.status}</StatusBadge>
                   </div>
                 </div>
@@ -360,14 +354,6 @@ export default function CallHistoryPage() {
                   <span className="ch-transcript__info-label">Time</span>
                   <span className="ch-transcript__info-value">{selectedCall.startedAt}</span>
                 </div>
-                {selectedCall.recordingUrl ? (
-                  <div className="ch-transcript__info-row">
-                    <span className="ch-transcript__info-label">Recording</span>
-                    <span className="ch-transcript__info-value">
-                      <RecordingPlayer url={selectedCall.recordingUrl} callId={selectedCall.id} label={`${selectedCall.studentName || "Candidate"} · ${selectedCall.phone || ""}`} />
-                    </span>
-                  </div>
-                ) : null}
 
                 {/* Google Calendar auto-scheduling result (only when the agent
                     had the calendar tool on, i.e. calendarStatus is set). */}

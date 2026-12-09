@@ -62,7 +62,6 @@ model Organization {
   ratingTemplates RatingTemplate[]
   whatsappCampaigns WhatsappCampaign[]
   whatsappRecipients WhatsappRecipient[]
-  storageConfigs StorageConfig[]
 }
 
 // Platform-wide configuration — a single row, controlled only by super-admins.
@@ -82,11 +81,6 @@ model PlatformConfig {
   // Range enforced server-side: 1–60 minutes.
   ratingsAutoRefreshEnabled        Boolean @default(true)
   ratingsAutoRefreshIntervalMinutes Int    @default(5)
-  // ─── Call recordings master switch ──────────────────────────────────────
-  // When false, NO outbound calls get recorded regardless of per-agent
-  // settings — acts as a platform-wide kill switch the super-admin controls.
-  // When true, recording is still per-agent opt-in (Agent.recordingEnabled).
-  recordingsEnabled                Boolean @default(false)
   // ─── Default API-key rate limits (apply to ALL organizations) ────────────
   // Super-admin governance: the daily / monthly request caps every org's API
   // keys inherit, unless a specific key sets its own override. Enforced from
@@ -184,29 +178,6 @@ model PhoneNumber {
   updatedAt         DateTime     @updatedAt
 }
 
-// Per-org object-storage config (AWS S3, etc.). Stores the bucket name +
-// region in cleartext (not sensitive) and the access-key / secret-key as a
-// single encrypted JSON blob (`credentialsEncrypted`) using the same
-// encryptJson helper that protects Plivo auth tokens. Each org has at most
-// one config per provider.
-model StorageConfig {
-  id                   String       @id @default(uuid()) @map("_id")
-  organizationId       String
-  organization         Organization @relation(fields: [organizationId], references: [id])
-  provider             String       @default("s3")  // s3 | (future: gcs, r2, ...)
-  region               String
-  bucketName           String
-  // Optional path-prefix inside the bucket. Defaults to "" so older recordings
-  // don't get suddenly buried. Useful when one bucket holds multiple envs.
-  prefix               String       @default("")
-  // Encrypted JSON: { accessKeyId, secretAccessKey }
-  credentialsEncrypted String
-  createdAt            DateTime     @default(now())
-  updatedAt            DateTime     @updatedAt
-
-  @@index([organizationId, provider])
-}
-
 model Agent {
   id                         String       @id @default(uuid()) @map("_id")
   organizationId             String
@@ -256,9 +227,6 @@ model Agent {
   invokeAfterSeconds         Int          @default(9)
   ambientNoise               String       @default("None")
   noiseCancellation          Boolean      @default(false)
-  // Per-agent opt-in for call recording. Both this AND the platform-level
-  // PlatformConfig.recordingsEnabled must be true for a call to be recorded.
-  recordingEnabled           Boolean      @default(false)
   voicemailDetection         Boolean      @default(false)
   dtmfEnabled                Boolean      @default(false)
   // Menu configuration for keypad/DTMF agents. Only read when
@@ -480,7 +448,6 @@ model Call {
   endedAt           DateTime?
   durationSeconds   Int?
   costEstimate      Float?
-  recordingUrl      String?
   transcriptText    String?
   summaryText       String?
   extractedDataJson Json?

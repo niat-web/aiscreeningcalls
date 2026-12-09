@@ -6,7 +6,6 @@ import { Select } from "@/components/ui/Select";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Pagination } from "@/components/ui/Pagination";
 import { RatingDetailDrawer } from "@/components/ratings/RatingDetailDrawer";
-import { RecordingPlayer } from "@/components/ui/RecordingPlayer";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useRatings, useReloadRatings, useRegenerateRating } from "@/hooks/useRatings";
 import { api } from "@/lib/api";
@@ -419,9 +418,6 @@ export function EmbeddedRatingsTable({
                   </td>
                   <td style={tdStyle} onClick={(e) => e.stopPropagation()}>
                     <div style={{ display: "flex", gap: 6 }}>
-                      {row.recordingUrl ? (
-                        <RecordingPlayer url={row.recordingUrl} callId={row.id} label={`${row.candidateName ?? "Candidate"} · ${row.candidatePhone ?? ""}`} compact />
-                      ) : null}
                       {row.candidatePhone ? (
                         <button
                           type="button"

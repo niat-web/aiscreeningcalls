@@ -17,10 +17,6 @@ export interface CallContext {
   engine: string; // "announcement" | "pipeline" | "gemini-live"
   agentId: string;
   organizationId: string;
-  // Whether this call should be recorded (platform master switch AND the
-  // agent's per-agent toggle were both ON at dial time). The MediaBridge
-  // reads this when the WS opens to decide whether to spin up a recorder.
-  shouldRecord?: boolean;
   storedAt: number;
 }
 

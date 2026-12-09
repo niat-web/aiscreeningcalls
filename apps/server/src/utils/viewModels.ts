@@ -49,7 +49,6 @@ interface AgentEntity {
   invokeAfterSeconds: number;
   ambientNoise: string;
   noiseCancellation: boolean;
-  recordingEnabled: boolean;
   voicemailDetection: boolean;
   dtmfEnabled: boolean;
   keypadConfigJson?: unknown;
@@ -331,7 +330,6 @@ export function mapAgent(agent: AgentEntity, inactivityThresholdDays?: number) {
     invokeAfterSeconds: agent.invokeAfterSeconds,
     ambientNoise: agent.ambientNoise,
     noiseCancellation: agent.noiseCancellation,
-    recordingEnabled: (agent as unknown as { recordingEnabled?: boolean }).recordingEnabled ?? false,
     voicemailDetection: agent.voicemailDetection,
     dtmfEnabled: agent.dtmfEnabled,
     keypadConfig: agent.keypadConfigJson ?? null,
@@ -517,7 +515,6 @@ export interface RatedCallEntity {
   startedAt: Date;
   endedAt: Date | null;
   durationSeconds: number | null;
-  recordingUrl: string | null;
   ratingStatus: string;
   campaignId: string | null;
   organizationId: string;
@@ -626,7 +623,6 @@ export function mapRatedCall(call: RatedCallEntity) {
     startedAt: formatRelativeTime(call.startedAt),
     startedAtIso: call.startedAt.toISOString(),
     endedAtIso: call.endedAt ? call.endedAt.toISOString() : null,
-    recordingUrl: call.recordingUrl ?? null,
     agentSkills,
     selfIntroRating: call.rating?.selfIntroRating ?? null,
     selfIntroReason: call.rating?.selfIntroReason ?? "",

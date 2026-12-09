@@ -642,20 +642,6 @@ callQueue.process(CALL_WORKER_CONCURRENCY, async (job) => {
     // handshake. See prewarmWelcomeAudio for why.
     const telephonyProvider = createTelephonyProviderFromCredential(telephonyCred);
 
-    // Stash everything the /answer webhook needs in memory so it doesn't have
-    // to hit the DB on the critical path. Shaves ~350ms off the audio-arrival
-    // latency on every call.
-    if (agent && telephonyCred.authToken) {
-      setCallContext(callId, {
-        authToken: telephonyCred.authToken,
-        engine: agent.conversationEngine,
-        agentId: agent.id,
-        organizationId: data.organizationId,
-        // Filled in below after the recording decision runs.
-        shouldRecord: false
-      });
-    }
-
     // Stash the FULL agent object (the same one we just loaded) so the media
     // WebSocket handler can skip its own `prisma.call.findUnique({ include:
     // agent })` on the pickup→welcome critical path. Falls back to that DB read
@@ -664,36 +650,15 @@ callQueue.process(CALL_WORKER_CONCURRENCY, async (job) => {
       setAgentConfigCache(callId, agent);
     }
 
-    // Recording decision: BOTH platform master switch AND per-agent toggle
-    // must be ON. Either off → no recording is requested from the provider,
-    // saving storage, transfer cost, and complying with consent/privacy.
-    let shouldRecord = false;
-    let platformRecOn = false;
-    let agentRecOn = false;
-    try {
-      const platformConfig = await prisma.platformConfig.findFirst({
-        select: { recordingsEnabled: true }
-      });
-      platformRecOn = Boolean(platformConfig?.recordingsEnabled);
-      agentRecOn = Boolean((agent as unknown as { recordingEnabled?: boolean })?.recordingEnabled);
-      shouldRecord = platformRecOn && agentRecOn;
-    } catch (err) {
-      console.warn(`[callWorker] Could not resolve recording flag for call ${callId}: ${(err as Error).message}`);
-    }
-    console.log(
-      `[callWorker] Recording decision for call ${callId}: ` +
-      `platform=${platformRecOn} agent=${agentRecOn} → record=${shouldRecord}`
-    );
-
-    // Re-set the cache with the final shouldRecord flag. MediaBridge reads
-    // this when the WS opens to decide whether to spin up the audio recorder.
+    // Stash everything the /answer webhook needs in memory so it doesn't have
+    // to hit the DB on the critical path. Shaves ~350ms off the audio-arrival
+    // latency on every call.
     if (agent && telephonyCred.authToken) {
       const finalCtx = {
         authToken: telephonyCred.authToken,
         engine: agent.conversationEngine,
         agentId: agent.id,
-        organizationId: data.organizationId,
-        shouldRecord
+        organizationId: data.organizationId
       };
       setCallContext(callId, finalCtx);
 
@@ -749,8 +714,7 @@ callQueue.process(CALL_WORKER_CONCURRENCY, async (job) => {
       to,
       from: fromNumber,
       callId,
-      mediaStreamUrl,
-      record: shouldRecord
+      mediaStreamUrl
     });
 
     // Fire-and-forget — must NOT block this worker's success path. Errors are

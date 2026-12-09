@@ -10,8 +10,7 @@ import type { CallContext } from "./callContextCache.js";
  * auth-token/engine/agent/call-fields in ITS memory, but Fly's proxy may route
  * Plivo's /answer webhook and media WebSocket to the OTHER machine — whose
  * memory has nothing. That miss falls back to 2-3 Mongo Atlas queries right on
- * the pickup→welcome critical path (+300-600ms), and silently loses the
- * `shouldRecord` flag (cross-machine calls were never recorded).
+ * the pickup→welcome critical path (+300-600ms).
  *
  * Writing the same payload to Redis at dial time (fire-and-forget) lets ANY
  * machine restore it in ~1ms. Read order everywhere stays:

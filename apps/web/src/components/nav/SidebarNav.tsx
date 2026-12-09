@@ -1,5 +1,4 @@
 import {
-  AudioLines,
   BarChart3,
   BookMarked,
   BookOpen,
@@ -72,7 +71,6 @@ const navGroups: { label: string; icon: LucideIcon; children: NavItem[] }[] = [
     icon: BarChart3,
     children: [
       { label: "Analytics", to: "/analytics", icon: BarChart3, roles: ["admin", "manager", "recruiter", "viewer"] },
-      { label: "Recordings", to: "/recordings", icon: AudioLines, roles: ["admin", "manager", "recruiter", "viewer"] },
       { label: "Keypad Activity", to: "/keypad", icon: Grid3x3, roles: ["admin", "manager", "recruiter", "viewer"] }
     ]
   }

@@ -2,7 +2,6 @@ import { Router } from "express";
 import { prisma } from "../db/prisma.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { env } from "../config/env.js";
-import { resolveS3Service } from "../services/storage/S3StorageService.js";
 import { notifyCallCompleted } from "../workers/callCompletion.js";
 import { triggerFinalRetryIfBatchDone, triggerFinalRetryIfCampaignDone } from "../workers/callWorker.js";
 import { dispatchAnnouncementWaveIfReady } from "../services/batches/announcementWaveDispatcher.js";
@@ -737,74 +736,6 @@ async function maybeNotifyQuotaThreshold(organizationId: string): Promise<void> 
   });
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// PLIVO — Recording webhook
-// Plivo POSTs recording details after the call ends.
-// ─────────────────────────────────────────────────────────────────────────────
-webhookRoutes.post(
-  "/plivo/recording",
-  asyncHandler(async (req, res) => {
-    const body = req.body as Record<string, string>;
-    const providerCallId = body.CallUUID;
-    const recordingUrl = body.RecordingUrl;
-
-    // Verify signature before any side-effects (S3 upload, DB write). Try every
-    // credential the call could have been placed with.
-    const authTokens = await resolveAuthTokensForWebhook(providerCallId);
-    const sig = verifyPlivoSignatureLenientMulti(req, authTokens);
-    if (!sig.ok) {
-      console.warn(`[webhook/plivo/recording] Rejected — ${sig.reason}`);
-      res.status(401).json({ message: "Invalid signature" });
-      return;
-    }
-
-    if (!providerCallId || !recordingUrl) {
-      res.json({ accepted: true });
-      return;
-    }
-
-    const call = await prisma.call.findFirst({ where: { providerCallId } });
-    if (!call) {
-      res.json({ accepted: true });
-      return;
-    }
-
-    // Idempotency: Plivo can retry this webhook. If we already stored a URL
-    // for this call, don't re-upload to S3 / overwrite.
-    if (call.recordingUrl) {
-      res.json({ accepted: true });
-      return;
-    }
-
-    let finalUrl = recordingUrl;
-
-    // Upload to the org's S3 bucket if they've configured one. Falls back to
-    // env-level credentials when no per-org config exists yet. If nothing's
-    // configured we just persist the Plivo URL — recordings stay reachable
-    // for the ~30 days Plivo keeps them around.
-    try {
-      const s3 = await resolveS3Service(call.organizationId);
-      if (s3) {
-        finalUrl = await s3.uploadRecordingFromUrl(call.id, recordingUrl);
-      } else {
-        console.warn(
-          `[webhook/plivo/recording] No S3 config for org ${call.organizationId} — keeping Plivo URL for call ${call.id}`
-        );
-      }
-    } catch (err) {
-      console.error("[webhook/plivo/recording] S3 upload failed:", (err as Error).message);
-      // Fall back to Plivo URL
-    }
-
-    await prisma.call.update({
-      where: { id: call.id },
-      data: { recordingUrl: finalUrl }
-    });
-
-    res.json({ accepted: true });
-  })
-);
-
 // ─── WhatsApp delivery status webhook ──────────────────────────────────────
 // Plivo POSTs here when a WhatsApp message moves through queued → sent →
 // delivered → read → (or failed). Body shape:
@@ -826,7 +757,7 @@ webhookRoutes.post(
     }
 
     // Resolve the recipient (read-only) so we know which org's Plivo auth-token
-    // to verify the signature against, mirroring the status/recording handlers.
+    // to verify the signature against, mirroring the status handler.
     const recipient = await prisma.whatsappRecipient.findFirst({
       where: { plivoMessageUuid: messageUuid }
     });
