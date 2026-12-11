@@ -181,7 +181,7 @@ export async function generateAgentBlueprint(
   const detailsBlock = detailLines.length ? `\n\nADDITIONAL DETAILS (use these, do not contradict them):\n- ${detailLines.join("\n- ")}` : "";
 
   const completion = await client.chat.completions.create({
-    model: "gemini-2.5-flash",
+    model: "gemini-3.5-flash-lite",
     messages: [
       { role: "system", content: SYSTEM_INSTRUCTION },
       { role: "user", content: `USE CASE:\n${useCase.trim()}${personaLine}${detailsBlock}` }

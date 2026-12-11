@@ -52,6 +52,34 @@ function getClient(): Redis {
   return client;
 }
 
+// The client connects lazily, so the first slot check after a machine starts
+// used to find it "not ready", fail open, and dial without counting the call —
+// while its release still decremented, leaving the shared counter one short for
+// the rest of the batch (5 allowed, 7 live). Wait briefly for the connection
+// instead, so only a real Redis outage fails open.
+const READY_WAIT_MS = 2_500;
+
+async function waitForReady(): Promise<boolean> {
+  const c = getClient();
+  if (isReady) return true;
+  return new Promise((resolve) => {
+    const onReady = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    const timer = setTimeout(() => {
+      c.off("ready", onReady);
+      resolve(isReady);
+    }, READY_WAIT_MS);
+    c.once("ready", onReady);
+  });
+}
+
+/** Open the Redis connection at boot so the first dial never waits for it. */
+export function warmRedisLock(): void {
+  getClient();
+}
+
 // No-op release for the fail-open path so callers can always `await release()`.
 const NOOP_RELEASE = async (): Promise<void> => {};
 
@@ -104,21 +132,23 @@ return 1
  * Try to reserve one concurrency slot for an org. Atomically increments the
  * org's live-call counter and returns whether the post-increment value is still
  * within `limit`. If it would exceed the limit, the increment is rolled back and
- * `false` is returned (the caller should re-queue, not dial).
+ * `granted: false` is returned (the caller should re-queue, not dial).
  *
- * Fails open: when Redis is unreachable it returns `true` (slot granted) so a
- * Redis outage never blocks dialing — matching the existing quota-lock policy.
+ * Fails open: when Redis stays unreachable it grants the slot so an outage
+ * never blocks dialing — matching the existing quota-lock policy. `counted`
+ * says whether the counter was actually incremented: release the slot only
+ * when it was, or the counter drifts below the real number of live calls.
  */
 export async function tryAcquireOrgCallSlot(
   orgId: string,
   limit: number
-): Promise<boolean> {
-  if (!orgId) return true;
+): Promise<{ granted: boolean; counted: boolean }> {
+  if (!orgId) return { granted: true, counted: false };
   // A non-positive limit is treated as "no concurrency" — but callers normalize
   // to >= 1, so this is just a defensive guard.
   if (!Number.isFinite(limit) || limit < 1) limit = 1;
   const c = getClient();
-  if (!isReady) return true; // fail open
+  if (!(await waitForReady())) return { granted: true, counted: false }; // fail open
   try {
     const granted = await c.eval(
       ACQUIRE_SLOT_LUA,
@@ -127,9 +157,10 @@ export async function tryAcquireOrgCallSlot(
       limit,
       ACTIVE_CALLS_TTL_SECONDS
     );
-    return Number(granted) === 1;
+    const ok = Number(granted) === 1;
+    return { granted: ok, counted: ok };
   } catch {
-    return true; // fail open on any Redis error
+    return { granted: true, counted: false }; // fail open on any Redis error
   }
 }
 

@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "@google/genai": "^2.8.0",
     "@prisma/client": "^6.9.0",
     "@screening/shared": "0.1.0",

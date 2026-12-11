@@ -238,6 +238,12 @@ export interface PlatformConfig {
   apiKeyMonthlyLimitDefault?: number;
   /** Days of inactivity before an agent is flagged inactive & skipped by prewarm (1-365). */
   agentInactivityDays?: number;
+  /** Model that writes post-call ratings (one of ratingModelOptions). */
+  ratingModel?: string;
+  /** Models the super-admin can choose for ratings (read-only, from the server). */
+  ratingModelOptions?: { id: string; label: string; provider: "gemini" | "anthropic" }[];
+  /** Whether ANTHROPIC_API_KEY is set on the server (needed for Claude models). */
+  anthropicKeyConfigured?: boolean;
 }
 
 // ─── All Calls (cross-org call list, super-admin) ──────────────────────────

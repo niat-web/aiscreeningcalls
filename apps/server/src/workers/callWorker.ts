@@ -506,9 +506,16 @@ callQueue.process(CALL_WORKER_CONCURRENCY, async (job) => {
     //      the 30-min TTL expires. That was the "dialing just stopped" stall.
     // Announcement outflow is fully paced by the gap gate below (≈ one dial per
     // gapSeconds → ≈ callDuration ÷ gap running at once), which can't wedge.
-    let slotGranted = isAnnouncementCall
-      ? true
-      : await tryAcquireOrgCallSlot(data.organizationId, orgConcurrencyLimit);
+    // slotCounted: whether the shared counter really went up for this call.
+    // Only a counted slot is released, so a fail-open grant (Redis down) can
+    // never push the counter below the real number of live calls.
+    let slotCounted = false;
+    const acquireSlot = async (): Promise<boolean> => {
+      const r = await tryAcquireOrgCallSlot(data.organizationId, orgConcurrencyLimit);
+      slotCounted = r.counted;
+      return r.granted;
+    };
+    let slotGranted = isAnnouncementCall ? true : await acquireSlot();
     if (!slotGranted) {
       // Release the quota lock before waiting so a queued call for THIS org isn't
       // blocked on the lock while we wait for one of its in-flight calls to end.
@@ -524,7 +531,7 @@ callQueue.process(CALL_WORKER_CONCURRENCY, async (job) => {
           }
         }
         await new Promise((r) => setTimeout(r, ORG_CONCURRENCY_REQUEUE_DELAY_MS));
-        slotGranted = await tryAcquireOrgCallSlot(data.organizationId, orgConcurrencyLimit);
+        slotGranted = await acquireSlot();
       }
       if (!slotGranted) {
         // Still no slot after the cap — leave the call dialable and let the next
@@ -554,7 +561,7 @@ callQueue.process(CALL_WORKER_CONCURRENCY, async (job) => {
       callSlotReleased = true;
       // Announcement calls never took a slot (see above), so releasing would
       // wrongly decrement the shared counter — make it a no-op for them.
-      if (isAnnouncementCall) return;
+      if (isAnnouncementCall || !slotCounted) return;
       await releaseOrgCallSlot(data.organizationId);
     };
 

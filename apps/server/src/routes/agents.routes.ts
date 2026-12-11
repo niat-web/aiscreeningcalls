@@ -143,7 +143,7 @@ function buildAgentCreateInput(payload: Record<string, unknown>) {
     finalMessage: readNullableString(payload.finalCallMessage ?? payload.finalMessage),
     // New-agent provider defaults — Gemini LLM + Sarvam STT + Sarvam TTS.
     llmProvider: readProvider(payload.llmProvider, "gemini"),
-    llmModel: readTrimmedString(payload.llmModel, "gemini-2.5-flash"),
+    llmModel: readTrimmedString(payload.llmModel, "gemini-3.5-flash-lite"),
     llmTemperature: readNumber(payload.llmTemperature, 0.2),
     llmMaxTokens: Math.max(1, Math.round(readNumber(payload.llmTokens ?? payload.llmMaxTokens, 450))),
     language: readTrimmedString(payload.language, "English"),
@@ -231,7 +231,7 @@ function buildAgentUpdateInput(payload: Record<string, unknown>): Record<string,
     update.finalMessage = readNullableString(payload.finalCallMessage ?? payload.finalMessage);
   }
   if (has("llmProvider")) update.llmProvider = readProvider(payload.llmProvider, "gemini");
-  if (has("llmModel")) update.llmModel = readTrimmedString(payload.llmModel, "gemini-2.5-flash");
+  if (has("llmModel")) update.llmModel = readTrimmedString(payload.llmModel, "gemini-3.5-flash-lite");
   if (has("llmTemperature")) update.llmTemperature = readNumber(payload.llmTemperature, 0.2);
   if (has("llmTokens") || has("llmMaxTokens")) {
     update.llmMaxTokens = Math.max(1, Math.round(readNumber(payload.llmTokens ?? payload.llmMaxTokens, 450)));
@@ -664,7 +664,8 @@ agentRoutes.post(
     const reply = await gemini.generateNextTurn(
       prompt,
       history,
-      "gemini-2.5-flash",
+      // Test chat uses the agent's own model, so it behaves like a real call.
+      agent.llmModel || "gemini-3.5-flash-lite",
       agent.llmTemperature,
       agent.llmMaxTokens,
       apiKey,
@@ -710,7 +711,7 @@ agentRoutes.post(
     });
 
     const completion = await client.chat.completions.create({
-      model: "gemini-2.5-flash",
+      model: "gemini-3.5-flash-lite",
       messages: [
         {
           role: "system",

@@ -170,6 +170,18 @@ export default function PlatformConfigPage() {
     );
   }
 
+  function handleRatingModelChange(next: string) {
+    if (!next || next === config?.ratingModel) return;
+    const label = config?.ratingModelOptions?.find((m) => m.id === next)?.label ?? next;
+    updateConfig.mutate(
+      { ratingModel: next },
+      {
+        onSuccess: () => toast.success("Ratings will now be written by " + label + "."),
+        onError: () => toast.error("Failed to update the rating model.")
+      }
+    );
+  }
+
   function handleLimitsSave() {
     const daily = Number(dailyLimitInput);
     const monthly = Number(monthlyLimitInput);
@@ -360,6 +372,54 @@ export default function PlatformConfigPage() {
               </Button>
             </div>
           </Card>
+
+          {/* Rating model — which LLM writes post-call ratings. Gemini models
+              use each org's Gemini key; Claude needs ANTHROPIC_API_KEY on the
+              server (Fly secrets). */}
+          {config.ratingModelOptions && config.ratingModelOptions.length > 0 ? (() => {
+            const options = config.ratingModelOptions;
+            const selected = options.find((m) => m.id === config.ratingModel);
+            const claudeMissingKey = selected?.provider === "anthropic" && !config.anthropicKeyConfigured;
+            return (
+              <Card className="form-card plat-config-row">
+                <div className="plat-config-row__icon">
+                  <Star size={18} />
+                </div>
+                <div className="plat-config-row__text">
+                  <h3>Rating model</h3>
+                  <p>
+                    The AI model that writes the rating for each finished call, for every organization. Gemini
+                    models use the organization&rsquo;s Gemini key; Claude models use the{" "}
+                    <strong>ANTHROPIC_API_KEY</strong> set in the server&rsquo;s Fly secrets. Currently:{" "}
+                    <strong>{selected?.label ?? config.ratingModel}</strong>.
+                    {claudeMissingKey ? (
+                      <>
+                        {" "}
+                        <em style={{ color: "var(--danger, #c0392b)" }}>
+                          ANTHROPIC_API_KEY is not set on the server, so ratings will fail until it is added.
+                        </em>
+                      </>
+                    ) : null}
+                  </p>
+                </div>
+                <div className="plat-config-control">
+                  <select
+                    className="app-input"
+                    value={config.ratingModel ?? ""}
+                    onChange={(e) => handleRatingModelChange(e.target.value)}
+                    disabled={updateConfig.isPending}
+                    aria-label="Rating model"
+                  >
+                    {options.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </Card>
+            );
+          })() : null}
 
           {/* Default API-key rate limits — apply to EVERY organization unless a
               specific key sets its own override (Settings → API Usage). */}

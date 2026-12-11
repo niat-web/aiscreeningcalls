@@ -5,6 +5,8 @@ import { prisma } from "../db/prisma.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { getPlatformConfig, invalidatePlatformConfigCache } from "../utils/platformConfig.js";
 import { clampInactivityDays } from "../utils/agentActivity.js";
+import { RATING_MODEL_OPTIONS, resolveRatingModel, isRatingModelId } from "../services/rating/ratingModels.js";
+import { env } from "../config/env.js";
 import { seedTelephonyCredentialsForOrganization } from "../services/credentials/EnvCredentialSeeder.js";
 import { syncOrgOutboundNumber } from "../services/telephony/numberSync.js";
 import { googleSheetsService } from "../services/google/GoogleSheetsService.js";
@@ -1105,6 +1107,7 @@ function shapeConfig(config: {
   apiKeyDailyLimitDefault: number;
   apiKeyMonthlyLimitDefault: number;
   agentInactivityDays?: number;
+  ratingModel?: string | null;
 }) {
   return {
     registrationEnabled: config.registrationEnabled,
@@ -1116,7 +1119,12 @@ function shapeConfig(config: {
     ratingsAutoRefreshIntervalMinutes: config.ratingsAutoRefreshIntervalMinutes,
     apiKeyDailyLimitDefault: config.apiKeyDailyLimitDefault,
     apiKeyMonthlyLimitDefault: config.apiKeyMonthlyLimitDefault,
-    agentInactivityDays: clampInactivityDays(config.agentInactivityDays)
+    agentInactivityDays: clampInactivityDays(config.agentInactivityDays),
+    // Model that writes call ratings, and the choices the super-admin has.
+    ratingModel: resolveRatingModel(config.ratingModel).id,
+    ratingModelOptions: RATING_MODEL_OPTIONS,
+    // Claude needs ANTHROPIC_API_KEY in Fly secrets; the page warns when missing.
+    anthropicKeyConfigured: Boolean(env.ANTHROPIC_API_KEY)
   };
 }
 
@@ -1295,7 +1303,7 @@ platformRoutes.patch(
   asyncHandler(async (req, res) => {
     const config = await getPlatformConfig();
     const body = req.body as Record<string, unknown>;
-    const data: Record<string, boolean | number | Date | null> = {};
+    const data: Record<string, boolean | number | string | Date | null> = {};
 
     for (const key of BOOLEAN_CONFIG_KEYS) {
       if (typeof body[key] === "boolean") data[key] = body[key] as boolean;
@@ -1329,6 +1337,15 @@ platformRoutes.patch(
         const raw = Number(body[key]);
         if (Number.isFinite(raw) && raw >= 1) data[key] = Math.round(raw);
       }
+    }
+
+    // Rating model — must be one of the offered models.
+    if (body.ratingModel !== undefined) {
+      if (!isRatingModelId(body.ratingModel)) {
+        res.status(400).json({ message: "Unknown rating model." });
+        return;
+      }
+      data.ratingModel = body.ratingModel;
     }
 
     // Numeric: agent inactivity window — clamped to [1, 365] days.

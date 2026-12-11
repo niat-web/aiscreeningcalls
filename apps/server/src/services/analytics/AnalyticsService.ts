@@ -6,7 +6,8 @@ import { resolveGeminiCredential } from "../credentials/CredentialResolver.js";
 // OpenAI-compatible endpoint — the same provider the calls and ratings use.
 // Reuses the org's existing Gemini credential, falling back to env.GEMINI_API_KEY.
 const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/";
-const ANALYTICS_MODEL = "gemini-2.5-flash";
+// 2.5 models 404 for Google keys from newer projects; 3.5 Flash-Lite works for all.
+const ANALYTICS_MODEL = "gemini-3.5-flash-lite";
 
 export class AnalyticsService {
   private async getClient(

@@ -18,7 +18,7 @@ import {
   type CallWelcomeForCall
 } from "../services/tts/welcomeCacheStore.js";
 import { NearFieldGate } from "../services/audio/NearFieldGate.js";
-import { isBackchannel, heardPrefix } from "../services/telephony/backchannel.js";
+import { isBackchannel, isStrayWord, heardPrefix } from "../services/telephony/backchannel.js";
 import { buildKnowledgeBaseBlock } from "../services/knowledgeBase/knowledgeBasePrompt.js";
 import { AnalyticsService } from "../services/analytics/AnalyticsService.js";
 import { prisma } from "../db/prisma.js";
@@ -952,6 +952,11 @@ async function handleCallSession(
   // An acknowledgement heard over the agent's reply. If it landed on the
   // reply's closing question, it is that question's answer.
   let ackDuringReply: { text: string; at: number } | null = null;
+  // The text of the turn the AI is currently answering, and whether a
+  // speech-start during "thinking" was held back because that turn was only a
+  // "yes"/"okay": the next words decide whether to keep or redo the reply.
+  let inflightTurnText = "";
+  let ackHoldActive = false;
   // This call's measured speaking speed (audio ms per character), learned
   // from sentences that played to the end. Used to estimate how much of a
   // cut-off sentence the candidate heard.
@@ -1900,6 +1905,8 @@ async function handleCallSession(
     lastCandidateTurnComplete = looksComplete(transcript);
     // A new turn starts — an acknowledgement from the previous reply is used up.
     ackDuringReply = null;
+    inflightTurnText = transcript;
+    ackHoldActive = false;
 
     phase = "thinking";
     if (silenceTimer) clearTimeout(silenceTimer);
@@ -2722,9 +2729,11 @@ async function handleCallSession(
     );
     // How loud were the words just transcribed, next to the candidate's own
     // level? Tells a candidate's answer from a voice or sound behind them.
+    let fragmentVoiceMs: number | null = null;
     if (nearFieldGate && metadata.isFinal !== false) {
       const seg = nearFieldGate.takeSegment();
       const cutoff = nearFieldGate.getCutoffDb();
+      if (cutoff !== null) fragmentVoiceMs = seg.candidateVoiceMs;
       convo(
         `[FILTER] "${text.slice(0, 30)}" — loudest ${seg.peakDb}dB, ` +
         (cutoff === null
@@ -2790,6 +2799,27 @@ async function handleCallSession(
       return;
     }
 
+    // A speech-start during "thinking" was held back because the turn being
+    // answered was only a "yes"/"okay". These are the words that followed:
+    // another acknowledgement ("Yes… hmm, yes") keeps the reply already being
+    // prepared; anything with content replaces it with one merged turn.
+    if (ackHoldActive) {
+      ackHoldActive = false;
+      if (activeResponse && !activeResponse.aborted) {
+        if (isBackchannel(text) || isShortConfirmation(text)) {
+          candidateSpeaking = false;
+          convo(`[STT] More acknowledgement while the reply is prepared — keeping the reply: "${text}"`);
+          return;
+        }
+        bargeInCurrentResponse(`Candidate kept talking after "${inflightTurnText}": "${text}"`, false);
+        pendingFromContinuationBargeIn = true;
+        pendingUtterance = pendingUtterance ? `${pendingUtterance} ${text}` : text;
+        candidateSpeaking = !(metadata.speechFinal ?? false);
+        armTurnTimer(getEndOfTurnGraceMs(pendingUtterance, metadata.speechFinal ?? false, candidateAnsweringQuestion));
+        return;
+      }
+    }
+
     // Agent thinking, or speaking but no audio has reached candidate yet:
     // buffer instead of aborting — barge-in must wait for real agent audio.
     if (phase === "thinking" || (phase === "speaking" && !candidateCouldHearAgent())) {
@@ -2813,6 +2843,21 @@ async function handleCallSession(
       ackDuringReply = { text, at: now };
       log(`[MediaBridge] Acknowledgement over the agent ("${text}") — agent keeps talking`);
       convo(`[STT] ACKNOWLEDGEMENT while agent talks — not an interruption, agent continues: "${text}"`);
+      return;
+    }
+
+    // A lone word with little real voice behind it ("It's", "in") over the
+    // agent is echo or line noise: keep talking. "No", "wait", "hello" and
+    // other stop words still interrupt.
+    if (
+      activeResponse &&
+      !activeResponse.aborted &&
+      phase === "speaking" &&
+      isStrayWord(text, fragmentVoiceMs)
+    ) {
+      cancelBargeConfirm();
+      candidateSpeaking = false;
+      convo(`[STT] STRAY WORD while agent talks (${fragmentVoiceMs}ms of voice) — ignored, agent continues: "${text}"`);
       return;
     }
 
@@ -2926,6 +2971,15 @@ async function handleCallSession(
         !activeResponse.aborted &&
         process.env.MEDIABRIDGE_SARVAM_BARGE_IN !== "0"
       ) {
+        // The turn being answered was only "yes"/"okay": candidates often say
+        // it twice ("Okay… yes, yes"). Restarting the reply on every repeat
+        // left them in silence for seconds, so let the words decide instead
+        // (handleTranscriptFragment keeps or replaces the reply).
+        if (isBackchannel(inflightTurnText) || isShortConfirmation(inflightTurnText)) {
+          ackHoldActive = true;
+          log(`[MediaBridge] Sarvam speech-start during thinking after "${inflightTurnText}" — waiting for the words before redoing the reply`);
+          return;
+        }
         log(`[MediaBridge] Sarvam speech-start during thinking — candidate resumed; aborting half-formed reply to answer their complete thought`);
         activeResponse.aborted = true;
         activeResponse.llmAbort.abort();

@@ -57,6 +57,33 @@ export function isBackchannel(text: string): boolean {
   return words.every((w) => BACKCHANNEL_WORDS.has(w));
 }
 
+// Single words that must still stop the agent even when said quietly: a
+// refusal, a request to wait, or a sign the candidate can't hear or is leaving.
+const STOP_WORDS = new Set([
+  "no", "nah", "nope", "not", "wait", "stop", "hold", "hello", "hi", "hey", "sorry", "pardon",
+  "what", "who", "why", "excuse", "busy", "bye", "goodbye",
+  "nahi", "nahin", "mat", "ruko", "ruk", "kaun", "kya",
+  "ledu", "vaddu", "aagu", "illa", "venda", "beda"
+]);
+
+// Below this much speech at the candidate's own volume, a lone word is more
+// likely the agent's echo or line noise than the candidate starting to talk.
+const STRAY_WORD_MAX_VOICE_MS = 300;
+
+/**
+ * True for a lone word heard over the agent with little real voice behind it
+ * ("It's", "in" at 160–260ms): echo or noise, not an interruption. Stop words
+ * never count as stray. voiceMs is the speech measured at the candidate's own
+ * volume for this fragment; pass null when it is unknown (never stray then).
+ */
+export function isStrayWord(text: string, voiceMs: number | null): boolean {
+  if (voiceMs === null || voiceMs >= STRAY_WORD_MAX_VOICE_MS) return false;
+  if (text.includes("?")) return false;
+  const words = tokens(text);
+  if (words.length !== 1) return false;
+  return !STOP_WORDS.has(words[0]);
+}
+
 export interface HeardEstimate {
   /** The whole sentence was (practically) heard. */
   whole: boolean;

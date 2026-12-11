@@ -20,6 +20,7 @@ import { getPlatformConfig } from "./utils/platformConfig.js";
 import { clampInactivityDays, isAgentInactive } from "./utils/agentActivity.js";
 import type { CredentialConfig } from "./routes/aiCredentials.routes.js";
 import { callQueue } from "./queues/callQueue.js";
+import { warmRedisLock } from "./utils/redisLock.js";
 import { ratingQueue } from "./queues/ratingQueue.js";
 import { whatsappQueue } from "./queues/whatsappQueue.js";
 import "./workers/callWorker.js";
@@ -298,6 +299,9 @@ async function backfillOutboundNumbers(): Promise<void> {
 
 server.listen(env.PORT, async () => {
   console.log(`Server running on ${env.SERVER_URL}`);
+  // Connect the call-limit counter now, so the first dial never finds it
+  // still connecting.
+  warmRedisLock();
   // Seed the five system rating templates at the platform org (idempotent).
   await ensureSystemRatingTemplates().catch((err) =>
     console.error("[boot] Rating template seed error:", err.message)

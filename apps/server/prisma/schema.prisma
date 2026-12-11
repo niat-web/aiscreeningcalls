@@ -81,6 +81,10 @@ model PlatformConfig {
   // Range enforced server-side: 1–60 minutes.
   ratingsAutoRefreshEnabled        Boolean @default(true)
   ratingsAutoRefreshIntervalMinutes Int    @default(5)
+  // Model that writes post-call ratings, picked by the super-admin from the
+  // list in services/rating/ratingModels.ts. null = the default (Gemini 3.5
+  // Flash-Lite). Claude models need ANTHROPIC_API_KEY in the server env.
+  ratingModel                      String?
   // ─── Default API-key rate limits (apply to ALL organizations) ────────────
   // Super-admin governance: the daily / monthly request caps every org's API
   // keys inherit, unless a specific key sets its own override. Enforced from

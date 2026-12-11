@@ -13,7 +13,7 @@ const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai
 
 // Cheap, broadly-available model used only to prime the HTTP connection in
 // warmup() — never user-facing. Same family the calls/ratings already use.
-const WARMUP_MODEL = "gemini-2.5-flash";
+const WARMUP_MODEL = "gemini-3.5-flash-lite";
 
 // Gemini "thinking" delays the first token by 1–3s, too slow for a live call,
 // so it is turned down for every model that thinks. 2.5 models accept "none";

@@ -1,17 +1,36 @@
 import OpenAI from "openai";
+import Anthropic from "@anthropic-ai/sdk";
 import { env } from "../../config/env.js";
 import { prisma } from "../../db/prisma.js";
 import { resolveGeminiCredential } from "../credentials/CredentialResolver.js";
 import { getPlatformOrgId } from "../credentials/EnvCredentialSeeder.js";
 import { publishNotification } from "../../websocket/NotificationHub.js";
 import { parseCallbackTime } from "../../utils/callbackTime.js";
+import { getPlatformConfig } from "../../utils/platformConfig.js";
+import { resolveRatingModel, type RatingModelOption } from "./ratingModels.js";
 
 // Gemini exposes an OpenAI-compatible endpoint, so the OpenAI SDK below works
 // unchanged — only the base URL, key and model differ from the old Groq setup.
 // Switched off Groq's llama-3.3-70b-versatile because its per-day token cap
 // (TPD) was rate-limiting (429) the rating worker.
 const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/";
-const RATING_MODEL_DEFAULT = "gemini-2.5-flash";
+
+// One rating request, provider-neutral: system/user messages in, reply text
+// out, plus whether the model stopped on its token cap.
+interface RatingMessage {
+  role: "system" | "user" | "assistant";
+  content: string;
+}
+interface RatingLlm {
+  model: string;
+  complete(messages: RatingMessage[], budget: number, signal: AbortSignal): Promise<{ text: string; truncated: boolean }>;
+}
+
+/** The rating model the super-admin picked (Platform Config → Ratings). */
+async function getConfiguredRatingModel(): Promise<RatingModelOption> {
+  const cfg = await getPlatformConfig().catch(() => null);
+  return resolveRatingModel((cfg as { ratingModel?: string | null } | null)?.ratingModel);
+}
 
 // ─── Stage 2: header-based dynamic rating ────────────────────────────────
 // A "cell" is the LLM's value for one column header. The LLM picks the kind
@@ -192,52 +211,103 @@ export function extractSkillsFromPrompt(systemPrompt: string): string[] {
 }
 
 export class RatingService {
-  // Rating generation uses Gemini (gemini-2.5-flash) via its OpenAI-compatible
-  // endpoint — same structured-JSON prompts as before, with far higher rate
-  // limits than Groq's per-day token cap. Reuses the org's existing Gemini
-  // credential (the same one calls use), falling back to env.GEMINI_API_KEY.
-  private async getClient(organizationId: string): Promise<{ client: OpenAI; model: string }> {
+  // Rating generation runs on the model the super-admin picked in Platform
+  // Config → Ratings (PlatformConfig.ratingModel; default Gemini 3.5
+  // Flash-Lite). Gemini models go through Gemini's OpenAI-compatible endpoint
+  // with the org's existing Gemini credential (the same one calls use),
+  // falling back to env.GEMINI_API_KEY. Claude models use ANTHROPIC_API_KEY.
+  private async getClient(organizationId: string): Promise<RatingLlm> {
+    const option = await getConfiguredRatingModel();
+    const model = option.id;
+
+    if (option.provider === "anthropic") {
+      const apiKey = env.ANTHROPIC_API_KEY;
+      if (!apiKey) {
+        throw new Error(
+          `ANTHROPIC_API_KEY is not set — add it to Fly secrets, or pick a Gemini model for ratings in Platform Config`
+        );
+      }
+      const client = new Anthropic({ apiKey });
+      return {
+        model,
+        async complete(messages, budget, signal) {
+          const system = messages
+            .filter((m) => m.role === "system")
+            .map((m) => m.content)
+            .join("\n\n");
+          const response = await client.messages.create(
+            {
+              model,
+              // Claude Haiku 5.5 thinks before answering, and thinking counts
+              // toward max_tokens: leave room for it on top of the JSON.
+              max_tokens: Math.round(budget) + 2000,
+              ...(system ? { system } : {}),
+              messages: messages
+                .filter((m) => m.role !== "system")
+                .map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
+              // A rating is structured extraction from a transcript: low
+              // effort keeps it fast and cheap. No temperature — Claude
+              // Haiku 5.5 rejects non-default sampling parameters.
+              output_config: { effort: "low" }
+            },
+            { signal }
+          );
+          if (response.stop_reason === "refusal") {
+            throw new Error(`rating declined by ${model} (refusal)`);
+          }
+          const text = response.content
+            .map((block) => (block.type === "text" ? block.text : ""))
+            .join("");
+          return { text, truncated: response.stop_reason === "max_tokens" };
+        }
+      };
+    }
+
     const cred = await resolveGeminiCredential(organizationId, null);
     const apiKey = cred.apiKey || env.GEMINI_API_KEY;
     if (!apiKey) throw new Error("GEMINI_API_KEY not configured for rating generation");
-
+    const client = new OpenAI({ apiKey, baseURL: GEMINI_BASE_URL });
     return {
-      client: new OpenAI({ apiKey, baseURL: GEMINI_BASE_URL }),
-      model: RATING_MODEL_DEFAULT
+      model,
+      async complete(messages, budget, signal) {
+        const completion = await client.chat.completions.create(
+          {
+            model,
+            messages,
+            temperature: 0.1,
+            max_tokens: Math.round(budget),
+            response_format: { type: "json_object" }
+          },
+          { signal }
+        );
+        return {
+          text: completion.choices[0]?.message?.content ?? "",
+          truncated: completion.choices[0]?.finish_reason === "length"
+        };
+      }
     };
   }
 
   /**
-   * Run a JSON completion with a truncation guard. Gemini spends "thinking"
+   * Run a JSON completion with a truncation guard. Models spend "thinking"
    * tokens out of max_tokens, so a tight cap can stop the model mid-JSON
-   * (finish_reason='length' → "Unterminated string" on JSON.parse). When that
-   * happens we retry ONCE with a 1.5× larger budget; if it's still truncated
-   * or unparseable we throw a diagnosable error mentioning finish_reason=length
+   * (truncated → "Unterminated string" on JSON.parse). When that happens we
+   * retry ONCE with a 1.5× larger budget; if it's still truncated or
+   * unparseable we throw a diagnosable error mentioning finish_reason=length
    * so the failure is obvious in logs / the rating row's errorMessage.
    */
   private async completeJson(
-    client: OpenAI,
-    model: string,
-    messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[],
+    llm: RatingLlm,
+    messages: RatingMessage[],
     maxTokens: number,
     signal: AbortSignal
   ): Promise<unknown> {
-    const attempt = async (budget: number) =>
-      client.chat.completions.create(
-        {
-          model,
-          messages,
-          temperature: 0.1,
-          max_tokens: Math.round(budget),
-          response_format: { type: "json_object" }
-        },
-        { signal }
-      );
+    const attempt = (budget: number) => llm.complete(messages, budget, signal);
 
     // Pull the JSON object out of the model's reply, tolerating ```json fences
     // or stray prose around it, then parse. Throws on genuinely malformed JSON.
     const parseReply = (raw: string): unknown => {
-      let s = raw.trim();
+      let s = (raw || "{}").trim();
       const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
       if (fence) s = fence[1].trim();
       // Trim to the outermost { … } so leading/trailing prose can't break parse.
@@ -248,15 +318,15 @@ export class RatingService {
     };
 
     let completion = await attempt(maxTokens);
-    let truncated = completion.choices[0]?.finish_reason === "length";
+    let truncated = completion.truncated;
 
     if (truncated) {
       // One retry with a roomier budget — same messages, larger ceiling.
       completion = await attempt(maxTokens * 1.5);
-      truncated = completion.choices[0]?.finish_reason === "length";
+      truncated = completion.truncated;
     }
 
-    const raw = completion.choices[0]?.message?.content ?? "{}";
+    const raw = completion.text;
     try {
       const parsed = parseReply(raw);
       if (truncated) {
@@ -276,9 +346,8 @@ export class RatingService {
       // non-deterministic, so re-sample ONCE — a fresh generation almost always
       // escapes correctly and parses cleanly. Only fail if the retry is also bad.
       const retry = await attempt(maxTokens);
-      const retryRaw = retry.choices[0]?.message?.content ?? "{}";
       try {
-        return parseReply(retryRaw);
+        return parseReply(retry.text);
       } catch (err2) {
         throw new Error(`rating JSON parse failed after re-sample: ${(err2 as Error).message}`);
       }
@@ -288,7 +357,7 @@ export class RatingService {
   /**
    * Generate a structured rating for a completed call.
    * Returns parsed rating + the model name used.
-   * Rating always uses Gemini gemini-2.5-flash (independent of the agent's LLM provider).
+   * Rating uses the super-admin's chosen rating model (independent of the agent's LLM provider).
    */
   async generate(
     organizationId: string,
@@ -296,7 +365,8 @@ export class RatingService {
     skills: string[]
   ): Promise<{ result: RatingResult; model: string }> {
     const skillList = skills.length > 0 ? skills : FALLBACK_SKILLS;
-    const { client, model } = await this.getClient(organizationId);
+    const llm = await this.getClient(organizationId);
+    const model = llm.model;
 
     // 30s timeout so a hung Gemini call doesn't block the Bull worker slot forever
     const abortController = new AbortController();
@@ -335,8 +405,7 @@ ${transcript}`;
       // cap truncates the JSON ("Unterminated string"). completeJson keeps it
       // roomy and retries once on finish_reason=length.
       parsed = (await this.completeJson(
-        client,
-        model,
+        llm,
         [
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt }
@@ -409,7 +478,8 @@ ${transcript}`;
     const spec = TEMPLATE_SPECS[template];
     if (!spec) throw new Error(`Unknown rating template: ${template}`);
 
-    const { client, model } = await this.getClient(organizationId);
+    const llm = await this.getClient(organizationId);
+    const model = llm.model;
     const abortController = new AbortController();
     const abortTimeout = setTimeout(() => abortController.abort(), 30_000);
 
@@ -438,8 +508,7 @@ ${transcript}`;
       // Roomy so Gemini's thinking tokens don't truncate the JSON; completeJson
       // retries once on finish_reason=length.
       parsed = (await this.completeJson(
-        client,
-        model,
+        llm,
         [
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt }
@@ -493,9 +562,10 @@ ${transcript}`;
   ): Promise<{ cells: Record<string, RatingCell>; overall: number | null; remarks: string; followUpStatus: string; callBack: string; model: string }> {
     const headers = columnHeaders.filter((h) => h && h.trim().length > 0);
     if (headers.length === 0) {
-      return { cells: {}, overall: null, remarks: "", followUpStatus: "", callBack: "", model: RATING_MODEL_DEFAULT };
+      return { cells: {}, overall: null, remarks: "", followUpStatus: "", callBack: "", model: (await getConfiguredRatingModel()).id };
     }
-    const { client, model } = await this.getClient(organizationId);
+    const llm = await this.getClient(organizationId);
+    const model = llm.model;
 
     const abortController = new AbortController();
     const abortTimeout = setTimeout(() => abortController.abort(), 30_000);
@@ -564,8 +634,7 @@ ${transcript}`;
       // emits one value per column, so it can be the longest output); completeJson
       // retries once on finish_reason=length.
       parsed = (await this.completeJson(
-        client,
-        model,
+        llm,
         [
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt }

@@ -98,6 +98,9 @@ const envSchema = z.object({
   SARVAM_DEFAULT_VOICE_ID: z.string().optional(),
   SARVAM_TTS_MODEL: z.string().optional(),
   GEMINI_API_KEY: z.string().optional(),
+  // Used only when the super-admin picks a Claude model for call ratings
+  // (Platform Config → Ratings). Set it in Fly secrets.
+  ANTHROPIC_API_KEY: z.string().optional(),
   GEMINI_MODEL: z.string().optional(),
   GEMINI_VOICE: z.string().optional(),
   // ─── Explicit Gemini context caching (pipeline LLM) ──────────────────────
