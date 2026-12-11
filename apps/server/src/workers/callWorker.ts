@@ -471,8 +471,8 @@ callQueue.process(CALL_WORKER_CONCURRENCY, async (job) => {
     // "call:<id>" jobId while it's still active) — instead we hold this worker
     // slot and re-check until a slot frees or a cap is hit. The dial-time quota
     // lock is released first so waiting here never blocks other dials for this
-    // org. Fails open (slot granted immediately) when Redis is down, exactly
-    // like the quota lock.
+    // org. When Redis is down no slot is granted, so the call waits here and is
+    // handed back to the queue rather than dialled uncounted.
     const [orgRow, engineRow] = await Promise.all([
       prisma.organization.findUnique({
         where: { id: data.organizationId },
@@ -507,8 +507,8 @@ callQueue.process(CALL_WORKER_CONCURRENCY, async (job) => {
     // Announcement outflow is fully paced by the gap gate below (≈ one dial per
     // gapSeconds → ≈ callDuration ÷ gap running at once), which can't wedge.
     // slotCounted: whether the shared counter really went up for this call.
-    // Only a counted slot is released, so a fail-open grant (Redis down) can
-    // never push the counter below the real number of live calls.
+    // Only a counted slot is released, so the counter can never be pushed
+    // below the real number of live calls.
     let slotCounted = false;
     const acquireSlot = async (): Promise<boolean> => {
       const r = await tryAcquireOrgCallSlot(data.organizationId, orgConcurrencyLimit);

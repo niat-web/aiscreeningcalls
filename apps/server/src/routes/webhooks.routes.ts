@@ -435,8 +435,14 @@ webhookRoutes.post(
 
     const plivoStatus = body.CallStatus ?? body.Status ?? "";
     const duration = parseInt(body.Duration ?? "0", 10);
-    const answeredTime = body.AnsweredTime ? new Date(parseInt(body.AnsweredTime) * 1000) : undefined;
-    const endTime = body.EndTime ? new Date(parseInt(body.EndTime) * 1000) : new Date();
+    // Plivo sends these as "YYYY-MM-DD HH:MM:SS", not epoch seconds — parseInt
+    // read only the year ("2026" → 1 Jan 1970 00:33:46). Accept epoch seconds
+    // if they ever come, otherwise use the moment this webhook arrived, which
+    // is within a second of the event and needs no timezone guess.
+    const plivoTime = (v: string | undefined): Date | undefined =>
+      v && /^\d{9,11}$/.test(v.trim()) ? new Date(Number(v.trim()) * 1000) : v ? new Date() : undefined;
+    const answeredTime = plivoTime(body.AnsweredTime);
+    const endTime = plivoTime(body.EndTime) ?? new Date();
 
     // Production diagnostic — when a call ends unexpectedly we need to know
     // exactly why. Plivo populates HangupCause / HangupSource on terminal
@@ -533,7 +539,11 @@ webhookRoutes.post(
           data: {
             status: normalizedStatus,
             ...(duration > 0 ? { durationSeconds: duration } : {}),
-            ...(answeredTime ? { answeredAt: answeredTime } : {}),
+            // Keep the answer time recorded when the call connected; only fill a
+            // missing one (end minus talk time, since this webhook arrives at hangup).
+            ...(answeredTime && !call.answeredAt
+              ? { answeredAt: duration > 0 ? new Date(endTime.getTime() - duration * 1000) : answeredTime }
+              : {}),
             ...(isTerminal ? { endedAt: endTime } : {})
           }
         });

@@ -2,6 +2,7 @@ import { prisma } from "../db/prisma.js";
 import { callQueue, enqueueCallJobsBulk } from "../queues/callQueue.js";
 import { dispatchAnnouncementWaveIfReady } from "../services/batches/announcementWaveDispatcher.js";
 import type { CallJobData } from "./callWorker.js";
+import { reconcileCallSlots } from "./callSlotReconciler.js";
 import type { JobOptions } from "bull";
 
 /**
@@ -51,6 +52,12 @@ async function liveJobCallIds(): Promise<Set<string>> {
 async function tick(): Promise<void> {
   if (running) return;
   running = true;
+  // Keep each org's call-limit counter honest before anything is re-dialled.
+  try {
+    await reconcileCallSlots();
+  } catch (err) {
+    console.warn(`[callSlots] Check failed: ${(err as Error).message}`);
+  }
   try {
     const live = await liveJobCallIds();
     let requeued = 0;

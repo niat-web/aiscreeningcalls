@@ -134,10 +134,12 @@ return 1
  * within `limit`. If it would exceed the limit, the increment is rolled back and
  * `granted: false` is returned (the caller should re-queue, not dial).
  *
- * Fails open: when Redis stays unreachable it grants the slot so an outage
- * never blocks dialing — matching the existing quota-lock policy. `counted`
- * says whether the counter was actually incremented: release the slot only
- * when it was, or the counter drifts below the real number of live calls.
+ * Fails CLOSED: when Redis can't be reached the call is not dialled (the
+ * worker waits, then hands it back to the queue), because dialling uncounted
+ * is exactly how an org went over its limit. Nothing is lost by waiting — the
+ * call queue itself lives in Redis, so no call can start while it is down.
+ * `counted` says whether the counter was actually incremented; release the
+ * slot only when it was.
  */
 export async function tryAcquireOrgCallSlot(
   orgId: string,
@@ -148,7 +150,7 @@ export async function tryAcquireOrgCallSlot(
   // to >= 1, so this is just a defensive guard.
   if (!Number.isFinite(limit) || limit < 1) limit = 1;
   const c = getClient();
-  if (!(await waitForReady())) return { granted: true, counted: false }; // fail open
+  if (!(await waitForReady())) return { granted: false, counted: false };
   try {
     const granted = await c.eval(
       ACQUIRE_SLOT_LUA,
@@ -160,7 +162,66 @@ export async function tryAcquireOrgCallSlot(
     const ok = Number(granted) === 1;
     return { granted: ok, counted: ok };
   } catch {
-    return { granted: true, counted: false }; // fail open on any Redis error
+    return { granted: false, counted: false };
+  }
+}
+
+/** The org's live-call counter, or null when Redis can't be read right now. */
+export async function readOrgCallSlots(orgId: string): Promise<number | null> {
+  if (!orgId || !isReady) return null;
+  try {
+    const raw = await getClient().get(activeCallsKey(orgId));
+    return raw === null ? 0 : Math.max(0, Number(raw) || 0);
+  } catch {
+    return null;
+  }
+}
+
+// Correct the counter against the real number of live calls (from the DB).
+// Relative INCRBY/DECRBY, evaluated atomically, so a dial that reserves a slot
+// at the same moment is never overwritten, and two machines correcting at once
+// can't apply the same fix twice.
+//   KEYS[1] = counter   ARGV[1] = live calls in DB   ARGV[2] = confirmed excess
+//   ARGV[3] = ttl       returns the counter after the fix
+const RECONCILE_SLOTS_LUA = `
+local c = tonumber(redis.call('get', KEYS[1]) or '0')
+local live = tonumber(ARGV[1])
+local excess = tonumber(ARGV[2])
+if c < live then
+  redis.call('incrby', KEYS[1], live - c)
+  redis.call('expire', KEYS[1], tonumber(ARGV[3]))
+  return live
+end
+if excess > 0 and c - excess >= live then
+  return redis.call('decrby', KEYS[1], excess)
+end
+return c
+`;
+
+/**
+ * Raise the counter to `liveInDb` when it is below it (calls on the line that
+ * were never counted — the over-limit case), or lower it by `confirmedExcess`
+ * (slots leaked by a crashed worker). Returns the new value, or null when
+ * Redis can't be reached.
+ */
+export async function reconcileOrgCallSlots(
+  orgId: string,
+  liveInDb: number,
+  confirmedExcess: number
+): Promise<number | null> {
+  if (!orgId || !isReady) return null;
+  try {
+    const next = await getClient().eval(
+      RECONCILE_SLOTS_LUA,
+      1,
+      activeCallsKey(orgId),
+      Math.max(0, liveInDb),
+      Math.max(0, confirmedExcess),
+      ACTIVE_CALLS_TTL_SECONDS
+    );
+    return Number(next);
+  } catch {
+    return null;
   }
 }
 
