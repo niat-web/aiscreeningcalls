@@ -16,7 +16,23 @@ import { useRatingDetail, useRatings, useRatingsAnalytics, useRatingsByPhone, us
 import { useRatingTemplates } from "@/hooks/useRatingTemplates";
 import { exportStamp } from "@/lib/utils";
 import { Pagination } from "@/components/ui/Pagination";
+import { ActiveColumnFilters, ColumnHeader } from "@/components/ratings/ColumnHeader";
 import { api } from "@/lib/api";
+import {
+  FIXED_COLUMNS,
+  cellColumnDef,
+  cellKey,
+  columnQueryParams,
+  detectCellKinds,
+  istNow,
+  istStartOfDayValue,
+  toDateTimeLocal,
+  withActiveCellColumns,
+  type ColumnDef,
+  type ColumnFilter,
+  type ColumnFilters,
+  type ColumnSort
+} from "@/lib/ratingsColumns";
 import type { RatingCellValue, RatingRow } from "@/types";
 
 const AUTO_REFRESH_MS = 5 * 60 * 1000;
@@ -24,32 +40,9 @@ const AUTO_REFRESH_MS = 5 * 60 * 1000;
 // ─── Export date/time range (IST) ──────────────────────────────────────────
 // The workspace operates in IST and the Ratings table prints IST timestamps, so
 // the export range is entered and interpreted in IST regardless of the
-// browser's own timezone. The backend applies the same fixed +5:30 shift when
-// it parses `from`/`to`, so what the operator picks is exactly what they get.
-const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
-
-/** Now, as a Date whose UTC getters read back the current IST wall-clock. */
-function istNow(): Date {
-  return new Date(Date.now() + IST_OFFSET_MS);
-}
-
-/** Format an IST-shifted Date as an `<input type="datetime-local">` value. */
-function toDateTimeLocal(istShifted: Date): string {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return (
-    `${istShifted.getUTCFullYear()}-${p(istShifted.getUTCMonth() + 1)}-${p(istShifted.getUTCDate())}` +
-    `T${p(istShifted.getUTCHours())}:${p(istShifted.getUTCMinutes())}`
-  );
-}
-
-/** Midnight (00:00 IST) of the day `daysAgo` before today, as an input value. */
-function istStartOfDayValue(daysAgo: number): string {
-  const ist = istNow();
-  const midnight = new Date(
-    Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() - daysAgo)
-  );
-  return toDateTimeLocal(midnight);
-}
+// browser's own timezone (helpers in lib/ratingsColumns). The backend applies
+// the same fixed +5:30 shift when it parses `from`/`to`, so what the operator
+// picks is exactly what they get.
 
 // Quick ranges offered above the manual inputs. `days: null` clears the range
 // entirely (export everything, i.e. the pre-existing behaviour).
@@ -190,15 +183,29 @@ export default function RatingsPage() {
     return () => clearTimeout(id);
   }, [searchInput]);
 
+  // Column filters and sort set from the table headers. They run on the
+  // server over the whole filtered set, and the export follows them.
+  const [columnFilters, setColumnFilters] = useState<ColumnFilters>({});
+  const [sort, setSort] = useState<ColumnSort | null>(null);
+  const columnQuery = columnQueryParams(columnFilters, sort);
+  const filtersActive = Object.keys(columnFilters).length > 0;
+
   const { data: agents = [] } = useAgents();
   const { data: templates = [] } = useRatingTemplates();
-  const { data, isLoading, isError, refetch, dataUpdatedAt } = useRatings({
+  const { data, isLoading, isError, isFetching, refetch, dataUpdatedAt } = useRatings({
     source,
     agentId: agentId || undefined,
     search: searchQuery || undefined,
     page,
-    limit: pageSize
+    limit: pageSize,
+    columnFilters: columnQuery.filters,
+    sort: columnQuery.sort
   });
+  // Toolbar scope for the column value checklists.
+  const columnScope = useMemo(
+    () => ({ source, agentId: agentId || undefined, search: searchQuery || undefined }),
+    [source, agentId, searchQuery]
+  );
   // Org-wide aggregates for the stat cards — page sums understate the truth.
   const { data: ratingStats } = useRatingsStats();
   // Org-wide ratings intelligence — only fetched (enabled by default) and shown
@@ -221,7 +228,7 @@ export default function RatingsPage() {
   // Any filter / search / page-size change returns to the first page.
   useEffect(() => {
     setPage(1);
-  }, [source, agentId, searchQuery, pageSize]);
+  }, [source, agentId, searchQuery, pageSize, columnQuery.filters, columnQuery.sort]);
 
   // Keep the agentId filter mirrored in the URL so the filtered view is
   // shareable / refresh-safe. Empty → drop the param entirely.
@@ -254,15 +261,54 @@ export default function RatingsPage() {
   // header — rows that don't have a given header show "—".
   // Falls back to scanning the rows directly if the backend hasn't supplied
   // columnHeaders yet (older API response).
+  // A template column that carries a filter or sort stays visible even when
+  // no row on this page has it, so it can always be cleared from its header.
   const columns = useMemo(() => {
-    if (dynamicColumns.length > 0) return dynamicColumns;
-    const seen = new Set<string>();
-    for (const r of rows) {
-      for (const h of r.columnHeaders ?? []) seen.add(h);
-      for (const h of Object.keys(r.cells ?? {})) seen.add(h);
+    let base = dynamicColumns;
+    if (base.length === 0) {
+      const seen = new Set<string>();
+      for (const r of rows) {
+        for (const h of r.columnHeaders ?? []) seen.add(h);
+        for (const h of Object.keys(r.cells ?? {})) seen.add(h);
+      }
+      base = Array.from(seen);
     }
-    return Array.from(seen);
-  }, [dynamicColumns, rows]);
+    return withActiveCellColumns(base, columnFilters, sort);
+  }, [dynamicColumns, rows, columnFilters, sort]);
+
+  // Header definitions: fixed columns plus one per template column, typed by
+  // the cells on screen (rating → number range, Yes/No → checklist…).
+  const cellKinds = useMemo(() => detectCellKinds(rows, columns), [rows, columns]);
+  const defs = useMemo(() => {
+    const map: Record<string, ColumnDef> = { ...FIXED_COLUMNS };
+    for (const h of columns) map[cellKey(h)] = cellColumnDef(h, cellKinds[h]);
+    return map;
+  }, [columns, cellKinds]);
+
+  function changeColumnFilter(key: string, next: ColumnFilter | null) {
+    setColumnFilters((prev) => {
+      const copy = { ...prev };
+      if (next) copy[key] = next;
+      else delete copy[key];
+      return copy;
+    });
+  }
+
+  function clearColumnQuery() {
+    setColumnFilters({});
+    setSort(null);
+  }
+
+  const header = (key: string) => (
+    <ColumnHeader
+      def={defs[key]}
+      filters={columnFilters}
+      sort={sort}
+      onSortChange={setSort}
+      onFilterChange={changeColumnFilter}
+      scope={columnScope}
+    />
+  );
 
   // Page-scoped fallback for the stat cards — only used when the org-wide
   // /ratings/stats response (or one of its fields) isn't available.
@@ -416,6 +462,9 @@ export default function RatingsPage() {
       // export behaves exactly as it did before this filter existed.
       if (exportFrom) params.set("from", exportFrom);
       if (exportTo) params.set("to", exportTo);
+      // The table's column filters and sort, so the file matches the screen.
+      if (columnQuery.filters) params.set("filters", columnQuery.filters);
+      if (columnQuery.sort) params.set("sort", columnQuery.sort);
       const qs = params.toString();
       const res = await api.get<{ rows: RatingRow[]; columnHeaders?: string[] }>(
         `/ratings/export-all${qs ? `?${qs}` : ""}`
@@ -431,7 +480,8 @@ export default function RatingsPage() {
       // unbounded export, but NOT when a range was chosen — the visible page
       // isn't range-filtered, so we'd hand back rows outside the window the
       // operator asked for. Signal failure instead of exporting wrong data.
-      if (rangeIsSet) return null;
+      // Same when column filters are set: one page isn't the filtered set.
+      if (rangeIsSet || filtersActive) return null;
       return { rows, columns };
     }
   }
@@ -747,8 +797,24 @@ export default function RatingsPage() {
         }
       >
       <Card style={{ overflow: "hidden", padding: 0, flex: 1, display: "flex", flexDirection: "column", minHeight: 0 }}>
-        <div style={{ overflow: "auto", flex: 1, minHeight: 0 }}>
-        {rows.length === 0 ? (
+        <ActiveColumnFilters
+          defs={defs}
+          filters={columnFilters}
+          sort={sort}
+          onRemove={(key) => changeColumnFilter(key, null)}
+          onClearSort={() => setSort(null)}
+          onClearAll={clearColumnQuery}
+        />
+        <div
+          style={{
+            overflow: "auto",
+            flex: 1,
+            minHeight: 0,
+            opacity: isFetching && !isLoading ? 0.6 : 1,
+            transition: "opacity 120ms"
+          }}
+        >
+        {rows.length === 0 && !filtersActive ? (
           <EmptyState
             compact
             title="No rated calls yet"
@@ -758,25 +824,36 @@ export default function RatingsPage() {
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
             <thead>
               <tr style={{ background: "var(--slate-soft)", textAlign: "left" }}>
-                <th style={thStyle}>Date</th>
-                <th style={thStyle}>Candidate</th>
-                <th style={thStyle}>Phone</th>
-                <th style={thStyle}>Source</th>
-                <th style={thStyle}>Agent</th>
+                <th style={thStyle}>{header("date")}</th>
+                <th style={thStyle}>{header("candidate")}</th>
+                <th style={thStyle}>{header("phone")}</th>
+                <th style={thStyle}>{header("source")}</th>
+                <th style={thStyle}>{header("agent")}</th>
                 <th style={thStyle}>Report</th>
-                <th style={thStyle}>Duration</th>
-                <th style={thStyle}>End Reason</th>
+                <th style={thStyle}>{header("duration")}</th>
+                <th style={thStyle}>{header("endReason")}</th>
                 {columns.map((h) => (
-                  <th key={h} style={thStyle}>{h}</th>
+                  <th key={h} style={thStyle}>{header(cellKey(h))}</th>
                 ))}
-                <th style={thStyle}>Overall</th>
-                <th style={thStyle}>Call Status</th>
-                <th style={thStyle}>Call Back</th>
-                <th style={thStyle}>Remarks</th>
+                <th style={thStyle}>{header("overall")}</th>
+                <th style={thStyle}>{header("callStatus")}</th>
+                <th style={thStyle}>{header("callBack")}</th>
+                <th style={thStyle}>{header("remarks")}</th>
                 <th style={thStyle}>Actions</th>
               </tr>
             </thead>
             <tbody>
+              {rows.length === 0 ? (
+                <tr>
+                  <td colSpan={13 + columns.length} style={{ padding: "32px 16px", textAlign: "center" }}>
+                    <div style={{ fontWeight: 600, marginBottom: 4 }}>No calls match these filters</div>
+                    <div style={{ color: "var(--text-muted)", fontSize: 12.5, marginBottom: 10 }}>
+                      Change a column filter, or clear them to see every call.
+                    </div>
+                    <Button onClick={clearColumnQuery}>Clear filters</Button>
+                  </td>
+                </tr>
+              ) : null}
               {rows.map((row) => (
                 <tr
                   key={row.id}
@@ -1235,7 +1312,12 @@ const thStyle: React.CSSProperties = {
   fontSize: 12,
   color: "var(--text-secondary)",
   borderBottom: "1px solid var(--card-border)",
-  whiteSpace: "nowrap"
+  whiteSpace: "nowrap",
+  // Keep the header (with its sort / filter buttons) visible while scrolling.
+  position: "sticky",
+  top: 0,
+  zIndex: 1,
+  background: "var(--slate-soft)"
 };
 
 const tdStyle: React.CSSProperties = {

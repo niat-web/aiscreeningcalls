@@ -10,6 +10,25 @@ export interface RatingsFilters {
   search?: string;
   page?: number;
   limit?: number;
+  /** Column filters from the table headers (JSON, see lib/ratingsColumns). */
+  columnFilters?: string;
+  /** Column sort from the table headers: "<columnKey>:asc|desc". */
+  sort?: string;
+}
+
+/** Query string for the ratings endpoints (list, export, column values). */
+export function ratingsQueryParams(filters: RatingsFilters): URLSearchParams {
+  const params = new URLSearchParams();
+  if (filters.source && filters.source !== "all") params.set("source", filters.source);
+  if (filters.agentId) params.set("agentId", filters.agentId);
+  if (filters.campaignId) params.set("campaignId", filters.campaignId);
+  if (filters.batchId) params.set("batchId", filters.batchId);
+  if (filters.search) params.set("search", filters.search);
+  if (filters.page) params.set("page", String(filters.page));
+  if (filters.limit) params.set("limit", String(filters.limit));
+  if (filters.columnFilters) params.set("filters", filters.columnFilters);
+  if (filters.sort) params.set("sort", filters.sort);
+  return params;
 }
 
 export function useRatings(filters: RatingsFilters = {}) {
@@ -19,21 +38,34 @@ export function useRatings(filters: RatingsFilters = {}) {
     // so the table doesn't flash back to the skeleton on every keystroke.
     placeholderData: keepPreviousData,
     queryFn: async () => {
-      const params = new URLSearchParams();
-      if (filters.source && filters.source !== "all") params.set("source", filters.source);
-      if (filters.agentId) params.set("agentId", filters.agentId);
-      if (filters.campaignId) params.set("campaignId", filters.campaignId);
-      if (filters.batchId) params.set("batchId", filters.batchId);
-      if (filters.search) params.set("search", filters.search);
-      if (filters.page) params.set("page", String(filters.page));
-      if (filters.limit) params.set("limit", String(filters.limit));
-      const qs = params.toString();
+      const qs = ratingsQueryParams(filters).toString();
       const response = await api.get<RatingsResponse>(`/ratings${qs ? `?${qs}` : ""}`);
       return response.data;
     },
     // Auto-refresh every 5 minutes, same cadence as the backend tick
     refetchInterval: 5 * 60 * 1000,
     refetchIntervalInBackground: false
+  });
+}
+
+/**
+ * GET /api/ratings/column-values — the distinct values of one column (with
+ * counts) under the table's other filters, for a header's filter checklist.
+ * Only fetched while that column's filter menu is open.
+ */
+export function useRatingColumnValues(column: string, scope: RatingsFilters, enabled: boolean) {
+  return useQuery({
+    queryKey: ["ratings", "column-values", column, scope],
+    enabled,
+    staleTime: 30_000,
+    queryFn: async () => {
+      const params = ratingsQueryParams({ ...scope, page: undefined, limit: undefined, sort: undefined });
+      params.set("column", column);
+      const response = await api.get<{ values: Array<{ value: string; count: number }> }>(
+        `/ratings/column-values?${params.toString()}`
+      );
+      return response.data.values;
+    }
   });
 }
 

@@ -2,15 +2,27 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Download, FileText, History, RefreshCw, Star } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { Select } from "@/components/ui/Select";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Pagination } from "@/components/ui/Pagination";
 import { RatingDetailDrawer } from "@/components/ratings/RatingDetailDrawer";
+import { ActiveColumnFilters, ColumnHeader } from "@/components/ratings/ColumnHeader";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { useRatings, useReloadRatings, useRegenerateRating } from "@/hooks/useRatings";
+import { ratingsQueryParams, useRatings, useReloadRatings, useRegenerateRating } from "@/hooks/useRatings";
 import { api } from "@/lib/api";
 import { toast } from "@/components/ui/Toast";
 import { exportStamp } from "@/lib/utils";
+import {
+  FIXED_COLUMNS,
+  cellColumnDef,
+  cellKey,
+  columnQueryParams,
+  detectCellKinds,
+  withActiveCellColumns,
+  type ColumnDef,
+  type ColumnFilter,
+  type ColumnFilters,
+  type ColumnSort
+} from "@/lib/ratingsColumns";
 import type { RatingCellValue, RatingRow } from "@/types";
 
 // Self-contained loading / error pages painted into the new tab while the
@@ -50,6 +62,10 @@ interface EmbeddedRatingsTableProps {
  * The dynamic columns come from the agent's rating template — so a batch
  * using "Internship confirmation" agent will get that template's columns,
  * and a different batch using a different agent gets different columns.
+ *
+ * Every header can sort and filter its column. Both run on the server over
+ * the whole batch / campaign, not just the page on screen, and the export
+ * follows them.
  */
 export function EmbeddedRatingsTable({
   batchId,
@@ -58,9 +74,9 @@ export function EmbeddedRatingsTable({
 }: EmbeddedRatingsTableProps) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
-  // Sort by the Overall rating. "normal" = server default (newest first).
-  const [sortOrder, setSortOrder] = useState<"normal" | "rating_desc" | "rating_asc">("normal");
-  const sorting = sortOrder !== "normal";
+  // Column filters and sort set from the table headers.
+  const [columnFilters, setColumnFilters] = useState<ColumnFilters>({});
+  const [sort, setSort] = useState<ColumnSort | null>(null);
   // Selected call shown in the right-side detail drawer (no navigation away).
   const [detailCallId, setDetailCallId] = useState<string | null>(null);
   // Export dropdown (CSV / Sheet), matching the standalone Ratings page.
@@ -79,14 +95,17 @@ export function EmbeddedRatingsTable({
     return () => document.removeEventListener("mousedown", onDocMouseDown);
   }, [exportOpen]);
 
-  const { data, isLoading } = useRatings({
+  const columnQuery = columnQueryParams(columnFilters, sort);
+  // Toolbar scope for the column value lists (same batch / campaign).
+  const scope = useMemo(() => ({ batchId, campaignId }), [batchId, campaignId]);
+
+  const { data, isLoading, isFetching } = useRatings({
     batchId,
     campaignId,
-    // While a rating sort is active, pull the whole batch onto one page (capped
-    // at the API max of 200) and sort client-side — so the order AND the export
-    // cover every rating, not just the current page.
-    page: sorting ? 1 : page,
-    limit: sorting ? 200 : pageSize
+    page,
+    limit: pageSize,
+    columnFilters: columnQuery.filters,
+    sort: columnQuery.sort
   });
   const reload = useReloadRatings();
   const regenerate = useRegenerateRating();
@@ -95,40 +114,90 @@ export function EmbeddedRatingsTable({
   const total = data?.total ?? 0;
   const dynamicColumns = data?.columnHeaders ?? [];
   const pendingCount = data?.pendingCount ?? 0;
+  const filtersActive = Object.keys(columnFilters).length > 0;
 
-  // Apply the Overall-rating sort. Unrated calls (no overall) always sink to the
-  // bottom regardless of direction. Both the table and the CSV/Sheet export read
-  // from this list, so the export order always matches what's on screen.
-  const displayRows = useMemo(() => {
-    if (!sorting) return rows;
-    return [...rows].sort((a, b) => {
-      const av = a.overallRating;
-      const bv = b.overallRating;
-      if (av == null && bv == null) return 0;
-      if (av == null) return 1;
-      if (bv == null) return -1;
-      return sortOrder === "rating_desc" ? bv - av : av - bv;
-    });
-  }, [rows, sorting, sortOrder]);
-
-  // Fall back to scanning rows if backend didn't supply columnHeaders.
+  // Fall back to scanning rows if backend didn't supply columnHeaders. A
+  // template column that carries a filter or sort stays visible even when no
+  // row on this page has it, so it can always be cleared from its header.
   const columns = useMemo(() => {
-    if (dynamicColumns.length > 0) return dynamicColumns;
-    const seen = new Set<string>();
-    for (const r of rows) {
-      for (const h of r.columnHeaders ?? []) seen.add(h);
-      for (const h of Object.keys(r.cells ?? {})) seen.add(h);
+    let base = dynamicColumns;
+    if (base.length === 0) {
+      const seen = new Set<string>();
+      for (const r of rows) {
+        for (const h of r.columnHeaders ?? []) seen.add(h);
+        for (const h of Object.keys(r.cells ?? {})) seen.add(h);
+      }
+      base = Array.from(seen);
     }
-    return Array.from(seen);
-  }, [dynamicColumns, rows]);
+    return withActiveCellColumns(base, columnFilters, sort);
+  }, [dynamicColumns, rows, columnFilters, sort]);
+
+  // Header definitions: fixed columns plus one per template column, typed by
+  // the cells on screen (rating → number range, Yes/No → checklist…).
+  const cellKinds = useMemo(() => detectCellKinds(rows, columns), [rows, columns]);
+  const defs = useMemo(() => {
+    const map: Record<string, ColumnDef> = { ...FIXED_COLUMNS };
+    for (const h of columns) map[cellKey(h)] = cellColumnDef(h, cellKinds[h]);
+    return map;
+  }, [columns, cellKinds]);
+
+  function changeFilter(key: string, next: ColumnFilter | null) {
+    setColumnFilters((prev) => {
+      const copy = { ...prev };
+      if (next) copy[key] = next;
+      else delete copy[key];
+      return copy;
+    });
+    setPage(1);
+  }
+
+  function changeSort(next: ColumnSort | null) {
+    setSort(next);
+    setPage(1);
+  }
+
+  function clearAll() {
+    setColumnFilters({});
+    setSort(null);
+    setPage(1);
+  }
+
+  const header = (key: string) => (
+    <ColumnHeader
+      def={defs[key]}
+      filters={columnFilters}
+      sort={sort}
+      onSortChange={changeSort}
+      onFilterChange={changeFilter}
+      scope={scope}
+    />
+  );
 
   function handleReload() {
     reload.mutate();
   }
 
+  // The FULL filtered + sorted set for exports (not just this page).
+  async function fetchAllExportRows(): Promise<{ rows: RatingRow[]; columns: string[] }> {
+    const params = ratingsQueryParams({
+      batchId,
+      campaignId,
+      columnFilters: columnQuery.filters,
+      sort: columnQuery.sort
+    });
+    const qs = params.toString();
+    const res = await api.get<{ rows: RatingRow[]; columnHeaders?: string[] }>(
+      `/ratings/export-all${qs ? `?${qs}` : ""}`
+    );
+    const allRows = res.data.rows ?? [];
+    const allColumns =
+      res.data.columnHeaders && res.data.columnHeaders.length > 0 ? res.data.columnHeaders : columns;
+    return { rows: allRows, columns: allColumns };
+  }
+
   // Build the export grid ONCE (row 0 = headers, then data rows) so CSV and
   // Sheet exports always produce identical columns/rows.
-  function buildExportGrid(): string[][] {
+  function buildExportGrid(exportRows: RatingRow[], exportColumns: string[]): string[][] {
     const headers = [
       "date",
       "candidate",
@@ -136,15 +205,15 @@ export function EmbeddedRatingsTable({
       "agent",
       "duration",
       "end_reason",
-      ...columns,
+      ...exportColumns,
       "overall",
       "call_status",
       "call_back",
       "remarks"
     ];
     const grid: string[][] = [headers];
-    for (const r of displayRows) {
-      const dynCells = columns.map((h) => r.cells?.[h]?.value ?? "");
+    for (const r of exportRows) {
+      const dynCells = exportColumns.map((h) => r.cells?.[h]?.value ?? "");
       grid.push([
         r.startedAtIso,
         r.candidateName,
@@ -162,9 +231,20 @@ export function EmbeddedRatingsTable({
     return grid;
   }
 
-  function handleExportCsv() {
-    if (rows.length === 0) return;
-    const csv = buildExportGrid()
+  async function handleExportCsv() {
+    if (total === 0) return;
+    let full: { rows: RatingRow[]; columns: string[] };
+    try {
+      full = await fetchAllExportRows();
+    } catch {
+      toast.error("Couldn't load the ratings to export. Please try again.");
+      return;
+    }
+    if (full.rows.length === 0) {
+      toast.error("There's nothing to export.");
+      return;
+    }
+    const csv = buildExportGrid(full.rows, full.columns)
       .map((row) => row.map((v) => `"${v.replace(/"/g, '""')}"`).join(","))
       .join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
@@ -178,7 +258,7 @@ export function EmbeddedRatingsTable({
   }
 
   async function handleExportSheet() {
-    if (rows.length === 0 || exportingSheet) return;
+    if (total === 0 || exportingSheet) return;
     // Open the tab synchronously inside the click so the popup blocker allows
     // it, then paint a loading screen while the backend creates the sheet.
     const win = window.open("", "_blank");
@@ -188,10 +268,16 @@ export function EmbeddedRatingsTable({
     }
     setExportingSheet(true);
     try {
+      const full = await fetchAllExportRows();
+      if (full.rows.length === 0) {
+        win?.close();
+        toast.error("There's nothing to export.");
+        return;
+      }
       const title = `${contextLabel || "Ratings"} ${exportStamp()}`;
       const res = await api.post<{ url: string }>("/ratings/export-sheet", {
         title,
-        values: buildExportGrid()
+        values: buildExportGrid(full.rows, full.columns)
       });
       if (win) win.location.href = res.data.url;
       else window.open(res.data.url, "_blank");
@@ -225,28 +311,17 @@ export function EmbeddedRatingsTable({
         <div style={{ fontSize: 13, color: "var(--text-secondary)" }}>
           <strong style={{ fontSize: 14 }}>Ratings</strong>
           <span style={{ color: "var(--text-muted)", marginLeft: 8 }}>
-            {total} total{pendingCount > 0 ? ` · ${pendingCount} pending` : ""}
+            {total} {filtersActive ? "matching" : "total"}
+            {pendingCount > 0 ? ` · ${pendingCount} pending` : ""}
           </span>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <Select
-            value={sortOrder}
-            onChange={(e) => {
-              setSortOrder(e.target.value as "normal" | "rating_desc" | "rating_asc");
-              setPage(1);
-            }}
-            style={{ fontSize: 12, width: 190, padding: "7px 28px 7px 10px" }}
-          >
-            <option value="normal">Sort: Default</option>
-            <option value="rating_desc">Rating: High → Low</option>
-            <option value="rating_asc">Rating: Low → High</option>
-          </Select>
           <Button onClick={handleReload} disabled={reload.isPending}>
             <RefreshCw size={13} className={reload.isPending ? "spin" : ""} />
             <span>{reload.isPending ? "Reloading…" : "Reload"}</span>
           </Button>
           <div className="export-wrap" ref={exportRef}>
-            <Button onClick={() => setExportOpen((v) => !v)} disabled={rows.length === 0}>
+            <Button onClick={() => setExportOpen((v) => !v)} disabled={total === 0}>
               <Download size={13} />
               <span>Export</span>
               <ChevronDown size={13} />
@@ -258,7 +333,7 @@ export function EmbeddedRatingsTable({
                   role="menuitem"
                   onClick={() => {
                     setExportOpen(false);
-                    handleExportCsv();
+                    void handleExportCsv();
                   }}
                 >
                   <Download size={14} />
@@ -282,8 +357,17 @@ export function EmbeddedRatingsTable({
         </div>
       </div>
 
+      <ActiveColumnFilters
+        defs={defs}
+        filters={columnFilters}
+        sort={sort}
+        onRemove={(key) => changeFilter(key, null)}
+        onClearSort={() => changeSort(null)}
+        onClearAll={clearAll}
+      />
+
       {/* Table body */}
-      <div style={{ overflow: "auto", maxHeight: 560 }}>
+      <div style={{ overflow: "auto", maxHeight: 560, opacity: isFetching && !isLoading ? 0.6 : 1, transition: "opacity 120ms" }}>
         {isLoading ? (
           <div style={{ padding: "12px 16px" }}>
             <div className="skeleton-stack">
@@ -305,7 +389,7 @@ export function EmbeddedRatingsTable({
               })}
             </div>
           </div>
-        ) : rows.length === 0 ? (
+        ) : rows.length === 0 && !filtersActive ? (
           <EmptyState
             compact
             title="No rated calls yet"
@@ -315,26 +399,37 @@ export function EmbeddedRatingsTable({
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
             <thead>
               <tr style={{ background: "var(--slate-soft)", textAlign: "left" }}>
-                <th style={thStyle}>Date</th>
-                <th style={thStyle}>Candidate</th>
-                <th style={thStyle}>Phone</th>
-                <th style={thStyle}>Agent</th>
-                <th style={thStyle}>Duration</th>
-                <th style={thStyle}>End Reason</th>
+                <th style={thStyle}>{header("date")}</th>
+                <th style={thStyle}>{header("candidate")}</th>
+                <th style={thStyle}>{header("phone")}</th>
+                <th style={thStyle}>{header("agent")}</th>
+                <th style={thStyle}>{header("duration")}</th>
+                <th style={thStyle}>{header("endReason")}</th>
                 {columns.map((h) => (
                   <th key={h} style={thStyle}>
-                    {h}
+                    {header(cellKey(h))}
                   </th>
                 ))}
-                <th style={thStyle}>Overall</th>
-                <th style={thStyle}>Call Status</th>
-                <th style={thStyle}>Call Back</th>
-                <th style={thStyle}>Remarks</th>
+                <th style={thStyle}>{header("overall")}</th>
+                <th style={thStyle}>{header("callStatus")}</th>
+                <th style={thStyle}>{header("callBack")}</th>
+                <th style={thStyle}>{header("remarks")}</th>
                 <th style={thStyle}>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {displayRows.map((row) => (
+              {rows.length === 0 ? (
+                <tr>
+                  <td colSpan={11 + columns.length} style={{ padding: "28px 16px", textAlign: "center" }}>
+                    <div style={{ fontWeight: 600, marginBottom: 4 }}>No calls match these filters</div>
+                    <div style={{ color: "var(--text-muted)", fontSize: 12.5, marginBottom: 10 }}>
+                      Change a column filter, or clear them to see every call.
+                    </div>
+                    <Button onClick={clearAll}>Clear filters</Button>
+                  </td>
+                </tr>
+              ) : null}
+              {rows.map((row) => (
                 <tr
                   key={row.id}
                   onClick={() => setDetailCallId(row.id)}
@@ -445,9 +540,9 @@ export function EmbeddedRatingsTable({
         )}
       </div>
 
-      {/* Pagination — only when there's more than one page worth. Hidden while
-          sorting, since we load the whole batch (≤200) onto one page. */}
-      {!isLoading && !sorting && total > pageSize ? (
+      {/* Pagination — only when there's more than one page worth. Sorting and
+          filtering run on the server, so paging works with them. */}
+      {!isLoading && total > pageSize ? (
         <Pagination
           page={page}
           pageSize={pageSize}

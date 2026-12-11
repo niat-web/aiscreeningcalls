@@ -326,6 +326,357 @@ body {
   cursor: default;
 }
 
+/* ── Ratings table column headers: sort + filter ───────────────────────────
+   Each header shows its label, a sort button and a filter button. The filter
+   menu (.col-filter) is rendered into <body> and placed under the icon, so the
+   table's scroll box never clips it. */
+.col-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+.col-head__label {
+  margin-right: 4px;
+}
+.col-head__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0.7;
+  transition: background 120ms ease, color 120ms ease, opacity 120ms ease, border-color 120ms ease;
+}
+.col-head__btn:hover,
+.col-head__btn.is-open {
+  opacity: 1;
+  background: var(--hover-fill);
+  color: var(--text-primary);
+}
+.col-head__btn.is-active {
+  opacity: 1;
+  color: var(--brand);
+  background: var(--brand-soft);
+  border-color: color-mix(in srgb, var(--brand) 30%, transparent);
+}
+.col-head__btn:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+
+.col-filter {
+  position: fixed;
+  z-index: 70; /* above the sticky header and the side drawers (50) */
+  width: 272px;
+  max-height: min(460px, calc(100vh - 16px));
+  display: flex;
+  flex-direction: column;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-nav);
+  box-shadow: var(--shadow-dropdown);
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-primary);
+  text-align: left;
+  white-space: normal;
+}
+.col-filter__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 10px 7px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.col-filter__close {
+  display: inline-flex;
+  padding: 3px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.col-filter__close:hover {
+  background: var(--hover-fill);
+  color: var(--text-primary);
+}
+.col-filter__sort {
+  display: flex;
+  flex-direction: column;
+  padding: 0 6px 6px;
+  border-bottom: 1px solid var(--card-border);
+}
+.col-filter__sort button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border: none;
+  border-radius: 7px;
+  background: none;
+  font-size: 13px;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+.col-filter__sort button:hover {
+  background: var(--slate-soft);
+}
+.col-filter__sort button.is-active {
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-weight: 600;
+}
+.col-filter__body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  min-height: 0;
+  overflow: hidden;
+}
+.col-filter__search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+  border: 1px solid var(--card-border-strong);
+  border-radius: var(--radius-control);
+  color: var(--text-muted);
+}
+.col-filter__search:focus-within {
+  border-color: var(--brand);
+}
+.col-filter__search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+.col-filter__list {
+  display: flex;
+  flex-direction: column;
+  max-height: 210px;
+  overflow-y: auto;
+  margin: 0 -4px;
+}
+.col-filter__option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 4px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.col-filter__option:hover {
+  background: var(--slate-soft);
+}
+.col-filter__option input {
+  margin: 0;
+  accent-color: var(--brand);
+  cursor: pointer;
+}
+.col-filter__option--all {
+  margin: 0 -4px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--card-border);
+  border-radius: 6px 6px 0 0;
+  padding-bottom: 7px;
+}
+.col-filter__value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.col-filter__value.is-blank {
+  font-style: italic;
+  color: var(--text-muted);
+}
+.col-filter__count {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+.col-filter__note {
+  padding: 6px 2px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.col-filter__hint {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+.col-filter__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.col-filter__field > span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.col-filter__field .app-input {
+  width: 100%;
+  padding: 7px 9px;
+  font-size: 12.5px;
+  border-radius: var(--radius-control);
+}
+.col-filter__range {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+.col-filter__range .col-filter__field {
+  flex: 1;
+}
+.col-filter__dash {
+  padding-bottom: 8px;
+  color: var(--text-muted);
+}
+.col-filter__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.col-filter__chip {
+  padding: 4px 9px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-pill);
+  background: var(--card-bg);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+}
+.col-filter__chip:hover {
+  background: var(--hover-fill);
+  color: var(--text-primary);
+}
+.col-filter__chip.is-active {
+  background: var(--brand-soft);
+  border-color: color-mix(in srgb, var(--brand) 38%, transparent);
+  color: var(--brand);
+}
+.col-filter__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 9px 12px;
+  border-top: 1px solid var(--card-border);
+}
+.col-filter__btn {
+  padding: 6px 14px;
+  border: 1px solid var(--card-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--card-bg);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.col-filter__btn:hover:not(:disabled) {
+  background: var(--hover-fill);
+}
+.col-filter__btn--primary {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #fff;
+}
+.col-filter__btn--primary:hover:not(:disabled) {
+  background: var(--brand-hover);
+}
+.col-filter__btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Active column filters, shown above the table. */
+.col-active {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--card-border);
+  background: var(--card-bg);
+}
+.col-active__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 340px;
+  padding: 3px 4px 3px 9px;
+  border: 1px solid color-mix(in srgb, var(--brand) 30%, transparent);
+  border-radius: var(--radius-pill);
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 12px;
+}
+.col-active__chip--sort {
+  border-color: var(--card-border);
+  background: var(--slate-soft);
+  color: var(--text-secondary);
+}
+.col-active__chip strong {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.col-active__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+.col-active__chip button {
+  display: inline-flex;
+  padding: 2px;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.col-active__chip button:hover {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+.col-active__clear {
+  padding: 3px 8px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.col-active__clear:hover {
+  background: var(--hover-fill);
+  color: var(--text-primary);
+}
+
 /* ── Shared brand logo: a glowing iridescent "voice" orb that breathes and
    emits rainbow sonar ripples, beside the "NxtDial" wordmark. Pure CSS, crisp
    at any size. Used in the sidebar, landing nav/footer, docs and auth. ─────── */
