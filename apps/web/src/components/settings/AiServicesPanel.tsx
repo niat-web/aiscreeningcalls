@@ -48,7 +48,8 @@ export function AiServicesPanel() {
   // Voice Library filter tabs
   const [voiceTab, setVoiceTab] = useState<"sarvam" | "cartesia">("sarvam");
   const [voiceLangFilter, setVoiceLangFilter] = useState<string>("all");
-  const [voiceModelFilter, setVoiceModelFilter] = useState<"all" | "bulbul:v2" | "bulbul:v3">("all");
+  // "all", or a model read from the voices' descriptions ("bulbul:v3", "bulbul:v4-flash"…).
+  const [voiceModelFilter, setVoiceModelFilter] = useState<string>("all");
   const [voiceSearch, setVoiceSearch] = useState("");
   const [voicePage, setVoicePage] = useState(1);
 
@@ -205,12 +206,12 @@ export function AiServicesPanel() {
             return acc;
           }, {} as Record<string, number>);
 
-          // Extract model (bulbul:v2 / bulbul:v3) from Sarvam voice description.
-          // The seeder embeds "(bulbul:vX)" in the description for Sarvam voices.
+          // Extract model (bulbul:v2 / bulbul:v3 / bulbul:v4-flash) from a Sarvam
+          // voice description. The seeder embeds "(bulbul:…)" in the description.
           const extractSarvamModel = (desc: string | null | undefined): string | null => {
             if (!desc) return null;
-            const m = desc.match(/bulbul:v(\d+)/i);
-            return m ? `bulbul:v${m[1]}` : null;
+            const m = desc.match(/bulbul:v\d+(?:-[a-z]+)?/i);
+            return m ? m[0].toLowerCase() : null;
           };
 
           // Languages available for the currently selected provider
@@ -307,7 +308,7 @@ export function AiServicesPanel() {
                     value={voiceModelFilter}
                     aria-label="Filter voices by model"
                     onChange={(event) => {
-                      setVoiceModelFilter(event.target.value as "all" | "bulbul:v2" | "bulbul:v3");
+                      setVoiceModelFilter(event.target.value);
                       setVoicePage(1);
                     }}
                   >

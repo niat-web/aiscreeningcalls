@@ -3,7 +3,10 @@ import type { Response } from "express";
 import { requireRoles } from "../middleware/auth.middleware.js";
 import { prisma } from "../db/prisma.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
-import { seedSarvamVoicesForOrganization } from "../services/voices/SarvamVoiceSeeder.js";
+import {
+  seedSarvamV4VoicesForOrganization,
+  seedSarvamVoicesForOrganization
+} from "../services/voices/SarvamVoiceSeeder.js";
 import { getPlatformOrgId } from "../services/credentials/EnvCredentialSeeder.js";
 
 export const voiceRoutes = Router();
@@ -26,6 +29,12 @@ async function resolvePlatformOrgId(): Promise<string | null> {
   } catch (err) {
     console.error("[voices] Sarvam voice seed failed:", (err as Error).message);
     // Don't block listing — continue with whatever voices already exist.
+  }
+  try {
+    await seedSarvamV4VoicesForOrganization(platformOrgId);
+  } catch (err) {
+    console.error("[voices] Sarvam v4 voice seed failed:", (err as Error).message);
+    // Same as above: listing goes ahead with the voices that exist.
   }
   return platformOrgId;
 }

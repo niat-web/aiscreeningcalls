@@ -10,16 +10,25 @@ kill_timeout = 60
 [env]
   PORT = "8080"
   NODE_ENV = "production"
-  # Turn-end silence wait for substantive answers. Lowered 1100 -> 700 to cut
-  # felt response latency to ~1.5-2s. Held high enough to survive a normal
-  # mid-answer breath (candidates pause ~0.5-1s while thinking). Barge-in
-  # logic is untouched. Revert to 1100 if the agent starts cutting people off.
-  TURN_SILENCE_INCOMPLETE_MS = "700"
-  # Turn-end silence wait for SHORT confirmations only ("yes" / "done" / "okay").
-  # Lowered 400 -> 250 so confirmations reply ~150ms faster. Safe because these
-  # utterances are clearly finished — unlike full answers, they have no
-  # mid-sentence pauses to protect. Full answers still use INCOMPLETE (700).
-  TURN_SILENCE_COMPLETE_MS = "250"
+  # The app's own silence wait, counted from when Sarvam sends the words.
+  # Sarvam only sends them after it has already heard ~0.6s of silence, so this
+  # is a SECOND wait on top of that. Lowered 700 -> 300 for answers (about 0.4s
+  # faster replies). A candidate who pauses and then carries on is still
+  # covered: if they speak again before the agent does, the half-made reply is
+  # dropped and both parts are answered together. Next step if calls look
+  # fine: 0. Raise back to 700 if the agent starts cutting people off.
+  TURN_SILENCE_INCOMPLETE_MS = "300"
+  # Same wait for SHORT confirmations only ("yes" / "no" / "done" / "okay").
+  # They are clearly finished, so no extra wait: the reply starts as soon as
+  # the words arrive (was 250).
+  TURN_SILENCE_COMPLETE_MS = "0"
+  # "okay" / "hmm" / "yes" said over the agent no longer stops it. When the
+  # candidate talks over the agent, it keeps talking until they have spoken
+  # BARGE_CONFIRM_VOICE_MS at their own volume (an "okay" is ~0.3-0.4s) or no
+  # words come back within BARGE_CONFIRM_WAIT_MS — then it stops and listens.
+  # Set BARGE_CONFIRM_VOICE_MS to "0" to stop on the first sound, as before.
+  BARGE_CONFIRM_VOICE_MS = "600"
+  BARGE_CONFIRM_WAIT_MS = "800"
   # Sarvam VAD: consecutive SILENT frames before it fires END_SPEECH and emits
   # the final transcript. At 8kHz each frame is 64ms, so 12 ≈ 0.77s, 10 ≈ 0.64s.
   # Lowered 12 -> 10 to start each turn ~128ms sooner. This runs BEFORE the
@@ -66,6 +75,18 @@ kill_timeout = 60
   # observed 746-760ms echo return. Real echo bursts fire in the first ~100ms,
   # so 900 costs almost nothing in genuine barge-in responsiveness.
   SARVAM_BARGE_PROTECT_MS = "900"
+  # Gemini context caching. The agent's prompt (about 3,400 tokens) is stored
+  # on Google's side while the welcome plays, and each reply reuses it at a
+  # tenth of the normal input price instead of resending it in full. Measured
+  # cost: about 0.1s slower to the first sentence of each reply. A reply never
+  # waits for the cache, and any cache failure falls back to the normal path.
+  # Set to "false" to turn it off.
+  GEMINI_EXPLICIT_CACHE = "true"
+  # Plivo's noise-cancellation add-on (billed per streamed minute) follows each
+  # agent's own "Noise Cancellation" switch in its Call tab, which is off by
+  # default; our own background-voice filter runs on every call either way.
+  # Set to "on" or "off" to force it for every call regardless of the agents.
+  PLIVO_NOISE_CANCELLATION = "agent"
 
 [http_service]
   internal_port = 8080

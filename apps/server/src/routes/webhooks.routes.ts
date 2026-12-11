@@ -11,6 +11,7 @@ import { signMediaToken, verifyMediaToken } from "../utils/mediaToken.js";
 import { publishNotification } from "../websocket/NotificationHub.js";
 import { getCallContext } from "../services/telephony/callContextCache.js";
 import { loadDialContext } from "../services/telephony/dialContextStore.js";
+import { plivoNoiseCancellation } from "../services/telephony/plivoNoiseCancellation.js";
 import { getWelcomeWavForAgent } from "../websocket/MediaBridgeServer.js";
 import { buildKeypadAnswerXml, handleKeypadPress } from "../services/keypad/keypad.js";
 import { getOrgUsage } from "../utils/quota.js";
@@ -129,6 +130,9 @@ webhookRoutes.get(
     }
     let engine: string | null = ctx?.engine ?? null;
     let agentIdForAnnouncement: string | null = ctx?.agentId ?? null;
+    // The agent's "Noise Cancellation" switch, saved with the dial context.
+    // Unknown (no context, or one saved before this field existed) = off.
+    let agentNoiseCancellation: boolean = ctx?.noiseCancellation === true;
 
     // FAST PATH — when the dial-time context is cached AND its token verifies
     // Plivo's signature, we're done: no DB queries at all. `engine` and the
@@ -168,10 +172,11 @@ webhookRoutes.get(
         try {
           const a = await prisma.agent.findUnique({
             where: { id: call.agentId },
-            select: { conversationEngine: true, id: true }
+            select: { conversationEngine: true, id: true, noiseCancellation: true }
           });
           engine = a?.conversationEngine ?? null;
           agentIdForAnnouncement = a?.id ?? null;
+          agentNoiseCancellation = a?.noiseCancellation === true;
         } catch (err) {
           console.error(
             `[webhook/plivo/answer/${callId}] Agent lookup failed: ${(err as Error).message}`
@@ -256,18 +261,22 @@ webhookRoutes.get(
       `${wsUrl}/ws/media/${callId}?t=${mediaToken}&amp;a=${Date.now()}` +
       (welcomePlayedExternally ? `&amp;wp=1` : "");
 
+    // Plivo's noise-cancellation add-on is billed per streamed minute, so it is
+    // only requested when the agent's own switch (or PLIVO_NOISE_CANCELLATION)
+    // asks for it. Our background-voice filter runs on every call regardless.
+    const noiseCancellation = plivoNoiseCancellation(agentNoiseCancellation);
+    console.log(
+      `[webhook/plivo/answer/${callId}] Plivo noise cancellation ` +
+      `${noiseCancellation.enabled ? "on" : "off"} (${noiseCancellation.decidedBy})`
+    );
+
     res.setHeader("Content-Type", "application/xml");
     res.send(
       `<?xml version="1.0" encoding="UTF-8"?>\n` +
         `<Response>\n` +
         playXml +
-        // noiseCancellation strips background noise (traffic, TV, other voices)
-        // from the candidate's audio BEFORE it reaches us/Sarvam — same
-        // attributes the inbound route already uses. Level 85 is Plivo's
-        // recommended balance; raise toward 100 for very loud environments,
-        // lower toward 70 if voices sound artifacted.
         `  <Stream streamTimeout="86400" keepCallAlive="true" bidirectional="true" ` +
-        `noiseCancellation="true" noiseCancellationLevel="85" ` +
+        noiseCancellation.attrs +
         `contentType="audio/x-mulaw;rate=8000">\n` +
         `    ${mediaStreamUrl}\n` +
         `  </Stream>\n` +

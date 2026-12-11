@@ -18,6 +18,7 @@ import {
   type CallWelcomeForCall
 } from "../services/tts/welcomeCacheStore.js";
 import { NearFieldGate } from "../services/audio/NearFieldGate.js";
+import { isBackchannel, heardPrefix } from "../services/telephony/backchannel.js";
 import { buildKnowledgeBaseBlock } from "../services/knowledgeBase/knowledgeBasePrompt.js";
 import { AnalyticsService } from "../services/analytics/AnalyticsService.js";
 import { prisma } from "../db/prisma.js";
@@ -894,6 +895,11 @@ async function handleCallSession(
     // and must not abort the in-flight TTS.
     firstAudioSentAt: number;
     endAfterReply: boolean;
+    // The sentence playing right now (null between sentences).
+    speakingSentence?: string | null;
+    // Where the candidate cut in: the sentence that was playing and how long
+    // it had been playing. Lets the AI continue from there, not start over.
+    cut?: { sentence: string; heardMs: number } | null;
   };
 
   const conversationHistory: ConversationMessage[] = [];
@@ -939,6 +945,18 @@ async function handleCallSession(
   // Safety net for a barge-in that yields no candidate words at all — see
   // armBargeRecovery.
   let bargeRecoveryTimer: ReturnType<typeof setTimeout> | null = null;
+  // Holds a Sarvam barge-in while we find out whether the candidate is only
+  // saying "okay"/"hmm" (agent keeps talking) or really interrupting (agent
+  // stops). See beginBargeConfirm.
+  let bargeConfirmTimer: ReturnType<typeof setInterval> | null = null;
+  // An acknowledgement heard over the agent's reply. If it landed on the
+  // reply's closing question, it is that question's answer.
+  let ackDuringReply: { text: string; at: number } | null = null;
+  // This call's measured speaking speed (audio ms per character), learned
+  // from sentences that played to the end. Used to estimate how much of a
+  // cut-off sentence the candidate heard.
+  let spokenChars = 0;
+  let spokenMs = 0;
   let sttWs: WebSocket | null = null;
   let isClosed = false;
   let isTerminating = false;
@@ -1473,6 +1491,7 @@ async function handleCallSession(
     phase = "speaking";
     speechStartedAt = Date.now();
     response.firstAudioSentAt = 0;
+    response.speakingSentence = sentence;
     rememberAgentSpeech(sentence);
 
     const result = await streamSentenceToPlivo(
@@ -1483,6 +1502,11 @@ async function handleCallSession(
 
     lastSpeechEndedAt = Date.now();
     const playbackMs = result.bytesSent > 0 ? Math.ceil(result.bytesSent / 8) : 0;
+    if (!response.aborted) response.speakingSentence = null;
+    if (result.status === "completed" && result.bytesSent > 0) {
+      spokenChars += sentence.length;
+      spokenMs += playbackMs;
+    }
     if (result.status === "interrupted") {
       log(`[MediaBridge] Sentence interrupted → listening`);
       convo(`[TTS] Sentence INTERRUPTED after ${result.bytesSent}B (~${playbackMs}ms): "${sentence.slice(0, 80)}"`);
@@ -1860,6 +1884,7 @@ async function handleCallSession(
       }
       log(`[MediaBridge] Real barge-in during speaking — aborting + merging: "${transcript}"`);
       appendPending(transcript);
+      noteCutPoint(activeResponse);
       activeResponse.aborted = true;
       activeResponse.llmAbort.abort();
       activeResponse.ttsAbort.abort();
@@ -1873,6 +1898,8 @@ async function handleCallSession(
     // (used to guard <<END_CALL>> against firing on a cut-off fragment).
     candidateAnsweringQuestion = false;
     lastCandidateTurnComplete = looksComplete(transcript);
+    // A new turn starts — an acknowledgement from the previous reply is used up.
+    ackDuringReply = null;
 
     phase = "thinking";
     if (silenceTimer) clearTimeout(silenceTimer);
@@ -2156,11 +2183,23 @@ async function handleCallSession(
           ? spokenSentences.join(" ").trim()
           : fallbackReply;
 
+      // Cut off mid-reply: tell the AI what the candidate actually heard,
+      // ending in "—" where they cut in, so it continues from there instead of
+      // starting the line over. Only the AI's memory gets this; the saved
+      // transcript below is unchanged.
+      const cutText = response.aborted ? describeCut(response, spokenSentences.length) : "";
+      if (cutText) {
+        convo(`[AGENT] Cut off — AI will remember the candidate heard: "…${cutText.slice(-80)}"`);
+      }
+
       if (assistantTurnText) {
         // If the agent's reply ends on a question, the candidate's next turn is
         // an answer-to-a-question → give it the patient end-of-turn window.
-        candidateAnsweringQuestion = /\?\s*$/.test(assistantTurnText);
-        conversationHistory.push({ role: "assistant", content: assistantTurnText });
+        candidateAnsweringQuestion = /\?\s*$/.test(assistantTurnText) && !cutText;
+        conversationHistory.push({
+          role: "assistant",
+          content: cutText ? `${assistantTurnText} ${cutText}` : assistantTurnText
+        });
         sequenceNumber++;
         prisma.callTurn.create({
           data: { callId, speaker: "assistant", sequence: sequenceNumber, text: assistantTurnText }
@@ -2176,11 +2215,32 @@ async function handleCallSession(
           `playback=${playbackMs}ms turnTotal=${totalMs}ms\n` +
           `└──────────────────────────────────────────────────────────`
         );
+      } else if (response.aborted && cutText) {
+        // No sentence finished, but part of one was heard: the AI's memory
+        // gets it; nothing is written to the saved transcript (as before).
+        conversationHistory.push({ role: "assistant", content: cutText });
       } else if (response.aborted) {
         convo(`[AGENT] Reply aborted (barge-in) — nothing persisted`);
       } else {
         convo(`[AGENT] Empty reply from LLM (no spoken sentences, no fullReply)`);
       }
+
+      // An "okay"/"yes" said over the reply's closing question answered it:
+      // take it as the candidate's reply instead of waiting for another one.
+      // (Set by handleTranscriptFragment while this reply was playing.)
+      const ack = ackDuringReply as { text: string; at: number } | null;
+      if (
+        !response.aborted &&
+        !endCallRequested &&
+        ack &&
+        /\?\s*$/.test(assistantTurnText) &&
+        ack.at >= speechStartedAt &&
+        !pendingUtterance.trim()
+      ) {
+        pendingUtterance = ack.text;
+        log(`[MediaBridge] "${ack.text}" was said over the closing question — taking it as the answer`);
+      }
+      ackDuringReply = null;
 
       if (!response.aborted) {
         resetSilenceTimer();
@@ -2238,11 +2298,99 @@ async function handleCallSession(
     }, SPEAKING_WATCHDOG_MS);
   }
 
+  // Remember the sentence that was playing when the candidate cut in, and for
+  // how long it had played. Called just before a reply is stopped.
+  function noteCutPoint(response: ActiveResponse): void {
+    if (response.aborted || response.cut) return;
+    const sentence = response.speakingSentence;
+    if (!sentence || response.firstAudioSentAt <= 0) return;
+    response.cut = { sentence, heardMs: Date.now() - response.firstAudioSentAt };
+  }
+
+  // What the candidate heard of a reply that was cut off, as text for the AI's
+  // memory: the cut sentence up to the cut ("…hiring for an—"), the whole
+  // sentence if it had practically finished, or "" when nothing worth keeping.
+  // Skipped when the agent had barely begun (the candidate was still finishing
+  // their own answer — that reply is dropped and redone, as before).
+  function describeCut(response: ActiveResponse, finishedSentences: number): string {
+    const cut = response.cut;
+    if (!cut || pendingFromContinuationBargeIn) return "";
+    if (finishedSentences === 0 && cut.heardMs < CONTINUATION_BARGE_MS) return "";
+    const msPerChar = spokenChars >= 40 ? spokenMs / spokenChars : 65;
+    const heard = heardPrefix(cut.sentence, cut.heardMs, msPerChar);
+    if (heard.whole) return cut.sentence;
+    return heard.prefix ? `${heard.prefix}—` : "";
+  }
+
+  function cancelBargeConfirm(): void {
+    if (bargeConfirmTimer) {
+      clearInterval(bargeConfirmTimer);
+      bargeConfirmTimer = null;
+    }
+  }
+
+  // Sarvam heard the candidate start speaking over the agent. Instead of
+  // stopping at once, keep talking until we know it is more than "okay":
+  //   - the candidate has spoken BARGE_CONFIRM_VOICE_MS at their own volume, or
+  //   - no words have come back within BARGE_CONFIRM_WAIT_MS (Sarvam returns a
+  //     short word like "okay" about 0.5 s after it hears it start; anything
+  //     slower is a longer sentence).
+  // If the words come back first, handleTranscriptFragment decides: an
+  // acknowledgement is ignored (agent never stopped), anything else stops it.
+  function beginBargeConfirm(reason: string): void {
+    if (!activeResponse || activeResponse.aborted) return;
+    if (env.BARGE_CONFIRM_VOICE_MS <= 0) {
+      bargeInCurrentResponse(reason);
+      return;
+    }
+    if (bargeConfirmTimer) return; // already waiting on this utterance
+    const forResponse = activeResponse;
+    const startedAt = Date.now();
+    const transcriptsBefore = lastTranscriptAt;
+    // Sarvam signals speech-start ~0.35 s after the first sound, so count the
+    // candidate's voice from a little before the signal.
+    const voiceFrom = startedAt - 400;
+    const gateUsable = nearFieldGate?.isCalibrated() === true;
+    convo(`[STT] Candidate started talking over the agent (${reason}) — checking whether it is only an acknowledgement`);
+    bargeConfirmTimer = setInterval(() => {
+      // Only ever acts on the reply it started on.
+      if (isClosed || isTerminating || activeResponse !== forResponse || forResponse.aborted) {
+        cancelBargeConfirm();
+        return;
+      }
+      // Words already came back and were handled (acknowledgement ignored, or
+      // the agent already stopped) — nothing left to decide.
+      if (lastTranscriptAt > transcriptsBefore) {
+        cancelBargeConfirm();
+        return;
+      }
+      const waited = Date.now() - startedAt;
+      const voiceMs = gateUsable && nearFieldGate ? nearFieldGate.candidateVoiceMsSince(voiceFrom) : 0;
+      if (gateUsable && voiceMs >= env.BARGE_CONFIRM_VOICE_MS) {
+        cancelBargeConfirm();
+        bargeInCurrentResponse(`${reason}; candidate kept talking (${voiceMs}ms of voice)`);
+        return;
+      }
+      if (waited >= env.BARGE_CONFIRM_WAIT_MS) {
+        cancelBargeConfirm();
+        // With the filter calibrated and almost no candidate voice heard, the
+        // sound was not them (echo, a noise, a voice behind them): keep talking.
+        if (gateUsable && voiceMs < 120) {
+          convo(`[STT] Speech-start not backed by the candidate's voice (${voiceMs}ms) — agent keeps talking`);
+          return;
+        }
+        bargeInCurrentResponse(`${reason}; no short word came back within ${waited}ms`);
+      }
+    }, 50);
+  }
+
   function bargeInCurrentResponse(reason: string, countAsInterruption = true): void {
     if (!activeResponse) return;
     if (echoRecheckTimer) { clearTimeout(echoRecheckTimer); echoRecheckTimer = null; }
+    cancelBargeConfirm();
     if (countAsInterruption) interruptionCount++;
     log(`[MediaBridge] Barge-in detected: ${reason} → aborting LLM + TTS, clearing Plivo audio`);
+    noteCutPoint(activeResponse);
     activeResponse.aborted = true;
     activeResponse.llmAbort.abort();
     activeResponse.ttsAbort.abort();
@@ -2467,6 +2615,14 @@ async function handleCallSession(
     utteranceTimer = null;
     if (isClosed || isTerminating || !pendingUtterance.trim()) return;
 
+    // A reply that was just stopped is still shutting down (a few ms). Let it
+    // finish first so the two turns never overlap — with a short silence wait
+    // the next turn can otherwise be ready before the old one has unwound.
+    if (activeResponse && activeResponse.aborted) {
+      utteranceTimer = setTimeout(fireTurnIfReady, 40);
+      return;
+    }
+
     // Sarvam streams no interim words, so lastVoiceAt cannot see a candidate
     // who PAUSED and then RESUMED mid-answer (e.g. "...JavaScript library"
     // [1.4s pause] "...used for single-page apps"). Sarvam's speech-start VAD
@@ -2642,6 +2798,24 @@ async function handleCallSession(
       return;
     }
 
+    // "okay" / "hmm" / "yes" / "haan" over the agent's reply is a listener
+    // acknowledging, not an interruption: the agent keeps talking and the
+    // words do not become a turn. (If it landed on the reply's closing
+    // question, processUserUtterance takes it as the answer.)
+    if (
+      activeResponse &&
+      !activeResponse.aborted &&
+      (phase === "speaking" || phase === "listening") &&
+      isBackchannel(text)
+    ) {
+      cancelBargeConfirm();
+      candidateSpeaking = false;
+      ackDuringReply = { text, at: now };
+      log(`[MediaBridge] Acknowledgement over the agent ("${text}") — agent keeps talking`);
+      convo(`[STT] ACKNOWLEDGEMENT while agent talks — not an interruption, agent continues: "${text}"`);
+      return;
+    }
+
     if (phase === "speaking") {
       const elapsedSinceFirstAudio = activeResponse ? now - activeResponse.firstAudioSentAt : 0;
       if (elapsedSinceFirstAudio < INTERRUPT_LOCKOUT_MS) {
@@ -2705,7 +2879,9 @@ async function handleCallSession(
     // full END_OF_TURN_SILENCE_MS window against lastVoiceAt before firing, so
     // this is only a prompt re-check — never an independent (variable) settle.
     log(`[MediaBridge] UtteranceEnd — candidate stopped (VAD); re-checking turn`);
-    armTurnTimer(150);
+    // Never check later than the shortest silence wait: with the wait at 0, a
+    // finished "yes"/"okay" goes to the AI the moment its words arrive.
+    armTurnTimer(Math.min(150, END_OF_TURN_SILENCE_MS));
   }
 
   function handleSpeechStarted(): void {
@@ -2791,7 +2967,7 @@ async function handleCallSession(
         if (elapsed > SARVAM_BARGE_PROTECT_MS) {
           log(`[MediaBridge] Sarvam VAD barge-in: speech-start +${elapsed}ms after first audio`);
           convo(`[STT] SARVAM BARGE-IN via VAD speech-start (+${elapsed}ms after first audio)`);
-          bargeInCurrentResponse(`Sarvam VAD speech-start +${elapsed}ms`);
+          beginBargeConfirm(`Sarvam VAD speech-start +${elapsed}ms`);
         } else {
           log(`[MediaBridge] Sarvam speech-start ignored — within ${SARVAM_BARGE_PROTECT_MS}ms echo-protection window (elapsed=${elapsed}ms)`);
           // We can't yet tell if this speech-start is the agent's own echo or a
@@ -2821,7 +2997,7 @@ async function handleCallSession(
               const el = activeResponse.firstAudioSentAt > 0 ? Date.now() - activeResponse.firstAudioSentAt : 0;
               log(`[MediaBridge] Sarvam VAD barge-in (post-echo-window re-check): still speaking +${el}ms after first audio`);
               convo(`[STT] SARVAM BARGE-IN via VAD still-speaking past echo window (+${el}ms)`);
-              bargeInCurrentResponse(`Sarvam VAD still-speaking +${el}ms`);
+              beginBargeConfirm(`Sarvam VAD still-speaking +${el}ms`);
             }
           }, recheckIn);
         }
@@ -3065,6 +3241,7 @@ async function handleCallSession(
     if (echoRecheckTimer) clearTimeout(echoRecheckTimer);
     if (speakingWatchdogTimer) clearTimeout(speakingWatchdogTimer);
     if (bargeRecoveryTimer) clearTimeout(bargeRecoveryTimer);
+    cancelBargeConfirm();
     clearInterval(plivoKeepaliveTimer);
 
     if (cartesiaSession) {

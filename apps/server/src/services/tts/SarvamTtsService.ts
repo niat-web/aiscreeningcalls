@@ -1,10 +1,11 @@
 import WebSocket from "ws";
+import { sarvamModelForVoice } from "./sarvamVoiceFamily.js";
 
 export interface SarvamSynthesisOptions {
   apiKey: string;
-  modelId: string;        // "bulbul:v2" | "bulbul:v3"
-  voiceId: string;        // speaker name, e.g. "anushka", "meera", "abhilash"
-  speedRate?: number;     // 0.3-3.0 for v2, 0.5-2.0 for v3
+  modelId: string;        // "bulbul:v2" | "bulbul:v3" | "bulbul:v4-flash"
+  voiceId: string;        // speaker: "simran" (v2/v3) or "simran_en_conversation" (v4)
+  speedRate?: number;     // 0.3-3.0 for v2, 0.5-2.0 for v3 and v4
   language?: string;      // BCP-47 code, e.g. "en-IN", "hi-IN"
   sampleRate?: number;    // 8000 | 22050 | 48000 — source quality requested from Sarvam
 }
@@ -102,7 +103,10 @@ export class SarvamTtsService {
       throw new Error("Sarvam voiceId (speaker) is not configured on this agent.");
     }
 
-    const model = modelId || "bulbul:v3";
+    // Normally the agent's model; switched only if the voice belongs to the
+    // other family (v4 voices are name_language_style), which Sarvam would
+    // otherwise reject with no audio.
+    const model = sarvamModelForVoice(modelId, voiceId);
 
     // Request whatever sample rate the agent configured (default 8000).
     // Sarvam accepts 8000 / 22050 / 48000. If it's not 8000 we'll downsample
@@ -252,7 +256,9 @@ export class SarvamTtsSession {
         return;
       }
 
-      const model = this.options.modelId || "bulbul:v3";
+      // Same model check as the REST path: a voice from the other family
+      // would be refused and leave the call silent.
+      const model = sarvamModelForVoice(this.options.modelId, this.options.voiceId);
       const params = new URLSearchParams({
         model,
         send_completion_event: "true"

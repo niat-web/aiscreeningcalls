@@ -52,7 +52,7 @@ export function buildVoiceCallGuidelines(language?: string): string {
     "CONVERSATION STYLE (always):",
     "- Start your reply with a brief, natural acknowledgment (1-3 words) of what the caller just said, then continue. Vary it — do not repeat the same acknowledgment every turn.",
     "- Treat the call as a live conversation, not isolated turns. If the caller continues the same thought across fragments, respond to the combined message.",
-    "- If the caller interrupts, stop your previous thought immediately and listen. Never continue the interrupted sentence after the caller speaks.",
+    "- If the caller interrupts, respond to what they said first. Your previous line may end with \"—\": that is where they cut in — they heard everything before it and nothing after it. If that point still matters, continue from there. Never restart your reply from the beginning and never repeat what they already heard.",
     "- When the caller only says a short acknowledgment like \"ok\", \"yes\", or \"sure\", respond naturally — do not sound abrupt or robotic.",
     "- If the caller says \"What?\", \"Pardon?\", \"Say again?\", \"Repeat please\", \"Sorry?\", \"Come again?\" or anything similar, simply repeat your previous point, lightly rephrased.",
     "- The opening welcome/greeting has ALREADY been played to the caller before this conversation started. Do NOT greet again and do NOT repeat the welcome — respond directly to what the caller says.",

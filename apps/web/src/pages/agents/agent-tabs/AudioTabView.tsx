@@ -5,6 +5,7 @@ import { SectionCard } from "@/components/agent-builder/SectionCard";
 import { useVoices, type VoiceRecord } from "@/hooks/useVoices";
 import { useAiCredentials, type AiProvider } from "@/hooks/useAiCredentials";
 import { defaultTtsSpeedRate } from "@/lib/ttsDefaults";
+import { isSarvamV4Model, isSarvamV4Voice, pickVoiceForSarvamModel } from "@/lib/sarvamVoices";
 import type { AgentRecord } from "@/types";
 import { useState, useEffect, useMemo } from "react";
 
@@ -58,10 +59,11 @@ const baseSttModels: Record<string, string[]> = {
 const ttsProviders = ["sarvam", "cartesia"];
 const ttsProviderLabels: Record<string, string> = { sarvam: "Sarvam", cartesia: "Cartesia" };
 const baseTtsModels: Record<string, string[]> = {
-  // bulbul:v3 first — it is the current Sarvam model and the default a new
-  // agent starts on, and defaultTtsModel() below picks index 0 when the user
-  // switches the TTS provider to Sarvam.
-  sarvam: ["bulbul:v3", "bulbul:v2"],
+  // bulbul:v3 first — it is the default a new agent starts on, and
+  // defaultTtsModel() below picks index 0 when the user switches the TTS
+  // provider to Sarvam. bulbul:v4-flash costs less per character but has its
+  // own voices (name_language_style), so choosing it swaps the voice too.
+  sarvam: ["bulbul:v3", "bulbul:v4-flash", "bulbul:v2"],
   // sonic-3 = current Cartesia model: 42-language support (incl. Telugu) and
   // better naturalness. sonic-2 / sonic-turbo are deprecated (June 1, 2026).
   cartesia: ["sonic-3", "sonic-2", "sonic-turbo"]
@@ -149,18 +151,32 @@ export default function AudioTabView({ agent, onAgentChange }: AudioTabViewProps
     onAgentChange({ ttsCredentialId: preferred.id });
   }, [ttsCredentials, agent.ttsCredentialId, onAgentChange]);
 
+  // The voices this agent can use: its TTS provider's, and for Sarvam only the
+  // family that fits its model (bulbul:v4-flash voices are name_language_style
+  // and work only with v4; the plain names work only with v2/v3).
+  const isSarvamTts = normalizedTts === "sarvam";
+  const wantsV4Voices = isSarvamTts && isSarvamV4Model(agent.ttsModel);
+  const providerVoices = useMemo(
+    () =>
+      voices.filter(
+        (v: VoiceRecord) =>
+          v.provider === normalizedTts && (!isSarvamTts || isSarvamV4Voice(v.voiceId) === wantsV4Voices)
+      ),
+    [voices, normalizedTts, isSarvamTts, wantsV4Voices]
+  );
+
   // New-agent default: when the voice is unset, pre-pick the platform-marked
-  // default voice for the current TTS provider from the Voice Library. The
-  // draft becomes dirty so the next "Save agent" click persists the voiceId.
+  // default voice for the current TTS provider (and model family) from the
+  // Voice Library. The draft becomes dirty so the next "Save agent" click
+  // persists the voiceId.
   useEffect(() => {
-    if (voices.length === 0) return;
+    if (providerVoices.length === 0) return;
     if (agent.ttsVoiceName) return;
-    const providerVoices = voices.filter((v) => v.provider === normalizedTts);
     const defaultVoice = providerVoices.find((v) => v.isDefault) ?? providerVoices[0];
     if (defaultVoice) {
       onAgentChange({ ttsVoiceName: defaultVoice.voiceId });
     }
-  }, [voices, agent.ttsVoiceName, normalizedTts, onAgentChange]);
+  }, [providerVoices, agent.ttsVoiceName, onAgentChange]);
 
   /* ── Voice selection: language / gender / name ────────────────────────
      The three dropdowns narrow each other, and the two filters are DERIVED
@@ -175,11 +191,6 @@ export default function AudioTabView({ agent, onAgentChange }: AudioTabViewProps
   // The agent's configured call language, as a BCP-47 short code. Used only to
   // pick a sensible default language filter for a voice that has none.
   const agentLangCode = languageCodeMap[agent.language?.toLowerCase() ?? ""] ?? "en";
-
-  const providerVoices = useMemo(
-    () => voices.filter((v: VoiceRecord) => v.provider === normalizedTts),
-    [voices, normalizedTts]
-  );
 
   const selectedVoice = useMemo(
     () =>
@@ -213,15 +224,16 @@ export default function AudioTabView({ agent, onAgentChange }: AudioTabViewProps
 
   const voiceGender = voiceFilter.gender ?? selectedVoice?.gender ?? "";
 
-  const matchingVoices = useMemo(
-    () =>
-      providerVoices.filter(
-        (v: VoiceRecord) =>
-          (!voiceLanguage || v.language === voiceLanguage) &&
-          (!voiceGender || v.gender === voiceGender)
-      ),
-    [providerVoices, voiceLanguage, voiceGender]
-  );
+  const matchingVoices = useMemo(() => {
+    const list = providerVoices.filter(
+      (v: VoiceRecord) =>
+        (!voiceLanguage || v.language === voiceLanguage) &&
+        (!voiceGender || v.gender === voiceGender)
+    );
+    // The v4 list is long (75 English voices), so it is shown A–Z; the
+    // shorter v2/v3 list keeps its existing order.
+    return wantsV4Voices ? [...list].sort((a, b) => a.name.localeCompare(b.name)) : list;
+  }, [providerVoices, voiceLanguage, voiceGender, wantsV4Voices]);
 
   /* Changing a filter re-points the agent at the first voice that matches, so
      the selection can never be left on a voice the filters exclude. */
@@ -258,6 +270,33 @@ export default function AudioTabView({ agent, onAgentChange }: AudioTabViewProps
       language,
       ...(pick ? { ttsVoiceName: pick.voiceId } : {})
     });
+  }
+
+  /* Moving a Sarvam agent between bulbul:v4-flash and the older models also
+     moves it to the other voice family, since neither family's voices work on
+     the other model. The new voice is the same person where possible (Simran
+     → Simran), otherwise someone of the same gender, in the same language. */
+  function handleTtsModelChange(model: string) {
+    const toV4 = isSarvamV4Model(model);
+    if (!isSarvamTts || toV4 === isSarvamV4Model(agent.ttsModel)) {
+      onAgentChange({ ttsModel: model });
+      return;
+    }
+    const family = voices.filter(
+      (v: VoiceRecord) => v.provider === "sarvam" && isSarvamV4Voice(v.voiceId) === toV4
+    );
+    const pick = pickVoiceForSarvamModel(
+      family,
+      agent.ttsVoiceName ?? "",
+      voiceLanguage,
+      selectedVoice?.gender,
+      toV4
+    );
+    setIsCustomVoice(false);
+    // Show the language the new voice is in, and drop a gender filter the
+    // other family may not have.
+    setVoiceFilter(pick ? { language: pick.language } : {});
+    onAgentChange({ ttsModel: model, ...(pick ? { ttsVoiceName: pick.voiceId } : {}) });
   }
 
   function handleSttProviderChange(provider: string) {
@@ -359,7 +398,7 @@ export default function AudioTabView({ agent, onAgentChange }: AudioTabViewProps
           </label>
           <label className="field">
             <span>Model</span>
-            <Select value={agent.ttsModel} onChange={(event) => onAgentChange({ ttsModel: event.target.value })}>
+            <Select value={agent.ttsModel} onChange={(event) => handleTtsModelChange(event.target.value)}>
               {ttsModels.map((model) => (
                 <option key={model} value={model}>
                   {model}
@@ -443,7 +482,9 @@ export default function AudioTabView({ agent, onAgentChange }: AudioTabViewProps
                 placeholder={
                   isCartesiaTts
                     ? "Cartesia voice UUID"
-                    : "Sarvam speaker (e.g. anushka, meera, abhilash)"
+                    : wantsV4Voices
+                      ? "Sarvam v4 voice (e.g. simran_en_conversation)"
+                      : "Sarvam speaker (e.g. anushka, meera, abhilash)"
                 }
                 onChange={(event) => onAgentChange({ ttsVoiceName: event.target.value })}
               />
@@ -516,7 +557,7 @@ export default function AudioTabView({ agent, onAgentChange }: AudioTabViewProps
               >
                 <option value="8000">Telephony (8 kHz) — optimized for phone calls</option>
                 <option value="22050">Standard (22.05 kHz) — balanced quality</option>
-                <option value="48000">High Quality (48 kHz) — bulbul:v3 only</option>
+                <option value="48000">High Quality (48 kHz) — bulbul:v3 / v4-flash only</option>
               </Select>
               <small style={{ color: "#94a3b8", fontSize: 11 }}>
                 Plivo delivers at 8 kHz regardless; higher rates use Sarvam's premium model and are downsampled for delivery.

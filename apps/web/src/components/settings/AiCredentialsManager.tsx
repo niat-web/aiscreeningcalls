@@ -16,7 +16,7 @@ import { toast } from "@/components/ui/Toast";
 
 const PROVIDERS: { id: AiProvider; label: string; description: string }[] = [
   { id: "gemini", label: "Google Gemini", description: "LLM for agent replies, chat, ratings & summaries (Gemini 2.5 Flash, 2.5 Pro, etc.)" },
-  { id: "sarvam", label: "Sarvam", description: "STT (saaras:v3) + TTS optimized for Indian languages (bulbul:v2, bulbul:v3)" },
+  { id: "sarvam", label: "Sarvam", description: "STT (saaras:v3) + TTS optimized for Indian languages (bulbul:v2, bulbul:v3, bulbul:v4-flash)" },
   { id: "cartesia", label: "Cartesia", description: "STT (ink-whisper) + TTS (sonic-2)" }
 ];
 

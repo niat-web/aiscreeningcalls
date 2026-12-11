@@ -7,6 +7,8 @@ export interface InboundCallContext {
   fromNumber: string;
   toNumber: string;
   providerCallId?: string;
+  /** The agent's "Noise Cancellation" switch (decides Plivo's add-on). */
+  noiseCancellation: boolean;
 }
 
 export interface InboundResolveInput {
@@ -81,7 +83,7 @@ export class InboundCallService {
 
     const agent = await prisma.agent.findUnique({
       where: { id: match.agentId },
-      select: { telephonyProvider: true }
+      select: { telephonyProvider: true, noiseCancellation: true }
     });
     if (!agent) return null;
 
@@ -105,7 +107,8 @@ export class InboundCallService {
       organizationId: match.organizationId,
       fromNumber: input.fromNumber,
       toNumber: input.toNumber,
-      providerCallId: input.providerCallId
+      providerCallId: input.providerCallId,
+      noiseCancellation: agent.noiseCancellation === true
     };
   }
 }

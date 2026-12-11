@@ -13,6 +13,11 @@ import { getPlatformConfig } from "../utils/platformConfig.js";
 import { clampInactivityDays } from "../utils/agentActivity.js";
 import { defaultTtsSpeedRate } from "../utils/ttsDefaults.js";
 import { prewarmWelcomeAudio } from "../websocket/MediaBridgeServer.js";
+import {
+  DEFAULT_SARVAM_V4_VOICE_ID,
+  isSarvamV4Model,
+  isSarvamV4Voice
+} from "../services/tts/sarvamVoiceFamily.js";
 
 export const agentRoutes = Router();
 
@@ -374,15 +379,21 @@ agentRoutes.post(
     // control what new agents start with via Settings → Voice Library
     // (instead of the old env-var hardcode).
     if (!input.ttsVoiceId) {
+      // Sarvam's v4 model and its older models use different voices (v4 ones
+      // are name_language_style), so the default is only taken when it
+      // belongs to the same family as the new agent's model.
+      const sarvamV4 = input.ttsProvider === "sarvam" && isSarvamV4Model(input.ttsModel);
+      const fitsModel = (voiceId: string) =>
+        input.ttsProvider !== "sarvam" || isSarvamV4Voice(voiceId) === sarvamV4;
       const platformOrgId = await getPlatformOrgId();
       if (platformOrgId) {
         const defaultVoice = await prisma.voice.findFirst({
           where: { organizationId: platformOrgId, provider: input.ttsProvider, isDefault: true }
         });
-        if (defaultVoice) input.ttsVoiceId = defaultVoice.voiceId;
+        if (defaultVoice && fitsModel(defaultVoice.voiceId)) input.ttsVoiceId = defaultVoice.voiceId;
       }
       if (!input.ttsVoiceId && input.ttsProvider === "sarvam") {
-        input.ttsVoiceId = DEFAULT_SARVAM_VOICE_ID;
+        input.ttsVoiceId = sarvamV4 ? DEFAULT_SARVAM_V4_VOICE_ID : DEFAULT_SARVAM_VOICE_ID;
       }
     }
 

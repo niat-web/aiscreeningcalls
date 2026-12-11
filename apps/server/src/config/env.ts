@@ -5,6 +5,22 @@ import { z } from "zod";
 dotenv.config({ path: path.resolve(process.cwd(), "../../.env") });
 dotenv.config();
 
+// An on/off switch read from an env var: "true"/"1"/"yes"/"on" is on,
+// "false"/"0"/"no"/"off" is off, and unset, empty or anything else gives the
+// default. Needed because z.coerce.boolean() turns the string "false" into
+// true, so a flag built with it can never be switched off from the env.
+function envFlag(defaultValue: boolean) {
+  return z
+    .string()
+    .optional()
+    .transform((value) => {
+      const v = (value ?? "").trim().toLowerCase();
+      if (["true", "1", "yes", "on"].includes(v)) return true;
+      if (["false", "0", "no", "off"].includes(v)) return false;
+      return defaultValue;
+    });
+}
+
 const envSchema = z.object({
   NODE_ENV: z.string().default("development"),
   PORT: z.coerce.number().default(3000),
@@ -48,6 +64,21 @@ const envSchema = z.object({
   // ONLY for local dev against a tunnel where Plivo's signing differs. Never
   // enable in production.
   PLIVO_SIGNATURE_INSECURE: z.coerce.boolean().default(false),
+  // Plivo's noise-cancellation add-on on the call's audio stream (billed per
+  // streamed minute). "agent" (default) follows each agent's own "Noise
+  // Cancellation" switch in its Call tab, which is off unless someone turns it
+  // on. "on" or "off" forces it for every call, whatever the agents say. Our
+  // own background-voice filter (NEARFIELD_GATE) runs on every call either way.
+  // Any other value is read as "agent".
+  PLIVO_NOISE_CANCELLATION: z
+    .string()
+    .default("agent")
+    .transform((value): "agent" | "on" | "off" => {
+      const v = value.trim().toLowerCase();
+      if (["on", "true", "1", "yes"].includes(v)) return "on";
+      if (["off", "false", "0", "no"].includes(v)) return "off";
+      return "agent";
+    }),
   OPENAI_API_KEY: z.string().optional(),
   OPENAI_MODEL: z.string().optional(),
   GROQ_API_KEY: z.string().optional(),
@@ -70,15 +101,17 @@ const envSchema = z.object({
   GEMINI_MODEL: z.string().optional(),
   GEMINI_VOICE: z.string().optional(),
   // ─── Explicit Gemini context caching (pipeline LLM) ──────────────────────
-  // OFF by default. When true, the pipeline's Gemini path uses the native
-  // @google/genai SDK with explicit context caching: the static system prompt
-  // + knowledge base are cached server-side and reused across turns/calls, so
-  // they aren't re-sent (or re-billed at full price) every turn. Falls back
+  // OFF by default (production turns it on in fly.toml). When true, the
+  // pipeline's Gemini path uses the native @google/genai SDK with explicit
+  // context caching: the static system prompt + knowledge base are cached
+  // server-side and reused across turns, so they aren't re-billed at full
+  // price every turn (cached input costs a tenth). A cache is created while the
+  // welcome plays and kept 20 minutes; a reply never waits for one. Falls back
   // automatically to the OpenAI-compat path if caching is unavailable or fails
-  // before any audio is produced, so a live call is never affected. Flip on to
-  // validate on a test call (watch logs for "cached=… [explicit-cache]" with a
-  // non-zero cached count), then enable in production.
-  GEMINI_EXPLICIT_CACHE: z.coerce.boolean().default(false),
+  // before any audio is produced, so a live call is never affected. Measured
+  // cost: about 0.1s slower to the first sentence of each reply. Logs show
+  // "cached=… [explicit-cache]" on cached replies. Set "false" to turn it off.
+  GEMINI_EXPLICIT_CACHE: envFlag(false),
   // OFF by default. When true, every machine re-pings each configured LLM
   // provider every 30s to keep its HTTP connection pool warm. This was on
   // unconditionally and turned out to be the ONLY Gemini traffic the app
@@ -140,6 +173,15 @@ const envSchema = z.object({
   // filtered separately by agent-echo word-overlap matching. Raise to 2 if
   // phantom single words start cutting the agent off.
   BARGE_MIN_WORDS: z.coerce.number().int().default(1),
+  // Short acknowledgements over the agent ("okay", "hmm", "yes", "haan") must
+  // not stop it. When the candidate starts talking over the agent, it keeps
+  // talking until EITHER the candidate has spoken this many ms at their own
+  // volume (an "okay" is about 300-400 ms) OR no words have come back this
+  // many ms after Sarvam heard them start (only a short word is back that
+  // fast). If the words are just an acknowledgement, the agent never stops.
+  // Set BARGE_CONFIRM_VOICE_MS=0 to stop on the first sound, as before.
+  BARGE_CONFIRM_VOICE_MS: z.coerce.number().int().min(0).default(600),
+  BARGE_CONFIRM_WAIT_MS: z.coerce.number().int().min(0).default(800),
   // Background-voice filter (services/audio/NearFieldGate): audio more than
   // this many dB quieter than the candidate's own voice is replaced with
   // silence before speech-to-text. Lower (10-12) cuts more of the room but

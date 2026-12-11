@@ -145,6 +145,9 @@ export class NearFieldGate {
   private quietLevelDb: number | null = null;
 
   private lastLoudAtWallMs = 0;
+  /** Wall-clock times and lengths of recent frames at the candidate's volume (last few seconds). */
+  private recentVoiceAt: number[] = [];
+  private recentVoiceMs: number[] = [];
 
   private totalMs = 0;
   private silencedMs = 0;
@@ -179,6 +182,32 @@ export class NearFieldGate {
    */
   msSinceCandidateVoice(now: number = Date.now()): number {
     return this.lastLoudAtWallMs > 0 ? now - this.lastLoudAtWallMs : Number.POSITIVE_INFINITY;
+  }
+
+  /**
+   * Milliseconds of audio at the candidate's own volume heard since the given
+   * wall-clock time (looks back at most a few seconds). Tells a short "okay"
+   * (about 0.3-0.4 s of voice) from someone who keeps talking.
+   */
+  candidateVoiceMsSince(sinceWallMs: number): number {
+    let total = 0;
+    for (let i = this.recentVoiceAt.length - 1; i >= 0; i--) {
+      if (this.recentVoiceAt[i] < sinceWallMs) break;
+      total += this.recentVoiceMs[i];
+    }
+    return total;
+  }
+
+  private noteVoiceFrame(now: number, frameMs: number): void {
+    this.recentVoiceAt.push(now);
+    this.recentVoiceMs.push(frameMs);
+    // Keep about the last 5 seconds.
+    let drop = 0;
+    while (drop < this.recentVoiceAt.length && now - this.recentVoiceAt[drop] > 5000) drop++;
+    if (drop > 0) {
+      this.recentVoiceAt.splice(0, drop);
+      this.recentVoiceMs.splice(0, drop);
+    }
   }
 
   getStats(): NearFieldGateStats {
@@ -263,6 +292,7 @@ export class NearFieldGate {
         this.segCandidateMs += frameMs;
         this.calibrationHeardMs += frameMs;
         this.lastLoudAtWallMs = now;
+        this.noteVoiceFrame(now, frameMs);
         if (this.calibrationHeardMs >= this.calibrationMs) this.calibrated = true;
       }
       return [mulaw];
@@ -281,6 +311,7 @@ export class NearFieldGate {
       this.segCandidateMs += frameMs;
       this.openLeftMs = this.hangoverMs;
       this.lastLoudAtWallMs = now;
+      this.noteVoiceFrame(now, frameMs);
       this.listenNoLoudMs = 0;
       this.quietSpeechMs = 0;
       this.quietLevelDb = null;

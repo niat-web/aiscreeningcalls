@@ -6,6 +6,7 @@ import { verifyPlivoSignatureLenient } from "../utils/plivoSignature.js";
 import { signMediaToken } from "../utils/mediaToken.js";
 import { prisma } from "../db/prisma.js";
 import { resolveTelephonyCredential } from "../services/credentials/CredentialResolver.js";
+import { plivoNoiseCancellation } from "../services/telephony/plivoNoiseCancellation.js";
 
 export const inboundRoutes = Router();
 
@@ -57,21 +58,26 @@ function escapeXml(s: string): string {
     .replace(/'/g, "&apos;");
 }
 
-function streamXml(callId: string): string {
+function streamXml(callId: string, agentNoiseCancellation: boolean): string {
   const wsUrl = env.SERVER_URL.replace(/^http/, "ws");
   // Embed a short-lived token bound to this callId so the media WS upgrade
   // handler can reject any unsigned / forged connection.
   const mediaToken = signMediaToken(callId);
   const mediaStreamUrl = `${wsUrl}/ws/media/${callId}?t=${mediaToken}`;
-  // noiseCancellation strips background noise/voices from the caller's audio
-  // before it reaches us — the inbound equivalent of krisp_noise_suppression
-  // on outbound calls. Level 85 is Plivo's default; raise toward 100 for very
-  // noisy callers. (Plivo silently ignores it if not provisioned on the account.)
+  // Plivo's noise-cancellation add-on is billed per streamed minute, so it is
+  // only requested when the agent's own switch (or PLIVO_NOISE_CANCELLATION)
+  // asks for it — the same rule as outbound calls. Our background-voice
+  // filter runs on every call regardless.
+  const noiseCancellation = plivoNoiseCancellation(agentNoiseCancellation);
+  console.log(
+    `[inbound/plivo/answer] call=${callId} Plivo noise cancellation ` +
+    `${noiseCancellation.enabled ? "on" : "off"} (${noiseCancellation.decidedBy})`
+  );
   return (
     `<?xml version="1.0" encoding="UTF-8"?>\n` +
     `<Response>\n` +
     `  <Stream streamTimeout="86400" keepCallAlive="true" bidirectional="true" ` +
-    `noiseCancellation="true" noiseCancellationLevel="85" ` +
+    noiseCancellation.attrs +
     `contentType="audio/x-mulaw;rate=8000">\n` +
     `    ${mediaStreamUrl}\n` +
     `  </Stream>\n` +
@@ -116,7 +122,7 @@ async function handlePlivoAnswer(
   console.log(
     `[inbound/plivo/answer] Routed inbound to agent=${ctx.agentId} call=${ctx.callId}`
   );
-  return streamXml(ctx.callId);
+  return streamXml(ctx.callId, ctx.noiseCancellation);
 }
 
 inboundRoutes.post(

@@ -667,7 +667,8 @@ callQueue.process(CALL_WORKER_CONCURRENCY, async (job) => {
         authToken: telephonyCred.authToken,
         engine: agent.conversationEngine,
         agentId: agent.id,
-        organizationId: data.organizationId
+        organizationId: data.organizationId,
+        noiseCancellation: agent.noiseCancellation === true
       };
       setCallContext(callId, finalCtx);
 

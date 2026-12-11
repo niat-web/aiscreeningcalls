@@ -17,6 +17,9 @@ export interface CallContext {
   engine: string; // "announcement" | "pipeline" | "gemini-live"
   agentId: string;
   organizationId: string;
+  /** The agent's "Noise Cancellation" switch, so the answer webhook can build
+   *  its <Stream> without a database read. Missing (older entries) = off. */
+  noiseCancellation?: boolean;
   storedAt: number;
 }
 

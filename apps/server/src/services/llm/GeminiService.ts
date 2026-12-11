@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import OpenAI from "openai";
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { env } from "../../config/env.js";
@@ -32,11 +33,29 @@ function nativeThinkingConfig(model: string) {
   return undefined;
 }
 
-// Stable, fast non-crypto hash (djb2) used to key the per-prompt cache registry.
-function hashPrompt(s: string): string {
-  let h = 5381;
-  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
-  return (h >>> 0).toString(36);
+// Key for the per-prompt cache registry. SHA-256 rather than a short hash:
+// prompts are personalised per call (candidate name etc.), and two different
+// prompts sharing a key would hand one call another call's instructions.
+function cacheRegistryKey(apiKey: string, model: string, systemInstruction: string): string {
+  return createHash("sha256")
+    .update(apiKey)
+    .update("\u0000")
+    .update(model)
+    .update("\u0000")
+    .update(systemInstruction)
+    .digest("base64url");
+}
+
+// One server-side context cache, as this machine knows it.
+interface ContextCacheEntry {
+  /** The cache's resource name once created; null while creating or after a failure. */
+  name: string | null;
+  /** The creation in flight, shared by everyone who asks meanwhile; null otherwise. */
+  creating: Promise<string | null> | null;
+  /** Ready: the last moment the cache is handed out. Failed: when to try again. */
+  usableUntil: number;
+  /** After a failed reply on the cached path, replies skip the cache until then. */
+  pausedUntil: number;
 }
 
 export class GeminiService {
@@ -48,12 +67,25 @@ export class GeminiService {
   // context-cache path. The OpenAI-compat `clients` above remain the default
   // and the automatic fallback.
   private nativeClients = new Map<string, GoogleGenAI>();
-  // Per-(key, model, prompt-hash) registry of server-side context caches.
-  // namePromise resolves to the cache resource name, or null when caching isn't
-  // available for that prompt (below the model minimum / unsupported / error).
-  private cacheRegistry = new Map<string, { namePromise: Promise<string | null>; expiresAt: number }>();
-  private readonly CACHE_TTL_SECONDS = 3600; // server-side cache lifetime
-  private readonly CACHE_REUSE_MS = (3600 - 300) * 1000; // local reuse window (5-min safety margin)
+  // Per-(key, model, prompt) registry of server-side context caches.
+  private cacheRegistry = new Map<string, ContextCacheEntry>();
+  private lastCachePruneAt = 0;
+  // How long Google keeps each cache. Storage is billed per hour, so this is
+  // kept just long enough to cover a whole call (the longest agents end calls
+  // at 15 minutes), which means a call normally creates exactly one cache.
+  private readonly CACHE_TTL_SECONDS = 20 * 60;
+  // Stop handing a cache out this long before Google deletes it, so a reply
+  // that starts just inside the window can't reach a cache that is gone.
+  private readonly CACHE_SAFETY_MS = 90_000;
+  // After a failed creation, wait this long before trying again...
+  private readonly CACHE_RETRY_MS = 60_000;
+  // ...or this long when the prompt is under the model's minimum cache size
+  // (1,024 tokens on gemini-3.5-flash-lite), which retrying cannot fix.
+  private readonly CACHE_TOO_SMALL_RETRY_MS = 6 * 60 * 60_000;
+  // After a reply fails on the cached path, later replies for that prompt go
+  // straight to the normal path for this long, so a lasting fault costs one
+  // failed attempt rather than one per reply.
+  private readonly CACHE_PAUSE_MS = 60_000;
 
   private getClient(apiKey?: string): OpenAI {
     const key = apiKey || env.GEMINI_API_KEY;
@@ -97,43 +129,119 @@ export class GeminiService {
     return client;
   }
 
-  // Create (or reuse) a server-side context cache holding the static prefix.
-  // Returns the cache resource name, or null when caching can't be used for
-  // this prompt (below the model minimum, unsupported model, or an error).
-  // Concurrent callers for the same prompt share one in-flight creation.
-  private async ensureCache(systemInstruction: string, model: string, apiKey?: string): Promise<string | null> {
+  // The name of a READY server-side context cache holding this prompt, or null.
+  // Never waits: when there is no usable cache yet, it starts (or leaves
+  // running) the creation in the background and returns null, so the reply
+  // goes out on the normal path straight away. A reply is never held up by
+  // caching; replies after the cache is ready use it.
+  private readyCache(systemInstruction: string, model: string, apiKey?: string): string | null {
     const key = apiKey || env.GEMINI_API_KEY;
     if (!key) return null;
-    const regKey = `${key}:${model}:${hashPrompt(systemInstruction)}`;
+    this.pruneCacheRegistry();
+    const regKey = cacheRegistryKey(key, model, systemInstruction);
+    const entry = this.cacheRegistry.get(regKey);
     const now = Date.now();
-    const existing = this.cacheRegistry.get(regKey);
-    if (existing && existing.expiresAt > now) return existing.namePromise;
+    if (entry && (entry.creating || now < entry.usableUntil)) {
+      // Being created, paused, or failed and waiting to retry → null.
+      if (entry.creating || now < entry.pausedUntil) return null;
+      return entry.name;
+    }
+    // None yet, or it is about to expire: build a fresh one for later replies.
+    void this.createCache(regKey, systemInstruction, model, key);
+    return null;
+  }
 
-    const ai = this.getNativeClient(key);
-    const entry: { namePromise: Promise<string | null>; expiresAt: number } = {
-      namePromise: Promise.resolve(null),
-      expiresAt: now + this.CACHE_REUSE_MS
-    };
-    entry.namePromise = ai.caches
-      .create({ model, config: { systemInstruction, ttl: `${this.CACHE_TTL_SECONDS}s` } })
-      .then((c) => c.name ?? null)
+  // Creates the cache for one prompt. Everyone asking while it is in flight
+  // shares the same creation. Never throws: a failure is remembered, logged,
+  // and retried later; replies meanwhile use the normal path.
+  private createCache(
+    regKey: string,
+    systemInstruction: string,
+    model: string,
+    key: string
+  ): Promise<string | null> {
+    const existing = this.cacheRegistry.get(regKey);
+    if (existing?.creating) return existing.creating;
+
+    const startedAt = Date.now();
+    const entry: ContextCacheEntry = { name: null, creating: null, usableUntil: 0, pausedUntil: 0 };
+    const creating = this.getNativeClient(key)
+      .caches.create({
+        model,
+        config: {
+          systemInstruction,
+          ttl: `${this.CACHE_TTL_SECONDS}s`,
+          // Without a limit a hung request would leave this prompt "creating"
+          // for good, and it would never be cached.
+          httpOptions: { timeout: 15_000 }
+        }
+      })
+      .then((c) => {
+        if (!c.name) throw new Error("Gemini returned no cache name");
+        entry.name = c.name;
+        // Counted from when we ASKED, so we always stop before Google deletes it.
+        entry.usableUntil = startedAt + this.CACHE_TTL_SECONDS * 1000 - this.CACHE_SAFETY_MS;
+        console.log(
+          `[Gemini] explicit cache ready in ${Date.now() - startedAt}ms ` +
+          `(${c.usageMetadata?.totalTokenCount ?? "?"} tokens, kept ${this.CACHE_TTL_SECONDS / 60} min)`
+        );
+        return c.name;
+      })
       .catch((err: unknown) => {
+        const message = (err as Error)?.message ?? String(err);
+        const tooSmall = /too small|min_total_token_count/i.test(message);
+        entry.name = null;
+        entry.usableUntil = Date.now() + (tooSmall ? this.CACHE_TOO_SMALL_RETRY_MS : this.CACHE_RETRY_MS);
         console.warn(
-          `[Gemini] explicit cache create failed (${(err as Error)?.message ?? String(err)}); using uncached path.`
+          tooSmall
+            ? `[Gemini] prompt is below the model's minimum size for explicit caching; ` +
+              `its replies use the normal path`
+            : `[Gemini] explicit cache create failed (${message.slice(0, 300)}); ` +
+              `replies use the normal path, retrying in ${this.CACHE_RETRY_MS / 1000}s`
         );
         return null;
       })
-      .then((name) => {
-        if (name) {
-          console.log(`[Gemini] explicit cache ready ${name} (ttl=${this.CACHE_TTL_SECONDS}s)`);
-        } else {
-          // Don't hammer creation on every turn — back off ~1 min before retry.
-          entry.expiresAt = Date.now() + 60_000;
-        }
-        return name;
+      .finally(() => {
+        entry.creating = null;
       });
+    entry.creating = creating;
     this.cacheRegistry.set(regKey, entry);
-    return entry.namePromise;
+    return creating;
+  }
+
+  // Called when a reply on the cached path failed before anything was spoken.
+  // A 403/404 means the cache itself is gone (deleted or expired early:
+  // "CachedContent not found"), so it is forgotten and the next reply builds a
+  // fresh one. Anything else may have nothing to do with the cache, so it is
+  // kept but skipped for CACHE_PAUSE_MS: a lasting fault then costs one failed
+  // attempt instead of one on every reply.
+  private onCachedReplyFailed(
+    systemInstruction: string,
+    model: string,
+    apiKey: string | undefined,
+    cacheName: string,
+    status: number | undefined
+  ): void {
+    const key = apiKey || env.GEMINI_API_KEY;
+    if (!key) return;
+    const regKey = cacheRegistryKey(key, model, systemInstruction);
+    const entry = this.cacheRegistry.get(regKey);
+    if (!entry || entry.creating || entry.name !== cacheName) return;
+    if (status === 403 || status === 404) {
+      this.cacheRegistry.delete(regKey);
+    } else {
+      entry.pausedUntil = Date.now() + this.CACHE_PAUSE_MS;
+    }
+  }
+
+  // Drops expired and retry-due entries, at most once a minute.
+  private pruneCacheRegistry(): void {
+    const now = Date.now();
+    if (now - this.lastCachePruneAt < 60_000) return;
+    this.lastCachePruneAt = now;
+    for (const [regKey, entry] of this.cacheRegistry) {
+      if (!entry.creating && entry.usableUntil <= now) this.cacheRegistry.delete(regKey);
+    }
   }
 
   // Gemini Content requires role "user" | "model" (assistant → model). System
@@ -150,15 +258,15 @@ export class GeminiService {
   }
 
   // Best-effort priming during the welcome window. With explicit caching on,
-  // creates/reuses the context cache so the first real turn is already warm.
-  // With it off, preserves the previous warm-up (a tiny request that warms the
-  // HTTP connection). Never throws — priming must never affect the call.
+  // starts creating the context cache (about 2s) so it is ready by the first
+  // real turn. With it off, preserves the previous warm-up (a tiny request that
+  // warms the HTTP connection). Never throws — priming must never affect the call.
   async primeCache(systemPrompt: string, model: string, apiKey?: string, language?: string): Promise<void> {
     if (!(apiKey || env.GEMINI_API_KEY)) return;
     try {
       if (env.GEMINI_EXPLICIT_CACHE) {
         const systemInstruction = systemPrompt + buildVoiceCallGuidelines(language);
-        await this.ensureCache(systemInstruction, model, apiKey);
+        this.readyCache(systemInstruction, model, apiKey);
       } else {
         await this.generateNextTurn(systemPrompt, [{ role: "user", content: "warm-up" }], model, 0, 1, apiKey, language);
       }
@@ -328,10 +436,12 @@ export class GeminiService {
   ): Promise<string> {
     // ─── Explicit context-cache fast path (opt-in via GEMINI_EXPLICIT_CACHE) ──
     // Reuses a server-side cache of the static prefix (system prompt + KB) so
-    // repeated turns don't re-send or re-pay for it. Falls back to the
-    // OpenAI-compat path below if caching is off, unavailable, or fails BEFORE
-    // any audio is produced — a live call is never put at risk. Turns carrying
-    // per-turn system directives skip the cache (buildMessages handles those).
+    // repeated turns don't re-send or re-pay for it (cached input is billed at
+    // a tenth of the normal rate). Uses the cache only when it is already
+    // ready — never waits for one — and falls back to the OpenAI-compat path
+    // below if caching is off, not ready yet, or fails BEFORE any audio is
+    // produced, so a live call is never put at risk. Turns carrying per-turn
+    // system directives skip the cache (buildMessages handles those).
     if (
       env.GEMINI_EXPLICIT_CACHE &&
       (apiKey || env.GEMINI_API_KEY) &&
@@ -340,7 +450,7 @@ export class GeminiService {
       const systemInstruction = systemPrompt + buildVoiceCallGuidelines(language);
       let cacheName: string | null = null;
       try {
-        cacheName = await this.ensureCache(systemInstruction, model, apiKey);
+        cacheName = this.readyCache(systemInstruction, model, apiKey);
       } catch {
         cacheName = null;
       }
@@ -357,7 +467,7 @@ export class GeminiService {
             signal
           );
         } catch (err) {
-          const anyErr = err as { name?: string; message?: string; cacheSafeFallback?: boolean };
+          const anyErr = err as { name?: string; message?: string; status?: number; cacheSafeFallback?: boolean };
           const isAbort =
             signal?.aborted === true ||
             anyErr.name === "AbortError" ||
@@ -365,8 +475,10 @@ export class GeminiService {
           if (isAbort) throw err;
           // Already streamed audio? Don't re-run the OpenAI path (double-speak).
           if (!anyErr.cacheSafeFallback) throw err;
+          this.onCachedReplyFailed(systemInstruction, model, apiKey, cacheName, anyErr.status);
           console.warn(
-            `[Gemini] explicit-cache path failed pre-stream — falling back to OpenAI-compat: ${anyErr.message ?? String(err)}`
+            `[Gemini] explicit-cache path failed pre-stream (status=${anyErr.status ?? "?"}) — ` +
+            `falling back to OpenAI-compat: ${(anyErr.message ?? String(err)).slice(0, 300)}`
           );
           // fall through to the OpenAI-compat path below
         }
