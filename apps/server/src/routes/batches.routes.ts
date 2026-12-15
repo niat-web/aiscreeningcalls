@@ -673,7 +673,7 @@ batchRoutes.post(
 
 // ─── Retry filters (shared by the preview and the retry itself) ──────────────
 // The Retry dialog lets the user pick which outcomes to re-dial and, optionally,
-// only calls shorter than a given length. Each group maps to call rows:
+// which call-length ranges. Each group maps to call rows:
 //   no-answer / busy / failed / timeout → that call status
 //   partial   → status "completed" but the line dropped before the agent's
 //               goodbye (endReason stop / disconnected)
@@ -686,6 +686,17 @@ type RetryGroup = (typeof RETRY_GROUPS)[number];
 const DEFAULT_RETRY_GROUPS: RetryGroup[] = ["no-answer", "busy", "failed", "timeout"];
 const PARTIAL_END_REASONS = ["stop", "disconnected"];
 
+// Call-length ranges, [min, max) in seconds. Calls that never connected count
+// as 0 s. Picking none means any length.
+const LENGTH_BUCKETS = {
+  "under-30": [0, 30],
+  "30-60": [30, 60],
+  "60-120": [60, 120],
+  "over-120": [120, Infinity]
+} as const;
+type LengthBucket = keyof typeof LENGTH_BUCKETS;
+const LENGTH_BUCKET_KEYS = Object.keys(LENGTH_BUCKETS) as LengthBucket[];
+
 function retryGroupOf(call: { status: string; endReason: string | null }): RetryGroup | null {
   if (call.status === "completed") {
     return PARTIAL_END_REASONS.includes(call.endReason ?? "") ? "partial" : "completed";
@@ -693,30 +704,31 @@ function retryGroupOf(call: { status: string; endReason: string | null }): Retry
   return (RETRY_GROUPS as readonly string[]).includes(call.status) ? (call.status as RetryGroup) : null;
 }
 
-// Parse { statuses, maxDurationSeconds } from a body or query string. Unknown
-// status names are rejected rather than ignored, so a typo can't silently widen
-// or empty the selection.
+// Read a list from a JSON array or a comma-separated query value.
+function readList(raw: unknown): string[] | null {
+  if (raw === undefined || raw === null || raw === "") return null;
+  return [...new Set((Array.isArray(raw) ? raw : String(raw).split(",")).map((v) => String(v).trim()).filter(Boolean))];
+}
+
+// Parse { statuses, lengths } from a body or query string. Unknown names are
+// rejected rather than ignored, so a typo can't silently widen or empty the
+// selection.
 function parseRetryFilters(
   rawStatuses: unknown,
-  rawMaxDuration: unknown
-): { groups: RetryGroup[]; maxDurationSeconds: number | null } | { error: string } {
+  rawLengths: unknown
+): { groups: RetryGroup[]; lengths: LengthBucket[] } | { error: string } {
   let groups: RetryGroup[] = DEFAULT_RETRY_GROUPS;
-  if (rawStatuses !== undefined && rawStatuses !== null && rawStatuses !== "") {
-    const list = (Array.isArray(rawStatuses) ? rawStatuses : String(rawStatuses).split(","))
-      .map((v) => String(v).trim())
-      .filter(Boolean);
-    const bad = list.filter((v) => !(RETRY_GROUPS as readonly string[]).includes(v));
+  const statusList = readList(rawStatuses);
+  if (statusList) {
+    const bad = statusList.filter((v) => !(RETRY_GROUPS as readonly string[]).includes(v));
     if (bad.length > 0) return { error: `Unknown status: ${bad.join(", ")}.` };
-    if (list.length === 0) return { error: "Select at least one status to retry." };
-    groups = [...new Set(list)] as RetryGroup[];
+    if (statusList.length === 0) return { error: "Select at least one status to retry." };
+    groups = statusList as RetryGroup[];
   }
-  let maxDurationSeconds: number | null = null;
-  if (rawMaxDuration !== undefined && rawMaxDuration !== null && rawMaxDuration !== "") {
-    const n = Number(rawMaxDuration);
-    if (!Number.isInteger(n) || n <= 0) return { error: "Call length limit must be a whole number of seconds." };
-    maxDurationSeconds = n;
-  }
-  return { groups, maxDurationSeconds };
+  const lengthList = readList(rawLengths) ?? [];
+  const badLengths = lengthList.filter((v) => !(LENGTH_BUCKET_KEYS as string[]).includes(v));
+  if (badLengths.length > 0) return { error: `Unknown call length: ${badLengths.join(", ")}.` };
+  return { groups, lengths: lengthList as LengthBucket[] };
 }
 
 // Every call in the batch that has finished, with what the filters need.
@@ -745,14 +757,21 @@ function isProtected(call: RetryableCall): boolean {
   return ["scheduled", "placing"].includes(call.callbackStatus ?? "") || call.calendarStatus === "created";
 }
 
-// "Shorter than N seconds" — calls that never connected count as 0 s.
-function withinLength(call: RetryableCall, maxDurationSeconds: number | null): boolean {
-  return maxDurationSeconds === null || (call.durationSeconds ?? 0) < maxDurationSeconds;
+function lengthBucketOf(call: RetryableCall): LengthBucket {
+  const seconds = call.durationSeconds ?? 0;
+  return LENGTH_BUCKET_KEYS.find((k) => seconds >= LENGTH_BUCKETS[k][0] && seconds < LENGTH_BUCKETS[k][1]) ?? "over-120";
+}
+
+// No lengths picked means any length.
+function withinLength(call: RetryableCall, lengths: LengthBucket[]): boolean {
+  return lengths.length === 0 || lengths.includes(lengthBucketOf(call));
 }
 
 // ─── Preview: how many calls each retry choice would re-dial ─────────────────
 // Feeds the counts in the Retry dialog. Counts come from the whole batch (the
 // items list in the UI is capped at 500 rows, so it can't be used for this).
+// counts: per status, within the chosen lengths. lengthCounts: per length
+// range, within the chosen statuses. total: calls matching both.
 batchRoutes.get(
   "/:batchId/retry-preview",
   asyncHandler(async (req, res) => {
@@ -762,23 +781,29 @@ batchRoutes.get(
       res.status(404).json({ message: "Batch not found." });
       return;
     }
-    const parsed = parseRetryFilters(undefined, req.query.maxDurationSeconds);
+    const parsed = parseRetryFilters(req.query.statuses, req.query.lengths);
     if ("error" in parsed) {
       res.status(400).json({ message: parsed.error });
       return;
     }
     const counts = Object.fromEntries(RETRY_GROUPS.map((g) => [g, 0])) as Record<RetryGroup, number>;
+    const lengthCounts = Object.fromEntries(LENGTH_BUCKET_KEYS.map((k) => [k, 0])) as Record<LengthBucket, number>;
+    let total = 0;
     let protectedCount = 0;
     for (const call of await loadRetryableCalls(batchId)) {
       const group = retryGroupOf(call);
-      if (!group || !withinLength(call, parsed.maxDurationSeconds)) continue;
+      if (!group) continue;
+      const statusMatch = parsed.groups.includes(group);
+      const lengthMatch = withinLength(call, parsed.lengths);
       if (isProtected(call)) {
-        protectedCount++;
+        if (statusMatch && lengthMatch) protectedCount++;
         continue;
       }
-      counts[group]++;
+      if (lengthMatch) counts[group]++;
+      if (statusMatch) lengthCounts[lengthBucketOf(call)]++;
+      if (statusMatch && lengthMatch) total++;
     }
-    res.json({ counts, protectedCount });
+    res.json({ counts, lengthCounts, total, protectedCount });
   })
 );
 
@@ -808,18 +833,18 @@ batchRoutes.post(
     }
 
     // Which calls to re-dial: the statuses picked in the Retry dialog, and
-    // optionally only calls shorter than a given length. With no filters this
-    // is the old behaviour — failed / no-answer / busy / timeout only.
+    // optionally only some call-length ranges. With no filters this is the
+    // old behaviour — failed / no-answer / busy / timeout, any length.
     // "canceled" is never retried (it was stopped on purpose).
-    const body = (req.body ?? {}) as { statuses?: unknown; maxDurationSeconds?: unknown };
-    const filters = parseRetryFilters(body.statuses, body.maxDurationSeconds);
+    const body = (req.body ?? {}) as { statuses?: unknown; lengths?: unknown };
+    const filters = parseRetryFilters(body.statuses, body.lengths);
     if ("error" in filters) {
       res.status(400).json({ message: filters.error });
       return;
     }
     const retryable = (await loadRetryableCalls(batchId)).filter((c) => {
       const group = retryGroupOf(c);
-      return group !== null && filters.groups.includes(group) && withinLength(c, filters.maxDurationSeconds) && !isProtected(c);
+      return group !== null && filters.groups.includes(group) && withinLength(c, filters.lengths) && !isProtected(c);
     });
 
     if (retryable.length === 0) {

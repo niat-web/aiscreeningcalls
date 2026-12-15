@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { EmbeddedRatingsTable } from "@/components/ratings/EmbeddedRatingsTable";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
+import { MultiSelect } from "@/components/ui/MultiSelect";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { QueryState } from "@/components/ui/QueryState";
 import { Select } from "@/components/ui/Select";
@@ -25,7 +26,8 @@ import {
   useStartBatch,
   useUpdateBatch,
   useUploadBatchItems,
-  type RetryGroup
+  type RetryGroup,
+  type RetryLength
 } from "@/hooks/useBatches";
 import { useAuthStore } from "@/stores/authStore";
 import { toast } from "@/components/ui/Toast";
@@ -288,10 +290,10 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
     });
   }
 
-  function handleRetry(statuses: RetryGroup[], maxDurationSeconds: number | null) {
+  function handleRetry(statuses: RetryGroup[], lengths: RetryLength[]) {
     if (!batchId) return;
     retryBatch.mutate(
-      { batchId, statuses, maxDurationSeconds },
+      { batchId, statuses, lengths },
       {
         onSuccess: (result) => {
           toast.success(result.message);
@@ -775,41 +777,100 @@ const RETRY_STATUS_OPTIONS: { key: RetryGroup; label: string; hint: string }[] =
 // What the old Retry button re-dialled — kept as the starting selection.
 const DEFAULT_RETRY_SELECTION: RetryGroup[] = ["no-answer", "busy", "failed", "timeout"];
 
-const RETRY_LENGTH_OPTIONS: { value: number | null; label: string }[] = [
-  { value: null, label: "Any length" },
-  { value: 30, label: "Under 30 sec" },
-  { value: 60, label: "Under 1 min" },
-  { value: 120, label: "Under 2 min" }
+// Ranges, so several can be picked together. None picked = any length.
+const RETRY_LENGTH_OPTIONS: { key: RetryLength; label: string }[] = [
+  { key: "under-30", label: "Under 30 sec" },
+  { key: "30-60", label: "30 sec – 1 min" },
+  { key: "60-120", label: "1 – 2 min" },
+  { key: "over-120", label: "Over 2 min" }
 ];
+
+// Plain wrappers: the app's `.field` class styles every inner <span>, which
+// would turn the dropdown's option text bold and grey.
+const RETRY_FIELD: React.CSSProperties = { display: "flex", flexDirection: "column", gap: 6 };
+const RETRY_FIELD_LABEL: React.CSSProperties = { fontSize: 13, fontWeight: 600 };
+
+function callsHint(count: number | undefined, extra?: string): string {
+  const n = count === undefined ? "…" : `${count} call${count === 1 ? "" : "s"}`;
+  return extra ? `${n} · ${extra}` : n;
+}
+
+// The picked options, shown under their dropdown; × removes one.
+function SelectedChips<K extends string>({
+  items,
+  disabled,
+  onRemove
+}: {
+  items: { key: K; label: string }[];
+  disabled: boolean;
+  onRemove: (key: K) => void;
+}) {
+  if (items.length === 0) return null;
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+      {items.map((item) => (
+        <span
+          key={item.key}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 4,
+            padding: "3px 6px 3px 10px",
+            borderRadius: 999,
+            fontSize: 12,
+            background: "var(--slate-soft)",
+            border: "1px solid var(--card-border)",
+            color: "var(--text-primary)"
+          }}
+        >
+          {item.label}
+          <button
+            type="button"
+            aria-label={`Remove ${item.label}`}
+            disabled={disabled}
+            onClick={() => onRemove(item.key)}
+            style={{
+              display: "grid",
+              placeItems: "center",
+              border: "none",
+              background: "transparent",
+              padding: 2,
+              cursor: disabled ? "default" : "pointer",
+              color: "var(--text-muted)"
+            }}
+          >
+            <X size={12} />
+          </button>
+        </span>
+      ))}
+    </div>
+  );
+}
 
 interface RetryCallsModalProps {
   open: boolean;
   batchId: string | undefined;
   isSubmitting: boolean;
   onCancel: () => void;
-  onSubmit: (statuses: RetryGroup[], maxDurationSeconds: number | null) => void;
+  onSubmit: (statuses: RetryGroup[], lengths: RetryLength[]) => void;
 }
 
 function RetryCallsModal({ open, batchId, isSubmitting, onCancel, onSubmit }: RetryCallsModalProps) {
-  const [selected, setSelected] = useState<RetryGroup[]>(DEFAULT_RETRY_SELECTION);
-  const [maxDurationSeconds, setMaxDurationSeconds] = useState<number | null>(null);
-  const preview = useBatchRetryPreview(batchId, maxDurationSeconds, open);
+  const [statuses, setStatuses] = useState<RetryGroup[]>(DEFAULT_RETRY_SELECTION);
+  const [lengths, setLengths] = useState<RetryLength[]>([]);
+  const preview = useBatchRetryPreview(batchId, statuses, lengths, open);
 
   // Start from the defaults every time the dialog opens.
   useEffect(() => {
     if (open) {
-      setSelected(DEFAULT_RETRY_SELECTION);
-      setMaxDurationSeconds(null);
+      setStatuses(DEFAULT_RETRY_SELECTION);
+      setLengths([]);
     }
   }, [open]);
 
-  const counts = preview.data?.counts;
-  const total = counts ? selected.reduce((sum, key) => sum + (counts[key] ?? 0), 0) : 0;
-  const reDialsConnected = selected.includes("partial") || selected.includes("completed");
-
-  function toggle(key: RetryGroup) {
-    setSelected((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
-  }
+  const data = statuses.length > 0 ? preview.data : undefined;
+  const total = data?.total ?? 0;
+  const reDialsConnected = statuses.includes("partial") || statuses.includes("completed");
 
   function close() {
     if (!isSubmitting) onCancel();
@@ -820,8 +881,8 @@ function RetryCallsModal({ open, batchId, isSubmitting, onCancel, onSubmit }: Re
       open={open}
       onClose={close}
       title="Retry calls"
-      subtitle="Choose which candidates to call again. Only the calls that match are dialled."
       width={500}
+      allowOverflow
       footer={
         <>
           <Button onClick={close} disabled={isSubmitting}>
@@ -829,8 +890,8 @@ function RetryCallsModal({ open, batchId, isSubmitting, onCancel, onSubmit }: Re
           </Button>
           <Button
             variant="primary"
-            onClick={() => onSubmit(selected, maxDurationSeconds)}
-            disabled={isSubmitting || preview.isLoading || selected.length === 0 || total === 0}
+            onClick={() => onSubmit(statuses, lengths)}
+            disabled={isSubmitting || preview.isFetching || statuses.length === 0 || total === 0}
           >
             {isSubmitting ? "Starting…" : `Start calls (${total})`}
           </Button>
@@ -838,74 +899,51 @@ function RetryCallsModal({ open, batchId, isSubmitting, onCancel, onSubmit }: Re
       }
     >
       <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-        <div>
-          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>Call status</div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            {RETRY_STATUS_OPTIONS.map((opt) => {
-              const count = counts?.[opt.key];
-              return (
-                <label
-                  key={opt.key}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 10,
-                    padding: "8px 10px",
-                    border: "1px solid var(--card-border)",
-                    borderRadius: 8,
-                    cursor: "pointer"
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(opt.key)}
-                    onChange={() => toggle(opt.key)}
-                    disabled={isSubmitting}
-                  />
-                  <span style={{ flex: 1 }}>
-                    <span style={{ fontSize: 13, fontWeight: 500 }}>{opt.label}</span>
-                    <span style={{ fontSize: 12, color: "var(--text-muted)", marginLeft: 8 }}>{opt.hint}</span>
-                  </span>
-                  <span style={{ fontSize: 12, color: "var(--text-secondary)", minWidth: 28, textAlign: "right" }}>
-                    {count ?? "…"}
-                  </span>
-                </label>
-              );
-            })}
-          </div>
+        <div style={RETRY_FIELD}>
+          <div style={RETRY_FIELD_LABEL}>Call status</div>
+          <MultiSelect
+            ariaLabel="Call status"
+            placeholder="Select call status"
+            searchable={false}
+            disabled={isSubmitting}
+            values={statuses}
+            onChange={(v) => setStatuses(v as RetryGroup[])}
+            options={RETRY_STATUS_OPTIONS.map((o) => ({
+              value: o.key,
+              label: o.label,
+              hint: callsHint(data?.counts[o.key], o.hint)
+            }))}
+          />
+          <SelectedChips
+            items={RETRY_STATUS_OPTIONS.filter((o) => statuses.includes(o.key))}
+            disabled={isSubmitting}
+            onRemove={(key) => setStatuses((prev) => prev.filter((k) => k !== key))}
+          />
         </div>
 
-        <div>
-          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>Call length</div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            {RETRY_LENGTH_OPTIONS.map((opt) => (
-              <label
-                key={opt.label}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
-                  padding: "6px 10px",
-                  border: "1px solid var(--card-border)",
-                  borderRadius: 999,
-                  fontSize: 13,
-                  cursor: "pointer"
-                }}
-              >
-                <input
-                  type="radio"
-                  name="retry-length"
-                  checked={maxDurationSeconds === opt.value}
-                  onChange={() => setMaxDurationSeconds(opt.value)}
-                  disabled={isSubmitting}
-                />
-                <span>{opt.label}</span>
-              </label>
-            ))}
-          </div>
-          <p style={{ fontSize: 12, color: "var(--text-muted)", margin: "6px 0 0" }}>
-            Only calls shorter than this are dialled. Calls that never connected count as 0 sec.
-          </p>
+        <div style={RETRY_FIELD}>
+          <div style={RETRY_FIELD_LABEL}>Call length</div>
+          <MultiSelect
+            ariaLabel="Call length"
+            placeholder="Any length"
+            searchable={false}
+            disabled={isSubmitting}
+            values={lengths}
+            onChange={(v) => setLengths(v as RetryLength[])}
+            options={RETRY_LENGTH_OPTIONS.map((o) => ({
+              value: o.key,
+              label: o.label,
+              hint: callsHint(data?.lengthCounts[o.key])
+            }))}
+          />
+          <SelectedChips
+            items={RETRY_LENGTH_OPTIONS.filter((o) => lengths.includes(o.key))}
+            disabled={isSubmitting}
+            onRemove={(key) => setLengths((prev) => prev.filter((k) => k !== key))}
+          />
+          <small style={{ fontSize: 12, color: "var(--text-muted)" }}>
+            Leave empty for any length. Calls that never connected count as 0 sec.
+          </small>
         </div>
 
         {reDialsConnected ? (
@@ -921,8 +959,8 @@ function RetryCallsModal({ open, batchId, isSubmitting, onCancel, onSubmit }: Re
           >
             These candidates already spoke to the agent. Their earlier transcript and rating are
             cleared and replaced by the new call.
-            {preview.data && preview.data.protectedCount > 0
-              ? ` ${preview.data.protectedCount} call(s) with a booked callback or interview are left out.`
+            {data && data.protectedCount > 0
+              ? ` ${data.protectedCount} call(s) with a booked callback or interview are left out.`
               : ""}
           </p>
         ) : null}

@@ -149,33 +149,46 @@ export function usePauseBatch() {
 /** Outcome groups the Retry dialog can re-dial (server: RETRY_GROUPS). */
 export type RetryGroup = "no-answer" | "busy" | "failed" | "timeout" | "partial" | "completed";
 
+/** Call-length ranges the Retry dialog can pick (server: LENGTH_BUCKETS). */
+export type RetryLength = "under-30" | "30-60" | "60-120" | "over-120";
+
 export interface RetryPreview {
+  /** Per status, within the chosen lengths. */
   counts: Record<RetryGroup, number>;
+  /** Per length range, within the chosen statuses. */
+  lengthCounts: Record<RetryLength, number>;
+  /** Calls matching both the chosen statuses and lengths. */
+  total: number;
   /** Connected calls left out because a callback or calendar interview is booked. */
   protectedCount: number;
 }
 
 /**
- * How many calls each Retry-dialog choice would re-dial, for the whole batch,
- * with the chosen call-length limit applied. Only runs while the dialog is open.
+ * How many calls each Retry-dialog choice would re-dial, for the whole batch.
+ * Only runs while the dialog is open and at least one status is chosen.
  */
-export function useBatchRetryPreview(batchId: string | undefined, maxDurationSeconds: number | null, enabled: boolean) {
+export function useBatchRetryPreview(
+  batchId: string | undefined,
+  statuses: RetryGroup[],
+  lengths: RetryLength[],
+  enabled: boolean
+) {
   return useQuery({
-    queryKey: ["batches", batchId, "retry-preview", maxDurationSeconds],
+    queryKey: ["batches", batchId, "retry-preview", statuses, lengths],
     queryFn: async () => {
       const response = await api.get<RetryPreview>(`/batches/${batchId}/retry-preview`, {
-        params: maxDurationSeconds ? { maxDurationSeconds } : {}
+        params: { statuses: statuses.join(","), ...(lengths.length > 0 ? { lengths: lengths.join(",") } : {}) }
       });
       return response.data;
     },
-    enabled: Boolean(batchId) && enabled,
+    enabled: Boolean(batchId) && enabled && statuses.length > 0,
     placeholderData: keepPreviousData
   });
 }
 
 /**
  * Manual on-demand retry: re-dials the calls in this batch that match the
- * chosen outcome groups and, optionally, were shorter than maxDurationSeconds.
+ * chosen outcome groups and call-length ranges (none = any length).
  * Repeatable — each submit fires another retry pass.
  */
 export function useRetryBatch() {
@@ -185,15 +198,15 @@ export function useRetryBatch() {
     mutationFn: async ({
       batchId,
       statuses,
-      maxDurationSeconds
+      lengths
     }: {
       batchId: string;
       statuses: RetryGroup[];
-      maxDurationSeconds: number | null;
+      lengths: RetryLength[];
     }) => {
       const response = await api.post<{ message: string; requeued: number }>(
         `/batches/${batchId}/retry`,
-        { statuses, maxDurationSeconds }
+        { statuses, lengths }
       );
       return response.data;
     },
