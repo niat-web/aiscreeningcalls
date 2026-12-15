@@ -945,6 +945,9 @@ async function handleCallSession(
   // Safety net for a barge-in that yields no candidate words at all — see
   // armBargeRecovery.
   let bargeRecoveryTimer: ReturnType<typeof setTimeout> | null = null;
+  // Re-answers the candidate's turn when a speech-start threw the reply away
+  // while it was being prepared and no words followed. See armSilentAbortReplay.
+  let silentAbortReplayTimer: ReturnType<typeof setTimeout> | null = null;
   // Holds a Sarvam barge-in while we find out whether the candidate is only
   // saying "okay"/"hmm" (agent keeps talking) or really interrupting (agent
   // stops). See beginBargeConfirm.
@@ -965,6 +968,11 @@ async function handleCallSession(
   let sttWs: WebSocket | null = null;
   let isClosed = false;
   let isTerminating = false;
+  // Set once the agent itself has decided to end the call (goodbye after
+  // <<END_CALL>>, announcement delivered, time-limit goodbye). If the line
+  // drops after that, the call still ended the way the agent meant it to;
+  // without it, the candidate hung up partway through.
+  let agentEndReason: "completed" | "timeout" | null = null;
   let streamSid = "";
   let welcomeSent = false;
   let welcomeStreaming = false;
@@ -1693,6 +1701,7 @@ async function handleCallSession(
       if (isAnnouncement) {
         // Announcement agent — the message has finished playing; end the call.
         log(`[MediaBridge] Announcement delivered (${result.bytesSent}B) — ending call`);
+        agentEndReason = "completed";
         setTimeout(() => { void endCall("completed"); }, 1000);
       } else {
         log(`[MediaBridge] Welcome delivered (${result.bytesSent}B) — listening, check-in armed at ${POST_WELCOME_CHECKIN_MS}ms`);
@@ -1785,6 +1794,7 @@ async function handleCallSession(
         }
       }
       log(`[MediaBridge] Announcement via <Play> — waiting ${waitMs}ms for Plivo to finish playing, then ending call`);
+      agentEndReason = "completed";
       setTimeout(() => { void endCall("completed"); }, waitMs);
     } else {
       log(`[MediaBridge] Welcome (via <Play>) done — listening, check-in armed at ${POST_WELCOME_CHECKIN_MS}ms`);
@@ -1824,7 +1834,13 @@ async function handleCallSession(
     return VOICEMAIL_MARKERS.some((m) => t.includes(normalize(m)));
   }
 
-  async function processUserUtterance(transcript: string, continuation = false): Promise<void> {
+  // `replay`: answer the candidate's LAST turn again — it is already saved and
+  // already in history, so nothing is written or pushed a second time.
+  async function processUserUtterance(
+    transcript: string,
+    continuation = false,
+    replay = false
+  ): Promise<void> {
     if (!transcript.trim() || isClosed || isTerminating) return;
 
     // Voicemail fast-path. Only considered on the candidate's FIRST substantive
@@ -1839,6 +1855,7 @@ async function handleCallSession(
     // grades as a genuine conversation.
     const candidateTurnsSoFar = conversationHistory.filter((m) => m.role === "user").length;
     if (
+      !replay &&
       env.VOICEMAIL_HANGUP_ENABLED &&
       !isAnnouncement &&
       candidateTurnsSoFar === 0 &&
@@ -1931,20 +1948,24 @@ async function handleCallSession(
     const spec = takeMatchingSpeculation(transcript, continuation);
 
     try {
-      sequenceNumber++;
-      prisma.callTurn.create({
-        data: { callId, speaker: "user", sequence: sequenceNumber, text: transcript }
-      }).catch((err) => console.error("[MediaBridge] DB write error:", (err as Error).message));
-      sessionStore.append(callId, `Candidate: ${transcript}`);
-      // A continuation barge-in is the candidate finishing their PREVIOUS
-      // answer, not a new turn — merge it into that turn so the LLM sees one
-      // continuous answer instead of two fragments.
-      const prevTurn = conversationHistory[conversationHistory.length - 1];
-      if (continuation && prevTurn?.role === "user") {
-        prevTurn.content = `${prevTurn.content} ${transcript}`.trim();
-        log(`[MediaBridge] Merged continuation into previous candidate turn`);
+      if (replay) {
+        log(`[MediaBridge] Re-answering the candidate's last turn (already saved): "${transcript}"`);
       } else {
-        conversationHistory.push({ role: "user", content: transcript });
+        sequenceNumber++;
+        prisma.callTurn.create({
+          data: { callId, speaker: "user", sequence: sequenceNumber, text: transcript }
+        }).catch((err) => console.error("[MediaBridge] DB write error:", (err as Error).message));
+        sessionStore.append(callId, `Candidate: ${transcript}`);
+        // A continuation barge-in is the candidate finishing their PREVIOUS
+        // answer, not a new turn — merge it into that turn so the LLM sees one
+        // continuous answer instead of two fragments.
+        const prevTurn = conversationHistory[conversationHistory.length - 1];
+        if (continuation && prevTurn?.role === "user") {
+          prevTurn.content = `${prevTurn.content} ${transcript}`.trim();
+          log(`[MediaBridge] Merged continuation into previous candidate turn`);
+        } else {
+          conversationHistory.push({ role: "user", content: transcript });
+        }
       }
 
       if (!creds.llm.apiKey) {
@@ -2000,6 +2021,7 @@ async function handleCallSession(
             } else {
               endCallRequested = true;
               isTerminating = true;
+              agentEndReason = "completed";
               pendingUtterance = "";
               if (utteranceTimer) clearTimeout(utteranceTimer);
               log(`[MediaBridge] LLM emitted ${END_CALL_SENTINEL} — will end call after this reply plays`);
@@ -2442,6 +2464,51 @@ async function handleCallSession(
     }, POST_WELCOME_CHECKIN_MS);
   }
 
+  // ─── Silent-abort replay ──────────────────────────────────────────────────
+  // A Sarvam speech-start while the reply is being prepared throws that reply
+  // away so the candidate's resumed words can be answered as one turn. When no
+  // words follow (a sound, a breath, a voice behind them), nothing re-fires the
+  // turn: the agent sat silent until the candidate spoke again. This waits for
+  // the candidate to really be quiet and, if no words came, answers their last
+  // turn again. Real words cancel it (the normal turn flow owns the reply).
+  const SILENT_ABORT_REPLAY_FIRST_CHECK_MS = 1500;
+  const SILENT_ABORT_REPLAY_RECHECK_MS = 400;
+  function armSilentAbortReplay(turnText: string): void {
+    if (silentAbortReplayTimer) clearTimeout(silentAbortReplayTimer);
+    const abortedAt = Date.now();
+    const check = (): void => {
+      silentAbortReplayTimer = null;
+      if (isClosed || isTerminating || isAnnouncement) return;
+      // Words arrived after the abort, or a new reply is under way.
+      if (lastTranscriptAt > abortedAt || lastVoiceAt > abortedAt || pendingUtterance.trim()) return;
+      if (activeResponse && !activeResponse.aborted) return;
+
+      const waited = Date.now() - abortedAt;
+      const stillTalking =
+        candidateSpeaking &&
+        !(nearFieldGate?.isCalibrated() && nearFieldGate.msSinceCandidateVoice() > CANDIDATE_VOICE_STALE_MS);
+      if (activeResponse || phase !== "listening" || utteranceTimer || stillTalking) {
+        if (waited < SARVAM_SPEAKING_HOLD_CAP_MS) {
+          silentAbortReplayTimer = setTimeout(check, SILENT_ABORT_REPLAY_RECHECK_MS);
+          return;
+        }
+        // Still unclear after the hold cap — fall back to the check-in.
+        resetSilenceTimer();
+        armBargeRecovery();
+        return;
+      }
+
+      // Only replay if the candidate's turn is still the last thing said.
+      const last = conversationHistory[conversationHistory.length - 1];
+      if (!last || last.role !== "user") return;
+      candidateSpeaking = false;
+      log(`[MediaBridge] Speech-start produced no words ${waited}ms after aborting the reply — answering "${turnText}" again`);
+      convo(`[TURN] Reply was dropped for a sound that had no words — answering the candidate's last turn again`);
+      void processUserUtterance(turnText, false, true);
+    };
+    silentAbortReplayTimer = setTimeout(check, SILENT_ABORT_REPLAY_FIRST_CHECK_MS);
+  }
+
   // ─── Eager-LLM speculation ────────────────────────────────────────────────
   // While the end-of-turn silence window is still counting, generate the reply
   // in the background so the LLM's first-token latency overlaps the wait
@@ -2715,9 +2782,19 @@ async function handleCallSession(
     silenceAnchorAt = Date.now();
   }
 
+  // A short fragment is treated as a voice or sound BEHIND the candidate (and
+  // dropped) only when the gate is sure on both counts: almost none of it was
+  // at the candidate's own volume, and its loudest moment was well below their
+  // level. Production example: "Hmm" at -46dB / 0ms and "Hello" at -42.6dB /
+  // 20ms against a -29dB candidate held a finished turn open for ~3s. A real
+  // quiet "Okay" (80ms, 6.5dB below) still passes.
+  const QUIET_FRAGMENT_MAX_WORDS = 2;
+  const QUIET_FRAGMENT_MAX_VOICE_MS = 60;
+  const QUIET_FRAGMENT_MIN_DB_BELOW = 10;
+
   function handleTranscriptFragment(
     transcript: string,
-    metadata: { isFinal?: boolean; speechFinal?: boolean } = {}
+    metadata: { isFinal?: boolean; speechFinal?: boolean; noteVoice?: boolean } = {}
   ): void {
     const text = transcript.trim();
     if (!text || isClosed) return;
@@ -2730,18 +2807,35 @@ async function handleCallSession(
     // How loud were the words just transcribed, next to the candidate's own
     // level? Tells a candidate's answer from a voice or sound behind them.
     let fragmentVoiceMs: number | null = null;
+    let quietBackground = false;
     if (nearFieldGate && metadata.isFinal !== false) {
       const seg = nearFieldGate.takeSegment();
       const cutoff = nearFieldGate.getCutoffDb();
+      const candidateLevelDb = nearFieldGate.getStats().candidateLevelDb;
       if (cutoff !== null) fragmentVoiceMs = seg.candidateVoiceMs;
       convo(
         `[FILTER] "${text.slice(0, 30)}" — loudest ${seg.peakDb}dB, ` +
         (cutoff === null
           ? "candidate level not learned yet"
-          : `candidate level ${nearFieldGate.getStats().candidateLevelDb}dB, cutoff ${cutoff}dB, ` +
+          : `candidate level ${candidateLevelDb}dB, cutoff ${cutoff}dB, ` +
             `${seg.candidateVoiceMs}ms at candidate volume, ${seg.silencedVoiceMs}ms of quieter voice silenced`)
       );
+      quietBackground =
+        cutoff !== null &&
+        candidateLevelDb !== null &&
+        countWords(text) <= QUIET_FRAGMENT_MAX_WORDS &&
+        seg.candidateVoiceMs < QUIET_FRAGMENT_MAX_VOICE_MS &&
+        seg.peakDb < candidateLevelDb - QUIET_FRAGMENT_MIN_DB_BELOW;
     }
+
+    // Dropped BEFORE it counts as the candidate's voice, so it can neither keep
+    // the turn open nor join (and so restart) the candidate's answer.
+    if (quietBackground) {
+      log(`[MediaBridge] Quiet background fragment dropped: "${text}"`);
+      convo(`[STT] DROPPED (background voice — ${fragmentVoiceMs}ms at candidate volume, well below their level): "${text}"`);
+      return;
+    }
+    if (metadata.noteVoice) noteVoiceActivity(text);
 
     if (
       lastSpeechEndedAt > 0 &&
@@ -2971,6 +3065,19 @@ async function handleCallSession(
         !activeResponse.aborted &&
         process.env.MEDIABRIDGE_SARVAM_BARGE_IN !== "0"
       ) {
+        // Sarvam's speech-start is a remote guess and fires on voices behind
+        // the candidate and on line noise. The gate hears the line first: if
+        // it knows the candidate's level and has not heard their own voice
+        // lately, this is not them — keep the reply instead of throwing it away.
+        if (
+          nearFieldGate?.isCalibrated() &&
+          nearFieldGate.msSinceCandidateVoice() > CANDIDATE_VOICE_STALE_MS
+        ) {
+          candidateSpeaking = false;
+          log(`[MediaBridge] Sarvam speech-start during thinking not backed by the candidate's own voice (${Math.round(nearFieldGate.msSinceCandidateVoice())}ms since last heard) — keeping the reply`);
+          convo(`[STT] Speech-start while the reply is prepared, but not at the candidate's volume — reply kept`);
+          return;
+        }
         // The turn being answered was only "yes"/"okay": candidates often say
         // it twice ("Okay… yes, yes"). Restarting the reply on every repeat
         // left them in silence for seconds, so let the words decide instead
@@ -2985,6 +3092,8 @@ async function handleCallSession(
         activeResponse.llmAbort.abort();
         activeResponse.ttsAbort.abort();
         // No clearPlivoAudio — nothing has reached the candidate yet.
+        // If no words follow, answer the same turn again (never stay silent).
+        armSilentAbortReplay(inflightTurnText);
         return;
       }
       log(`[MediaBridge] Speech-start during thinking — buffering (no abort)`);
@@ -3102,11 +3211,14 @@ async function handleCallSession(
         agent.sttModel,
         sarvamLangCode(agent.language),
         (transcript, isFinal, speechFinal) => {
-          // Track interim + final words so the 1.5s silence window is anchored
-          // on real speech, not on noisy VAD events.
-          noteVoiceActivity(transcript);
+          // Track words so the silence window is anchored on real speech, not
+          // on noisy VAD events. For a final, handleTranscriptFragment notes the
+          // voice itself — after checking it was not a quiet voice behind the
+          // candidate, which must not count as the candidate still talking.
           if (isFinal || speechFinal) {
-            handleTranscriptFragment(transcript, { isFinal, speechFinal });
+            handleTranscriptFragment(transcript, { isFinal, speechFinal, noteVoice: true });
+          } else {
+            noteVoiceActivity(transcript);
           }
         },
         (err) => console.error("[MediaBridge] Sarvam STT error:", err.message),
@@ -3204,6 +3316,7 @@ async function handleCallSession(
       return;
     }
     isTerminating = true;
+    agentEndReason = "timeout";
     const hardStop = setTimeout(() => { void endCall("timeout"); }, TIME_LIMIT_WRAP_UP_CAP_MS);
     try {
       if (activeResponse) {
@@ -3295,6 +3408,7 @@ async function handleCallSession(
     if (echoRecheckTimer) clearTimeout(echoRecheckTimer);
     if (speakingWatchdogTimer) clearTimeout(speakingWatchdogTimer);
     if (bargeRecoveryTimer) clearTimeout(bargeRecoveryTimer);
+    if (silentAbortReplayTimer) clearTimeout(silentAbortReplayTimer);
     cancelBargeConfirm();
     clearInterval(plivoKeepaliveTimer);
 
@@ -3441,7 +3555,9 @@ async function handleCallSession(
 
         case "stop":
           log(`[MediaBridge] Plivo STOP event for call ${callId} — Plivo says the call ended`);
-          void endCall("completed");
+          // STOP comes when the line drops. Before the agent has started its
+          // goodbye, that means the candidate hung up partway through.
+          void endCall(agentEndReason ?? "stop");
           break;
 
         case "played":
@@ -3496,7 +3612,7 @@ async function handleCallSession(
     if (!isClosed) {
       log(`[MediaBridge] Plivo closed our WS while we were still active — treating as candidate disconnect`);
     }
-    void endCall(isClosed ? "self-close" : "disconnected");
+    void endCall(isClosed ? "self-close" : agentEndReason ?? "disconnected");
   });
   ws.on("error", (err) => {
     console.error(`[MediaBridge] Plivo WebSocket error:`, err.message);
@@ -3540,7 +3656,9 @@ async function finalizeCallRecord(callId: string, reason: string, agent: AgentCo
     // billing until ring_timeout/time_limit. A real provider hangup stops that.
     // Skip reasons where Plivo/the candidate already tore the leg down
     // ("disconnected"/"self-close"/"error" come from the WS already closing).
-    const AGENT_ENDED_REASONS = ["silence-timeout", "completed", "timeout"];
+    // "stop" (Plivo's STOP frame) was handled as "completed" before, so it keeps
+    // the hangup that came with it.
+    const AGENT_ENDED_REASONS = ["silence-timeout", "completed", "timeout", "stop"];
     if (call.providerCallId && AGENT_ENDED_REASONS.includes(reason)) {
       void hangupCall({
         organizationId: call.organizationId,
@@ -3578,6 +3696,9 @@ async function finalizeCallRecord(callId: string, reason: string, agent: AgentCo
     const engaged = isAnnouncement ? Boolean(call.answeredAt) : hasCandidateTurn;
     const statusMap: Record<string, string> = {
       completed: "completed",
+      // Candidate hung up (Plivo STOP). Status stays "completed" as before;
+      // endReason below is what marks it as ended midway.
+      stop: "completed",
       timeout: engaged ? "completed" : "no-answer",
       "silence-timeout": engaged ? "completed" : "no-answer",
       disconnected: engaged ? "completed" : "no-answer",
@@ -3623,6 +3744,7 @@ async function finalizeCallRecord(callId: string, reason: string, agent: AgentCo
       where: { id: callId },
       data: {
         status: alreadyTerminal ? call.status : finalStatus,
+        endReason: reason,
         endedAt,
         durationSeconds,
         transcriptText: transcriptText || null,

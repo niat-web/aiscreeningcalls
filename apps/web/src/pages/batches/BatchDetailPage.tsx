@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { EmbeddedRatingsTable } from "@/components/ratings/EmbeddedRatingsTable";
 import { Input } from "@/components/ui/Input";
+import { Modal } from "@/components/ui/Modal";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { QueryState } from "@/components/ui/QueryState";
 import { Select } from "@/components/ui/Select";
@@ -16,13 +17,15 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import {
   useBatch,
   useBatchItems,
+  useBatchRetryPreview,
   useDeleteBatch,
   usePauseBatch,
   useResumeBatch,
   useRetryBatch,
   useStartBatch,
   useUpdateBatch,
-  useUploadBatchItems
+  useUploadBatchItems,
+  type RetryGroup
 } from "@/hooks/useBatches";
 import { useAuthStore } from "@/stores/authStore";
 import { toast } from "@/components/ui/Toast";
@@ -168,6 +171,7 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
   const [csvFile, setCsvFile] = useState<File | null>(null);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [isRetryOpen, setIsRetryOpen] = useState(false);
 
   // Items already saved in the DB for this batch (regardless of status).
   // We use this count to know whether the user has uploaded anything yet
@@ -177,12 +181,12 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
     [items]
   );
 
-  // How many calls didn't reach the candidate (failed / no answer / etc).
-  // Used to enable + label the Retry button. The CallRecord status comes
-  // through as the presented title-cased string ("No Answer"/"Failed"/etc).
-  const retryableCount = useMemo(
-    () =>
-      items.filter((i) => ["Failed", "No Answer", "Busy", "Timeout"].includes(i.status)).length,
+  // Whether any call has finished, so there is something the Retry dialog
+  // could re-dial. The CallRecord status comes through as the presented
+  // title-cased string ("No Answer"/"Failed"/etc). The exact counts per
+  // outcome come from the server when the dialog opens.
+  const hasFinishedCalls = useMemo(
+    () => items.some((i) => ["Completed", "Failed", "No Answer", "Busy", "Timeout"].includes(i.status)),
     [items]
   );
 
@@ -284,12 +288,18 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
     });
   }
 
-  function handleRetry() {
+  function handleRetry(statuses: RetryGroup[], maxDurationSeconds: number | null) {
     if (!batchId) return;
-    retryBatch.mutate(batchId, {
-      onSuccess: (result) => toast.success(result.message),
-      onError: (err) => toast.error(batchApiMessage(err, "Failed to retry batch."))
-    });
+    retryBatch.mutate(
+      { batchId, statuses, maxDurationSeconds },
+      {
+        onSuccess: (result) => {
+          toast.success(result.message);
+          setIsRetryOpen(false);
+        },
+        onError: (err) => toast.error(batchApiMessage(err, "Failed to retry batch."))
+      }
+    );
   }
 
   function handleConfirmDelete() {
@@ -369,15 +379,13 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
             </Button>
           ) : null}
 
-          {/* Retry — re-dials failed / no-answer / busy / timeout calls.
-              Hidden when there's nothing to retry. Repeatable — clicking
-              twice fires two retry passes. Any non-viewer role can use it. */}
-          {role !== "viewer" && retryableCount > 0 ? (
-            <Button onClick={handleRetry} disabled={retryBatch.isPending} title="Retry unreachable candidates">
+          {/* Retry — opens a dialog to choose which outcomes to re-dial
+              (and optionally only short calls). Hidden until some call has
+              finished. Repeatable. Any non-viewer role can use it. */}
+          {role !== "viewer" && hasFinishedCalls ? (
+            <Button onClick={() => setIsRetryOpen(true)} disabled={retryBatch.isPending} title="Choose which candidates to call again">
               <RefreshCw size={13} className={retryBatch.isPending ? "spin" : ""} />
-              <span>
-                {retryBatch.isPending ? "Retrying…" : `Retry (${retryableCount})`}
-              </span>
+              <span>{retryBatch.isPending ? "Retrying…" : "Retry"}</span>
             </Button>
           ) : null}
 
@@ -627,6 +635,14 @@ export default function BatchDetailPage({ tab }: BatchDetailPageProps) {
         }}
       />
 
+      <RetryCallsModal
+        open={isRetryOpen}
+        batchId={batchId}
+        isSubmitting={retryBatch.isPending}
+        onCancel={() => setIsRetryOpen(false)}
+        onSubmit={handleRetry}
+      />
+
       <ConfirmDialog
         open={isDeleteOpen}
         tone="danger"
@@ -742,5 +758,181 @@ function EditBatchModal({ open, batch, isSaving, onCancel, onSave }: EditBatchMo
       </div>
     </div>,
     document.body
+  );
+}
+
+// ─── Retry dialog: choose which candidates to call again ──────────────
+
+const RETRY_STATUS_OPTIONS: { key: RetryGroup; label: string; hint: string }[] = [
+  { key: "no-answer", label: "No answer", hint: "Didn't pick up" },
+  { key: "busy", label: "Busy", hint: "Line was busy" },
+  { key: "failed", label: "Failed", hint: "Call couldn't be placed" },
+  { key: "timeout", label: "Timeout", hint: "Call timed out" },
+  { key: "partial", label: "Ended midway (partial)", hint: "Hung up before the agent finished" },
+  { key: "completed", label: "Completed", hint: "Agent finished the call" }
+];
+
+// What the old Retry button re-dialled — kept as the starting selection.
+const DEFAULT_RETRY_SELECTION: RetryGroup[] = ["no-answer", "busy", "failed", "timeout"];
+
+const RETRY_LENGTH_OPTIONS: { value: number | null; label: string }[] = [
+  { value: null, label: "Any length" },
+  { value: 30, label: "Under 30 sec" },
+  { value: 60, label: "Under 1 min" },
+  { value: 120, label: "Under 2 min" }
+];
+
+interface RetryCallsModalProps {
+  open: boolean;
+  batchId: string | undefined;
+  isSubmitting: boolean;
+  onCancel: () => void;
+  onSubmit: (statuses: RetryGroup[], maxDurationSeconds: number | null) => void;
+}
+
+function RetryCallsModal({ open, batchId, isSubmitting, onCancel, onSubmit }: RetryCallsModalProps) {
+  const [selected, setSelected] = useState<RetryGroup[]>(DEFAULT_RETRY_SELECTION);
+  const [maxDurationSeconds, setMaxDurationSeconds] = useState<number | null>(null);
+  const preview = useBatchRetryPreview(batchId, maxDurationSeconds, open);
+
+  // Start from the defaults every time the dialog opens.
+  useEffect(() => {
+    if (open) {
+      setSelected(DEFAULT_RETRY_SELECTION);
+      setMaxDurationSeconds(null);
+    }
+  }, [open]);
+
+  const counts = preview.data?.counts;
+  const total = counts ? selected.reduce((sum, key) => sum + (counts[key] ?? 0), 0) : 0;
+  const reDialsConnected = selected.includes("partial") || selected.includes("completed");
+
+  function toggle(key: RetryGroup) {
+    setSelected((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
+  }
+
+  function close() {
+    if (!isSubmitting) onCancel();
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={close}
+      title="Retry calls"
+      subtitle="Choose which candidates to call again. Only the calls that match are dialled."
+      width={500}
+      footer={
+        <>
+          <Button onClick={close} disabled={isSubmitting}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            onClick={() => onSubmit(selected, maxDurationSeconds)}
+            disabled={isSubmitting || preview.isLoading || selected.length === 0 || total === 0}
+          >
+            {isSubmitting ? "Starting…" : `Start calls (${total})`}
+          </Button>
+        </>
+      }
+    >
+      <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+        <div>
+          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>Call status</div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            {RETRY_STATUS_OPTIONS.map((opt) => {
+              const count = counts?.[opt.key];
+              return (
+                <label
+                  key={opt.key}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 10,
+                    padding: "8px 10px",
+                    border: "1px solid var(--card-border)",
+                    borderRadius: 8,
+                    cursor: "pointer"
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={selected.includes(opt.key)}
+                    onChange={() => toggle(opt.key)}
+                    disabled={isSubmitting}
+                  />
+                  <span style={{ flex: 1 }}>
+                    <span style={{ fontSize: 13, fontWeight: 500 }}>{opt.label}</span>
+                    <span style={{ fontSize: 12, color: "var(--text-muted)", marginLeft: 8 }}>{opt.hint}</span>
+                  </span>
+                  <span style={{ fontSize: 12, color: "var(--text-secondary)", minWidth: 28, textAlign: "right" }}>
+                    {count ?? "…"}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+
+        <div>
+          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>Call length</div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            {RETRY_LENGTH_OPTIONS.map((opt) => (
+              <label
+                key={opt.label}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 6,
+                  padding: "6px 10px",
+                  border: "1px solid var(--card-border)",
+                  borderRadius: 999,
+                  fontSize: 13,
+                  cursor: "pointer"
+                }}
+              >
+                <input
+                  type="radio"
+                  name="retry-length"
+                  checked={maxDurationSeconds === opt.value}
+                  onChange={() => setMaxDurationSeconds(opt.value)}
+                  disabled={isSubmitting}
+                />
+                <span>{opt.label}</span>
+              </label>
+            ))}
+          </div>
+          <p style={{ fontSize: 12, color: "var(--text-muted)", margin: "6px 0 0" }}>
+            Only calls shorter than this are dialled. Calls that never connected count as 0 sec.
+          </p>
+        </div>
+
+        {reDialsConnected ? (
+          <p
+            style={{
+              fontSize: 12,
+              margin: 0,
+              padding: "8px 10px",
+              borderRadius: 8,
+              background: "#fef3c7",
+              color: "#92400e"
+            }}
+          >
+            These candidates already spoke to the agent. Their earlier transcript and rating are
+            cleared and replaced by the new call.
+            {preview.data && preview.data.protectedCount > 0
+              ? ` ${preview.data.protectedCount} call(s) with a booked callback or interview are left out.`
+              : ""}
+          </p>
+        ) : null}
+
+        {preview.isError ? (
+          <p style={{ fontSize: 12, margin: 0, color: "var(--danger, #b91c1c)" }}>
+            Couldn't load the counts. Close and open the dialog again.
+          </p>
+        ) : null}
+      </div>
+    </Modal>
   );
 }

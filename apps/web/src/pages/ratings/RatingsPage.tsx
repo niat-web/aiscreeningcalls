@@ -892,8 +892,8 @@ export default function RatingsPage() {
                     <span
                       style={{
                         ...chipStyle,
-                        background: row.subStatus === "callback-requested" ? "#fef3c7" : row.endReason?.includes("Completed") ? "#d1fae5" : "var(--card-border)",
-                        color: row.subStatus === "callback-requested" ? "#92400e" : row.endReason?.includes("Completed") ? "#065f46" : "var(--text-secondary)"
+                        background: row.subStatus === "callback-requested" || row.endReason?.startsWith("Partial") ? "#fef3c7" : row.endReason?.includes("Completed") ? "#d1fae5" : "var(--card-border)",
+                        color: row.subStatus === "callback-requested" || row.endReason?.startsWith("Partial") ? "#92400e" : row.endReason?.includes("Completed") ? "#065f46" : "var(--text-secondary)"
                       }}
                       title={row.callbackNote ?? ""}
                     >

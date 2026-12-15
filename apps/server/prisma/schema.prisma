@@ -447,6 +447,11 @@ model Call {
   providerSessionId String?
   status            String
   subStatus         String?
+  // How the live call ended, as the call bridge saw it: completed (agent said
+  // goodbye), stop / disconnected (line dropped before that — ended midway),
+  // timeout, silence-timeout, voicemail, error. Null on calls from before this
+  // field existed.
+  endReason         String?
   startedAt         DateTime     @default(now())
   answeredAt        DateTime?
   endedAt           DateTime?

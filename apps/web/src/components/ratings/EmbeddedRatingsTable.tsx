@@ -450,10 +450,14 @@ export function EmbeddedRatingsTable({
                     <span
                       style={{
                         ...chipStyle,
-                        background: row.endReason?.includes("Completed")
-                          ? "#d1fae5"
-                          : "var(--card-border)",
-                        color: row.endReason?.includes("Completed") ? "#065f46" : "var(--text-secondary)"
+                        background: row.endReason?.startsWith("Partial")
+                          ? "#fef3c7"
+                          : row.endReason?.includes("Completed")
+                            ? "#d1fae5"
+                            : "var(--card-border)",
+                        color: row.endReason?.startsWith("Partial")
+                          ? "#92400e"
+                          : row.endReason?.includes("Completed") ? "#065f46" : "var(--text-secondary)"
                       }}
                     >
                       {row.endReason ?? row.callStatus}

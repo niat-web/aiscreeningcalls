@@ -279,6 +279,12 @@ const END_REASON_EXPR = {
   $switch: {
     branches: [
       { case: { $eq: ["$subStatus", "callback-requested"] }, then: "Callback requested" },
+      // Same rules as presentEndReason in viewModels.ts: "completed" status
+      // only means the candidate took part; endReason says how it ended.
+      { case: { $and: [{ $eq: ["$status", "completed"] }, { $in: [{ $ifNull: ["$endReason", ""] }, ["stop", "disconnected"]] }] }, then: "Partial — ended midway" },
+      { case: { $and: [{ $eq: ["$status", "completed"] }, { $in: [{ $ifNull: ["$endReason", ""] }, ["timeout"]] }] }, then: "Call time limit reached" },
+      { case: { $and: [{ $eq: ["$status", "completed"] }, { $in: [{ $ifNull: ["$endReason", ""] }, ["silence-timeout"]] }] }, then: "Candidate went silent" },
+      { case: { $and: [{ $eq: ["$status", "completed"] }, { $in: [{ $ifNull: ["$endReason", ""] }, ["voicemail"]] }] }, then: "Voicemail" },
       { case: { $eq: ["$status", "completed"] }, then: "Completed all questions" },
       { case: { $eq: ["$status", "silence-timeout"] }, then: "Candidate went silent" },
       { case: { $eq: ["$status", "timeout"] }, then: "Call time limit reached" }
@@ -414,6 +420,7 @@ function buildPipeline(opts: PipelineOptions, ctx: PipelineContext): BuiltPipeli
         durationSeconds: 1,
         status: 1,
         subStatus: 1,
+        endReason: 1,
         campaignId: 1,
         targetName: 1,
         targetPhone: 1,

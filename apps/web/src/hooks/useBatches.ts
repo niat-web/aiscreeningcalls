@@ -146,22 +146,58 @@ export function usePauseBatch() {
   });
 }
 
+/** Outcome groups the Retry dialog can re-dial (server: RETRY_GROUPS). */
+export type RetryGroup = "no-answer" | "busy" | "failed" | "timeout" | "partial" | "completed";
+
+export interface RetryPreview {
+  counts: Record<RetryGroup, number>;
+  /** Connected calls left out because a callback or calendar interview is booked. */
+  protectedCount: number;
+}
+
 /**
- * Manual on-demand retry: re-dials every call in this batch that ended in
- * failed / no-answer / busy / timeout. Repeatable — clicking it twice fires
- * two retry passes. Completed calls are never touched.
+ * How many calls each Retry-dialog choice would re-dial, for the whole batch,
+ * with the chosen call-length limit applied. Only runs while the dialog is open.
+ */
+export function useBatchRetryPreview(batchId: string | undefined, maxDurationSeconds: number | null, enabled: boolean) {
+  return useQuery({
+    queryKey: ["batches", batchId, "retry-preview", maxDurationSeconds],
+    queryFn: async () => {
+      const response = await api.get<RetryPreview>(`/batches/${batchId}/retry-preview`, {
+        params: maxDurationSeconds ? { maxDurationSeconds } : {}
+      });
+      return response.data;
+    },
+    enabled: Boolean(batchId) && enabled,
+    placeholderData: keepPreviousData
+  });
+}
+
+/**
+ * Manual on-demand retry: re-dials the calls in this batch that match the
+ * chosen outcome groups and, optionally, were shorter than maxDurationSeconds.
+ * Repeatable — each submit fires another retry pass.
  */
 export function useRetryBatch() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (batchId: string) => {
+    mutationFn: async ({
+      batchId,
+      statuses,
+      maxDurationSeconds
+    }: {
+      batchId: string;
+      statuses: RetryGroup[];
+      maxDurationSeconds: number | null;
+    }) => {
       const response = await api.post<{ message: string; requeued: number }>(
-        `/batches/${batchId}/retry`
+        `/batches/${batchId}/retry`,
+        { statuses, maxDurationSeconds }
       );
       return response.data;
     },
-    onSuccess: (_data, batchId) => {
+    onSuccess: (_data, { batchId }) => {
       queryClient.invalidateQueries({ queryKey: ["batches"] });
       queryClient.invalidateQueries({ queryKey: ["batches", batchId] });
       queryClient.invalidateQueries({ queryKey: ["batches", batchId, "items"] });

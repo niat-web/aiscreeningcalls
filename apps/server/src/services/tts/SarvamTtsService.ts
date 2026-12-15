@@ -364,6 +364,8 @@ export class SarvamTtsSession {
     if (abortSignal?.aborted) throw abortError();
 
     await this.ensureOpen();
+    // The reply may have been cut off while the socket was opening.
+    if (abortSignal?.aborted) throw abortError();
     if (this.closed || !this.ws || this.ws.readyState !== WebSocket.OPEN) {
       throw new Error("Sarvam TTS session WS is not open");
     }
@@ -412,10 +414,15 @@ export class SarvamTtsSession {
         aborted: false
       };
 
-      function onAbort() {
+      const onAbort = () => {
         pending.aborted = true;
         finish(() => reject(abortError()));
-      }
+        // Sarvam keeps rendering the cut-off sentence, and its audio frames
+        // carry no request id: on this socket the rest of it would be handed to
+        // the NEXT sentence and played (and its `final` would end that sentence
+        // early). Drop the socket and start a fresh one instead.
+        this.discardInFlightRender();
+      };
 
       this.pending = pending;
       abortSignal?.addEventListener("abort", onAbort, { once: true });
@@ -449,6 +456,33 @@ export class SarvamTtsSession {
       } catch { /* ignore */ }
       this.ws = null;
     }
+  }
+
+  /**
+   * Throw away the socket that is still rendering an aborted sentence and open
+   * a new one right away. The reconnect overlaps with the candidate talking and
+   * the LLM thinking, so the next sentence normally finds it already open.
+   */
+  private discardInFlightRender(): void {
+    if (this.closed) return;
+    const old = this.ws;
+    if (!old) return;
+    this.stopPing();
+    this.ws = null;
+    this.opening = null;
+    this.configured = false;
+    this.pcmRemainder = Buffer.alloc(0);
+    // Detach first: the old socket's close/error handlers would otherwise
+    // clear the state of the NEW socket.
+    old.removeAllListeners("message");
+    old.removeAllListeners("close");
+    old.removeAllListeners("error");
+    old.on("error", () => { /* late errors from the discarded socket */ });
+    try { old.terminate(); } catch { /* ignore */ }
+    console.log("[Sarvam] TTS reply cut off — discarded its unfinished audio, reopening the session");
+    this.ensureOpen().catch((err) => {
+      console.error(`[Sarvam] TTS session reopen failed: ${(err as Error).message}`);
+    });
   }
 
   private startPing(): void {

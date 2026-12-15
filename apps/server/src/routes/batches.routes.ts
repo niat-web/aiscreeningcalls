@@ -671,6 +671,117 @@ batchRoutes.post(
   })
 );
 
+// ─── Retry filters (shared by the preview and the retry itself) ──────────────
+// The Retry dialog lets the user pick which outcomes to re-dial and, optionally,
+// only calls shorter than a given length. Each group maps to call rows:
+//   no-answer / busy / failed / timeout → that call status
+//   partial   → status "completed" but the line dropped before the agent's
+//               goodbye (endReason stop / disconnected)
+//   completed → every other "completed" call (agent finished, time limit,
+//               candidate went silent, or older calls with no endReason)
+const RETRY_GROUPS = ["no-answer", "busy", "failed", "timeout", "partial", "completed"] as const;
+type RetryGroup = (typeof RETRY_GROUPS)[number];
+// What the Retry button did before the dialog existed; still the default when
+// a caller (e.g. an API integration) sends no filters.
+const DEFAULT_RETRY_GROUPS: RetryGroup[] = ["no-answer", "busy", "failed", "timeout"];
+const PARTIAL_END_REASONS = ["stop", "disconnected"];
+
+function retryGroupOf(call: { status: string; endReason: string | null }): RetryGroup | null {
+  if (call.status === "completed") {
+    return PARTIAL_END_REASONS.includes(call.endReason ?? "") ? "partial" : "completed";
+  }
+  return (RETRY_GROUPS as readonly string[]).includes(call.status) ? (call.status as RetryGroup) : null;
+}
+
+// Parse { statuses, maxDurationSeconds } from a body or query string. Unknown
+// status names are rejected rather than ignored, so a typo can't silently widen
+// or empty the selection.
+function parseRetryFilters(
+  rawStatuses: unknown,
+  rawMaxDuration: unknown
+): { groups: RetryGroup[]; maxDurationSeconds: number | null } | { error: string } {
+  let groups: RetryGroup[] = DEFAULT_RETRY_GROUPS;
+  if (rawStatuses !== undefined && rawStatuses !== null && rawStatuses !== "") {
+    const list = (Array.isArray(rawStatuses) ? rawStatuses : String(rawStatuses).split(","))
+      .map((v) => String(v).trim())
+      .filter(Boolean);
+    const bad = list.filter((v) => !(RETRY_GROUPS as readonly string[]).includes(v));
+    if (bad.length > 0) return { error: `Unknown status: ${bad.join(", ")}.` };
+    if (list.length === 0) return { error: "Select at least one status to retry." };
+    groups = [...new Set(list)] as RetryGroup[];
+  }
+  let maxDurationSeconds: number | null = null;
+  if (rawMaxDuration !== undefined && rawMaxDuration !== null && rawMaxDuration !== "") {
+    const n = Number(rawMaxDuration);
+    if (!Number.isInteger(n) || n <= 0) return { error: "Call length limit must be a whole number of seconds." };
+    maxDurationSeconds = n;
+  }
+  return { groups, maxDurationSeconds };
+}
+
+// Every call in the batch that has finished, with what the filters need.
+async function loadRetryableCalls(batchId: string) {
+  return prisma.call.findMany({
+    where: { batchId, status: { in: ["completed", "no-answer", "busy", "failed", "timeout"] } },
+    select: {
+      id: true,
+      organizationId: true,
+      agentId: true,
+      targetPhone: true,
+      studentId: true,
+      status: true,
+      endReason: true,
+      durationSeconds: true,
+      callbackStatus: true,
+      calendarStatus: true
+    }
+  });
+}
+type RetryableCall = Awaited<ReturnType<typeof loadRetryableCalls>>[number];
+
+// A connected call is never re-dialled if it already led somewhere: a callback
+// is booked or about to be placed, or an interview was put on the calendar.
+function isProtected(call: RetryableCall): boolean {
+  return ["scheduled", "placing"].includes(call.callbackStatus ?? "") || call.calendarStatus === "created";
+}
+
+// "Shorter than N seconds" — calls that never connected count as 0 s.
+function withinLength(call: RetryableCall, maxDurationSeconds: number | null): boolean {
+  return maxDurationSeconds === null || (call.durationSeconds ?? 0) < maxDurationSeconds;
+}
+
+// ─── Preview: how many calls each retry choice would re-dial ─────────────────
+// Feeds the counts in the Retry dialog. Counts come from the whole batch (the
+// items list in the UI is capped at 500 rows, so it can't be used for this).
+batchRoutes.get(
+  "/:batchId/retry-preview",
+  asyncHandler(async (req, res) => {
+    const batchId = String(req.params.batchId);
+    const batch = await prisma.batch.findUnique({ where: { id: batchId }, select: { organizationId: true } });
+    if (!batch || batch.organizationId !== req.auth!.organizationId) {
+      res.status(404).json({ message: "Batch not found." });
+      return;
+    }
+    const parsed = parseRetryFilters(undefined, req.query.maxDurationSeconds);
+    if ("error" in parsed) {
+      res.status(400).json({ message: parsed.error });
+      return;
+    }
+    const counts = Object.fromEntries(RETRY_GROUPS.map((g) => [g, 0])) as Record<RetryGroup, number>;
+    let protectedCount = 0;
+    for (const call of await loadRetryableCalls(batchId)) {
+      const group = retryGroupOf(call);
+      if (!group || !withinLength(call, parsed.maxDurationSeconds)) continue;
+      if (isProtected(call)) {
+        protectedCount++;
+        continue;
+      }
+      counts[group]++;
+    }
+    res.json({ counts, protectedCount });
+  })
+);
+
 // ─── Manually retry failed / no-answer / busy / timeout calls ────────────────
 // User-triggered "try the unreachable candidates again" pass. Different from
 // the AUTO final-retry pass that runs once after a batch first completes —
@@ -696,27 +807,23 @@ batchRoutes.post(
       return;
     }
 
-    // Find all calls in this batch that didn't reach the candidate.
-    // "completed" calls are intentionally left alone — don't re-dial happy
-    // candidates. "canceled" is also skipped (intentionally stopped).
-    const retryable = await prisma.call.findMany({
-      where: {
-        batchId,
-        status: { in: ["failed", "no-answer", "busy", "timeout"] }
-      },
-      select: {
-        id: true,
-        organizationId: true,
-        agentId: true,
-        targetPhone: true,
-        studentId: true
-      }
+    // Which calls to re-dial: the statuses picked in the Retry dialog, and
+    // optionally only calls shorter than a given length. With no filters this
+    // is the old behaviour — failed / no-answer / busy / timeout only.
+    // "canceled" is never retried (it was stopped on purpose).
+    const body = (req.body ?? {}) as { statuses?: unknown; maxDurationSeconds?: unknown };
+    const filters = parseRetryFilters(body.statuses, body.maxDurationSeconds);
+    if ("error" in filters) {
+      res.status(400).json({ message: filters.error });
+      return;
+    }
+    const retryable = (await loadRetryableCalls(batchId)).filter((c) => {
+      const group = retryGroupOf(c);
+      return group !== null && filters.groups.includes(group) && withinLength(c, filters.maxDurationSeconds) && !isProtected(c);
     });
 
     if (retryable.length === 0) {
-      res
-        .status(400)
-        .json({ message: "Nothing to retry — no failed / no-answer / busy / timeout calls." });
+      res.status(400).json({ message: "No calls match the selected filters." });
       return;
     }
 
@@ -741,8 +848,36 @@ batchRoutes.post(
         // answeredAt cleared for the same reason as resume: it's attempt-scoped
         // and a stale value makes the re-queued call invisible to the wave
         // dispatcher / reconciler (both skip answered "queued" rows).
-        data: { status: "queued", subStatus: null, startedAt: new Date(), endedAt: null, durationSeconds: null, errorMessage: null, answeredAt: null }
+        data: { status: "queued", subStatus: null, endReason: null, startedAt: new Date(), endedAt: null, durationSeconds: null, errorMessage: null, answeredAt: null }
       });
+      // A call that had connected is re-dialled on the same row, so clear the
+      // earlier conversation first. Otherwise the new call's turns would be
+      // added after the old ones, and the old rating would stay attached (the
+      // rating worker only picks up "pending" calls, so it would never re-rate).
+      const connectedIds = eligible.filter((c) => c.status === "completed").map((c) => c.id);
+      if (connectedIds.length > 0) {
+        await prisma.callRating.deleteMany({ where: { callId: { in: connectedIds } } });
+        await prisma.callTurn.deleteMany({ where: { callId: { in: connectedIds } } });
+        await prisma.call.updateMany({
+          where: { id: { in: connectedIds } },
+          data: {
+            transcriptText: null,
+            summaryText: null,
+            extractedDataJson: null,
+            sentiment: null,
+            engagementScore: null,
+            ratingStatus: "pending",
+            ratingAttempts: 0,
+            callbackStatus: null,
+            callbackScheduledFor: null,
+            callbackError: null,
+            calendarStatus: null,
+            calendarEventId: null,
+            calendarEventUrl: null,
+            calendarError: null
+          }
+        });
+      }
       // Wave-managed announcement batches retry in waves too — dispatch the
       // first wave and let the webhook/reconciler chain drain the rest.
       const retryWave = await dispatchAnnouncementWaveIfReady(batchId);

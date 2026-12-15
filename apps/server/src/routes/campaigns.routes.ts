@@ -528,7 +528,7 @@ campaignRoutes.post(
     if (eligible.length > 0) {
       await prisma.call.updateMany({
         where: { id: { in: eligible.map((c) => c.id) } },
-        data: { status: "queued", subStatus: null, startedAt: new Date(), endedAt: null, durationSeconds: null, errorMessage: null }
+        data: { status: "queued", subStatus: null, endReason: null, startedAt: new Date(), endedAt: null, durationSeconds: null, errorMessage: null }
       });
       await enqueueCallJobsBulk(
         eligible.map((call) => ({

@@ -512,6 +512,7 @@ export interface RatedCallEntity {
   telephonyProvider: string;
   status: string;
   subStatus: string | null;
+  endReason?: string | null;
   startedAt: Date;
   endedAt: Date | null;
   durationSeconds: number | null;
@@ -640,14 +641,25 @@ export function mapRatedCall(call: RatedCallEntity) {
     ratingModel: call.rating?.model ?? "",
     ratingError: call.rating?.errorMessage ?? null,
     ratingGeneratedAt: call.rating?.generatedAt ? formatRelativeTime(call.rating.generatedAt) : null,
-    endReason: presentEndReason(call.status, call.subStatus),
+    endReason: presentEndReason(call.status, call.subStatus, call.endReason),
     subStatus: call.subStatus ?? null,
     callbackNote: extractCallbackNote(call.extractedDataJson)
   };
 }
 
-function presentEndReason(status: string, subStatus: string | null): string {
+function presentEndReason(status: string, subStatus: string | null, endReason: string | null | undefined): string {
   if (subStatus === "callback-requested") return "Callback requested";
+  // A "completed" status only means the candidate took part. endReason says
+  // whether the agent actually finished or the call stopped partway.
+  if (status === "completed") {
+    switch (endReason) {
+      case "stop":
+      case "disconnected": return "Partial — ended midway";
+      case "timeout": return "Call time limit reached";
+      case "silence-timeout": return "Candidate went silent";
+      case "voicemail": return "Voicemail";
+    }
+  }
   switch (status) {
     case "completed": return "Completed all questions";
     case "silence-timeout": return "Candidate went silent";
